@@ -74,7 +74,7 @@ func TestWithSafeBareRepository(t *testing.T) {
 // a wrong reading of strtol.
 func TestParseGitConfigCount_AgreesWithGit(t *testing.T) {
 	requireGit(t)
-	for _, v := range []string{"0", "1", "2", "01", " 1", "\t2", "\n1", "+1", " +2", "1 ", "1x", "x", " ", "+", "-1", "+-1", "0x1", "1.0"} {
+	for _, v := range []string{"0", "1", "2", "01", " 1", "\t2", "\n1", "+1", " +2", "1 ", "1x", "x", " ", "+", "-1", "+-1", "0x1", "1.0", "-0", " -00", "+0"} {
 		cmd := exec.Command("git", "config", "--get", "plumb.probe")
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT="+v,
 			"GIT_CONFIG_KEY_0=plumb.probe", "GIT_CONFIG_VALUE_0=0",

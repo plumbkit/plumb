@@ -66,18 +66,13 @@ func withSafeBareRepository(env []string) []string {
 }
 
 // parseGitConfigCount reads GIT_CONFIG_COUNT the way git does (strtol, base
-// 10): leading whitespace and a sign are accepted, anything after the digits
-// is not, and a negative count is refused. Reading it more strictly than git
-// would leave the setting out of an environment git itself accepts, which is
-// how " 1" or "+1" would get through.
+// 10): leading whitespace and a sign are accepted, so " 1", "+1" and "-0" are
+// counts, anything after the digits is not, and a negative count is refused.
+// Reading it more strictly than git would leave the setting out of an
+// environment git itself accepts.
 func parseGitConfigCount(v string) (int, bool) {
-	v = strings.TrimLeft(v, " \t\n\v\f\r")
-	digits := strings.TrimPrefix(v, "+")
-	if digits == "" || digits[0] < '0' || digits[0] > '9' {
-		return 0, false
-	}
-	n, err := strconv.Atoi(digits)
-	return n, err == nil
+	n, err := strconv.Atoi(strings.TrimLeft(v, " \t\n\v\f\r"))
+	return n, err == nil && n >= 0
 }
 
 // envValue returns the last value env gives name, the one a child would see.
