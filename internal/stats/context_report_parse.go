@@ -142,6 +142,9 @@ func testOutcome(inputJSON, output string, kind toolerror.Kind) string {
 	case toolerror.KindTaskCancelled, toolerror.KindTaskCommandFailed, toolerror.KindTaskNoMatch, toolerror.KindTaskTimeout:
 		return "fail"
 	}
+	if strings.HasPrefix(output, "Task completed successfully.\n") {
+		return "pass"
+	}
 	tail := output
 	if i := strings.LastIndex(output, "\n→ "); i >= 0 {
 		tail = output[i+1:]

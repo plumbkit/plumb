@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/stats"
@@ -86,8 +87,14 @@ func TestReportFormats_RunTaskOutcome(t *testing.T) {
 		}
 		return out
 	}
-	if got := stats.TestOutcomeForReport(`{"slot":"test"}`, run("true", false)); got != "pass" {
+	const testArgs = `{"slot":"test"}`
+	green := run("true", false)
+	if got := stats.TestOutcomeForReport(testArgs, green); got != "pass" {
 		t.Errorf("a passing test run reads as %q", got)
+	}
+	firstLine, _, _ := strings.Cut(green, "\n")
+	if got := stats.TestOutcomeForReport(testArgs, firstLine+"\n[truncated output]"); got != "pass" {
+		t.Errorf("a capped passing test run reads as %q", got)
 	}
 	if got := stats.TestOutcomeForReport(`{"slot":"test"}`, run("echo '→ ok'; exit 1", true)); got != "fail" {
 		t.Errorf("a failing test run (whose own output says → ok) reads as %q", got)

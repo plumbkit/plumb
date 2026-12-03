@@ -15,6 +15,26 @@ import (
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
+func TestHasGoTestFilter(t *testing.T) {
+	for _, tc := range []struct {
+		argv   []string
+		filter string
+		want   bool
+	}{
+		{[]string{"go", "test", "-run", "TestA"}, "TestA", true},
+		{[]string{"go", "test", "-run=TestA"}, "TestA", true},
+		{[]string{"go", "test", "-run=TestB"}, "TestA", false},
+		{[]string{"go", "test", "--run", "TestA"}, "TestA", true},
+		{[]string{"go", "test", "-test.run=TestA"}, "TestA", true},
+		{[]string{"runner", "test", "-run", "TestA"}, "TestA", false},
+		{[]string{"go", "test", "./..."}, "", false},
+	} {
+		if got := hasGoTestFilter(tc.argv, tc.filter); got != tc.want {
+			t.Errorf("hasGoTestFilter(%q, %q) = %t, want %t", tc.argv, tc.filter, got, tc.want)
+		}
+	}
+}
+
 func TestGoTestNoMatches(t *testing.T) {
 	const noMatch = "ok  \texample.invalid/a\t0.001s [no tests to run]\n"
 	const noFiles = "?   \texample.invalid/b\t[no test files]\n"
@@ -40,8 +60,12 @@ func TestGoTestNoMatches(t *testing.T) {
 
 func TestRunTask_WireTestOutcome(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{
-		"go.mod": "module example.invalid/filterfixture\n\ngo 1.27\n",
+		"go.mod":         "module example.invalid/filterfixture\n\ngo 1.27\n",
+		"empty/empty.go": "package empty\n",
 		"result_test.go": "package filterfixture\nimport \"testing\"\n" +
 			"func TestPass(t *testing.T) {}\n" +
 			"func TestFails(t *testing.T) { t.Fatal(\"fixture failure\") }\n",
@@ -52,19 +76,27 @@ func TestRunTask_WireTestOutcome(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
+		name   string
 		filter string
+		target string
 		want   string
 		kind   toolerror.Kind
 	}{
-		{"^TestPass$", "→ ok", ""},
-		{"^TestNonexistent$", "matched no tests for filter", toolerror.KindTaskNoMatch},
-		{"^TestFails$", "fixture failure", toolerror.KindTaskCommandFailed},
+		{"passing filter", "^TestPass$", ".", "→ ok", ""},
+		{"zero matches", "^TestNonexistent$", ".", "matched no tests for filter", toolerror.KindTaskNoMatch},
+		{"failure", "^TestFails$", ".", "fixture failure", toolerror.KindTaskCommandFailed},
+		{"unfiltered package without tests", "", "./empty", "[no test files]", ""},
 	} {
-		t.Run(tc.filter, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			tool := NewTasks(WriteDeps{}, func(_ context.Context, req TaskRequest) (TaskCommand, error) {
+				argv := []string{"go", "test"}
+				if req.Run != "" {
+					argv = append(argv, "-run", req.Run)
+				}
+				argv = append(argv, tc.target)
 				return TaskCommand{
 					Slot: req.Slot, WorkingDir: root, Provenance: "default",
-					Steps: [][]string{{"go", "test", "-run", req.Run, "."}},
+					Steps: [][]string{argv},
 				}, nil
 			})
 			srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})

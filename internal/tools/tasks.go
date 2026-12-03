@@ -437,12 +437,24 @@ func (t *Tasks) run(ctx context.Context, cmd TaskCommand, args runTaskArgs) (str
 			step := fmt.Sprintf("step %d/%d %s", i+1, len(cmd.Steps), reason)
 			fmt.Fprintf(&b, "→ stopped: %s\n", step)
 			report := b.String()
-			return report, toolerror.Wrap(fmt.Errorf("run_task %s: %s", cmd.Slot, step), kind, toolerror.ClassInspectOutput,
-				toolerror.WithDetail("exit_code", strconv.Itoa(res.ExitCode)), toolerror.WithOutput(report))
+			return report, taskRunError(cmd.Slot, step, report, kind, res.ExitCode)
 		}
 	}
 	b.WriteString("→ ok\n")
-	return b.String(), nil
+	// Stats caps from the start of the report, so retain the verdict there too.
+	return "Task completed successfully.\n" + b.String(), nil
+}
+
+func taskRunError(slot, step, report string, kind toolerror.Kind, exitCode int) error {
+	class := toolerror.ClassInspectOutput
+	if kind == toolerror.KindTaskNoMatch {
+		class = toolerror.ClassFixArguments
+	}
+	options := []toolerror.Option{toolerror.WithOutput(report)}
+	if exitCode >= 0 {
+		options = append(options, toolerror.WithDetail("exit_code", strconv.Itoa(exitCode)))
+	}
+	return toolerror.Wrap(fmt.Errorf("run_task %s: %s", slot, step), kind, class, options...)
 }
 
 func taskStepFailure(argv []string, res ExecResult, filter string) (toolerror.Kind, string) {
