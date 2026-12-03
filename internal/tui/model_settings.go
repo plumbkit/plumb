@@ -115,8 +115,9 @@ const (
 	skSemAPIKey
 	skSemRerankCandidates
 	skSemTimeout
-	// [context] row (the General tab, "Context" group).
+	// [context] rows (the General tab, "Context" group).
 	skContextHints
+	skContextHoldoutPercent
 	// [collab] rows (the General tab, "Collab" group).
 	skCollabPeerAwareness
 	skCollabHintBudgetBytes
@@ -343,6 +344,7 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Memory", label: "Generated keep", kind: settingNumber, key: skMemoryGeneratedKeep, value: itoa(cfg.Memory.GeneratedMemoryKeep)},
 
 		{group: "Context", label: "Context hints", kind: settingToggle, key: skContextHints, value: onOff(cfg.Context.Hints)},
+		{group: "Context", label: "Hint holdout (%)", kind: settingNumber, key: skContextHoldoutPercent, value: itoa(cfg.Context.HoldoutPercent)},
 		{group: "Collab", label: "Peer awareness", kind: settingToggle, key: skCollabPeerAwareness, value: onOff(cfg.Collab.PeerAwareness)},
 		{group: "Collab", label: "Hint budget (B)", kind: settingNumber, key: skCollabHintBudgetBytes, value: itoa(cfg.Collab.HintBudgetBytes)},
 		{group: "Collab", label: "Intents", kind: settingToggle, key: skCollabIntents, value: onOff(cfg.Collab.Intents)},

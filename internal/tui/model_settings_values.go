@@ -155,6 +155,7 @@ var numberMetaTable = map[settingKey]struct {
 	skMemoryMaxHints:             {1, "max hints"},
 	skMemoryIdleSummaryMin:       {5, "idle summary (min)"},
 	skMemoryGeneratedKeep:        {10, "generated keep"},
+	skContextHoldoutPercent:      {10, "context hint holdout (%)"},
 	skCollabHintBudgetBytes:      {128, "collab hint budget (B)"},
 	skCollabIntentTTLMin:         {30, "collab intent ttl (min)"},
 	skCollabNoteTTLMin:           {30, "collab note ttl (min)"},
@@ -234,10 +235,12 @@ func intFieldMore(c *config.Config, key settingKey) *int {
 	}
 }
 
-// intFieldCollab returns a pointer to the int config field a [collab] number
-// row edits. Split out from intFieldMore to stay within the gocyclo-15 contract.
+// intFieldCollab returns a pointer to the int config field a [collab] (or the
+// one [context]) number row edits. Split out from intFieldMore to stay within the gocyclo-15 contract.
 func intFieldCollab(c *config.Config, key settingKey) *int {
 	switch key {
+	case skContextHoldoutPercent:
+		return &c.Context.HoldoutPercent
 	case skCollabHintBudgetBytes:
 		return &c.Collab.HintBudgetBytes
 	case skCollabIntentTTLMin:
