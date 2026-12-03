@@ -179,3 +179,30 @@ func TestContextForTask_CensusNeedsEveryGoFileRead(t *testing.T) {
 		t.Errorf("an unread Go file must stop \"complete\":\n%s", big)
 	}
 }
+
+// TestCallerNote_TextNeverClaimsWhatThePageShows pins every caller-line wording:
+// each is built before the byte fit, so none may say the callers are "listed"
+// or "listed here" — the page may show fewer, and the omission footer says so.
+func TestCallerNote_TextNeverClaimsWhatThePageShows(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		note   callerNote
+		capped bool
+		want   string
+	}{
+		{"cut walk", callerNote{Selector: "F", Resolved: 3}, true, "callers of F: 3 resolved by the walk; the list may be incomplete"},
+		{"uncut walk", callerNote{Selector: "F", Resolved: 3}, false, "callers of F: 3 resolved by the walk; the call graph is syntactic"},
+		{"empty walk", callerNote{Selector: "F"}, false, "callers of F: none resolved in the index; this is not proof of no callers"},
+		{"census", callerNote{Selector: "F", Resolved: 2, Indexed: 2, Census: true}, false, "2 in the index, 2 found by the walk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.note.text(tc.capped)
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("text = %q, want it to contain %q", got, tc.want)
+			}
+			if strings.Contains(got, "listed here") || strings.Contains(got, "and listed") {
+				t.Errorf("text claims the page lists the callers: %q", got)
+			}
+		})
+	}
+}

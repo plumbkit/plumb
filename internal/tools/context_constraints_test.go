@@ -360,7 +360,7 @@ func TestContextForTask_Constraints_AFailingIndexDropsDocumentsAndKeepsMemories(
 // and the top of the neighbourhood last. The gap candidate's priority is the one
 // gapCandidateLines gives it, so the renderer, not only the constant, is pinned:
 // unconfirmed names must never cost the pack its list of tests to run.
-func TestPackLines_DegradationOrderIsPointersThenNextThenConstraintsThenAffectedThenRelated(t *testing.T) {
+func TestPackLines_DegradationOrderIsPointersNextConstraintsGapCandidatesAffectedRelated(t *testing.T) {
 	// Each record is longer than the footer the packer reserves, so records leave one
 	// at a time and the order they leave in is the order of their priorities.
 	pad := strings.Repeat("x", 400)
