@@ -11,9 +11,12 @@
 // compacted or restarted.
 //
 // Bounds, per workspace: at most MaxRowsPerWorkspace rows and
-// MaxBytesPerWorkspace bytes of row payload, each row kept at most Retention.
-// Every row that leaves early, by either cap or by age, is counted, so a missing
-// row is reported as evicted rather than read as a no-op.
+// MaxBytesPerWorkspace bytes of row payload. An emitted hint is kept at most
+// EmittedRetention, every other row at most Retention, and the caps evict
+// every other row before any emitted one: an emitted hint is what an uptake
+// measurement is about, and a no-op is mostly a count. Every row that leaves
+// early, by either cap or by age, is counted, so a missing row is reported as
+// evicted rather than read as a no-op.
 //
 // The allowance lives in its own table, outside the row caps: evicting an
 // agent's observations must not refill what it has already spent. An allowance
@@ -46,8 +49,11 @@ const (
 	MaxRowsPerWorkspace  = 1000
 	MaxBytesPerWorkspace = 1 << 20
 	Retention            = 7 * 24 * time.Hour
-	MaxSeeds             = 8
-	MaxSeedBytes         = 512
+	// EmittedRetention outlasts Retention so a measurement window of a few
+	// weeks (PLAN-563's uptake comparison) still sees every hint it compares.
+	EmittedRetention = 30 * 24 * time.Hour
+	MaxSeeds         = 8
+	MaxSeedBytes     = 512
 )
 
 // Outcome is how one hook invocation ended.
@@ -299,7 +305,8 @@ func (s *Store) Record(o Observation) error {
 }
 
 // enforceCaps deletes a workspace's oldest rows until it holds at most
-// MaxRowsPerWorkspace rows and MaxBytesPerWorkspace bytes.
+// MaxRowsPerWorkspace rows and MaxBytesPerWorkspace bytes, every row that is
+// not an emitted hint before any that is.
 func enforceCaps(tx *sql.Tx, workspace string, now time.Time) error {
 	var rows, bytes int
 	if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(size), 0) FROM obs WHERE workspace=?`, workspace).
@@ -309,7 +316,7 @@ func enforceCaps(tx *sql.Tx, workspace string, now time.Time) error {
 	if rows <= MaxRowsPerWorkspace && bytes <= MaxBytesPerWorkspace {
 		return nil
 	}
-	q, err := tx.Query(`SELECT id, size FROM obs WHERE workspace=? ORDER BY at_ms, id`, workspace)
+	q, err := tx.Query(`SELECT id, size FROM obs WHERE workspace=? ORDER BY outcome = ?, at_ms, id`, workspace, string(OutcomeEmitted))
 	if err != nil {
 		return fmt.Errorf("contexthints: caps: %w", err)
 	}
@@ -350,13 +357,15 @@ func countEvicted(tx *sql.Tx, workspace string, n int, now time.Time) error {
 	return nil
 }
 
-// Prune ages out observations and idle allowances older than Retention,
-// counting aged-out observations as evicted. nil-safe.
+// Prune ages out emitted hints older than EmittedRetention, other
+// observations and idle allowances older than Retention, counting aged-out
+// observations as evicted. nil-safe.
 func (s *Store) Prune(now time.Time) error {
 	if s == nil {
 		return nil
 	}
 	cutoff := now.Add(-Retention).UnixMilli()
+	emittedCutoff := now.Add(-EmittedRetention).UnixMilli()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -364,7 +373,8 @@ func (s *Store) Prune(now time.Time) error {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	q, err := tx.Query(`SELECT workspace, COUNT(*) FROM obs WHERE at_ms < ? GROUP BY workspace`, cutoff)
+	q, err := tx.Query(`SELECT workspace, COUNT(*) FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome <> ?3) GROUP BY workspace`,
+		cutoff, emittedCutoff, string(OutcomeEmitted))
 	if err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
@@ -381,7 +391,8 @@ func (s *Store) Prune(now time.Time) error {
 	if err := q.Close(); err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM obs WHERE at_ms < ?`, cutoff); err != nil {
+	if _, err := tx.Exec(`DELETE FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome <> ?3)`,
+		cutoff, emittedCutoff, string(OutcomeEmitted)); err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
 	for ws, n := range aged {

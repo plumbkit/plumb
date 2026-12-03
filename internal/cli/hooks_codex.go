@@ -120,6 +120,9 @@ func codexHookResult(input codexHookInput, probe func(string, string) (mailRepor
 		if input.Source == sessionSourceClear && notify != nil {
 			notify(id)
 		}
+		if !sessionMayUsePlumb(input.CWD) {
+			return nil
+		}
 		return map[string]any{"hookSpecificOutput": map[string]any{
 			"hookEventName":     "SessionStart",
 			"additionalContext": sessionLinkageSentence(input.SessionID, "Codex conversation"),

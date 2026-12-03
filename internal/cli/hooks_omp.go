@@ -381,7 +381,7 @@ func ompHookResult(input ompHookInput, probe func(string, string) (mailReport, b
 	var parts []string
 	switch input.Event {
 	case "UserPromptSubmit":
-		if input.Link {
+		if input.Link && sessionMayUsePlumb(input.CWD) {
 			parts = append(parts, sessionLinkageSentence(id, "omp conversation"))
 		}
 		if input.Hint {
@@ -421,7 +421,7 @@ func ompContextHintText(input ompHookInput, id string, ask func(contextHintReque
 		NamespaceToken: hookNamespaceToken(),
 	}
 	if input.Event == "UserPromptSubmit" {
-		req.Selectors = promptSelectors(input.Prompt)
+		req.Selectors, req.TurnKind = promptTurn(input.Prompt)
 	}
 	return strings.TrimRight(ask(req), "\n")
 }
