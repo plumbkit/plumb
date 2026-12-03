@@ -2,6 +2,13 @@
 
 ## 0.28.1 (unreleased)
 
+### Fixed
+
+- **`run_task` reports failed verification as a tool error.** A direct, filtered
+  Go test that matches nothing reports the filter and returns `task_no_match`.
+  A failing, cancelled or timed-out step keeps its command output and records
+  a classified failure in stats.
+
 ### Security
 
 - **plumb's file tools no longer write inside a git administrative

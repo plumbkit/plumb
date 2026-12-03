@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 func runTask(t *testing.T, tool *Tasks, args string) (string, error) {
@@ -198,8 +200,8 @@ func TestRunTask_RunsStepsAndStopsOnFailure(t *testing.T) {
 		}, nil
 	})
 	out, err := runTask(t, tool, `{"slot":"verify"}`)
-	if err != nil {
-		t.Fatalf("Execute: %v", err)
+	if toolerror.KindOf(err) != toolerror.KindTaskCommandFailed {
+		t.Fatalf("expected a classified child failure, got %v", err)
 	}
 	if !strings.Contains(out, "building") || !strings.Contains(out, "stopped") {
 		t.Errorf("expected the first step to run and the failing step to stop the chain:\n%s", out)
