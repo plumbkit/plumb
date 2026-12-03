@@ -394,11 +394,16 @@ boundary.
 Residual: the layout rule recognises a gitdir that already exists. An agent can
 still assemble one with plumb's file tools — config and hooks first, HEAD last,
 or split across two directories that each look ordinary — and git run inside it
-would honour that config. plumb's git tool does not run there (it resolves a
-work tree first and refuses a gitdir), so this reaches only git run by
-something else: a process outside plumb, or a command the user allows `run_task`
-or `run_command` to run. Giving every git child plumb starts
-`safe.bareRepository=explicit` is the planned hardening. Because every check
+would honour that config. Every git child plumb starts — the git tool and every
+auxiliary query (`session_start`'s branch and log, the dirty-file guard,
+`minimal_diff_review`, `mutation_test`) — runs with
+`safe.bareRepository=explicit`, passed as command-line-scope configuration
+(`GIT_CONFIG_COUNT`) that a repository's own config cannot override: git refuses
+a bare repository it would only have found by walking up from its working
+directory, and still opens one named with `--git-dir`. A test keeps every git
+child in `internal/tools` on that path. What remains is git run by something
+else: a process outside plumb, or a command the user allows `run_task` or
+`run_command` to run, and git older than 2.38, which ignores the setting. Because every check
 is bounded by the admitting root, a root pinned inside a gitdir that has no
 repository above it (a bare repository's `hooks/`, where workspace detection
 falls back to the folder itself) is writable; looking above the root would

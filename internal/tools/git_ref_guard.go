@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -132,12 +131,12 @@ func sweepGitRefStates(now time.Time) {
 // inspect them.
 func observeGitRef(ctx context.Context, repoRoot string) (gitRefObservation, bool) {
 	var obs gitRefObservation
-	branchCmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "symbolic-ref", "--short", "-q", "HEAD")
+	branchCmd := gitCommand(ctx, gitNoOptionalLocks, "symbolic-ref", "--short", "-q", "HEAD")
 	branchCmd.Dir = repoRoot
 	if out, err := branchCmd.Output(); err == nil {
 		obs.branch = strings.TrimSpace(string(out))
 	}
-	headCmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "rev-parse", "--verify", "-q", "HEAD")
+	headCmd := gitCommand(ctx, gitNoOptionalLocks, "rev-parse", "--verify", "-q", "HEAD")
 	headCmd.Dir = repoRoot
 	out, err := headCmd.Output()
 	if err != nil {
@@ -153,7 +152,7 @@ func resolveGitRev(ctx context.Context, repoRoot, rev string) (string, bool) {
 	if rev == "" || strings.HasPrefix(rev, "-") {
 		return "", false
 	}
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "rev-parse", "--verify", "-q", rev+"^{commit}") //nolint:gosec // G204: rev is the expected_head parameter; a dash-leading value is rejected above so it cannot become a git option, and rev-parse only reads it
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "rev-parse", "--verify", "-q", rev+"^{commit}") //nolint:gosec // G204: rev is the expected_head parameter; a dash-leading value is rejected above so it cannot become a git option, and rev-parse only reads it
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
