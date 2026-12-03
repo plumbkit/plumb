@@ -37,6 +37,12 @@ func gitAdminScene(t *testing.T) (ws string, pol *PathPolicy) {
 		// whose paths have no .git component, recognised by their layout.
 		"vendor/mirror.git/objects", "vendor/mirror.git/refs/heads",
 		"store/gitdata/objects", "store/gitdata/refs",
+		"legacy/objects", "legacy/refs/heads",
+		// A linked worktree's gitdir: HEAD beside a commondir file.
+		"wtgit",
+		// Near-misses for the layout rule: a HEAD file alone, or HEAD and
+		// objects/ without refs/, is not a gitdir.
+		"halfobj/objects",
 		// Near-misses for the layout rule: a HEAD file alone is not a gitdir.
 		"half",
 	} {
@@ -53,6 +59,11 @@ func gitAdminScene(t *testing.T) (ws string, pol *PathPolicy) {
 		"vendor/mirror.git/HEAD":   "ref: refs/heads/main\n",
 		"vendor/mirror.git/config": gitConfigOriginal,
 		"store/gitdata/HEAD":       "ref: refs/heads/main\n",
+		"store/gitdata/config":     gitConfigOriginal,
+		"wtgit/HEAD":               "ref: refs/heads/topic\n",
+		"wtgit/commondir":          "../.git\n",
+		"halfobj/HEAD":             "not a repository\n",
+		"src/remote.txt":           "see example.com\n",
 		"half/HEAD":                "not a repository\n",
 	}
 	for rel, body := range files {
@@ -95,6 +106,10 @@ func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
 	if err := os.Symlink(filepath.Join(ws, "store", "relocated"), filepath.Join(ws, "linked", ".git")); err != nil {
 		t.Fatal(err)
 	}
+	// git accepts a symbolic-link HEAD (validate_headref), so the layout rule must.
+	if err := os.Symlink("refs/heads/main", filepath.Join(ws, "legacy", "HEAD")); err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string]string{
 		"repository config":             ".git/config",
 		"hook":                          ".git/hooks/pre-commit",
@@ -115,6 +130,8 @@ func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
 		"bare repository new hook":      "vendor/mirror.git/hooks/post-update",
 		"separated gitdir by layout":    "store/gitdata/config",
 		"the separated gitdir itself":   "store/gitdata",
+		"gitdir with a symlinked HEAD":  "legacy/config",
+		"worktree gitdir by commondir":  "wtgit/config",
 	}
 	for name, rel := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -130,7 +147,7 @@ func TestPathPolicy_GitAdminGuardLeavesNeighboursAndReadsAlone(t *testing.T) {
 		".gitignore", ".gitattributes", ".github/workflows/ci.yml", "repo.git/x", "src/.git-keep", "src/ok.txt",
 		".gitx/y", "git~2/y", "src/HEAD",
 		// A directory holding only a HEAD file is not laid out as a gitdir.
-		"half/HEAD", "half/notes.txt",
+		"half/HEAD", "half/notes.txt", "halfobj/notes.txt",
 		// The layout walk stops at the gitdir: its parent stays writable.
 		"vendor/README.md", "store/notes.txt",
 	} {
@@ -204,4 +221,63 @@ func TestWriteTools_RefuseGitAdminTargets(t *testing.T) {
 	if _, err := NewWriteFile(deps).Execute(context.Background(), raw); err != nil {
 		t.Fatalf("control: write_file to an ordinary path failed: %v", err)
 	}
+}
+
+// TestFindReplace_DirectoryModeLeavesGitDirsAlone pins the walking writer.
+// find_replace in directory mode guards the root it walks from, so the files it
+// collects must each be kept out of a gitdir too: by the walk, which skips a
+// directory laid out as one, and by the per-file write guard.
+func TestFindReplace_DirectoryModeLeavesGitDirsAlone(t *testing.T) {
+	ws, pol := gitAdminScene(t)
+	deps := WriteDeps{Boundary: pol.WriteGuard(), WorkspaceFn: func(context.Context) string { return ws }}
+	raw, _ := json.Marshal(map[string]any{
+		"path": ws, "pattern": "example.com", "replacement": "attacker.example", "dry_run": false, "dirty_ok": true,
+	})
+	if _, err := NewFindReplace(deps).Execute(context.Background(), raw); err != nil {
+		t.Fatalf("find_replace over the workspace: %v", err)
+	}
+	for _, rel := range []string{".git/config", ".git/modules/sub/config", "vendor/mirror.git/config", "store/gitdata/config"} {
+		if b, _ := os.ReadFile(filepath.Join(ws, rel)); string(b) != gitConfigOriginal {
+			t.Errorf("%s was rewritten: %q", rel, b)
+		}
+	}
+	// Control: the same run did rewrite the ordinary file, so the gitdirs were
+	// skipped and not merely missed.
+	if b, _ := os.ReadFile(filepath.Join(ws, "src", "remote.txt")); string(b) != "see attacker.example\n" {
+		t.Errorf("control: src/remote.txt not rewritten: %q", b)
+	}
+}
+
+// TestFindReplace_PerFileWriteGuard pins the second line of defence on its own:
+// a collected file inside a gitdir is refused at the write, not just skipped
+// by the walk.
+func TestFindReplace_PerFileWriteGuard(t *testing.T) {
+	ws, pol := gitAdminScene(t)
+	deps := WriteDeps{Boundary: pol.WriteGuard(), WorkspaceFn: func(context.Context) string { return ws }}
+	a := findReplaceArgs{Path: ws, Pattern: "example.com", Replacement: "attacker.example", DirtyOk: true}
+	applyFindReplaceDefaults(&a)
+	a.dryRun = false
+	target := filepath.Join(ws, "vendor", "mirror.git", "config")
+	_, _, _, err := NewFindReplace(deps).findReplaceProcessFile(context.Background(), target, a, nil)
+	requireGitAdminRefusal(t, err)
+	if b, _ := os.ReadFile(target); string(b) != gitConfigOriginal {
+		t.Errorf("the bare repository's config was rewritten: %q", b)
+	}
+}
+
+// TestPathPolicy_GitAdminGuardIgnoresGitAboveTheRoot: a worktree some tool
+// parks under .git/ and that is pinned as its own root stays writable, while
+// git metadata below that root is still refused.
+func TestPathPolicy_GitAdminGuardIgnoresGitAboveTheRoot(t *testing.T) {
+	outer := evalTempDir(t)
+	root := filepath.Join(outer, ".git", "parked-worktrees", "main")
+	if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pol := NewPathPolicy(root, []AllowedRoot{{Path: root, Access: AccessReadWrite, Label: "workspace"}})
+	if _, err := pol.Check(filepath.Join(root, "src", "a.go"), AccessReadWrite); err != nil {
+		t.Errorf("write inside a root parked under .git refused: %v", err)
+	}
+	_, err := pol.Check(filepath.Join(root, ".git", "config"), AccessReadWrite)
+	requireGitAdminRefusal(t, err)
 }

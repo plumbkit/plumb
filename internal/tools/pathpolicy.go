@@ -132,8 +132,9 @@ func (p *PathPolicy) match(path string) (AllowedRoot, bool) {
 //   - A write was requested inside a git administrative directory, under a
 //     root that would otherwise admit it: returns GitAdminPathError. Living
 //     here rather than in each write tool is what makes it total: every
-//     write tool, and txlog's replay of an orphaned manifest, asks this one
-//     question before touching the filesystem.
+//     file a write tool touches, and txlog's replay of an orphaned manifest,
+//     is asked this one question before the filesystem is (find_replace's
+//     directory mode asks it per file, not just of the root it walks).
 func (p *PathPolicy) Check(path string, want Access) (AllowedRoot, error) {
 	if p == nil || path == "" {
 		return AllowedRoot{}, nil

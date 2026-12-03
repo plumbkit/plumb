@@ -372,11 +372,14 @@ repository's `.git` directory, `.git/modules/*`, a linked worktree's metadata,
 and the `.git` pointer file of a worktree or submodule — matched the way git
 matches its own paths (case-folded, HFS-ignorable code points dropped, NTFS
 trailing dots and spaces, alternate-data-stream suffixes and the `git~1` short
-name). They also refuse a write inside any directory laid out as a git
-directory (HEAD beside `objects/` and `refs/`) whatever it is called, which
-covers a bare repository or a separated gitdir in the workspace
-(`refuseGitAdminWrite`, applied in `PathPolicy.Check` so every write tool and
-the transaction-log replay inherit it). Before that refusal an agent did rewrite
+name), counted only below the root that admits the write. They also refuse a
+write inside any existing directory laid out as a git directory — HEAD beside a
+`commondir` file, or beside `objects/` and `refs/`, an approximation of git's
+`is_git_directory` — whatever it is called, which covers a bare repository or a
+separated gitdir in the workspace (`refuseGitAdminWrite`, applied in
+`PathPolicy.Check`, so every file a write tool touches and the transaction-log
+replay inherit it; `find_replace` in directory mode skips such directories and
+checks each file it writes). Before that refusal an agent did rewrite
 `url` and `pushurl` in `.git/config` through `edit_file`.
 
 Residual: a process outside plumb — the user, or an agent's own shell — can
@@ -385,6 +388,15 @@ plumb does not yet resolve and check the effective destination URL at push
 time. An agent with a shell can push from that shell anyway, so the check would
 protect plumb-only clients and would add transparency rather than a new
 boundary.
+
+Residual: the layout rule recognises a gitdir that already exists. An agent can
+still assemble one with plumb's file tools — config and hooks first, HEAD last,
+or split across two directories that each look ordinary — and git run inside it
+would honour that config. plumb's git tool does not run there (it resolves a
+work tree first and refuses a gitdir), so this reaches only git run by
+something else: a process outside plumb, or a command the user allows `run_task`
+or `run_command` to run. Giving every git child plumb starts
+`safe.bareRepository=explicit` is the planned hardening.
 
 Residual: git configuration can delegate to files outside the git directory,
 and those stay writable because they are ordinary workspace files. A
