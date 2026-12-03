@@ -10,13 +10,15 @@ at all, so no amount of server-side cleverness reaches it over MCP.
     plumb setup claude-code      # if plumb is not registered yet
     plumb hooks install claude-code
 
-That installs two hooks in `~/.claude/settings.json` — merging with whatever is
-already there, backing the file up first. `plumb hooks` reports what is
+That installs plumb's hooks in `~/.claude/settings.json` — merging with
+whatever is already there, backing the file up first: the two this note is about
+(`SessionStart`, `Stop`), the identity stamp (`PreToolUse`), and, unless given
+`--no-context`, the context-hint handlers. `plumb hooks` reports what is
 installed; `plumb hooks uninstall claude-code` takes them back out. The rest of
-this note is what they do and why, for anyone who needs to reason about the
+this note is what those two do and why, for anyone who needs to reason about the
 behaviour, tune it, or build the same thing for a client plumb does not cover.
 
-## What the installed hooks do
+## What the SessionStart and Stop hooks do
 
 **`SessionStart`** states this conversation's id, so the agent's first
 `session_start` can pass it as `session_id`. Without that linkage plumb knows a
