@@ -152,18 +152,58 @@ func TestRecord_ByteCapEvicts(t *testing.T) {
 	}
 }
 
-// Age-out after the retention window also counts as evicted.
+func noopObs(ws string, at time.Time) Observation {
+	o := obs(ws, "s1", "", at)
+	o.Outcome, o.Detail, o.EmittedBytes = OutcomeNoop, "no-seeds", 0
+	return o
+}
+
+// Age-out counts as evicted. A no-op leaves after Retention; an emitted hint
+// stays until EmittedRetention, so a measurement window longer than a week
+// still sees every hint it compares.
 func TestPrune_AgesOutAndCounts(t *testing.T) {
 	s, _ := openTest(t)
 	now := time.Now()
-	_ = s.Record(obs("/ws", "s1", "", now.Add(-Retention-time.Hour)))
-	_ = s.Record(obs("/ws", "s1", "", now))
+	for _, o := range []Observation{
+		noopObs("/ws", now.Add(-Retention-time.Hour)),              // gone
+		noopObs("/ws", now),                                        // kept
+		obs("/ws", "s1", "", now.Add(-Retention-time.Hour)),        // kept: emitted
+		obs("/ws", "s1", "", now.Add(-EmittedRetention-time.Hour)), // gone
+	} {
+		if err := s.Record(o); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := s.Prune(now); err != nil {
 		t.Fatal(err)
 	}
 	sum, _ := s.Summary("/ws")
-	if sum.Rows != 1 || sum.Evicted != 1 {
-		t.Fatalf("summary = %+v, want 1 row and 1 evicted", sum)
+	if sum.Rows != 2 || sum.Evicted != 2 || sum.ByOutcome[OutcomeEmitted] != 1 || sum.ByOutcome[OutcomeNoop] != 1 {
+		t.Fatalf("summary = %+v, want one emitted and one noop row kept, 2 evicted", sum)
+	}
+}
+
+// The caps evict every no-op before any emitted hint, oldest first within each.
+func TestRecord_CapsEvictNoopsBeforeEmittedHints(t *testing.T) {
+	s, _ := openTest(t)
+	base := time.Now().Add(-time.Hour)
+	if err := s.Record(obs("/ws", "s1", "", base)); err != nil { // the oldest row of all
+		t.Fatal(err)
+	}
+	for i := range MaxRowsPerWorkspace {
+		if err := s.Record(noopObs("/ws", base.Add(time.Duration(i+1)*time.Millisecond))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum, _ := s.Summary("/ws")
+	if sum.Rows != MaxRowsPerWorkspace || sum.Evicted != 1 || sum.ByOutcome[OutcomeEmitted] != 1 {
+		t.Fatalf("summary = %+v, want the emitted hint kept and one no-op evicted", sum)
+	}
+	rows, _ := s.recent("/ws", MaxRowsPerWorkspace)
+	for _, r := range rows {
+		if r.Outcome == OutcomeNoop && r.At.Equal(base.Add(time.Millisecond)) {
+			t.Error("the oldest no-op survived; a newer one was evicted instead")
+		}
 	}
 }
 

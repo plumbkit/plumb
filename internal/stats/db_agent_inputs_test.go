@@ -61,6 +61,25 @@ func agentInputsFixture(t *testing.T) (*DB, time.Time) {
 	// other: a connection another conversation holds.
 	declare("other", "conv-B", -time.Minute)
 	rec("other", "", "read_file", `{"conn":"other"}`, 45*time.Second)
+	// family: conv-A's connection that it shared with its own subagent (the
+	// Claude Code shape, PLAN-563). The subagent declared and stamped as
+	// conv-A/sub1; the conversation's later unstamped calls are still conv-A's.
+	declare("family", "conv-A", -time.Hour)
+	declare("family", "conv-A/sub1", -30*time.Minute)
+	rec("family", "conv-A/sub1", "read_file", `{"conn":"family-sub"}`, -20*time.Minute)
+	rec("family", "", "read_file", `{"conn":"family"}`, 46*time.Second)
+	// The subagent's own stamped call in the window is ITS evidence, never its
+	// parent's: only the connection's unstamped calls fall back to the parent.
+	rec("family", "conv-A/sub1", "read_file", `{"conn":"family-sub-in-window"}`, 44*time.Second)
+	// prefix-stranger: a stamp by conv-AB shares the prefix but is not a
+	// subagent of conv-A, so it withdraws the connection.
+	declare("prefix-stranger", "conv-A", -time.Minute)
+	rec("prefix-stranger", "conv-AB", "read_file", `{"conn":"prefix-stranger-AB"}`, -30*time.Second)
+	rec("prefix-stranger", "", "read_file", `{"conn":"prefix-stranger"}`, 47*time.Second)
+	// sub-only: only a subagent of conv-A declared; conv-A itself never did, so
+	// the unstamped calls are not the conversation's.
+	declare("sub-only", "conv-A/sub2", -time.Minute)
+	rec("sub-only", "", "read_file", `{"conn":"sub-only"}`, 48*time.Second)
 	// garbage: an unparseable session_start input cannot declare anyone, and it
 	// must not fail the whole query either.
 	declare("garbage", "conv-A", -time.Minute)
@@ -84,10 +103,22 @@ func TestInputsForAgent_CreditsTheConnectionTheAgentAloneDeclared(t *testing.T) 
 		`{"conn":"solo"}`,
 		`{"conn":"early"}`,
 		`{"conn":"stamped"}`,
+		`{"conn":"family"}`,
 		`{"conn":"solo-at-end"}`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("inputs credited to conv-A:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestInputsForAgent_SubagentKeepsItsOwnStampedRows(t *testing.T) {
+	db, hint := agentInputsFixture(t)
+	got, err := db.InputsForAgent("conv-A/sub1", hint, hint.Add(10*time.Minute), 50)
+	if err != nil {
+		t.Fatalf("InputsForAgent: %v", err)
+	}
+	if want := []string{`{"conn":"family-sub-in-window"}`}; !slices.Equal(got, want) {
+		t.Errorf("inputs credited to conv-A/sub1:\n got %q\nwant %q", got, want)
 	}
 }
 
