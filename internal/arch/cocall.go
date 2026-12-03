@@ -88,8 +88,8 @@ var CoCallRules = []CoCallRule{{
 		// Transaction-log internal bookkeeping.
 		"internal/tools/txlog.atomicWriteManifest": "write-ahead-log bookkeeping under .plumb/tx-log",
 		"internal/tools/txlog.Begin":               "write-ahead-log bookkeeping under .plumb/tx-log",
-		"internal/tools/txlog.Log.Commit":          "write-ahead-log bookkeeping under .plumb/tx-log",
-		"internal/tools/txlog.Log.Record":          "write-ahead-log bookkeeping under .plumb/tx-log",
+		"internal/tools/txlog.Log.commit":          "retires and cleans up the journal sidecar under .plumb/tx-log",
+		"internal/tools/txlog.Log.record":          "writes the internal preimage snapshot under .plumb/tx-log",
 		"internal/tools/txlog.Log.Rollback":        "write-ahead-log bookkeeping under .plumb/tx-log; transaction_apply records tx_rollback",
 		"internal/tools/txlog.ScanRecording":       "write-ahead-log bookkeeping under .plumb/tx-log; crash-recovery restores recorded via RestoreSink",
 

@@ -313,7 +313,7 @@ func TestTransaction_TxlogRolledBackOnValidationFailure(t *testing.T) {
 
 func TestTransaction_DiffGatedByShowWriteDiff(t *testing.T) {
 	run := func(showDiff bool) string {
-		dir := t.TempDir()
+		dir := transactionWorkspace(t)
 		a := filepath.Join(dir, "a.txt")
 		_ = os.WriteFile(a, []byte("hello A\n"), 0o644)
 		raw, _ := json.Marshal(map[string]any{

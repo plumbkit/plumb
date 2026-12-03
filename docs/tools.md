@@ -833,10 +833,19 @@ part nothing else in the transcript shows). Gated by
 `dirty_ok`.
 
 ### `transaction_apply`
-Multi-file atomic edits with rollback (up to 50 ops). Validates everything in
-memory, then writes under locks, rolling back on partial failure. The response
-lists each file with a per-file unified diff, gated by `[edits].show_write_diff`.
-**Inputs:** `operations` (array of `{file_path, edits, expected_mtime?}`), `dirty_ok`.
+Multi-file edits with verified rollback (up to 50 ops). Validates everything
+and saves recovery snapshots before writing under per-path locks. A failed
+write or diagnostic gate restores files that still hold this transaction's
+contents and reports files left untouched or unrecovered. Crash recovery
+uses the same content check for newly written journals. The response lists
+per-file unified diffs when `[edits].show_write_diff` is enabled.
+
+The workspace needs a `.plumb` directory (`plumb init`). Each preimage must
+fit the 10 MiB journal limit. Pass `allow_nondurable: true` to opt out of
+crash recovery explicitly. In-process rollback still checks for intervening
+changes. **Inputs:** `operations` (array of `{file_path, edits,
+expected_mtime?, expected_sha?}`), `dirty_ok`, `allow_nondurable`,
+`await_diagnostics`, `fail_on_new_errors`.
 
 ### `undo_edit`
 Revert plumb's most recent write to a file — the safe alternative to a whole-file

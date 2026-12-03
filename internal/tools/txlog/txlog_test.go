@@ -67,7 +67,9 @@ func TestHappyPath(t *testing.T) {
 	if err := os.WriteFile(target, []byte("after"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	l.Commit()
+	if err := l.Commit(); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := os.Stat(txDir); !os.IsNotExist(err) {
 		t.Error("tx-log dir should be gone after Commit")
@@ -198,7 +200,9 @@ func TestConcurrentTransactions(t *testing.T) {
 	if err := lb.Record(b, []byte("before"), 0o644); err != nil {
 		t.Fatalf("lb.Record: %v", err)
 	}
-	la.Commit()
+	if err := la.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	lb.Rollback()
 
 	// a was committed — its dir is gone, its content unchanged.
@@ -220,7 +224,11 @@ func TestRecord_LargeFileSkipsSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
 	}
-	defer l.Commit()
+	t.Cleanup(func() {
+		if err := l.Commit(); err != nil {
+			t.Error(err)
+		}
+	})
 
 	large := make([]byte, maxSnapSize+1)
 	if err := l.Record("/tmp/huge.go", large, 0o644); err != nil {
@@ -252,7 +260,9 @@ func TestNoOpLog(t *testing.T) {
 	if err := l.Record("/any/path", []byte("content"), 0o644); err != nil {
 		t.Errorf("no-op Record: %v", err)
 	}
-	l.Commit()   // must not panic
+	if err := l.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	l.Rollback() // must not panic
 }
 
