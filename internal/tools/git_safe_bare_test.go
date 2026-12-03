@@ -38,6 +38,15 @@ func TestWithSafeBareRepository(t *testing.T) {
 		},
 		{name: "malformed count is left for git to refuse", in: []string{"GIT_CONFIG_COUNT=two"}, same: true},
 		{name: "negative count is left for git to refuse", in: []string{"GIT_CONFIG_COUNT=-1"}, same: true},
+		{name: "trailing garbage is left for git to refuse", in: []string{"GIT_CONFIG_COUNT=1 "}, same: true},
+		{
+			name: "leading space is a count git accepts", in: []string{"GIT_CONFIG_COUNT= 1", "GIT_CONFIG_KEY_0=user.name", "GIT_CONFIG_VALUE_0=Me"},
+			want: map[string]string{"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_KEY_1": gitSafeBareKey},
+		},
+		{
+			name: "a plus sign is a count git accepts", in: []string{"GIT_CONFIG_COUNT=+1", "GIT_CONFIG_KEY_0=user.name", "GIT_CONFIG_VALUE_0=Me"},
+			want: map[string]string{"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_1": gitSafeBareKey},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := withSafeBareRepository(append([]string(nil), tc.in...))
@@ -56,6 +65,34 @@ func TestWithSafeBareRepository(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// parseGitConfigCount must accept exactly the counts git accepts, with the same
+// value: one git takes but the parser refuses leaves the setting out of a
+// working environment. git itself is the oracle, so the test cannot agree with
+// a wrong reading of strtol.
+func TestParseGitConfigCount_AgreesWithGit(t *testing.T) {
+	requireGit(t)
+	for _, v := range []string{"0", "1", "2", "01", " 1", "\t2", "\n1", "+1", " +2", "1 ", "1x", "x", " ", "+", "-1", "+-1", "0x1", "1.0"} {
+		cmd := exec.Command("git", "config", "--get", "plumb.probe")
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_COUNT="+v,
+			"GIT_CONFIG_KEY_0=plumb.probe", "GIT_CONFIG_VALUE_0=0",
+			"GIT_CONFIG_KEY_1=plumb.probe", "GIT_CONFIG_VALUE_1=1")
+		cmd.Dir = t.TempDir()
+		out, err := cmd.CombinedOutput()
+		gitOK := err == nil || !strings.Contains(string(out), "GIT_CONFIG_COUNT")
+		n, ok := parseGitConfigCount(v)
+		if ok != gitOK {
+			t.Errorf("count %q: parser ok=%v, git ok=%v (%s)", v, ok, gitOK, strings.TrimSpace(string(out)))
+			continue
+		}
+		// The probe key's last entry within the count tells which count git read.
+		if ok && n > 0 && n <= 2 {
+			if want := strconv.Itoa(n - 1); strings.TrimSpace(string(out)) != want {
+				t.Errorf("count %q: parser read %d, git read the probe as %q", v, n, strings.TrimSpace(string(out)))
+			}
+		}
 	}
 }
 

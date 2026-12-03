@@ -47,13 +47,14 @@ func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 // withSafeBareRepository appends safe.bareRepository=explicit to env as one
 // more GIT_CONFIG_* entry. It extends an existing GIT_CONFIG_COUNT rather than
 // replacing it, so config a user passes the same way survives. A count git
-// itself would reject ("bogus count") is left alone: git then refuses to run at
-// all, which is safer than any guess at what the user meant.
+// itself would reject ("bogus count", "too many entries") is left alone: git
+// then refuses to run at all, which is safer than any guess at what the user
+// meant.
 func withSafeBareRepository(env []string) []string {
 	n := 0
 	if v, ok := envValue(env, "GIT_CONFIG_COUNT"); ok && v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil || parsed < 0 {
+		parsed, ok := parseGitConfigCount(v)
+		if !ok {
 			return env
 		}
 		n = parsed
@@ -62,6 +63,21 @@ func withSafeBareRepository(env []string) []string {
 	env = withEnvVar(env, "GIT_CONFIG_KEY_"+idx, gitSafeBareKey)
 	env = withEnvVar(env, "GIT_CONFIG_VALUE_"+idx, gitSafeBareValue)
 	return withEnvVar(env, "GIT_CONFIG_COUNT", strconv.Itoa(n+1))
+}
+
+// parseGitConfigCount reads GIT_CONFIG_COUNT the way git does (strtol, base
+// 10): leading whitespace and a sign are accepted, anything after the digits
+// is not, and a negative count is refused. Reading it more strictly than git
+// would leave the setting out of an environment git itself accepts, which is
+// how " 1" or "+1" would get through.
+func parseGitConfigCount(v string) (int, bool) {
+	v = strings.TrimLeft(v, " \t\n\v\f\r")
+	digits := strings.TrimPrefix(v, "+")
+	if digits == "" || digits[0] < '0' || digits[0] > '9' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(digits)
+	return n, err == nil
 }
 
 // envValue returns the last value env gives name, the one a child would see.
