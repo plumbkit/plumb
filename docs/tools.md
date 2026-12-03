@@ -1135,8 +1135,8 @@ about the index.
 every recorded call, so for each Go function or method seed, and each top
 declaration of a file seed, the pack states its callers against the index rather
 than the walk: `callers of X: complete (every recorded call of X resolves): N in
-the index, M listed here` when no call of the name is left open, or `N in the
-index, M listed here; K unresolved call(s) of X may also be it: a.go:12
+the index, M found by the walk` when no call of the name is left open, or `N in the
+index, M found by the walk; K unresolved call(s) of X may also be it: a.go:12
 (receiver), …` naming the open calls that could be this declaration (a receiver
 whose type no declaration states, a bare name in the same package or in a file
 that dot-imports one, a name the calling function also declares in some block, a

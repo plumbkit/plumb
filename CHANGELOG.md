@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **Context hints no longer treat a background task's notification as a
   prompt.** Claude Code delivers a finished subagent's result, and the
   reminders it appends, as a user turn, and UserPromptSubmit hinted from the
