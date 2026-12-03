@@ -209,6 +209,12 @@ func findReplaceCollectFiles(ctx context.Context, a findReplaceArgs, guard Bound
 			return err
 		}
 		if d.IsDir() {
+			// The walk already skips .git itself (hidden). A bare repository or a
+			// separated gitdir has an ordinary name, so it is recognised by its
+			// layout instead: none of its files may be written (gitadmin_guard.go).
+			if path != a.Path && isGitDirLayout(path) {
+				return fs.SkipDir
+			}
 			if globPrefix != "" && path != a.Path {
 				rel, _ := filepath.Rel(a.Path, path)
 				if !dirCompatibleWithPrefix(filepath.ToSlash(rel), globPrefix) {
@@ -312,6 +318,12 @@ func applyFindReplace(data []byte, a findReplaceArgs, re *regexp.Regexp) (int, [
 func (t *findReplaceTool) findReplaceProcessFile(ctx context.Context, path string, a findReplaceArgs, re *regexp.Regexp) (int, []byte, []byte, error) {
 	if !t.deps.limiter(ctx).Allow() {
 		return 0, nil, nil, rateLimitError("find_replace", t.deps.limiter(ctx))
+	}
+	// Execute guarded only the root it walked from. Every file written must pass
+	// the write policy itself, which is what refuses one inside a git
+	// administrative directory the walk did not recognise.
+	if err := t.deps.checkBoundary(ctx, path); err != nil {
+		return 0, nil, nil, fmt.Errorf("find_replace: %w", err)
 	}
 	unlock := lockPath(path)
 	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) {

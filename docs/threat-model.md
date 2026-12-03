@@ -360,9 +360,60 @@ This is the abuse case plumb's design leans on most, because plumb cannot judge
 the model's intent. The defence is that **capability is bounded by
 configuration, not by the model's judgement**: shell execution is off by
 default; project-supplied commands need `plumb trust`; git tiers are separately
-gated and ad-hoc remotes are refused; writes stay inside the pinned workspace.
-A persuaded agent can do damage inside what the user already permitted — it
-cannot exceed it.
+gated and ad-hoc remotes are refused; writes stay inside the pinned workspace
+and never inside a git administrative directory. A persuaded agent can do
+damage inside what the user already permitted — it cannot exceed it.
+
+The last clause is load-bearing for the remote refusal. That guard reads the
+remote in argv, so it can only hold while the agent cannot change what a named
+remote resolves to. The git tool cannot (it refuses `config` and `remote`), and
+plumb's file tools refuse every write whose path has a `.git` component — the
+repository's `.git` directory, `.git/modules/*`, a linked worktree's metadata,
+and the `.git` pointer file of a worktree or submodule — matched the way git
+matches its own paths (case-folded, HFS-ignorable code points dropped, NTFS
+trailing dots and spaces, alternate-data-stream suffixes and the `git~1` short
+name), counted only below the root that admits the write. They also refuse a
+write inside any existing directory laid out as a git directory — HEAD beside a
+`commondir` file, or beside `objects/` and `refs/`, an approximation of git's
+`is_git_directory` — whatever it is called, which covers a bare repository or a
+separated gitdir in the workspace (`refuseGitAdminWrite`, applied in
+`PathPolicy.Check`, so every file a file tool writes and the transaction-log
+replay inherit it; `find_replace` in directory mode skips such directories and
+checks each file it writes). The memory tools and `agent_config` are the
+exception: they write plumb's own files under fixed names (`*.md` memories,
+`.plumb/config.toml`) and do not consult it. Before that refusal an agent did rewrite
+`url` and `pushurl` in `.git/config` through `edit_file`.
+
+Residual: a process outside plumb — the user, or an agent's own shell — can
+still point a named remote somewhere else, and plumb's next push follows it.
+plumb does not yet resolve and check the effective destination URL at push
+time. An agent with a shell can push from that shell anyway, so the check would
+protect plumb-only clients and would add transparency rather than a new
+boundary.
+
+Residual: the layout rule recognises a gitdir that already exists. An agent can
+still assemble one with plumb's file tools — config and hooks first, HEAD last,
+or split across two directories that each look ordinary — and git run inside it
+would honour that config. plumb's git tool does not run there (it resolves a
+work tree first and refuses a gitdir), so this reaches only git run by
+something else: a process outside plumb, or a command the user allows `run_task`
+or `run_command` to run. Giving every git child plumb starts
+`safe.bareRepository=explicit` is the planned hardening. Because every check
+is bounded by the admitting root, a root pinned inside a gitdir that has no
+repository above it (a bare repository's `hooks/`, where workspace detection
+falls back to the folder itself) is writable; looking above the root would
+instead refuse every worktree a tool parks under `.git/`.
+
+Residual: git configuration can delegate to files outside the git directory,
+and those stay writable because they are ordinary workspace files. A
+`core.hooksPath` pointing at a tracked directory (`.githooks/`, husky) makes its
+scripts run on the git tool's commits, and an `[include] path` naming a
+workspace file lets that file set a remote's URL. Both need the user to have
+configured the delegation first — plumb cannot (`config` is refused and so is a
+write inside `.git`) — and a tracked hooks directory is project code of the same
+trust class as the scripts `run_task` runs. Refusing writes there would break
+ordinary editing of those projects; the effective-URL check above is the
+mitigation that would close the include case.
 
 Residual: an agent *can* read any file inside the workspace and put its contents
 into a commit or a shared memory. plumb does not classify workspace content.
@@ -873,11 +924,13 @@ Tracked, not hidden. Each is real today.
    that *is* trusted, and the check would pass while the loaded content ran.
 
 9. **Writing a file inside the workspace is an execution primitive.** A3's
-   residual understates this: `.git/hooks/*` runs on the next commit,
-   `.plumb/config.toml` feeds the trust-gated surfaces above, and a project's
+   residual understates this: `.plumb/config.toml` feeds the trust-gated
+   surfaces above, and a project's
    own `Makefile`, `package.json` scripts, `conftest.py` or `.envrc` may execute
    through tooling the user runs by hand. plumb bounds *its own* capability; it
-   does not make the workspace inert.
+   does not make the workspace inert. (`.git/hooks/*` and `.git/config` were on
+   this list until plumb's file tools stopped writing inside `.git`; see A3. A
+   process outside plumb can still write them.)
 
 ## Out of scope
 
