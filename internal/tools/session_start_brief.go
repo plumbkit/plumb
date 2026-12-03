@@ -223,9 +223,13 @@ func briefMemoriesLine(ws string) string {
 // packet uses (writeUserMemoryList, formatPeerDigest) so a brief field never
 // grows unbounded with workspace size.
 func joinBriefNames(names []string) string {
-	if len(names) <= maxListedBriefNames {
+	return joinCappedNames(names, maxListedBriefNames)
+}
+
+// joinCappedNames joins the first limit names and counts the rest as "+N more".
+func joinCappedNames(names []string, limit int) string {
+	if len(names) <= limit {
 		return strings.Join(names, ", ")
 	}
-	shown := names[:maxListedBriefNames]
-	return fmt.Sprintf("%s, +%d more", strings.Join(shown, ", "), len(names)-maxListedBriefNames)
+	return fmt.Sprintf("%s, +%d more", strings.Join(names[:limit], ", "), len(names)-limit)
 }

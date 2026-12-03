@@ -221,7 +221,7 @@ func (t *SessionStart) writeKimiCodeGuidance(sb *strings.Builder) {
 		"natively gets you none of that. `write_file` and `transaction_apply` (one atomic " +
 		"multi-file change) sit on the same lane.\n\n")
 	if t.topologyActive() {
-		sb.WriteString("Start from the Map, not from a text search:\n\n")
+		sb.WriteString("When you know the concept but not the code, use the Map, not a text search:\n\n")
 		sb.WriteString("- **topology_affected** — THE post-change tool: which tests to run after an edit " +
 			"(dependency edges + co-location, recall-biased). No language server gives this.\n")
 		sb.WriteString("- **topology_search** — ranked symbol/file search across the index. Use it before grep.\n")
