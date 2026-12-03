@@ -37,6 +37,10 @@ type HostUptake struct {
 	Consumed     int
 	Unconsumed   int
 	Unattributed int
+	// RuleOnly is emitted hints that named no selector (a subagent start told
+	// only how to get context): there is nothing a later call could mention, so
+	// they are outside the proxy rather than unattributed.
+	RuleOnly int
 	// Agents counts distinct logical agents that were sent at least one hint.
 	Agents int
 }
@@ -71,6 +75,10 @@ func ComputeUptake(obs []Observation, since time.Time, calls CallInputs, window 
 		h.EmittedBytes += o.EmittedBytes
 		agent := externalOf(o.SessionID, o.AgentID)
 		agents[o.Host][agent] = true
+		if len(o.Emitted) == 0 {
+			h.RuleOnly++
+			continue
+		}
 		consumed, attributed, err := consumedBy(o, agent, calls, window, maxCalls)
 		if err != nil {
 			return Uptake{}, err

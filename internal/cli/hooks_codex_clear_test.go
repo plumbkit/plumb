@@ -100,7 +100,7 @@ func TestCodexStopHook_NeverAnnounces(t *testing.T) {
 // keys, and a payload carrying fields plumb does not read still decodes.
 func TestCodexHookInput_DecodesSourceFromTheWire(t *testing.T) {
 	var sent []string
-	payload := `{"session_id":"thr-NEW","cwd":"/repo","hook_event_name":"SessionStart","model":"gpt-x",` +
+	payload := `{"session_id":"thr-NEW","cwd":` + repoCWD(t) + `,"hook_event_name":"SessionStart","model":"gpt-x",` +
 		`"permission_mode":"default","source":"clear","transcript_path":null}`
 	var out bytes.Buffer
 	if err := runCodexHookIOWith(bytes.NewReader([]byte(payload)), &out, nil,
@@ -113,6 +113,18 @@ func TestCodexHookInput_DecodesSourceFromTheWire(t *testing.T) {
 	if want := codexLinkageJSON(t, "thr-NEW"); out.String() != want {
 		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
+}
+
+// repoCWD is a JSON-quoted working directory inside a plumb workspace: outside
+// one, SessionStart prints no linkage at all (PLAN-563).
+func repoCWD(t *testing.T) string {
+	t.Helper()
+	root, _ := hintWorkspace(t)
+	b, err := json.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // clearMarkingDaemon stands up a fake control socket that answers through the
@@ -136,7 +148,7 @@ func clearMarkingDaemon(t *testing.T) *clearMarkers {
 // clear payload on stdin leaves a marker in the daemon.
 func TestRunCodexHookIO_ClearReachesTheDaemon(t *testing.T) {
 	markers := clearMarkingDaemon(t)
-	payload := `{"session_id":"thr-NEW","cwd":"/repo","hook_event_name":"SessionStart","source":"clear"}`
+	payload := `{"session_id":"thr-NEW","cwd":` + repoCWD(t) + `,"hook_event_name":"SessionStart","source":"clear"}`
 	var out bytes.Buffer
 	if err := runCodexHookIO(bytes.NewReader([]byte(payload)), &out); err != nil {
 		t.Fatal(err)

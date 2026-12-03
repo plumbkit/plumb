@@ -27,6 +27,32 @@
   git metadata is unaffected. The refusal is classified `git_policy` and
   names the git tool as the way to change repository state.
 
+### Fixed
+
+- **Context hints no longer treat a background task's notification as a
+  prompt.** Claude Code delivers a finished subagent's result, and the
+  reminders it appends, as a user turn, and UserPromptSubmit hinted from the
+  code names quoted in it: the subagent's vocabulary reached the parent as if
+  the user had asked about it, often as a partial hint. A turn made only of
+  `<task-notification>` and `<system-reminder>` blocks now gets no hint and is
+  recorded as `noop:non-human-turn`; selectors come only from what a person
+  wrote. The same applies to Codex and omp.
+- **SessionStart stays silent outside anything plumb serves.** The hooks are
+  user-scoped, so every Claude Code, Codex, Qwen Code and omp session on the machine
+  was told its plumb linkage sentence. A session that starts outside both a
+  `.plumb` workspace and a git repository now gets nothing.
+- **The subagent start rule no longer presumes an edit.** It said "before
+  changing code" to read-only explorers too; it now says how to get context.
+- **`plumb hooks uptake` can attribute Claude Code hints.** A conversation's
+  later calls were unattributable once it had started a subagent: the
+  subagent's stamped calls marked the shared connection as somebody else's.
+  The conversation's own subagents no longer withdraw it. Hints that name
+  nothing (the subagent rule) are reported as their own `rule only` count
+  instead of as unattributed.
+- **The hint ledger keeps what an uptake measurement needs.** An emitted hint
+  is kept 30 days, every other row 7 days as before, and the per-workspace
+  caps evict other rows before any emitted hint.
+
 ## 0.28.0 (2026-11-19)
 
 ### Security

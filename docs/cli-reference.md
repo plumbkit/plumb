@@ -403,17 +403,24 @@ client's SessionStart handler also appends a hint after the linkage sentence.
 deprecated. A hint names code (selectors and locations, never source) when a
 prompt names files or symbols explicitly, after a resume or compaction, and when
 a subagent starts; it is capped at 1 KiB a turn and 8 KiB per agent, and never
-counts as reading a file. `hooks uninstall --only context` removes the two
-hint-only handlers. `plumb hooks
+counts as reading a file. A user turn that carries only client-generated text —
+a background task's `<task-notification>`, a `<system-reminder>` — is not a
+prompt: it gets no hint and is recorded as `noop:non-human-turn`, and selectors
+are lifted only from what a person wrote. `hooks uninstall --only context`
+removes the two hint-only handlers. `plumb hooks
 uptake` reports configured (handlers on disk), trusted (Codex's own approval
 record), invoked (the daemon's bounded hint ledger, by outcome and reason) and
 consumed (a later plumb call by the same agent named what the hint named: a
-proxy, and hints with no attributable later call are reported as unattributed).
-A call is the agent's when it carries the agent's identity, or when it comes
-from a connection that agent alone declared through `session_start` and that was
-never observed shared, which covers Codex and single-agent Claude Code sessions.
-An agent that never identifies itself on such a connection leaves no trace, so
-its calls count as the declaring agent's.
+proxy, and hints with no attributable later call are reported as unattributed;
+a hint that named nothing, such as the rule a starting subagent is told, is
+counted as rule only). A call is the agent's when it carries the agent's
+identity, or when it comes from a connection only that agent and its own
+subagents declared through `session_start` and stamped, which covers Codex and
+Claude Code sessions with or without subagents. An agent that never identifies
+itself on such a connection leaves no trace, so its calls count as the
+declaring agent's, and a subagent's unstamped call counts as its parent's. The
+ledger keeps an emitted hint 30 days and every other row 7 days, and its
+per-workspace caps evict other rows before emitted hints.
 
 Lifecycle hooks are the one place plumb can reach an agent between tool calls:
 at the start of a session, and at the end of a turn. Bare `plumb hooks` is
@@ -432,8 +439,10 @@ cannot reach.
 | `qwen` | `~/.qwen/settings.json` (the same file as the MCP registration; plumb edits only its own handlers) | `SessionStart` (timeout 5s), `Stop` (synchronous watcher, timeout 3630000 by default — the wake ceiling plus slack, written in Qwen's millisecond notation) and `PreToolUse` (matcher `mcp__plumb__.*`, timeout 5s) |
 | `omp` | `<agent dir>/extensions/plumb.ts` (`~/.omp/agent/extensions/plumb.ts` by default; the agent directory resolves as for `plumb setup omp`) | One generated extension module carrying `SessionStart` and `Stop`; each handler pipes one JSON document to `plumb hooks run-omp` with a 5s timeout |
 
-Every client gets the `SessionStart`/`Stop` pair. **`SessionStart`** states the
-client's own conversation ID as a fact, so the agent's first `session_start`
+Every client gets the `SessionStart`/`Stop` pair. The hooks are user-scoped,
+so they fire for every session on the machine; `SessionStart` prints nothing for
+a session that starts outside both a `.plumb` workspace and a git repository.
+**`SessionStart`** states the client's own conversation ID as a fact, so the agent's first `session_start`
 can pass it as `session_id` — the linkage that lets `plumb mail`, `leave_note`
 and the wake path address that exact session rather than guessing from a
 shared directory. **`Stop`** reports unread peer mail as a turn ends. Claude

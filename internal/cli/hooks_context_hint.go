@@ -34,6 +34,48 @@ func promptSelectors(prompt string) []string {
 	return tools.PromptSelectors(prompt, maxContextHintSelectors)
 }
 
+// harnessBlocks are the tags a client wraps around text it, not a person,
+// put into a user turn: a background task's completion notice, and a reminder
+// the client appended. Both reach UserPromptSubmit as if they were a prompt.
+var harnessBlocks = []string{"task-notification", "system-reminder"}
+
+// turnKindNonHuman marks a UserPromptSubmit whose text is only harness blocks:
+// nobody asked anything, so there is nothing to hint for.
+const turnKindNonHuman = "non-human"
+
+// promptTurn lifts selectors from what a person wrote in prompt, and names the
+// turn non-human when nobody wrote anything. A background task's result quotes
+// code names in backticks, and hinting from it puts the subagent's vocabulary
+// in front of the parent as if the user had asked about it.
+func promptTurn(prompt string) (selectors []string, kind string) {
+	human := stripHarnessBlocks(prompt)
+	if strings.TrimSpace(human) == "" && strings.TrimSpace(prompt) != "" {
+		return nil, turnKindNonHuman
+	}
+	return promptSelectors(human), ""
+}
+
+// stripHarnessBlocks removes every harness block from s. A block left open
+// runs to the end: an unterminated notice is still not the user's text.
+func stripHarnessBlocks(s string) string {
+	for _, tag := range harnessBlocks {
+		open, end := "<"+tag+">", "</"+tag+">"
+		for {
+			i := strings.Index(s, open)
+			if i < 0 {
+				break
+			}
+			j := strings.Index(s[i:], end)
+			if j < 0 {
+				s = s[:i]
+				break
+			}
+			s = s[:i] + s[i+j+len(end):]
+		}
+	}
+	return s
+}
+
 // claudeContextHintOutput is what Claude Code's hook prints for a context-hint
 // event.
 func claudeContextHintOutput(input claudeHookInput, ask func(contextHintRequest) string) string {
@@ -58,7 +100,7 @@ func claudeShapedContextHintOutput(input claudeHookInput, host string, ask func(
 		NamespaceToken: hookNamespaceToken(),
 	}
 	if input.Event == "UserPromptSubmit" {
-		req.Selectors = promptSelectors(input.Prompt)
+		req.Selectors, req.TurnKind = promptTurn(input.Prompt)
 	}
 	text := ask(req)
 	if text == "" || input.Event != "SubagentStart" {
@@ -119,7 +161,7 @@ func codexContextHintText(input codexHookInput, ask func(contextHintRequest) str
 		NamespaceToken: hookNamespaceToken(),
 	}
 	if input.Event == "UserPromptSubmit" {
-		req.Selectors = promptSelectors(input.Prompt)
+		req.Selectors, req.TurnKind = promptTurn(input.Prompt)
 	}
 	return ask(req)
 }

@@ -67,6 +67,10 @@ type contextHintRequest struct {
 	AgentID        string   `json:"agent_id,omitempty"`
 	TurnID         string   `json:"turn_id,omitempty"`
 	Selectors      []string `json:"selectors,omitempty"`
+	// TurnKind is turnKindNonHuman for a UserPromptSubmit that carried only
+	// harness text (a task notification, a system reminder); "" otherwise. The
+	// daemon records such a turn and hints nothing for it.
+	TurnKind string `json:"turn_kind,omitempty"`
 	// Workspace is the plumb workspace root the hook's working directory sits in
 	// (the .plumb marker walk the hook already gates on). It is consulted only for
 	// an identity no live connection knows yet, and only if the daemon already
@@ -88,7 +92,7 @@ type contextHintReply struct {
 
 // subagentRule is what a starting subagent is told when its parent has no
 // validated seeds to pass on: how to get context, not what the context is.
-const subagentRule = "Plumb: before changing code you start from known files or symbols, call context_for_task with them; use read_symbol for one body. Hints name code, never quote it.\n"
+const subagentRule = "Plumb: for context on files or symbols you already know, call context_for_task with them; use read_symbol for one body. Hints name code, never quote it.\n"
 
 const hintHeader = "Plumb context hint (selectors only; pull bodies with context_for_task or read_symbol):\n"
 
@@ -271,6 +275,9 @@ func (c *contextHintService) decide(ctx context.Context, req contextHintRequest,
 	root, refused := c.admit(req)
 	if refused != "" {
 		return noopHint(refused)
+	}
+	if req.Event == "UserPromptSubmit" && req.TurnKind == turnKindNonHuman {
+		return noopHint("non-human-turn")
 	}
 	seeds, ruleOnly, detail := c.seedsFor(req, root.Path)
 	d := c.compose(ctx, req, root, seeds, ruleOnly, detail)

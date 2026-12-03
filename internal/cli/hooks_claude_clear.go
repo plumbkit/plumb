@@ -18,6 +18,8 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -44,9 +46,38 @@ func runClaudeSessionStart(input claudeHookInput, notify func(conversationID str
 	if input.Source == sessionSourceClear && notify != nil {
 		notify(id)
 	}
+	if !sessionMayUsePlumb(input.CWD) {
+		return
+	}
 	// Plain stdout reaches the agent for this event, so the linkage sentence needs
 	// no JSON envelope.
 	fmt.Fprintln(stdout, sessionLinkageSentence(id, "conversation"))
+}
+
+// sessionMayUsePlumb reports whether a session starting in dir is worth the
+// linkage sentence. The hooks are user-scoped, so SessionStart fires for every
+// session on the machine; the sentence only helps where plumb serves: inside a
+// .plumb workspace, or inside a git repository, which plumb serves unmarked. An
+// empty dir (a client that sent none) keeps the sentence: not knowing where a
+// session runs is no evidence that it runs outside.
+func sessionMayUsePlumb(dir string) bool {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return true
+	}
+	if _, inside := plumbWorkspaceRoot(dir); inside {
+		return true
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true // a directory, or a worktree's or submodule's .git file
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // notifyConversationCleared sends conversation-cleared <id> to the daemon's control

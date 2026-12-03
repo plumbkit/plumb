@@ -211,8 +211,8 @@ func renderUptake(r uptakeReport) string {
 			h.Host, h.Invoked, h.ByOutcome[contexthints.OutcomeEmitted], h.EmittedBytes,
 			h.ByOutcome[contexthints.OutcomeNoop], h.ByOutcome[contexthints.OutcomeThrottled],
 			h.ByOutcome[contexthints.OutcomeError], h.Agents)
-		fmt.Fprintf(&b, "    consumed %d, not consumed %d, unattributed %d (proxy: a later plumb call by the same agent named it)\n",
-			h.Consumed, h.Unconsumed, h.Unattributed)
+		fmt.Fprintf(&b, "    consumed %d, not consumed %d, unattributed %d, rule only %d (proxy: a later plumb call by the same agent named it)\n",
+			h.Consumed, h.Unconsumed, h.Unattributed, h.RuleOnly)
 		keys := make([]string, 0, len(h.ByDetail))
 		for k := range h.ByDetail {
 			keys = append(keys, k)

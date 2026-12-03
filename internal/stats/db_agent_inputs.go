@@ -18,14 +18,21 @@ import (
 
 // agentInputsSQL selects the calls in (?1, ?2] that belong to agent ?3: its
 // stamped calls on any connection, plus the unstamped calls of a connection
-// the agent alone declared. "Alone" is what plumb can observe, and it fails
-// closed on three counts:
+// the agent's own family alone declared. The family is ?3 and its subagents
+// (`?3/<agent>`, the id Claude Code's identity hook stamps a subagent with): a
+// conversation that starts subagents shares its connection with them, and
+// before PLAN-563 that alone made every later unstamped call of the
+// conversation's own unattributable. "Alone" is what plumb can observe, and it
+// fails closed on three counts:
 //
 //   - every session_start on the connection declared a session_id (one that
 //     did not could be another agent arriving unannounced),
-//   - all of them declared the same one, and it is ?3,
-//   - the connection never recorded a stamped call (it was never observed
-//     shared).
+//   - ?3 declared, and every other declaration is one of ?3's subagents,
+//   - every stamped call on the connection is the family's.
+//
+// Inside the family the proxy can over-credit: a subagent's unstamped call
+// counts for its parent. The subagent works on the parent's behalf, and its
+// own hints are judged on its stamped calls.
 //
 // Each count looks at the connection's whole recorded life, not just the
 // window: a second declaration or a stamped call AFTER the window withdraws the
@@ -60,13 +67,15 @@ declared_by AS (
   SELECT session_id FROM starts
    GROUP BY session_id
   HAVING COUNT(*) = COUNT(declared)
-     AND COUNT(DISTINCT declared) = 1
-     AND MAX(declared) = ?3
+     AND SUM(declared = ?3) > 0
+     AND SUM(declared <> ?3 AND substr(declared, 1, length(?3) + 1) <> ?3 || '/') = 0
 ),
 held AS (
   SELECT b.session_id FROM declared_by b
    WHERE NOT EXISTS (SELECT 1 FROM tool_calls s
-                      WHERE s.session_id = b.session_id AND s.logical_agent <> '')
+                      WHERE s.session_id = b.session_id AND s.logical_agent <> ''
+                        AND s.logical_agent <> ?3
+                        AND substr(s.logical_agent, 1, length(?3) + 1) <> ?3 || '/')
 )
 SELECT c.input_json FROM tool_calls c
  WHERE c.called_at > ?1 AND c.called_at <= ?2
