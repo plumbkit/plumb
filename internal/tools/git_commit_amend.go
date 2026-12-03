@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 )
 
@@ -51,7 +50,7 @@ func checkCommitAmend(ctx context.Context, a gitToolArgs) error {
 // read-only way to ask, and --no-optional-locks keeps it from refreshing (and so
 // rewriting) the index on the way, exactly as the read tier does.
 func remoteRefsContainingHead(ctx context.Context, repoRoot string) []string {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks,
+	cmd := gitCommand(ctx, gitNoOptionalLocks,
 		"for-each-ref", "--contains", "HEAD", "--format=%(refname:short)", "refs/remotes/")
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()

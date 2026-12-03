@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"os/exec"
+	"context"
 	"path/filepath"
 	"strings"
 )
@@ -99,7 +99,7 @@ func gitProducedPaths(repoRoot string, changed map[string]int64) map[string]int6
 		// and literally (no glob in a file name can widen the match).
 		args = append(args, ":(literal,icase)"+filepath.ToSlash(rel))
 	}
-	cmd := exec.Command("git", args...)
+	cmd := gitCommand(context.Background(), args...)
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
