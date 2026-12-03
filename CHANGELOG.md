@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.28.1 (unreleased)
+
+### Security
+
+- **plumb's file tools no longer write inside a git administrative
+  directory.** `edit_file`, `write_file`, `find_replace`,
+  `transaction_apply`, `rename_file`, `copy_file`, `delete_file`,
+  `undo_edit` and the symbol-edit tools now refuse any path with a `.git`
+  component: the repository's `.git` directory, `.git/modules/*`, a linked
+  worktree's metadata, and the `.git` pointer file of a worktree or
+  submodule. Matching is case-folded and ignores HFS-ignorable code points,
+  as git's own path checks do, and it covers a symlink whose target lies
+  inside `.git`. Before this, an agent rewrote `url` and `pushurl` in
+  `.git/config` through `edit_file`. That steers the git tool's next push
+  around its refusal of ad-hoc remotes, and a hook written under
+  `.git/hooks` would run on its next commit. Reading git metadata is
+  unaffected. The refusal is classified `git_policy` and names the git tool
+  as the way to change repository state.
+
 ## 0.28.0 (2026-11-19)
 
 ### Security

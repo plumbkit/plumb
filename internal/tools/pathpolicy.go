@@ -124,11 +124,16 @@ func (p *PathPolicy) match(path string) (AllowedRoot, bool) {
 // provided that root grants at least want. A nil policy or empty path is
 // allowed (no-op), preserving unattached/test setups.
 //
-// Two distinct denials are possible:
+// Three distinct denials are possible:
 //   - Path falls under a known root, but that root is read-only and a write
 //     was requested: returns WorkspaceBoundaryError with ReadOnlyRoot set.
 //   - Path falls under no allowed root at all: returns the generic
 //     WorkspaceBoundaryError naming the primary workspace.
+//   - A write was requested inside a git administrative directory, under a
+//     root that would otherwise admit it: returns GitAdminPathError. Living
+//     here rather than in each write tool is what makes it total: every
+//     write tool, and txlog's replay of an orphaned manifest, asks this one
+//     question before touching the filesystem.
 func (p *PathPolicy) Check(path string, want Access) (AllowedRoot, error) {
 	if p == nil || path == "" {
 		return AllowedRoot{}, nil
@@ -141,6 +146,11 @@ func (p *PathPolicy) Check(path string, want Access) (AllowedRoot, error) {
 	}
 	r, ok := p.match(path)
 	if ok && r.Access >= want {
+		if want >= AccessReadWrite {
+			if err := refuseGitAdminWrite(path); err != nil {
+				return AllowedRoot{}, err
+			}
+		}
 		return r, nil
 	}
 	cleaned := cleanToolPath(path)

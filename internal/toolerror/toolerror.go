@@ -100,7 +100,9 @@ const (
 	// KindRateLimited is the per-session write-rate budget refusing an operation.
 	KindRateLimited Kind = "rate_limited"
 	// KindGitPolicy is plumb refusing a git operation by policy: a disabled
-	// tier, a missing confirmation, or a protected-branch/ad-hoc-remote guard.
+	// tier, a missing confirmation, or a protected-branch/ad-hoc-remote guard —
+	// and a file tool's write inside a git administrative directory, which would
+	// change repository state around the git tool.
 	KindGitPolicy Kind = "git_policy"
 	// KindGitCommandFailed is a git child process exiting non-zero. plumb
 	// permitted the operation; git itself declined. See the package doc for why

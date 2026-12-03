@@ -1,0 +1,167 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/toolerror"
+)
+
+// gitadmin_guard_test.go — the write lane must not write inside a git
+// administrative directory.
+//
+// The incident this pins: an agent rewrote url and pushurl in .git/config and
+// .git/modules/<name>/config through edit_file, which steers the git tool's
+// next push around its ad-hoc-remote refusal; a hook written under .git/hooks
+// would run on the git tool's next commit. Every assertion that a write was
+// refused also asserts WHY (GitAdminPathError), so a refusal from some other
+// guard cannot turn these green, and the controls prove the same deps do write
+// ordinary files and do read .git.
+
+const gitConfigOriginal = "[remote \"origin\"]\n\turl = git@example.com:owner/repo.git\n"
+
+// gitAdminScene builds a workspace with a .git directory holding a config, a
+// hook, a submodule config, a linked worktree's pointer file, and an ordinary
+// file beside them.
+func gitAdminScene(t *testing.T) (ws string, pol *PathPolicy) {
+	t.Helper()
+	ws = evalTempDir(t)
+	for _, dir := range []string{".git/hooks", ".git/modules/sub", "wt", "src"} {
+		if err := os.MkdirAll(filepath.Join(ws, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		".git/config":             gitConfigOriginal,
+		".git/hooks/pre-commit":   "#!/bin/sh\nexit 0\n",
+		".git/modules/sub/config": gitConfigOriginal,
+		"wt/.git":                 "gitdir: ../.git/worktrees/wt\n",
+		"src/ok.txt":              "ordinary\n",
+	}
+	for rel, body := range files {
+		if err := os.WriteFile(filepath.Join(ws, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pol = NewPathPolicy(ws, []AllowedRoot{{Path: ws, Access: AccessReadWrite, Label: "workspace"}})
+	return ws, pol
+}
+
+func requireGitAdminRefusal(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("a write inside a git administrative directory was admitted")
+	}
+	var gitErr GitAdminPathError
+	if !errors.As(err, &gitErr) {
+		t.Fatalf("refused for the wrong reason: want GitAdminPathError, got %T: %v", err, err)
+	}
+	if kind := toolerror.KindOf(err); kind != toolerror.KindGitPolicy {
+		t.Errorf("classified as %q, want %q", kind, toolerror.KindGitPolicy)
+	}
+}
+
+func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
+	ws, pol := gitAdminScene(t)
+	if err := os.Symlink(filepath.Join(ws, ".git"), filepath.Join(ws, "innocent")); err != nil {
+		t.Skipf("symlinks unsupported on this filesystem: %v", err)
+	}
+	cases := map[string]string{
+		"repository config":            ".git/config",
+		"hook":                         ".git/hooks/pre-commit",
+		"hook not yet created":         ".git/hooks/post-checkout",
+		"submodule config":             ".git/modules/sub/config",
+		"linked worktree metadata":     ".git/worktrees/wt/HEAD",
+		"worktree pointer file":        "wt/.git",
+		"the .git directory itself":    ".git",
+		"case-folded component":        ".GIT/config",
+		"HFS-ignorable code point":     ".g\u200cit/config",
+		"symlink whose target is .git": "innocent/config",
+	}
+	for name, rel := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := pol.Check(filepath.Join(ws, rel), AccessReadWrite)
+			requireGitAdminRefusal(t, err)
+		})
+	}
+}
+
+func TestPathPolicy_GitAdminGuardLeavesNeighboursAndReadsAlone(t *testing.T) {
+	ws, pol := gitAdminScene(t)
+	for _, rel := range []string{".gitignore", ".gitattributes", ".github/workflows/ci.yml", "repo.git/x", "src/.git-keep", "src/ok.txt"} {
+		if _, err := pol.Check(filepath.Join(ws, rel), AccessReadWrite); err != nil {
+			t.Errorf("write to %s refused: %v", rel, err)
+		}
+	}
+	// Reading git metadata stays legitimate: the guard is about what git runs next.
+	for _, rel := range []string{".git/config", ".git/hooks/pre-commit", "wt/.git"} {
+		if _, err := pol.Check(filepath.Join(ws, rel), AccessRead); err != nil {
+			t.Errorf("read of %s refused: %v", rel, err)
+		}
+	}
+}
+
+// TestWriteTools_RefuseGitAdminTargets drives every file-writing tool at
+// .git/config through the same deps the daemon wires, and checks the file is
+// untouched afterwards — a refusal reported after the write landed would pass
+// an error-only assertion.
+func TestWriteTools_RefuseGitAdminTargets(t *testing.T) {
+	ws, pol := gitAdminScene(t)
+	deps := WriteDeps{Boundary: pol.WriteGuard(), WorkspaceFn: func(context.Context) string { return ws }}
+	target := filepath.Join(ws, ".git", "config")
+	hook := filepath.Join(ws, ".git", "hooks", "pre-commit")
+	ordinary := filepath.Join(ws, "src", "ok.txt")
+	evil := "[remote \"origin\"]\n\turl = git@attacker.example:x/y.git\n"
+
+	type call struct {
+		tool mcp.Tool
+		args map[string]any
+	}
+	calls := map[string]call{
+		"write_file": {NewWriteFile(deps), map[string]any{"file_path": target, "content": evil}},
+		"edit_file": {NewEditFile(deps), map[string]any{"file_path": target, "edits": []map[string]any{
+			{"old_string": "example.com", "new_string": "attacker.example"},
+		}}},
+		"find_replace": {NewFindReplace(deps), map[string]any{
+			"path": target, "pattern": "example.com", "replacement": "attacker.example", "dry_run": false,
+		}},
+		"transaction_apply": {NewTransactionApply(deps), map[string]any{"operations": []map[string]any{
+			{"file_path": target, "edits": []map[string]any{{"old_string": "example.com", "new_string": "attacker.example"}}},
+		}}},
+		"rename_file into .git": {NewRenameFile(deps), map[string]any{"from": ordinary, "to": hook, "overwrite": true}},
+		"copy_file into .git":   {NewCopyFile(deps), map[string]any{"from": ordinary, "to": target, "overwrite": true}},
+		"delete_file":           {NewDeleteFile(deps), map[string]any{"file_path": hook}},
+		"undo_edit":             {NewUndoEdit(deps), map[string]any{"file_path": target}},
+	}
+	for name, c := range calls {
+		t.Run(name, func(t *testing.T) {
+			raw, err := json.Marshal(c.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = c.tool.Execute(context.Background(), raw)
+			requireGitAdminRefusal(t, err)
+			if b, _ := os.ReadFile(target); string(b) != gitConfigOriginal {
+				t.Errorf(".git/config was modified: %q", b)
+			}
+			if _, statErr := os.Stat(hook); statErr != nil {
+				t.Errorf("the hook was removed or replaced: %v", statErr)
+			}
+			if b, _ := os.ReadFile(ordinary); string(b) != "ordinary\n" {
+				t.Errorf("the ordinary source file changed: %q", b)
+			}
+		})
+	}
+
+	// Control: the same deps DO write an ordinary file, so the refusals above
+	// come from the git-admin guard and not from deps that refuse everything.
+	raw, _ := json.Marshal(map[string]any{"file_path": filepath.Join(ws, "src", "new.txt"), "content": "fine\n"})
+	if _, err := NewWriteFile(deps).Execute(context.Background(), raw); err != nil {
+		t.Fatalf("control: write_file to an ordinary path failed: %v", err)
+	}
+}

@@ -360,9 +360,27 @@ This is the abuse case plumb's design leans on most, because plumb cannot judge
 the model's intent. The defence is that **capability is bounded by
 configuration, not by the model's judgement**: shell execution is off by
 default; project-supplied commands need `plumb trust`; git tiers are separately
-gated and ad-hoc remotes are refused; writes stay inside the pinned workspace.
-A persuaded agent can do damage inside what the user already permitted — it
-cannot exceed it.
+gated and ad-hoc remotes are refused; writes stay inside the pinned workspace
+and never inside a git administrative directory. A persuaded agent can do
+damage inside what the user already permitted — it cannot exceed it.
+
+The last clause is load-bearing for the remote refusal. That guard reads the
+remote in argv, so it can only hold while the agent cannot change what a named
+remote resolves to. The git tool cannot (it refuses `config` and `remote`), and
+plumb's file tools refuse every write whose path has a `.git` component — the
+repository's `.git` directory, `.git/modules/*`, a linked worktree's metadata,
+and the `.git` pointer file of a worktree or submodule — matched case-folded and
+with HFS-ignorable code points dropped, as git matches its own paths
+(`refuseGitAdminWrite`, applied in `PathPolicy.Check` so every write tool and
+the transaction-log replay inherit it). Before that refusal an agent did rewrite
+`url` and `pushurl` in `.git/config` through `edit_file`.
+
+Residual: a process outside plumb — the user, or an agent's own shell — can
+still point a named remote somewhere else, and plumb's next push follows it.
+plumb does not yet resolve and check the effective destination URL at push
+time. An agent with a shell can push from that shell anyway, so the check would
+protect plumb-only clients and would add transparency rather than a new
+boundary.
 
 Residual: an agent *can* read any file inside the workspace and put its contents
 into a commit or a shared memory. plumb does not classify workspace content.
@@ -873,11 +891,13 @@ Tracked, not hidden. Each is real today.
    that *is* trusted, and the check would pass while the loaded content ran.
 
 9. **Writing a file inside the workspace is an execution primitive.** A3's
-   residual understates this: `.git/hooks/*` runs on the next commit,
-   `.plumb/config.toml` feeds the trust-gated surfaces above, and a project's
+   residual understates this: `.plumb/config.toml` feeds the trust-gated
+   surfaces above, and a project's
    own `Makefile`, `package.json` scripts, `conftest.py` or `.envrc` may execute
    through tooling the user runs by hand. plumb bounds *its own* capability; it
-   does not make the workspace inert.
+   does not make the workspace inert. (`.git/hooks/*` and `.git/config` were on
+   this list until plumb's file tools stopped writing inside `.git`; see A3. A
+   process outside plumb can still write them.)
 
 ## Out of scope
 
