@@ -31,17 +31,29 @@ const gitConfigOriginal = "[remote \"origin\"]\n\turl = git@example.com:owner/re
 func gitAdminScene(t *testing.T) (ws string, pol *PathPolicy) {
 	t.Helper()
 	ws = evalTempDir(t)
-	for _, dir := range []string{".git/hooks", ".git/modules/sub", "wt", "src"} {
+	for _, dir := range []string{
+		".git/hooks", ".git/modules/sub", "wt", "src",
+		// A bare repository and a separated gitdir: administrative directories
+		// whose paths have no .git component, recognised by their layout.
+		"vendor/mirror.git/objects", "vendor/mirror.git/refs/heads",
+		"store/gitdata/objects", "store/gitdata/refs",
+		// Near-misses for the layout rule: a HEAD file alone is not a gitdir.
+		"half",
+	} {
 		if err := os.MkdirAll(filepath.Join(ws, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	files := map[string]string{
-		".git/config":             gitConfigOriginal,
-		".git/hooks/pre-commit":   "#!/bin/sh\nexit 0\n",
-		".git/modules/sub/config": gitConfigOriginal,
-		"wt/.git":                 "gitdir: ../.git/worktrees/wt\n",
-		"src/ok.txt":              "ordinary\n",
+		".git/config":              gitConfigOriginal,
+		".git/hooks/pre-commit":    "#!/bin/sh\nexit 0\n",
+		".git/modules/sub/config":  gitConfigOriginal,
+		"wt/.git":                  "gitdir: ../.git/worktrees/wt\n",
+		"src/ok.txt":               "ordinary\n",
+		"vendor/mirror.git/HEAD":   "ref: refs/heads/main\n",
+		"vendor/mirror.git/config": gitConfigOriginal,
+		"store/gitdata/HEAD":       "ref: refs/heads/main\n",
+		"half/HEAD":                "not a repository\n",
 	}
 	for rel, body := range files {
 		if err := os.WriteFile(filepath.Join(ws, rel), []byte(body), 0o644); err != nil {
@@ -95,6 +107,14 @@ func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
 		"HFS-ignorable code point":      ".g\u200cit/config",
 		"symlink whose target is .git":  "innocent/config",
 		".git that is itself a symlink": "linked/.git/config",
+		"NTFS trailing dot":             ".git./config",
+		"NTFS trailing space":           ".git /config",
+		"NTFS alternate data stream":    ".git::$INDEX_ALLOCATION/config",
+		"NTFS 8.3 short name":           "GIT~1/config",
+		"bare repository config":        "vendor/mirror.git/config",
+		"bare repository new hook":      "vendor/mirror.git/hooks/post-update",
+		"separated gitdir by layout":    "store/gitdata/config",
+		"the separated gitdir itself":   "store/gitdata",
 	}
 	for name, rel := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -106,7 +126,14 @@ func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
 
 func TestPathPolicy_GitAdminGuardLeavesNeighboursAndReadsAlone(t *testing.T) {
 	ws, pol := gitAdminScene(t)
-	for _, rel := range []string{".gitignore", ".gitattributes", ".github/workflows/ci.yml", "repo.git/x", "src/.git-keep", "src/ok.txt"} {
+	for _, rel := range []string{
+		".gitignore", ".gitattributes", ".github/workflows/ci.yml", "repo.git/x", "src/.git-keep", "src/ok.txt",
+		".gitx/y", "git~2/y", "src/HEAD",
+		// A directory holding only a HEAD file is not laid out as a gitdir.
+		"half/HEAD", "half/notes.txt",
+		// The layout walk stops at the gitdir: its parent stays writable.
+		"vendor/README.md", "store/notes.txt",
+	} {
 		if _, err := pol.Check(filepath.Join(ws, rel), AccessReadWrite); err != nil {
 			t.Errorf("write to %s refused: %v", rel, err)
 		}

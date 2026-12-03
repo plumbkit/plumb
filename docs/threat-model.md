@@ -369,8 +369,12 @@ remote in argv, so it can only hold while the agent cannot change what a named
 remote resolves to. The git tool cannot (it refuses `config` and `remote`), and
 plumb's file tools refuse every write whose path has a `.git` component — the
 repository's `.git` directory, `.git/modules/*`, a linked worktree's metadata,
-and the `.git` pointer file of a worktree or submodule — matched case-folded and
-with HFS-ignorable code points dropped, as git matches its own paths
+and the `.git` pointer file of a worktree or submodule — matched the way git
+matches its own paths (case-folded, HFS-ignorable code points dropped, NTFS
+trailing dots and spaces, alternate-data-stream suffixes and the `git~1` short
+name). They also refuse a write inside any directory laid out as a git
+directory (HEAD beside `objects/` and `refs/`) whatever it is called, which
+covers a bare repository or a separated gitdir in the workspace
 (`refuseGitAdminWrite`, applied in `PathPolicy.Check` so every write tool and
 the transaction-log replay inherit it). Before that refusal an agent did rewrite
 `url` and `pushurl` in `.git/config` through `edit_file`.
@@ -381,6 +385,17 @@ plumb does not yet resolve and check the effective destination URL at push
 time. An agent with a shell can push from that shell anyway, so the check would
 protect plumb-only clients and would add transparency rather than a new
 boundary.
+
+Residual: git configuration can delegate to files outside the git directory,
+and those stay writable because they are ordinary workspace files. A
+`core.hooksPath` pointing at a tracked directory (`.githooks/`, husky) makes its
+scripts run on the git tool's commits, and an `[include] path` naming a
+workspace file lets that file set a remote's URL. Both need the user to have
+configured the delegation first — plumb cannot (`config` is refused and so is a
+write inside `.git`) — and a tracked hooks directory is project code of the same
+trust class as the scripts `run_task` runs. Refusing writes there would break
+ordinary editing of those projects; the effective-URL check above is the
+mitigation that would close the include case.
 
 Residual: an agent *can* read any file inside the workspace and put its contents
 into a commit or a shared memory. plumb does not classify workspace content.

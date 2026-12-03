@@ -10,9 +10,12 @@
   `undo_edit` and the symbol-edit tools now refuse any path with a `.git`
   component: the repository's `.git` directory, `.git/modules/*`, a linked
   worktree's metadata, and the `.git` pointer file of a worktree or
-  submodule. Matching is case-folded and ignores HFS-ignorable code points,
-  as git's own path checks do, and it covers a symlink whose target lies
-  inside `.git`. Before this, an agent rewrote `url` and `pushurl` in
+  submodule. Matching follows git's own path checks — case-folded,
+  HFS-ignorable code points dropped, NTFS trailing dots and spaces,
+  alternate-data-stream suffixes and the `git~1` short name — and covers a
+  symlink whose target lies inside `.git`. A directory laid out as a git
+  directory (a bare repository, a separated gitdir) is refused whatever it is
+  called. Before this, an agent rewrote `url` and `pushurl` in
   `.git/config` through `edit_file`. That steers the git tool's next push
   around its refusal of ad-hoc remotes, and a hook written under
   `.git/hooks` would run on its next commit. Reading git metadata is

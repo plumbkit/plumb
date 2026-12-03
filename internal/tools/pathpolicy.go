@@ -147,7 +147,7 @@ func (p *PathPolicy) Check(path string, want Access) (AllowedRoot, error) {
 	r, ok := p.match(path)
 	if ok && r.Access >= want {
 		if want >= AccessReadWrite {
-			if err := refuseGitAdminWrite(path); err != nil {
+			if err := refuseGitAdminWrite(path, r.Path); err != nil {
 				return AllowedRoot{}, err
 			}
 		}
