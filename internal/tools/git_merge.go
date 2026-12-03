@@ -1,9 +1,9 @@
 package tools
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/textfmt"
@@ -96,7 +96,7 @@ func mergeConflictHeadline(repoRoot, sub string, runErr error) string {
 // unmergedPaths lists the index's unmerged paths, or nil when they cannot be
 // read — a failure to enumerate them must not hide the ordinary report.
 func unmergedPaths(repoRoot string) []string {
-	cmd := exec.Command("git", gitNoOptionalLocks, "diff", "--name-only", "--diff-filter=U")
+	cmd := gitCommand(context.Background(), gitNoOptionalLocks, "diff", "--name-only", "--diff-filter=U")
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {

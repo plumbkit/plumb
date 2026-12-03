@@ -484,7 +484,7 @@ func formatGitOutput(sub, result string, windowed bool) string {
 
 // stagedSummary returns a description of what is currently in the index.
 func stagedSummary(ctx context.Context, repoRoot string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "diff", "--cached", "--name-status")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "diff", "--cached", "--name-status")
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
@@ -504,7 +504,7 @@ type gitCommitResult struct {
 }
 
 func resolveCommitInfo(ctx context.Context, repoRoot string) (gitCommitResult, error) {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "log", "-1", "--format=%H\t%s")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "log", "-1", "--format=%H\t%s")
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
@@ -558,7 +558,7 @@ func findGitRoot(path string) (string, error) {
 		dir = filepath.Dir(start)
 	}
 
-	out, err := exec.Command("git", gitNoOptionalLocks, "-C", dir, "rev-parse", "--show-toplevel").Output()
+	out, err := gitCommand(context.Background(), gitNoOptionalLocks, "-C", dir, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return "", fmt.Errorf("not a git repository: %s", dir)
 	}

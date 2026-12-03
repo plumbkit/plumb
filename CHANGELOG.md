@@ -26,6 +26,18 @@
   and a hook written under `.git/hooks` would run on its next commit. Reading
   git metadata is unaffected. The refusal is classified `git_policy` and
   names the git tool as the way to change repository state.
+- **No git child plumb starts discovers a bare repository on its own.** The
+  write guard above refuses a directory already laid out as a git directory,
+  but an agent could assemble one in the other order — its config first, with
+  a `core.fsmonitor`, textconv driver or `core.sshCommand`, and HEAD, objects
+  and refs last — and any git started inside it would run what that config
+  names. Every git child plumb starts (the git tool and its auxiliary queries,
+  `session_start`'s branch and log, the dirty-file guard, `minimal_diff_review`,
+  `mutation_test`) now runs with `safe.bareRepository=explicit`, appended to
+  any `GIT_CONFIG_COUNT` already set rather than replacing it. git refuses a
+  bare repository it would only have found from its working directory and
+  still opens one named with `--git-dir`; a repository's own config cannot
+  turn the setting off. git before 2.38 ignores it.
 
 ## 0.28.0 (2026-11-19)
 
