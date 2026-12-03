@@ -18,8 +18,13 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/config"
 )
 
 // clearNotifyBudget is how long the hook may spend telling the daemon: the dial and
@@ -44,9 +49,64 @@ func runClaudeSessionStart(input claudeHookInput, notify func(conversationID str
 	if input.Source == sessionSourceClear && notify != nil {
 		notify(id)
 	}
+	if !sessionMayUsePlumb(input.CWD) {
+		return
+	}
 	// Plain stdout reaches the agent for this event, so the linkage sentence needs
 	// no JSON envelope.
 	fmt.Fprintln(stdout, sessionLinkageSentence(id, "conversation"))
+}
+
+// sessionMayUsePlumb reports whether a session starting in dir is worth the
+// linkage sentence. The hooks are user-scoped, so SessionStart fires for every
+// session on the machine; the sentence only helps where plumb serves: inside a
+// .plumb workspace, a git repository, or a project with a language root marker
+// (go.mod, pyproject.toml, Cargo.toml, …), all of which plumb attaches to
+// without a .plumb marker. Weak markers (package.json, requirements.txt,
+// index.html) do not count: they are routinely dropped into directories that
+// are not projects. An empty dir (a client that sent none) keeps the sentence:
+// not knowing where a session runs is no evidence that it runs outside.
+func sessionMayUsePlumb(dir string) bool {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return true
+	}
+	markers := append([]string{".plumb", ".git"}, projectRootMarkers()...)
+	for {
+		for _, m := range markers {
+			if hasRootMarker(dir, m) {
+				return true
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
+// projectRootMarkers is every language server's strong root marker from the
+// compiled defaults: the cheap, config-free version of plumb's own workspace
+// detection, which is what a hook that must answer in milliseconds can afford.
+func projectRootMarkers() []string {
+	var out []string
+	for _, l := range config.Defaults().LSP {
+		out = append(out, l.RootMarkers...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// hasRootMarker reports whether dir holds marker: a name (a directory, a file,
+// or a worktree's or submodule's .git file), or a glob such as *.xcodeproj.
+func hasRootMarker(dir, marker string) bool {
+	if strings.ContainsAny(marker, "*?[") {
+		matches, _ := filepath.Glob(filepath.Join(dir, marker))
+		return len(matches) > 0
+	}
+	_, err := os.Lstat(filepath.Join(dir, marker))
+	return err == nil
 }
 
 // notifyConversationCleared sends conversation-cleared <id> to the daemon's control
