@@ -377,9 +377,11 @@ write inside any existing directory laid out as a git directory — HEAD beside 
 `commondir` file, or beside `objects/` and `refs/`, an approximation of git's
 `is_git_directory` — whatever it is called, which covers a bare repository or a
 separated gitdir in the workspace (`refuseGitAdminWrite`, applied in
-`PathPolicy.Check`, so every file a write tool touches and the transaction-log
+`PathPolicy.Check`, so every file a file tool writes and the transaction-log
 replay inherit it; `find_replace` in directory mode skips such directories and
-checks each file it writes). Before that refusal an agent did rewrite
+checks each file it writes). The memory tools and `agent_config` are the
+exception: they write plumb's own files under fixed names (`*.md` memories,
+`.plumb/config.toml`) and do not consult it. Before that refusal an agent did rewrite
 `url` and `pushurl` in `.git/config` through `edit_file`.
 
 Residual: a process outside plumb — the user, or an agent's own shell — can
@@ -396,7 +398,11 @@ would honour that config. plumb's git tool does not run there (it resolves a
 work tree first and refuses a gitdir), so this reaches only git run by
 something else: a process outside plumb, or a command the user allows `run_task`
 or `run_command` to run. Giving every git child plumb starts
-`safe.bareRepository=explicit` is the planned hardening.
+`safe.bareRepository=explicit` is the planned hardening. Because every check
+is bounded by the admitting root, a root pinned inside a gitdir that has no
+repository above it (a bare repository's `hooks/`, where workspace detection
+falls back to the folder itself) is writable; looking above the root would
+instead refuse every worktree a tool parks under `.git/`.
 
 Residual: git configuration can delegate to files outside the git directory,
 and those stay writable because they are ordinary workspace files. A

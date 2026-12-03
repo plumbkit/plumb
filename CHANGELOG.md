@@ -20,12 +20,12 @@
   `find_replace` over a directory skips such directories and checks every
   file it writes, not only the directory it walks. Only the part of a path
   below the admitting root is examined, so a worktree some tool parks under
-  `.git/` stays writable when it is pinned as its own root. Before this, an agent rewrote `url` and `pushurl` in
-  `.git/config` through `edit_file`. That steers the git tool's next push
-  around its refusal of ad-hoc remotes, and a hook written under
-  `.git/hooks` would run on its next commit. Reading git metadata is
-  unaffected. The refusal is classified `git_policy` and names the git tool
-  as the way to change repository state.
+  `.git/` stays writable when it is pinned as its own root. Before this, an
+  agent rewrote `url` and `pushurl` in `.git/config` through `edit_file`.
+  That steers the git tool's next push around its refusal of ad-hoc remotes,
+  and a hook written under `.git/hooks` would run on its next commit. Reading
+  git metadata is unaffected. The refusal is classified `git_policy` and
+  names the git tool as the way to change repository state.
 
 ## 0.28.0 (2026-11-19)
 
