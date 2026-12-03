@@ -16,4 +16,12 @@ type ContextConfig struct {
 	// hook still runs and the daemon records each request as noop(off), so the
 	// switch is measurable rather than indistinguishable from an outage.
 	Hints bool `toml:"hints"`
+	// HoldoutPercent is the share of sessions, 0 to 100, whose hints are
+	// composed and charged as usual but never sent, recorded as withheld: the
+	// control arm `plumb hooks uptake` compares follow-through against. A
+	// session's arm is fixed by its id, so its subagents share it. Default 0.
+	HoldoutPercent int `toml:"holdout_percent"`
 }
+
+// MaxHoldoutPercent bounds [context] holdout_percent: a percentage.
+const MaxHoldoutPercent = 100

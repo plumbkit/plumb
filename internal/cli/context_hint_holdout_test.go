@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/contexthints"
+)
+
+func TestInHoldout(t *testing.T) {
+	if inHoldout("", "conv-1", 0) || inHoldout("", "conv-1", -5) {
+		t.Error("a 0 or negative holdout held a session out")
+	}
+	if !inHoldout("", "conv-1", 100) || !inHoldout("", "conv-1", 250) {
+		t.Error("a holdout of 100 or more let a session through")
+	}
+	if inHoldout("", "", 100) {
+		t.Error("a session with no id was held out; it could never be compared")
+	}
+	held := 0
+	for i := range 2000 {
+		id := fmt.Sprintf("conv-%d", i)
+		a := inHoldout("", id, 50)
+		if a != inHoldout("", id, 50) {
+			t.Fatalf("%s changed arm between two calls", id)
+		}
+		if a {
+			held++
+		}
+	}
+	// 2000 draws at p=0.5: sd ≈ 22, so ±150 is about 7 sd.
+	if held < 850 || held > 1150 {
+		t.Errorf("50%% holdout held out %d of 2000 sessions", held)
+	}
+	differs := false
+	for i := range 64 {
+		id := fmt.Sprintf("conv-%d", i)
+		if inHoldout("ns-a", id, 50) != inHoldout("ns-b", id, 50) {
+			differs = true
+			break
+		}
+	}
+	if !differs {
+		t.Error("the namespace never changed a session's arm: it is not part of the hash")
+	}
+}
+
+// The two arms differ ONLY in whether the text is sent. The same request
+// sequence, run once with nothing held out and once with everything held out,
+// must give the same outcomes step for step (emitted in one, withheld in the
+// other), throttling included: a withheld hint spends the allowance exactly
+// as an emitted one does, so neither arm gets more hint traffic or a later
+// throttle than the other.
+func TestContextHint_HoldoutArmsAreChargedIdentically(t *testing.T) {
+	run := func(percent int) ([]contexthints.Outcome, []contextHintReply, []contexthints.Observation) {
+		f := newHintFixture(t)
+		root := hintRepo(t, "a.go")
+		f.roots["conv-1"] = root
+		f.roots["conv-1/sub-1"] = root
+		f.svc.holdout = func() int { return percent }
+		const steps = 200
+		outcomes := make([]contexthints.Outcome, 0, steps)
+		replies := make([]contextHintReply, 0, steps)
+		for i := range steps {
+			req := prompt("conv-1", fmt.Sprintf("Pkg.Func%03d", i))
+			if i%7 == 3 {
+				req.AgentID = "sub-1" // a subagent shares its conversation's arm
+			}
+			r := f.svc.serve(context.Background(), req)
+			outcomes = append(outcomes, r.Outcome)
+			replies = append(replies, r)
+		}
+		rows, err := f.ledger.Since(time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return outcomes, replies, rows
+	}
+	sent, _, _ := run(0)
+	held, heldReplies, heldRows := run(100)
+
+	if !slices.Contains(sent, contexthints.OutcomeThrottled) {
+		t.Fatal("control: the sequence never reached the allowance, so it cannot show that both arms throttle alike")
+	}
+	if !slices.Contains(sent, contexthints.OutcomeEmitted) {
+		t.Fatal("control: nothing was emitted with no holdout")
+	}
+	for i := range sent {
+		want := sent[i]
+		if want == contexthints.OutcomeEmitted {
+			want = contexthints.OutcomeWithheld
+		}
+		if held[i] != want {
+			t.Fatalf("step %d: held-out arm gave %s, the sent arm %s; the arms must differ only in emitted/withheld", i, held[i], sent[i])
+		}
+		if heldReplies[i].Text != "" {
+			t.Fatalf("step %d: a held-out session was sent text %q", i, heldReplies[i].Text)
+		}
+	}
+
+	var withheld int
+	for _, o := range heldRows {
+		if o.Outcome != contexthints.OutcomeWithheld {
+			continue
+		}
+		withheld++
+		if len(o.Emitted) != 1 || o.EmittedBytes != 0 {
+			t.Fatalf("withheld row = %+v: want the one would-be selector and no emitted bytes", o)
+		}
+	}
+	if withheld == 0 {
+		t.Fatal("no withheld row was recorded")
+	}
+	first := heldRows[0]
+	if !reflect.DeepEqual(first.Emitted, []string{"Pkg.Func000"}) {
+		t.Errorf("first withheld row names %q, want the selector the hint would have named", first.Emitted)
+	}
+}
+
+// No holdout configured (nil, as every caller but the daemon passes) never
+// withholds.
+func TestContextHint_NoHoldoutConfiguredEmits(t *testing.T) {
+	f := newHintFixture(t)
+	f.roots["conv-1"] = hintRepo(t, "a.go")
+	if r := f.svc.serve(context.Background(), prompt("conv-1", "Pkg.Func")); r.Outcome != contexthints.OutcomeEmitted || r.Text == "" {
+		t.Fatalf("reply = %+v, want an emitted hint with no holdout configured", r)
+	}
+}

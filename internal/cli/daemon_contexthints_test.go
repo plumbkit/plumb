@@ -24,7 +24,7 @@ func TestStartContextHints_LedgerOpensOnlyOnceHintsAreOn(t *testing.T) {
 	on := false
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	handler, closeLedger := startContextHints(ctx, newConnRegistry(), nil, func() bool { return on })
+	handler, closeLedger := startContextHints(ctx, newConnRegistry(), nil, func() bool { return on }, nil)
 	defer closeLedger()
 	req := contextHintRequest{Host: "claude-code", Event: "UserPromptSubmit", SessionID: "c"}
 
@@ -60,7 +60,7 @@ func TestStartContextHints_FirstPromptReachesAServedWorkspace(t *testing.T) {
 	registry.add("a", connHandle{workspace: func() string { return root }})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	handler, closeLedger := startContextHints(ctx, registry, &fakeHinter{}, func() bool { return true })
+	handler, closeLedger := startContextHints(ctx, registry, &fakeHinter{}, func() bool { return true }, nil)
 	defer closeLedger()
 
 	req := prompt("fresh", "Total")

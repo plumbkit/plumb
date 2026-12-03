@@ -290,7 +290,8 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 
 	// --- Context. The daemon answers every advisory context hint from the global
 	// config, so a project's value has no reader.
-	"context.hints": ClassInert,
+	"context.hints":           ClassInert,
+	"context.holdout_percent": ClassInert,
 
 	// --- Collab. The four switches below each open a cross-agent CHANNEL, and a
 	// channel a cloned repository can open is a channel it can use: a payload
