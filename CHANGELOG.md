@@ -70,6 +70,17 @@
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
 
+### Added
+
+- **A holdout arm for context hints, so their effect can be measured.**
+  `[context] holdout_percent` (0-100, default 0) picks that share of
+  sessions, fixed by session id and shared with their subagents, whose hints
+  are composed and charged exactly as usual but never sent. The ledger
+  records each as `withheld`, with the selectors it would have named, and
+  keeps it as long as an emitted hint. `plumb hooks uptake` prints a
+  `holdout:` line beside the consumed count: how often an agent named that
+  code without being told, the baseline the consumed count must beat.
+
 ## 0.28.0 (2026-11-19)
 
 ### Security

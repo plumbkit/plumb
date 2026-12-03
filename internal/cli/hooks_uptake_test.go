@@ -58,15 +58,17 @@ func TestRenderUptake(t *testing.T) {
 		Since:   time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC),
 		Clients: []uptakeClient{{Client: "claude-code", Configured: "2/2"}, {Client: "codex", Configured: "0/2", Trusted: "0/2 (approval recorded; hash not re-verified)"}},
 		Hosts: []contexthints.HostUptake{{
-			Host: "claude-code", Invoked: 5, EmittedBytes: 220, Consumed: 2, Unconsumed: 1, Agents: 3,
-			ByOutcome: map[contexthints.Outcome]int{contexthints.OutcomeEmitted: 3, contexthints.OutcomeNoop: 1, contexthints.OutcomeThrottled: 1},
-			ByDetail:  map[string]int{"noop:no-seeds": 1, "throttled:budget": 1},
+			Host: "claude-code", Invoked: 5, EmittedBytes: 220, Agents: 3,
+			FollowThrough: contexthints.FollowThrough{Consumed: 2, Unconsumed: 1},
+			Withheld:      contexthints.FollowThrough{Consumed: 1, Unconsumed: 3},
+			ByOutcome:     map[contexthints.Outcome]int{contexthints.OutcomeEmitted: 3, contexthints.OutcomeWithheld: 4, contexthints.OutcomeNoop: 1, contexthints.OutcomeThrottled: 1},
+			ByDetail:      map[string]int{"noop:no-seeds": 1, "throttled:budget": 1},
 		}},
 		Evicted: 7,
 	})
 	for _, want := range []string{
 		"claude-code  configured 2/2", "trusted 0/2", "5 invoked, 3 emitted (220 B)",
-		"consumed 2, not consumed 1, unattributed 0", "noop:no-seeds", "7 older observation(s) were evicted",
+		"consumed 2, not consumed 1, unattributed 0", "holdout: 4 withheld; named anyway 1, not named 3", "noop:no-seeds", "7 older observation(s) were evicted",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)
