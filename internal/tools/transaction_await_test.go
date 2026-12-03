@@ -66,14 +66,18 @@ type txEnv struct {
 	deps  WriteDeps
 }
 
-func newTxEnv(t *testing.T) *txEnv {
+func transactionWorkspace(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	// txlog.Begin degrades to a no-op without a .plumb marker, which would make
-	// every commit-timing probe below vacuously "committed".
-	if err := os.MkdirAll(filepath.Join(dir, ".plumb"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, ".plumb"), 0o700); err != nil {
 		t.Fatalf("seed .plumb: %v", err)
 	}
+	return dir
+}
+
+func newTxEnv(t *testing.T) *txEnv {
+	t.Helper()
+	dir := transactionWorkspace(t)
 	e := &txEnv{dir: dir, diag: newTxDiagStub()}
 	for _, name := range []string{"a.go", "b.go"} {
 		p := filepath.Join(dir, name)

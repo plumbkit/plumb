@@ -27,6 +27,15 @@
   git metadata is unaffected. The refusal is classified `git_policy` and
   names the git tool as the way to change repository state.
 
+### Changed
+
+- **`transaction_apply` requires crash recovery by default.** The tool journals
+  every preimage before writing. Rollback preserves intervening changes and
+  reports each skipped or failed restore. Completed journals are retired before
+  cleanup, so a cleanup failure cannot undo a committed transaction on restart.
+  Unmarked workspaces and transactions beyond the snapshot limit require the
+  explicit `allow_nondurable` option.
+
 ## 0.28.0 (2026-11-19)
 
 ### Security

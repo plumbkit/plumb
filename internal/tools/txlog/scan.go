@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -62,13 +63,21 @@ func ScanRecording(workspace string, liveCutoff time.Time, guard PathGuard, sink
 			continue
 		}
 		dir := filepath.Join(logDir, e.Name())
+		if strings.HasSuffix(e.Name(), closedSuffix) {
+			if err := os.RemoveAll(dir); err != nil {
+				slog.Warn("txlog: retired journal cleanup failed", "dir", dir, "err", err)
+			}
+			continue
+		}
 		if startedAt, ok := manifestStartedAt(dir); ok && !startedAt.Before(liveCutoff) {
 			// Created by the current daemon run: a live or just-committed
 			// transaction owns it. Never roll it back from here.
 			continue
 		}
 		slog.Warn("txlog: orphaned transaction log found — rolling back", "txid", e.Name(), "workspace", workspace)
-		replayOrphan(dir, guard, sink)
+		if !replayOrphan(dir, guard, sink) {
+			continue
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			slog.Error("txlog: failed to remove orphaned log after rollback", "dir", dir, "err", err)
 		}
@@ -121,18 +130,19 @@ const replayPerm os.FileMode = 0o600
 
 // replayOrphan restores the snapshotted files named by the manifest left in dir,
 // admitting only paths guard allows.
-func replayOrphan(dir string, guard PathGuard, sink RestoreSink) {
+func replayOrphan(dir string, guard PathGuard, sink RestoreSink) bool {
 	manifestPath := filepath.Join(dir, "manifest.json")
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		slog.Error("txlog: cannot read manifest", "path", manifestPath, "err", err)
-		return
+		return true
 	}
 	var m txManifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		slog.Error("txlog: cannot parse manifest", "path", manifestPath, "err", err)
-		return
+		return true
 	}
+	complete := true
 	for _, op := range m.Ops {
 		if err := admitReplayPath(op.Path, guard); err != nil {
 			slog.Error("txlog: replay REFUSED — manifest names a path this session may not write",
@@ -146,6 +156,9 @@ func replayOrphan(dir string, guard PathGuard, sink RestoreSink) {
 			continue
 		}
 		if target != op.Path {
+			if op.AfterSHA != "" {
+				continue // the canonical target changed after this write was prepared
+			}
 			if err := admitReplayPath(target, guard); err != nil {
 				slog.Error("txlog: replay REFUSED — manifest path is a symlink resolving outside the session's roots",
 					"path", op.Path, "target", target, "manifest", manifestPath, "err", err)
@@ -162,8 +175,11 @@ func replayOrphan(dir string, guard PathGuard, sink RestoreSink) {
 				"snap", snapshotPath(dir, op.N), "manifest", manifestPath, "err", err)
 			continue
 		}
-		restoreOp(dir, op, replayPerm, target, sink, m.CallID)
+		if !restoreOp(dir, op, replayPerm, target, sink, m.CallID) {
+			complete = false
+		}
 	}
+	return complete
 }
 
 // replayTarget returns the file a write to path would actually modify, so the

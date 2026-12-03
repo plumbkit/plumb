@@ -22,6 +22,10 @@ import (
 var transactionApplySchema = json.RawMessage(`{
   "type": "object",
   "properties": {
+    "allow_nondurable": {
+      "type": "boolean",
+      "description": "Disable crash recovery (default false)."
+    },
     "dirty_ok": {
       "type": "boolean",
       "description": "Allow files with uncommitted git changes (default false: refused)."
@@ -32,7 +36,7 @@ var transactionApplySchema = json.RawMessage(`{
     },
     "fail_on_new_errors": {
       "type": "boolean",
-      "description": "Roll the WHOLE transaction back if any written file is CONFIRMED to have new errors; unconfirmed checks and warnings never roll back. Implies await_diagnostics."
+      "description": "Roll back on confirmed new errors. Implies await_diagnostics."
     },
     "operations": {
       "type": "array",
@@ -85,8 +89,8 @@ var transactionApplySchema = json.RawMessage(`{
 //  2. Snapshot every target's content + mtime; validate every edit in memory.
 //     If any edit fails (old_string missing/ambiguous, expected_mtime mismatch),
 //     no writes happen.
-//  3. Apply writes via safeWrite. If any write fails partway, the
-//     already-written files are restored to their pre-transaction content.
+//  3. Journal each preimage, then apply writes. On failure, restore only
+//     files still holding what this transaction wrote.
 //  4. notifyLSP + invalidateCache per file on success.
 //
 // Concurrency: per-path locks serialise with concurrent write_file / edit_file
@@ -94,18 +98,20 @@ var transactionApplySchema = json.RawMessage(`{
 // all locks for its duration — keep transactions small.
 //
 // Limits: up to 50 operations per call. Rate limit applies once per operation.
-type TransactionApply struct{ deps WriteDeps }
+type TransactionApply struct {
+	deps  WriteDeps
+	write func(string, []byte, os.FileMode) (writeResult, error)
+}
 
 func NewTransactionApply(deps WriteDeps) *TransactionApply {
-	return &TransactionApply{deps: deps}
+	return &TransactionApply{deps: deps, write: safeWrite}
 }
 
 func (*TransactionApply) Name() string                 { return "transaction_apply" }
 func (*TransactionApply) InputSchema() json.RawMessage { return transactionApplySchema }
 func (*TransactionApply) Description() string {
-	return "Apply str_replace edits across several files as one unit. Every operation is validated first: if any " +
-		"old_string is missing or ambiguous, NO file is written, and a failure mid-write rolls the written files " +
-		"back. Per-path locked. Up to 50 operations; returns a unified diff per file unless show_write_diff is off."
+	return "Apply str_replace edits across up to 50 files. Validates and journals before writing. " +
+		"Use for coordinated changes that should be reviewed together. Rollback preserves intervening edits and reports restore failures."
 }
 
 type txOperation struct {
@@ -116,6 +122,7 @@ type txOperation struct {
 }
 
 type transactionApplyArgs struct {
+	AllowNondurable  bool          `json:"allow_nondurable"`
 	DirtyOk          bool          `json:"dirty_ok"`
 	AwaitDiagnostics bool          `json:"await_diagnostics"`
 	FailOnNewErrors  bool          `json:"fail_on_new_errors"`
@@ -128,6 +135,7 @@ type transactionApplyArgs struct {
 // phase: the version the transaction published (writeResult.written).
 type txPrepared struct {
 	path     string
+	target   string
 	before   string
 	after    string
 	preMtime time.Time
@@ -183,11 +191,15 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 		return "", err
 	}
 
+	return t.txApplyPrepared(ctx, a, prepared)
+}
+
+func (t *TransactionApply) txApplyPrepared(ctx context.Context, a transactionApplyArgs, prepared []txPrepared) (string, error) {
 	// Baselines must predate the writes, so the per-file differential can tell an
 	// error this transaction introduced from one already there.
 	baselines := t.txCaptureBaselines(ctx, a, prepared)
 
-	written, txl, err := t.txPhase2Write(ctx, prepared)
+	written, txl, err := t.txPhase2Write(ctx, prepared, a.AllowNondurable)
 	if err != nil {
 		return "", err
 	}
@@ -198,7 +210,9 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 		// restart during, say, an await_diagnostics wait REVERTED a transaction
 		// that had already succeeded: a behaviour change for a call that never
 		// asked for the gate.
-		txl.Commit()
+		if err := txl.Commit(); err != nil {
+			return "", t.txAbort(ctx, written, txl, err)
+		}
 	}
 
 	notifyFailed := t.txPhase3Notify(ctx, written)
@@ -213,11 +227,16 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 		// open across the gate on purpose — a crash mid-gate replays back to the
 		// pre-transaction state, which is the same answer the gate would have
 		// given.
-		txl.Commit()
+		if err := txl.Commit(); err != nil {
+			return "", t.txAbort(ctx, written, txl, err)
+		}
 	}
 
 	var result strings.Builder
 	result.WriteString(formatTransactionResult(ctx, t.deps, written))
+	if a.AllowNondurable {
+		result.WriteString("\nCrash recovery was disabled for this transaction (allow_nondurable).\n")
+	}
 	for _, w := range written {
 		t.deps.notifyTopology(w.path)
 		result.WriteString(t.deps.reportQuality(ctx, w.path))
@@ -408,6 +427,7 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 	}
 	return txPrepared{
 		path:     path,
+		target:   paths.Canonical(path),
 		before:   before,
 		after:    content,
 		preMtime: info.ModTime(),
@@ -416,46 +436,19 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 	}, nil
 }
 
-// txPhase2Write writes all prepared operations with an in-memory mtime guard
-// and a durable rollback log. Rolls back already-written files on failure.
-//
-// On success it returns the log UNCOMMITTED: the caller owns the decision that
-// the transaction is accepted (the fail_on_new_errors gate runs after this), and
-// commits it then. The returned log is never nil on the success path, so the
-// caller can call Commit unconditionally.
-func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepared) ([]txPrepared, *txlog.Log, error) {
-	workspace := ""
-	if t.deps.WorkspaceFn != nil {
-		workspace = t.deps.WorkspaceFn(ctx)
+func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepared, allowNondurable bool) ([]txPrepared, *txlog.Log, error) {
+	txl, err := t.txPrepareJournal(ctx, prepared, allowNondurable)
+	if err != nil {
+		return nil, nil, err
 	}
-	txl, txErr := txlog.Begin(workspace, mcp.CallIDFromCtx(ctx))
-	if txErr != nil {
-		slog.Warn("transaction_apply: txlog unavailable — rollback not durable", "err", txErr)
-		txl, _ = txlog.Begin("", "")
-	}
-
 	written := make([]txPrepared, 0, len(prepared))
 	for _, p := range prepared {
-		if info, err := os.Stat(p.path); err == nil {
-			if !info.ModTime().Equal(p.preMtime) {
-				restored := rollback(written, t.deps.historySink(ctx))
-				txl.Rollback()
-				return nil, nil, withRevertNote(fmt.Errorf(
-					"transaction_apply: %q changed during transaction (mtime moved); rolled back %d writes",
-					p.path, len(written),
-				), restored)
-			}
+		if err := txCheckUnchanged(p); err != nil {
+			return nil, nil, t.txAbort(ctx, written, txl, err)
 		}
-		if err := txl.Record(p.path, []byte(p.before), p.perm); err != nil {
-			slog.Warn("transaction_apply: txlog record failed — this write is not durable",
-				"path", p.path, "err", err)
-		}
-		res, err := safeWrite(p.path, []byte(p.after), p.perm)
+		res, err := t.write(p.target, []byte(p.after), p.perm)
 		if err != nil {
-			restored := rollback(written, t.deps.historySink(ctx))
-			txl.Rollback()
-			return nil, nil, withRevertNote(fmt.Errorf("transaction_apply: write %q failed: %w; rolled back %d writes",
-				p.path, err, len(written)), restored)
+			return nil, nil, t.txAbort(ctx, written, txl, fmt.Errorf("write %q: %w", p.path, err))
 		}
 		p.written = res.written
 		t.deps.recordHistory(ctx, history.Change{
@@ -467,11 +460,47 @@ func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepa
 		})
 		written = append(written, p)
 	}
-	// No extra directory fsync here: every write above went through safeWrite,
-	// which fsyncs the staged temp file before its rename and the file's parent
-	// directory after it. That covers the rollback path too, since rollback()
-	// restores content through the same safeWrite.
 	return written, txl, nil
+}
+
+func (t *TransactionApply) txPrepareJournal(ctx context.Context, prepared []txPrepared, allowNondurable bool) (*txlog.Log, error) {
+	if allowNondurable || t.deps.WorkspaceFn == nil {
+		return &txlog.Log{}, nil
+	}
+	txl, err := txlog.Begin(t.deps.WorkspaceFn(ctx), mcp.CallIDFromCtx(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("transaction_apply: cannot start recovery journal: %w", err)
+	}
+	if !txl.Durable() {
+		return nil, errors.New("transaction_apply: no recovery journal; initialise the workspace with plumb init or opt out with allow_nondurable")
+	}
+	for _, p := range prepared {
+		if err := txl.RecordWrite(p.target, []byte(p.before), p.perm, sha256OfString(p.after)); err != nil {
+			return nil, errors.Join(fmt.Errorf("transaction_apply: cannot record recovery snapshot: %w", err), txl.Commit())
+		}
+	}
+	return txl, nil
+}
+
+func txCheckUnchanged(p txPrepared) error {
+	if paths.Canonical(p.path) != p.target {
+		return fmt.Errorf("%q changed target during transaction", p.path)
+	}
+	info, err := os.Stat(p.target)
+	if err != nil {
+		return fmt.Errorf("stat %q before write: %w", p.path, err)
+	}
+	if !info.ModTime().Equal(p.preMtime) {
+		return fmt.Errorf("%q changed during transaction (mtime moved)", p.path)
+	}
+	sha, err := fileSHA256(p.target)
+	if err != nil {
+		return fmt.Errorf("read %q before write: %w", p.path, err)
+	}
+	if sha != sha256OfString(p.before) {
+		return fmt.Errorf("%q changed during transaction (contents moved)", p.path)
+	}
+	return nil
 }
 
 // txPhase3Notify sends LSP notifications and invalidates the symbol cache for
@@ -548,34 +577,4 @@ func txBeforeSide(p txPrepared) history.Side {
 		return history.Side{}
 	}
 	return history.SideFromBytes([]byte(p.before))
-}
-
-// rollback restores each written file to its pre-transaction content and returns
-// the paths it ACTUALLY restored. The return value is what the failed call's
-// revert summary is built from: a restore that failed is logged and skipped, and
-// listing it as reverted would tell the caller a file came back when it did not.
-//
-// Best-effort by design. If a rollback write itself fails, the file is left in
-// the post-write state and the caller has lost atomicity — but a partial
-// application is the only outcome possible at that point, and the returned slice
-// is what keeps the report honest about it.
-func rollback(written []txPrepared, sink historySink) []revertedPath {
-	restored := make([]revertedPath, 0, len(written))
-	for _, p := range written {
-		if _, err := safeWrite(p.path, []byte(p.before), p.perm); err != nil {
-			slog.Error("transaction_apply: rollback failed", "path", p.path, "err", err)
-			continue
-		}
-		sink.recordHistory(history.Change{
-			Op:             history.OpRevert,
-			Tool:           "transaction_apply",
-			Path:           p.path,
-			Before:         history.SideFromBytes([]byte(p.after)),
-			After:          history.SideFromBytes([]byte(p.before)),
-			RevertsOwnCall: true,
-			Reason:         "tx_rollback",
-		})
-		restored = append(restored, revertedPath{path: p.path, before: p.before, after: p.after})
-	}
-	return restored
 }

@@ -170,6 +170,7 @@ var CallRules = []CallRule{
 			"internal/tools.safeWrite":        "a separate primitive: stages in os.TempDir with a memoised cross-device verdict, resolves symlinks so the rename writes THROUGH a link, and returns the mtime/timing that edit_file's concurrent-write detection needs",
 			"internal/tools.safeWriteSibling": "safeWrite's EXDEV fallback, staging next to the target when os.TempDir is on another filesystem",
 			"internal/tools.Execute":          "rename_file: a user-facing move of a real file, not a staged write",
+			"internal/tools/txlog.commit":     "atomically renames the journal directory to retire it before cleanup and syncs the parent directory",
 		},
 	},
 	{

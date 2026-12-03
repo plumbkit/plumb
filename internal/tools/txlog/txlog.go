@@ -2,10 +2,8 @@
 //
 // When transaction_apply enters phase 2 (the actual writes), it calls Begin to
 // create a per-transaction snapshot directory under <workspace>/.plumb/tx-log/.
-// Before each file write it calls Record to save the pre-write content.
-// On success it calls Commit to remove the directory.
-// On failure (partial write) it calls Rollback to restore snapshotted files
-// and remove the directory.
+// Before writing, transaction_apply records each preimage and the expected
+// post-write digest. Commit retires the directory before cleaning it up.
 //
 // If the daemon crashes between writes, the snapshot directory is left behind.
 // The next time the workspace attaches, Scan finds orphaned directories and
@@ -18,12 +16,15 @@
 package txlog
 
 import (
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -32,11 +33,10 @@ import (
 )
 
 const (
-	txLogSubDir = ".plumb/tx-log"
-	// maxSnapSize is the per-file snapshot size cap. Files larger than this
-	// are recorded in the manifest but their content is not snapshotted — a
-	// rollback cannot restore them and will log a warning. 10 MiB balances
-	// durability against disk amplification for large source files.
+	txLogSubDir  = ".plumb/tx-log"
+	closedSuffix = ".closed"
+	// maxSnapSize bounds disk amplification. RecordWrite refuses a larger
+	// preimage before the caller starts writing.
 	maxSnapSize = 10 << 20 // 10 MiB
 )
 
@@ -56,6 +56,7 @@ type opMeta struct {
 	Path        string      `json:"path"`
 	Perm        os.FileMode `json:"perm"`
 	Snapshotted bool        `json:"snapshotted"`
+	AfterSHA    string      `json:"after_sha,omitempty"`
 }
 
 type txManifest struct {
@@ -94,25 +95,38 @@ type Log struct {
 	n        int
 }
 
-// Begin creates the tx-log directory for a new transaction and writes an
-// initial (empty) manifest. Returns a no-op Log if workspace is empty or
-// <workspace>/.plumb/ does not exist — the transaction proceeds without
-// durability rather than failing.
+// Begin creates the journal in the workspace's real .plumb directory.
+// An unmarked workspace returns a no-op log. The caller decides whether an
+// unjournalled transaction is permitted.
 func Begin(workspace, callID string) (*Log, error) {
 	if workspace == "" {
 		return &Log{}, nil
 	}
 	plumbDir := filepath.Join(workspace, ".plumb")
-	if _, err := os.Stat(plumbDir); err != nil {
-		return &Log{}, nil // no .plumb/ marker — no-op
+	info, err := os.Lstat(plumbDir)
+	if os.IsNotExist(err) {
+		return &Log{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("txlog: checking workspace marker: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("txlog: %q is not a directory", plumbDir)
+	}
+	logDir := filepath.Join(workspace, txLogSubDir)
+	if err := os.Mkdir(logDir, 0o700); err == nil {
+		if err := fsync.SyncDir(plumbDir); err != nil {
+			return nil, fmt.Errorf("txlog: syncing workspace marker: %w", err)
+		}
+	} else if !os.IsExist(err) {
+		return nil, fmt.Errorf("txlog: creating log root: %w", err)
+	}
+	if !logDirIsTheRealTxLogDir(workspace, logDir) {
+		return nil, fmt.Errorf("txlog: log root %q resolves outside the journal directory", logDir)
 	}
 	txID := newID()
-	dir := filepath.Join(plumbDir, "tx-log", txID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("txlog: creating log dir: %w", err)
-	}
 	l := &Log{
-		dir: dir,
+		dir: filepath.Join(logDir, txID),
 		manifest: txManifest{
 			TxID:      txID,
 			StartedAt: time.Now(),
@@ -120,51 +134,91 @@ func Begin(workspace, callID string) (*Log, error) {
 			CallID:    callID,
 		},
 	}
-	if err := l.writeManifest(); err != nil {
-		_ = os.RemoveAll(dir)
+	if err := os.Mkdir(l.dir, 0o700); err != nil {
+		return nil, fmt.Errorf("txlog: creating log dir: %w", err)
+	}
+	if err := l.start(logDir); err != nil {
+		_ = os.RemoveAll(l.dir)
 		return nil, err
 	}
 	return l, nil
 }
 
-// Record saves the pre-write content of path as snapshot <n>-before and
-// updates the manifest. Must be called before each safeWrite in phase 2.
-//
-// Files larger than maxSnapSize are listed in the manifest with
-// snapshotted=false; their content is not saved. Rollback will skip them and
-// log a warning. Record errors are non-fatal — the transaction continues
-// without durability for that file.
+func (l *Log) start(logDir string) error {
+	if err := l.writeManifest(); err != nil {
+		return err
+	}
+	if err := fsync.SyncDir(logDir); err != nil {
+		return fmt.Errorf("txlog: syncing log root: %w", err)
+	}
+	return nil
+}
+
+// Durable reports whether the journal is active for crash recovery.
+func (l *Log) Durable() bool { return l.dir != "" && !strings.HasSuffix(l.dir, closedSuffix) }
+
+// Record writes a legacy snapshot without an after-image, for reading and
+// exercising journals written before verified recovery.
 func (l *Log) Record(path string, content []byte, perm os.FileMode) error {
-	if l.dir == "" {
+	return l.record(path, content, perm, "")
+}
+
+// RecordWrite durably stores both the preimage and the expected post-write
+// digest before the caller writes the file. Replay can then distinguish an
+// unchanged preimage, a write this call made, and a later external edit.
+func (l *Log) RecordWrite(path string, content []byte, perm os.FileMode, afterSHA string) error {
+	if l.Durable() && len(content) > maxSnapSize {
+		return fmt.Errorf("txlog: snapshot for %q exceeds the %d-byte limit", path, maxSnapSize)
+	}
+	return l.record(path, content, perm, afterSHA)
+}
+
+func (l *Log) record(path string, content []byte, perm os.FileMode, afterSHA string) error {
+	if !l.Durable() {
 		return nil
 	}
 	n := l.n
 	l.n++
-	meta := opMeta{N: n, Path: path, Perm: perm}
+	meta := opMeta{N: n, Path: path, Perm: perm, AfterSHA: afterSHA}
 	if len(content) <= maxSnapSize {
-		snapPath := filepath.Join(l.dir, strconv.Itoa(n)+"-before")
-		if err := os.WriteFile(snapPath, content, 0o600); err != nil {
-			return fmt.Errorf("txlog: writing snapshot for %s: %w", path, err)
+		if err := fsync.AtomicWrite(snapshotPath(l.dir, n), content, fsync.Options{Mode: 0o600, Label: "txlog-snapshot"}); err != nil {
+			return fmt.Errorf("txlog: writing snapshot for %q: %w", path, err)
 		}
 		meta.Snapshotted = true
-	} else {
-		slog.Warn("txlog: file exceeds snapshot size cap — cannot be rolled back",
-			"path", path, "size", len(content), "cap", maxSnapSize)
 	}
 	l.manifest.Ops = append(l.manifest.Ops, meta)
 	return l.writeManifest()
 }
 
-// Commit removes the tx-log directory. Call this after all writes succeed.
-// A Commit failure is logged but does not affect the committed data.
-func (l *Log) Commit() {
+// Commit first retires the journal from crash recovery. Removing it is
+// housekeeping and can safely be retried if it fails.
+func (l *Log) Commit() error { return l.commit(os.RemoveAll) }
+
+func (l *Log) commit(remove func(string) error) error {
 	if l.dir == "" {
-		return
+		return nil
 	}
-	if err := os.RemoveAll(l.dir); err != nil {
-		slog.Error("txlog: commit cleanup failed — orphaned log may trigger phantom rollback on restart",
-			"dir", l.dir, "err", err)
+	if !strings.HasSuffix(l.dir, closedSuffix) {
+		closed := l.dir + closedSuffix
+		if err := os.Rename(l.dir, closed); err != nil {
+			return fmt.Errorf("txlog: retiring journal: %w", err)
+		}
+		l.dir = closed
 	}
+	if err := fsync.SyncDir(filepath.Dir(l.dir)); err != nil {
+		// Keep the journal recoverable if the caller cannot roll back.
+		active := strings.TrimSuffix(l.dir, closedSuffix)
+		syncErr := fmt.Errorf("txlog: syncing retired journal: %w", err)
+		if renameErr := os.Rename(l.dir, active); renameErr != nil {
+			return errors.Join(syncErr, fmt.Errorf("txlog: restoring active name: %w", renameErr))
+		}
+		l.dir = active
+		return syncErr
+	}
+	if err := remove(l.dir); err != nil {
+		slog.Warn("txlog: retired journal cleanup failed", "dir", l.dir, "err", err)
+	}
+	return nil
 }
 
 // Rollback restores each snapshotted file to its pre-transaction content and
@@ -209,41 +263,38 @@ func snapshotPath(dir string, n int) string {
 	return filepath.Join(dir, strconv.Itoa(n)+"-before")
 }
 
-// restoreOp restores one op's snapshot to target. perm is used only when the
-// target does not already exist — see replayPerm.
-//
-// target is passed separately from op.Path because the two differ on the
-// untrusted path: replayOrphan resolves op.Path and re-checks the resolved file,
-// then writes to THAT. Rollback, whose ops this process recorded in memory,
-// passes op.Path itself.
-func restoreOp(dir string, op opMeta, perm os.FileMode, target string, sink RestoreSink, callID string) {
+// restoreOp returns false if a verified journal should be retained for retry.
+func restoreOp(dir string, op opMeta, perm os.FileMode, target string, sink RestoreSink, callID string) bool {
+	var before history.Side
+	if op.AfterSHA != "" || sink != nil {
+		var err error
+		if before, err = history.SideFromFile(target); err != nil {
+			slog.Warn("txlog: cannot read current content before rollback", "path", target, "err", err)
+			if op.AfterSHA != "" {
+				return false
+			}
+		}
+	}
+	if op.AfterSHA != "" && hex.EncodeToString(before.SHA()) != op.AfterSHA {
+		return true // unwritten, already restored, or changed outside the transaction
+	}
 	if !op.Snapshotted {
-		slog.Warn("txlog: rollback: no snapshot for large file — cannot restore",
-			"path", op.Path)
-		return
+		slog.Warn("txlog: rollback skipped a file without a snapshot", "path", op.Path)
+		return op.AfterSHA == ""
 	}
 	snapPath := snapshotPath(dir, op.N)
 	content, err := os.ReadFile(snapPath)
 	if err != nil {
 		slog.Error("txlog: rollback: cannot read snapshot", "snap", snapPath, "err", err)
-		return
-	}
-	// The current content is read only when something records it: Rollback
-	// passes a nil sink, and a restore nobody records must not pay for a read
-	// of up to the whole file.
-	var before history.Side
-	if sink != nil {
-		var err error
-		if before, err = history.SideFromFile(target); err != nil {
-			slog.Debug("txlog: rollback: cannot capture the pre-restore side", "path", target, "err", err)
-		}
+		return op.AfterSHA == ""
 	}
 	if err := fsync.AtomicWrite(target, content, fsync.Options{Mode: perm, Label: "txlog"}); err != nil {
 		slog.Error("txlog: rollback: cannot restore file", "path", target, "err", err)
-		return
+		return op.AfterSHA == ""
 	}
 	sink.recordHistory(Restored{Path: target, Before: before, After: content, CallID: callID})
 	slog.Info("txlog: rollback: restored", "path", target)
+	return true
 }
 
 func (l *Log) writeManifest() error {
@@ -251,7 +302,13 @@ func (l *Log) writeManifest() error {
 	if err != nil {
 		return fmt.Errorf("txlog: marshalling manifest: %w", err)
 	}
-	return atomicWriteManifest(filepath.Join(l.dir, "manifest.json"), data)
+	if err := atomicWriteManifest(filepath.Join(l.dir, "manifest.json"), data); err != nil {
+		return err
+	}
+	if err := fsync.SyncDir(l.dir); err != nil {
+		return fmt.Errorf("txlog: syncing journal: %w", err)
+	}
+	return nil
 }
 
 // atomicWriteManifest writes the manifest via a uniquely-named temp file in the
