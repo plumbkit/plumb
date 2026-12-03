@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // Tool names the report classifies. Kept here, not imported, because stats sits
@@ -128,14 +130,20 @@ func searchText(inputJSON string) string {
 }
 
 // testOutcome classifies a run_task call: "pass", "fail", or "" when it was not
-// a test run or its outcome is not on record. run_task ends its output with
-// "→ ok" or "→ stopped: …".
-func testOutcome(inputJSON, output string) string {
+// a test run or its outcome is not on record. Old rows have only the text verdict.
+func testOutcome(inputJSON, output string, kind toolerror.Kind) string {
 	var in struct {
 		Slot string `json:"slot"`
 	}
 	if json.Unmarshal([]byte(inputJSON), &in) != nil || in.Slot != "test" {
 		return ""
+	}
+	switch kind {
+	case toolerror.KindTaskCancelled, toolerror.KindTaskCommandFailed, toolerror.KindTaskNoMatch, toolerror.KindTaskTimeout:
+		return "fail"
+	}
+	if strings.HasPrefix(output, "Task completed successfully.\n") {
+		return "pass"
 	}
 	tail := output
 	if i := strings.LastIndex(output, "\n→ "); i >= 0 {
@@ -278,4 +286,4 @@ func PackFilesForReport(inputJSON, output string) (files, seeds, proposed []stri
 func EditNewErrorsForReport(output string) (present bool, n int) { return newErrors(output) }
 
 // TestOutcomeForReport is testOutcome, for run_task's producer to pin.
-func TestOutcomeForReport(inputJSON, output string) string { return testOutcome(inputJSON, output) }
+func TestOutcomeForReport(inputJSON, output string) string { return testOutcome(inputJSON, output, "") }

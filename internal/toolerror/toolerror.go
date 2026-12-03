@@ -16,8 +16,7 @@
 //
 // # Kinds
 //
-// Kind is a closed, low-cardinality set. Twelve of the thirteen map one-to-one
-// onto a distinct refusal seam. The thirteenth, KindGitCommandFailed, is a
+// Kind is a closed, low-cardinality set. KindGitCommandFailed is a
 // deliberate split from KindGitPolicy, and the distinction is the recovery
 // path, not the subsystem: KindGitPolicy means PLUMB refused — a tier is
 // disabled in configuration, a confirmation was not given, a protected branch
@@ -124,6 +123,11 @@ const (
 	// KindClientTimeout is plumb abandoning a call at its own per-tool execution
 	// deadline before the client's timeout could fire.
 	KindClientTimeout Kind = "client_timeout"
+	// Task kinds distinguish child outcomes from refusals to start a task.
+	KindTaskCancelled     Kind = "task_cancelled"
+	KindTaskCommandFailed Kind = "task_command_failed"
+	KindTaskNoMatch       Kind = "task_no_match"
+	KindTaskTimeout       Kind = "task_timeout"
 	// KindInternal is an unclassified fault. It is the answer KindOf gives for
 	// any non-nil error that carries no classification, so it is never a claim
 	// about the failure — only an admission that nothing more specific is known.
@@ -146,6 +150,10 @@ var allKinds = []Kind{
 	KindLSPUnavailable,
 	KindPinRefused,
 	KindRateLimited,
+	KindTaskCancelled,
+	KindTaskCommandFailed,
+	KindTaskNoMatch,
+	KindTaskTimeout,
 	KindUnreadOrStale,
 	KindWorkspaceBoundary,
 }
@@ -300,6 +308,9 @@ type Error struct {
 	Op          string
 	Remediation Remediation
 	Details     map[string]string
+	// Output is an optional bounded report from work completed before the failure.
+	// It is available to callers and observers, separate from the logged cause.
+	Output string
 
 	cause error
 }
@@ -359,6 +370,11 @@ func WithTool(tool string) Option {
 // WithReason overrides the class's default remediation sentence.
 func WithReason(reason string) Option {
 	return func(e *Error) { e.Remediation.Reason = reason }
+}
+
+// WithOutput attaches a bounded report to a failure without changing Error().
+func WithOutput(output string) Option {
+	return func(e *Error) { e.Output = output }
 }
 
 // WithDetail records one low-cardinality machine-readable fact. Do not pass
