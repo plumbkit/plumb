@@ -61,6 +61,24 @@ func TestComputeUptake(t *testing.T) {
 	}
 }
 
+// A hint that named nothing (the subagent rule) has no selector a later call
+// could mention: it is counted as rule-only and the call source is not asked.
+func TestComputeUptake_RuleOnlyHintsAreTheirOwnBucket(t *testing.T) {
+	calls := func(string, time.Time, time.Time, int) ([]string, error) {
+		t.Error("asked the call source about a hint that named nothing")
+		return nil, nil
+	}
+	u, err := ComputeUptake([]Observation{
+		{Host: "h", SessionID: "s", AgentID: "a", Outcome: OutcomeEmitted, EmittedBytes: 163},
+	}, time.Time{}, calls, time.Minute, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := u.Hosts[0]; h.RuleOnly != 1 || h.Unattributed != 0 || h.Agents != 1 || h.EmittedBytes != 163 {
+		t.Errorf("uptake = %+v, want one rule-only hint", h)
+	}
+}
+
 func TestComputeUptake_NoCallSourceIsUnattributed(t *testing.T) {
 	u, err := ComputeUptake([]Observation{{Host: "h", SessionID: "s", Outcome: OutcomeEmitted, Emitted: []string{"X.Y"}}}, time.Time{}, nil, time.Minute, 5)
 	if err != nil || u.Hosts[0].Unattributed != 1 || u.Hosts[0].Consumed != 0 {
