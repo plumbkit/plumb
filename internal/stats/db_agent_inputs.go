@@ -79,7 +79,7 @@ held AS (
 )
 SELECT c.input_json FROM tool_calls c
  WHERE c.called_at > ?1 AND c.called_at <= ?2
-   AND (c.logical_agent = ?3 OR c.session_id IN (SELECT session_id FROM held))
+   AND (c.logical_agent = ?3 OR (c.logical_agent = '' AND c.session_id IN (SELECT session_id FROM held)))
  ORDER BY c.called_at, c.id
  LIMIT ?4`
 

@@ -55,25 +55,42 @@ func promptTurn(prompt string) (selectors []string, kind string) {
 	return promptSelectors(human), ""
 }
 
-// stripHarnessBlocks removes every harness block from s. A block left open
-// runs to the end: an unterminated notice is still not the user's text.
+// stripHarnessBlocks removes every harness block from s. Only a structural
+// wrapper counts: its opener starts a line and its closer follows. A person
+// who writes the tag inline ("why does <task-notification> show up?") or
+// leaves it open is quoting it, and keeps their text.
 func stripHarnessBlocks(s string) string {
 	for _, tag := range harnessBlocks {
 		open, end := "<"+tag+">", "</"+tag+">"
+		from := 0
 		for {
-			i := strings.Index(s, open)
+			i := strings.Index(s[from:], open)
 			if i < 0 {
 				break
 			}
+			i += from
 			j := strings.Index(s[i:], end)
 			if j < 0 {
-				s = s[:i]
 				break
 			}
+			if !atLineStart(s, i) {
+				from = i + len(open)
+				continue
+			}
 			s = s[:i] + s[i+j+len(end):]
+			from = i
 		}
 	}
 	return s
+}
+
+// atLineStart reports whether only spaces and tabs precede s[i] on its line.
+func atLineStart(s string, i int) bool {
+	line := s[:i]
+	if k := strings.LastIndexByte(line, '\n'); k >= 0 {
+		line = line[k+1:]
+	}
+	return strings.TrimLeft(line, " \t") == ""
 }
 
 // claudeContextHintOutput is what Claude Code's hook prints for a context-hint

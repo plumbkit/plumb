@@ -68,6 +68,9 @@ func agentInputsFixture(t *testing.T) (*DB, time.Time) {
 	declare("family", "conv-A/sub1", -30*time.Minute)
 	rec("family", "conv-A/sub1", "read_file", `{"conn":"family-sub"}`, -20*time.Minute)
 	rec("family", "", "read_file", `{"conn":"family"}`, 46*time.Second)
+	// The subagent's own stamped call in the window is ITS evidence, never its
+	// parent's: only the connection's unstamped calls fall back to the parent.
+	rec("family", "conv-A/sub1", "read_file", `{"conn":"family-sub-in-window"}`, 44*time.Second)
 	// prefix-stranger: a stamp by conv-AB shares the prefix but is not a
 	// subagent of conv-A, so it withdraws the connection.
 	declare("prefix-stranger", "conv-A", -time.Minute)
@@ -105,6 +108,17 @@ func TestInputsForAgent_CreditsTheConnectionTheAgentAloneDeclared(t *testing.T) 
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("inputs credited to conv-A:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestInputsForAgent_SubagentKeepsItsOwnStampedRows(t *testing.T) {
+	db, hint := agentInputsFixture(t)
+	got, err := db.InputsForAgent("conv-A/sub1", hint, hint.Add(10*time.Minute), 50)
+	if err != nil {
+		t.Fatalf("InputsForAgent: %v", err)
+	}
+	if want := []string{`{"conn":"family-sub-in-window"}`}; !slices.Equal(got, want) {
+		t.Errorf("inputs credited to conv-A/sub1:\n got %q\nwant %q", got, want)
 	}
 }
 

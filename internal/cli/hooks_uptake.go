@@ -225,5 +225,12 @@ func renderUptake(r uptakeReport) string {
 	if r.Evicted > 0 {
 		fmt.Fprintf(&b, "\n  %d older observation(s) were evicted from the ledger and are not counted above.\n", r.Evicted)
 	}
+	if time.Since(r.Since) > contexthints.Retention {
+		days := func(d time.Duration) int { return int(d.Hours() / 24) }
+		fmt.Fprintf(&b, "\n  The ledger keeps emitted hints %d days and every other row %d: over this window the\n"+
+			"  noop, throttled and error counts cover only the most recent %d days, so they are not a\n"+
+			"  denominator for the emitted count.\n",
+			days(contexthints.EmittedRetention), days(contexthints.Retention), days(contexthints.Retention))
+	}
 	return b.String()
 }

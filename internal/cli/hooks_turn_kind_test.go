@@ -30,7 +30,10 @@ func TestPromptTurn(t *testing.T) {
 		{"human", "look at `Cart.Total`", []string{"Cart.Total"}, ""},
 		{"notification only", notificationTurn, nil, turnKindNonHuman},
 		{"notification and reminder", notificationTurn + "\n<system-reminder>see `Other.Thing`</system-reminder>\n", nil, turnKindNonHuman},
-		{"unterminated notification", "<task-notification><result>`A.B`", nil, turnKindNonHuman},
+		{"unterminated tag is the user's text", "<task-notification><result>`A.B`", []string{"A.B"}, ""},
+		{"inline tag is quoted, not a wrapper", "why does <task-notification> show up near `Foo.Bar`?", []string{"Foo.Bar"}, ""},
+		{"inline closed block is quoted too", "the hook mishandles <system-reminder>`Foo.Bar`</system-reminder> blocks", []string{"Foo.Bar"}, ""},
+		{"indented wrapper still strips", "  <system-reminder>`Noise.Sym`</system-reminder>", nil, turnKindNonHuman},
 		{"human text beside a reminder", "<system-reminder>`Noise.Sym`</system-reminder>\nfix `Cart.Total`", []string{"Cart.Total"}, ""},
 		{"human text after a notification", notificationTurn + "\nnow fix `Cart.Total`", []string{"Cart.Total"}, ""},
 		{"empty", "", nil, ""},
@@ -122,10 +125,47 @@ func TestSessionMayUsePlumb(t *testing.T) {
 		t.Fatal(err)
 	}
 	marked, _ := hintWorkspace(t)
+	// A language-only root (a go.mod, no .plumb, no .git) is somewhere plumb
+	// attaches. It must sit outside every repository, which a t.TempDir() under
+	// make test does not, so the control asserts that before the marker exists.
+	langRoot, err := os.MkdirTemp("/tmp", "plumb-langroot") //nolint:usetesting // must be outside the checkout; t.TempDir() is not under make test
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(langRoot) })
+	langDeep := filepath.Join(langRoot, "cmd", "x")
+	if err := os.MkdirAll(langDeep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if sessionMayUsePlumb(langDeep) {
+		t.Fatalf("control: %s already looks like a project before any marker exists", langDeep)
+	}
+	if err := os.WriteFile(filepath.Join(langRoot, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	xcode, err := os.MkdirTemp("/tmp", "plumb-xcroot") //nolint:usetesting // as above
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(xcode) })
+	if err := os.MkdirAll(filepath.Join(xcode, "App.xcodeproj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	weak, err := os.MkdirTemp("/tmp", "plumb-weakroot") //nolint:usetesting // as above
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(weak) })
+	if err := os.WriteFile(filepath.Join(weak, "package.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for dir, want := range map[string]bool{
 		"":                         true, // unknown is not outside
 		deep:                       true, // under a worktree's .git file
 		marked:                     true,
+		langDeep:                   true,  // under a go.mod
+		xcode:                      true,  // a glob marker
+		weak:                       false, // a weak marker alone is not a project
 		outsideEverything(t):       false,
 		" " + outsideEverything(t): false,
 	} {
