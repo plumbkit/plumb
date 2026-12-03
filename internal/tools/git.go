@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -478,7 +477,7 @@ func (t *Git) partitionAddPaths(ctx context.Context, a gitToolArgs) (valid, unma
 	}
 	canonicalRoot, canonicalFiles, pathspecs := canonicalAddPaths(repoRoot, a.Files)
 	lsArgs := gitReadArgv(append([]string{"ls-files", "--"}, pathspecs...))
-	cmd := exec.CommandContext(ctx, "git", lsArgs...)
+	cmd := gitCommand(ctx, lsArgs...)
 	cmd.Dir = repoRoot
 	out, lsErr := cmd.Output()
 	if lsErr != nil {

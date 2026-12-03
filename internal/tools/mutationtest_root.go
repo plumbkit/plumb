@@ -173,9 +173,9 @@ const gitNotARepository = "not a git repository (or any "
 // words, never as "no repository": a checkout git refuses to read (dubious
 // ownership) is not the same thing as a directory outside every checkout.
 func probeGitDir(ctx context.Context, dir string) gitProbe {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "-C", dir, "rev-parse", //nolint:gosec // G204: argv is package literals plus a directory plumb resolved itself, passed as -C's value
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "-C", dir, "rev-parse", //nolint:gosec // G204: argv is package literals plus a directory plumb resolved itself, passed as -C's value
 		"--show-toplevel", "--show-prefix", "--git-dir", "--git-common-dir", "--show-superproject-working-tree")
-	cmd.Env = withEnvVar(os.Environ(), "LC_ALL", "C")
+	cmd.Env = withEnvVar(cmd.Env, "LC_ALL", "C")
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok {

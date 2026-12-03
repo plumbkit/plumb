@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -114,7 +113,7 @@ func (t *GitInit) run(ctx context.Context, a gitInitArgs) (string, error) {
 	if err := os.MkdirAll(a.Path, 0o755); err != nil {
 		return "", fmt.Errorf("git_init: creating directory: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, "git", "init")
+	cmd := gitCommand(ctx, "init")
 	cmd.Dir = a.Path
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git_init: %s", strings.TrimSpace(string(out)))
