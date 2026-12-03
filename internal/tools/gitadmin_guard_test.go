@@ -71,17 +71,30 @@ func TestPathPolicy_RefusesWritesInsideGitAdminDirs(t *testing.T) {
 	if err := os.Symlink(filepath.Join(ws, ".git"), filepath.Join(ws, "innocent")); err != nil {
 		t.Skipf("symlinks unsupported on this filesystem: %v", err)
 	}
+	// The converse: a repository whose .git is a symlink to an ordinary-looking
+	// directory (a relocated gitdir). The canonical path then has no .git
+	// component at all, so only the check on the path AS GIVEN refuses it.
+	if err := os.MkdirAll(filepath.Join(ws, "store", "relocated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(ws, "linked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(ws, "store", "relocated"), filepath.Join(ws, "linked", ".git")); err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string]string{
-		"repository config":            ".git/config",
-		"hook":                         ".git/hooks/pre-commit",
-		"hook not yet created":         ".git/hooks/post-checkout",
-		"submodule config":             ".git/modules/sub/config",
-		"linked worktree metadata":     ".git/worktrees/wt/HEAD",
-		"worktree pointer file":        "wt/.git",
-		"the .git directory itself":    ".git",
-		"case-folded component":        ".GIT/config",
-		"HFS-ignorable code point":     ".g\u200cit/config",
-		"symlink whose target is .git": "innocent/config",
+		"repository config":             ".git/config",
+		"hook":                          ".git/hooks/pre-commit",
+		"hook not yet created":          ".git/hooks/post-checkout",
+		"submodule config":              ".git/modules/sub/config",
+		"linked worktree metadata":      ".git/worktrees/wt/HEAD",
+		"worktree pointer file":         "wt/.git",
+		"the .git directory itself":     ".git",
+		"case-folded component":         ".GIT/config",
+		"HFS-ignorable code point":      ".g\u200cit/config",
+		"symlink whose target is .git":  "innocent/config",
+		".git that is itself a symlink": "linked/.git/config",
 	}
 	for name, rel := range cases {
 		t.Run(name, func(t *testing.T) {
