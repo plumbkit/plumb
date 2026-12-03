@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -77,4 +79,24 @@ func TestWriteSessionSubmodules(t *testing.T) {
 			t.Errorf("submodule section should be empty without submodules, got %q", sb.String())
 		}
 	})
+}
+
+// TestSessionStartBrief_NamesSubmodules runs the brief render end to end, so
+// dropping the call in executeBrief fails here, not only the helper's test.
+func TestSessionStartBrief_NamesSubmodules(t *testing.T) {
+	super := initSuperWithSubmodule(t)
+	tool := NewSessionStart(func(context.Context) string { return super }, &stubDiagnostics{}, nil, nil,
+		func() string { return "claude-code" }, nil)
+	out, err := tool.Execute(context.Background(), json.RawMessage(`{"detail":"brief"}`))
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !strings.Contains(out, "Submodules: plumb/ (separate repos: pass the git tool a repo inside one)") {
+		t.Errorf("brief render should name the submodule:\n%s", out)
+	}
+
+	bare := briefGitInit(t)
+	if got := briefSubmodulesLine(bare); got != "" {
+		t.Errorf("briefSubmodulesLine without submodules = %q, want empty", got)
+	}
 }

@@ -55,10 +55,10 @@ func (t *SessionStart) writeGenericGuidance(sb *strings.Builder) {
 	if t.topologyActive() {
 		sb.WriteString(contextForTaskGuidance)
 		if t.nameLeanToolsOnly() {
-			sb.WriteString("- Discovery: start with **topology_search** (ranked, works while the language " +
+			sb.WriteString("- Discovery, when you know the concept but not the code: **topology_search** (ranked, works while the language " +
 				"server warms), then **get_definition** / **find_references** for exact, type-aware answers.\n")
 		} else {
-			sb.WriteString("- Discovery ladder: **workspace_search** (ranked, across code, docs, and memories) " +
+			sb.WriteString("- Discovery, when you know the concept but not the code: **workspace_search** (ranked, across code, docs, and memories) " +
 				"→ the topology tools and **get_definition** / **find_references** for exact answers → " +
 				"**search_in_files** when you need every occurrence. The plumb-explore skill has the full " +
 				"version, with the signal for leaving each rung.\n")
@@ -93,9 +93,9 @@ func (t *SessionStart) writeGenericGuidance(sb *strings.Builder) {
 // contextForTaskGuidance is the one line every topology-backed guidance block
 // leads its moves with: context_for_task is pinned and lean, so it is never a
 // broken pointer.
-const contextForTaskGuidance = "- **context_for_task** — start a task here: pass the files or symbols you know, " +
-	"or only the task in prose and it proposes the seeds. One bounded call returns their bodies, related " +
-	"code, affected tests and constraints, each labelled with how sure it is.\n"
+const contextForTaskGuidance = "- **context_for_task** — when you know the files or symbols a task is about, pass them: " +
+	"one bounded call returns their bodies, related code, affected tests and constraints, each labelled " +
+	"with how sure it is (prose alone also works: it proposes the seeds).\n"
 
 // leanProfile reports whether the connection resolved to the lean tool profile,
 // under which guidance must not steer the agent to a tool hidden from tools/list.
@@ -143,7 +143,7 @@ func (t *SessionStart) writeClaudeCodeGuidance(sb *strings.Builder) {
 			sb.WriteString("- Discovery: **get_definition** / **find_references** for exact, type-aware answers; " +
 				"**topology_search** (load via ToolSearch) for ranked search — the plumb-explore skill has the full ladder.\n")
 		} else {
-			sb.WriteString("- Discovery: start with **workspace_search**, then the Map and **get_definition** / " +
+			sb.WriteString("- Discovery, when you know the concept but not the code: **workspace_search**, then the Map and **get_definition** / " +
 				"**find_references** for exact, type-aware answers — the plumb-explore skill has the full ladder.\n")
 		}
 		sb.WriteString("- Narrow the Map before widening it (both load via ToolSearch if not already in context): " +

@@ -1,6 +1,8 @@
 ---
 name: plumb-explore
-description: Navigate and understand unfamiliar code using plumb MCP tools
+description: Navigate and understand unfamiliar code using plumb MCP tools. Use when you need
+  to find where something lives, what uses it, or how a feature is wired, before reading files
+  or reaching for grep.
 ---
 
 When asked to understand, explore, or navigate a codebase that has plumb available, work down this ladder rather than reading whole files:
@@ -8,6 +10,8 @@ When asked to understand, explore, or navigate a codebase that has plumb availab
 `workspace_search` → topology / LSP → `search_in_files` → bounded `read_file`
 
 Each rung is broader and cheaper than the one below it. Start at the top and drop down only when the note under the rung applies.
+
+This ladder is for when you know the concept but not the code. When you already know the files or symbols a task is about, skip it: **`context_for_task`** with them returns their bodies, related code and affected tests in one call, and **`read_symbol`** returns one body.
 
 Under a lean tool profile several of the tools named below are not advertised. If one of them is not offered to you, use the nearest alternative on the same rung — for rung 0's opening move that is **`topology_search`**. Rung 3 is the thinnest: both its tools are hidden under lean, so a lean client falls back to its own native search — though lean `read_file` still takes `pattern`, `use_regex`, and `max_matches`, which covers scanning a file you have already located without leaving plumb.
 
