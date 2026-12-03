@@ -401,7 +401,7 @@ func gitCleanliness(ctx context.Context, path string) (inRepo, dirty bool) {
 	}
 	base := filepath.Base(path)
 	args := gitReadArgv([]string{"status", "--porcelain", "--", base})
-	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G204: argv is package literals plus one basename passed after the "--" separator, so it cannot be read as a flag
+	cmd := gitCommand(ctx, args...) //nolint:gosec // G204: argv is package literals plus one basename passed after the "--" separator, so it cannot be read as a flag
 	cmd.Dir = filepath.Dir(path)
 	out, err := cmd.Output()
 	if err != nil {

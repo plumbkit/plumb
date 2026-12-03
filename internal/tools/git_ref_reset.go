@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"os/exec"
 	"slices"
 	"strings"
 )
@@ -241,7 +240,7 @@ func (t *Git) refProbeIn(ctx context.Context, a gitToolArgs) *refProbe {
 		return nil
 	}
 	run := func(args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "git", append([]string{gitNoOptionalLocks}, args...)...) //nolint:gosec // G204: argv is literals plus a full ref (it starts with refs/) or a branch name that gitReadsRefPlainly refuses when dash-leading, so it cannot be read as an option
+		cmd := gitCommand(ctx, append([]string{gitNoOptionalLocks}, args...)...) //nolint:gosec // G204: argv is literals plus a full ref (it starts with refs/) or a branch name that gitReadsRefPlainly refuses when dash-leading, so it cannot be read as an option
 		cmd.Dir = root
 		return cmd.Output()
 	}

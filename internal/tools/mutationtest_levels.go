@@ -2,8 +2,6 @@ package tools
 
 import (
 	"context"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -112,8 +110,8 @@ func (g gitProbes) mainKey(ctx context.Context, common string) string {
 	// or a linked worktree named as its own checkout) then ends at common
 	// instead of recursing without end.
 	g[memo] = gitProbe{tree: gitTree{key: key}}
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "--git-dir", common, "config", "--local", "--get", "core.worktree") //nolint:gosec // G204: argv is package literals plus a git directory git itself printed
-	cmd.Env = withEnvVar(os.Environ(), "LC_ALL", "C")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "--git-dir", common, "config", "--local", "--get", "core.worktree") //nolint:gosec // G204: argv is package literals plus a git directory git itself printed
+	cmd.Env = withEnvVar(cmd.Env, "LC_ALL", "C")
 	if out, err := cmd.Output(); err == nil {
 		if wt := strings.TrimSpace(string(out)); wt != "" {
 			if !filepath.IsAbs(wt) {

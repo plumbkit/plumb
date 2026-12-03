@@ -128,7 +128,9 @@ func gitChildEnv(overrides map[string]string) []string {
 	for _, k := range names {
 		env = withEnvVar(env, k, overrides[k])
 	}
-	return env
+	// Last, so an override of GIT_CONFIG_COUNT is extended rather than lost, and
+	// so no override can drop it (git_safe_bare.go).
+	return withSafeBareRepository(env)
 }
 
 // gitNonInteractiveEnv is what every git child plumb runs is given so that it
