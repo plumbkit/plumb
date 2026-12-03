@@ -130,3 +130,31 @@ func TestContextHint_NoHoldoutConfiguredEmits(t *testing.T) {
 		t.Fatalf("reply = %+v, want an emitted hint with no holdout configured", r)
 	}
 }
+
+// A subagent is held out with its conversation, never on its own id: otherwise
+// a held-out parent's subagent could be told what the parent's arm withholds.
+// The conversation is chosen so that hashing the subagent's own id would put
+// it in the other arm, which is what makes the test able to fail.
+func TestContextHint_SubagentSharesItsConversationsArm(t *testing.T) {
+	conv := ""
+	for i := range 1000 {
+		id := fmt.Sprintf("conv-%d", i)
+		if inHoldout("", id, 50) && !inHoldout("", hintExternal(id, "sub-1"), 50) {
+			conv = id
+			break
+		}
+	}
+	if conv == "" {
+		t.Fatal("control: no conversation whose subagent id hashes to the other arm")
+	}
+	f := newHintFixture(t)
+	root := hintRepo(t, "a.go")
+	f.roots[conv] = root
+	f.roots[hintExternal(conv, "sub-1")] = root
+	f.svc.holdout = func() int { return 50 }
+	req := prompt(conv, "Pkg.Func")
+	req.AgentID = "sub-1"
+	if r := f.svc.serve(context.Background(), req); r.Outcome != contexthints.OutcomeWithheld || r.Text != "" {
+		t.Fatalf("subagent of a held-out conversation got %+v, want it withheld", r)
+	}
+}
