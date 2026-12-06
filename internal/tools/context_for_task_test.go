@@ -578,7 +578,7 @@ func TestContextForTask_TinyBudgetOmitsExactlyAndNeverOverruns(t *testing.T) {
 	noFeedback := func(s string) string { return strings.ReplaceAll(s, "\n"+contextFeedbackLine, "") }
 	fullRecords := countRecords(noFeedback(full))
 	sawOmission := false
-	for mb := contextMinMaxBytes; mb <= contextMinMaxBytes+1200; mb += sweepStride(7) {
+	for mb := contextMinMaxBytes; mb <= contextMinMaxBytes+1200; mb += 7 {
 		out, err := s.run(t, args(mb))
 		if err != nil {
 			t.Fatalf("max_bytes %d: %v", mb, err)
