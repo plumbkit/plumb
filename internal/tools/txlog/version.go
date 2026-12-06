@@ -9,7 +9,9 @@ import (
 )
 
 // WriteVersion identifies the staged file a transaction is about to publish.
-// Atomic rename preserves its identity and modification time.
+// Atomic rename preserves its identity and modification time. A later write
+// that reuses the inode and has the same timestamp and bytes is indistinguishable
+// on filesystems with coarse modification times.
 type WriteVersion struct {
 	SHA      string    `json:"sha"`
 	Mtime    time.Time `json:"mtime"`

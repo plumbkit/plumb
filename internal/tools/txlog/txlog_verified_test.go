@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -46,8 +47,12 @@ func TestVerifiedReplayKeepsReplacementWithSameContentAndMtime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fileIdentity(info) == "" {
+	identity := fileIdentity(info)
+	if identity == "" {
 		t.Skip("this platform does not expose a persistent file identity")
+	}
+	if _, err := strconv.ParseUint(identity, 10, 64); err != nil {
+		t.Fatalf("persist the inode without a mount-specific device number, got %q", identity)
 	}
 	replacement := filepath.Join(root, "later")
 	writeJournalFixture(t, replacement, after)
