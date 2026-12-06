@@ -229,3 +229,22 @@ func TestRepositoryConfigSetsNoGitSoTestsInheritNothing(t *testing.T) {
 		t.Errorf("the repository's .plumb/config.toml sets [git] %v: tests under .testcache would inherit through it", keys)
 	}
 }
+
+// The protected-branch list is a tier setting too: the ancestor's trusted list
+// is the base a worktree inherits, and the worktree's own untrusted names are
+// added to it.
+func TestGitInherit_TheProtectedBranchListIsInherited(t *testing.T) {
+	s := tempTrustStore(t)
+	super := realTempDir(t)
+	trustedProject(t, s, super, "[git]\nallow_push = true\nprotected_branches = [\"trunk\"]\n")
+
+	g, _ := loadGit(t, mkdir(t, filepath.Join(super, "wt")))
+	if !reflect.DeepEqual(g.ProtectedBranches, []string{"trunk"}) {
+		t.Errorf("protected_branches = %v, want the ancestor's [trunk]", g.ProtectedBranches)
+	}
+	wt := mkdir(t, filepath.Join(super, "narrowing"))
+	writeProjectConfig(t, wt, "[git]\nprotected_branches = [\"release\"]\n")
+	if g, _ := loadGit(t, wt); !reflect.DeepEqual(g.ProtectedBranches, []string{"trunk", "release"}) {
+		t.Errorf("protected_branches = %v, want the ancestor's list plus the worktree's [trunk release]", g.ProtectedBranches)
+	}
+}
