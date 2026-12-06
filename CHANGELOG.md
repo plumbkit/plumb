@@ -42,6 +42,19 @@
 
 ### Fixed
 
+- **Topology answers say when the index is still on its first build.** On a
+  fresh worktree, `topology_affected` answered "likely affected tests: (none
+  found)" for changed production files while the index held only part of the
+  tree, and nothing said the answer was partial. `topology_affected`,
+  `topology_explore`, `topology_impact`, `topology_search`, `topology_routes`
+  and `structural_query` now lead with `⚠ INCOMPLETE INDEX` while the first
+  full pass is running, so an absence is not read as fact. `context_for_task`
+  keeps its own wording for a pack. Its seed-resolution error now carries the
+  same notice. The LSP tools' index fallbacks still carry only the stale
+  notice.
+  A first build cut short by a daemon restart or eviction is no longer
+  recorded as complete: the aborted walk reported success, so the reopened,
+  half-built index carried no label at all.
 - **`minimal_diff_review` reviews the work tree that holds the files you name.**
   Given `files` in a linked worktree or submodule checkout under the pinned
   workspace, it used to run `git diff` in the pinned repository. That silently

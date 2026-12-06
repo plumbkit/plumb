@@ -258,6 +258,13 @@ under a live writer loses whatever it held. For the
 same reason, inspect the index with `topology_status` or `plumb doctor`, not by
 opening the live `.plumb/*.db` files with `sqlite3` or other tools.
 
+## Answers carry `⚠ INCOMPLETE INDEX`
+
+The index's first full pass over the workspace (a fresh clone or worktree) has
+not finished, so answers cover only the files indexed so far and an empty
+result is not evidence of absence. Nothing is wrong: call again once
+`topology_status` reports idle.
+
 ## Too much (or too little) log output
 
 Change the running daemon's level instantly, no restart:
