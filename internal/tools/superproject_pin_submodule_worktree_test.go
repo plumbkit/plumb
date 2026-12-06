@@ -21,7 +21,10 @@ import (
 
 // libWorktreeBeside adds the linked worktree super/lib-wt of the submodule
 // super/lib, with a committed copy of test.sh that KILLS the 42→43 mutant, a
-// MARK file only this worktree holds, and one uncommitted Go file to review.
+// MARK file only this worktree holds, and two changes to review: an edit to the
+// tracked base.go and the untracked wrap.go. The tracked edit matters most: from
+// the superproject, `git diff HEAD -- <a path in lib-wt>` exits 0 with nothing,
+// which is PLAN-567's "reviews nothing, silently".
 // newSubmoduleEnv(t, true) makes the checkout's own test.sh pass everything, so
 // a run in the wrong tree is visible as SURVIVED.
 func (e *submoduleEnv) libWorktreeBeside(t *testing.T) string {
@@ -32,9 +35,11 @@ func (e *submoduleEnv) libWorktreeBeside(t *testing.T) string {
 	gwWrite(t, libwt, "test.sh", fmt.Sprintf("echo \"$(/bin/pwd)\" >> %s\n", shellQuote(e.log))+
 		"grep -q 43 \"$(dirname \"$0\")/target.txt\" && { echo '--- FAIL: TestAnswer (0.00s)'; exit 1; }\nexit 0\n")
 	gwWrite(t, libwt, "MARK", "the lib-wt worktree\n")
+	gwWrite(t, libwt, "base.go", "package lib\n\nfunc Base() int { return 1 }\n")
 	gwGit(t, libwt, "config", "commit.gpgsign", "false")
 	gwGit(t, libwt, "add", "-A")
 	gwGit(t, libwt, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "this copy kills")
+	gwWrite(t, libwt, "base.go", "package lib\n\nfunc Base() int { return 2 }\n")
 	gwWrite(t, libwt, "wrap.go", "package lib\n\nfunc Wrap(a int) int {\n\treturn a + 1\n}\n")
 	return libwt
 }
@@ -46,13 +51,13 @@ func TestSuperprojectPin_ToolsWorkASubmoduleWorktreeByPath(t *testing.T) {
 	pinned := func(context.Context) string { return e.super }
 
 	t.Run("minimal_diff_review", func(t *testing.T) {
-		files := []string{filepath.Join(libwt, "wrap.go")}
+		files := []string{filepath.Join(libwt, "base.go"), filepath.Join(libwt, "wrap.go")}
 		out, err := callReview(t, newReviewTool(e.super), map[string]any{"files": files})
 		if err != nil {
 			t.Fatalf("reviewing a submodule worktree from a superproject pin failed: %v", err)
 		}
-		if !strings.Contains(out, "wrap.go") || !strings.Contains(out, "1 file(s) reviewed") {
-			t.Errorf("the worktree's new file was not reviewed:\n%s", out)
+		if !strings.Contains(out, "base.go") || !strings.Contains(out, "wrap.go") || !strings.Contains(out, "2 file(s) reviewed") {
+			t.Errorf("the worktree's tracked edit and new file were not both reviewed:\n%s", out)
 		}
 		if root, err := reviewRepoRoot(e.super, files); err != nil || root != paths.Canonical(libwt) {
 			t.Errorf("review root = %q, %v; want the submodule worktree %q", root, err, libwt)
@@ -78,8 +83,8 @@ func TestSuperprojectPin_ToolsWorkASubmoduleWorktreeByPath(t *testing.T) {
 		if !strings.Contains(out, "the lib-wt worktree") {
 			t.Errorf("the command did not run in the worktree (only it holds MARK):\n%s", out)
 		}
-		if !strings.Contains(out, "running in ") {
-			t.Errorf("the response must report the move:\n%s", out)
+		if !strings.Contains(out, "running in "+libwt) {
+			t.Errorf("the response must report the move to %s:\n%s", libwt, out)
 		}
 	})
 
