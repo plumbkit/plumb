@@ -2,11 +2,13 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/pelletier/go-toml/v2"
@@ -365,19 +367,42 @@ func LoadProject(base Config, workspace string) (Config, error) {
 // would pass while the loaded content is what runs. The session's exec gate
 // (sessionView.execTrusted) is the caller this exists for.
 func LoadProjectWithPolicy(base Config, workspace string) (Config, ProjectPolicyStatus, error) {
+	merged, st, raw, err := projectLayer(base, workspace)
+	if err != nil {
+		return base, ProjectPolicyStatus{}, err
+	}
+	// Before the env layer, so a PLUMB_GIT_* override still has the last word.
+	inheritGitPolicy(base, workspace, raw, &merged, &st)
+	// Env is the highest-priority layer, so it is applied AFTER the untrusted
+	// project fields are forced back — otherwise forcing [git] to base would
+	// discard a PLUMB_GIT_* override the user set for this process.
+	applyEnv(&merged)
+	normaliseConfig(&merged)
+	if err := validate(merged); err != nil {
+		return base, ProjectPolicyStatus{}, fmt.Errorf("invalid project config: %w", err)
+	}
+	return merged, st, nil
+}
+
+// projectLayer is workspace's own project config merged onto base with the
+// trust decision applied, and nothing inherited or overridden by the
+// environment. It returns the raw table too, so the [git] inheritance can read
+// what the project itself asked for. An ancestor's [git] is read through it,
+// which keeps that walk one step deep (git_inherit.go).
+func projectLayer(base Config, workspace string) (Config, ProjectPolicyStatus, map[string]any, error) {
 	merged := cloneConfig(base)
 	path := ProjectConfigPath(workspace)
 	data, present, err := readProjectConfigFile(path)
 	if err != nil {
-		return base, ProjectPolicyStatus{}, err
+		return base, ProjectPolicyStatus{}, nil, err
 	}
 	raw := map[string]any{}
 	if present {
 		if err := toml.Unmarshal(data, &merged); err != nil {
-			return base, ProjectPolicyStatus{}, fmt.Errorf("parsing project config %s: %w", path, err)
+			return base, ProjectPolicyStatus{}, nil, fmt.Errorf("parsing project config %s: %w", path, err)
 		}
 		if err := toml.Unmarshal(data, &raw); err != nil {
-			return base, ProjectPolicyStatus{}, fmt.Errorf("parsing project config %s: %w", path, err)
+			return base, ProjectPolicyStatus{}, nil, fmt.Errorf("parsing project config %s: %w", path, err)
 		}
 		merged.Git.Env = composeGitEnv(base.Git.Env, merged.Git.Env)
 		// Extras merge per slot onto whatever the global layer supplied, so a
@@ -401,15 +426,7 @@ func LoadProjectWithPolicy(base Config, workspace string) (Config, ProjectPolicy
 	merged.LSP = dropUnknownLSPLanguages(base.LSP, merged.LSP)
 	forceGlobalOnlyToBase(base, &merged)
 	applyOneWayBools(base, &merged)
-	// Env is the highest-priority layer, so it is applied AFTER the untrusted
-	// project fields are forced back — otherwise forcing [git] to base would
-	// discard a PLUMB_GIT_* override the user set for this process.
-	applyEnv(&merged)
-	normaliseConfig(&merged)
-	if err := validate(merged); err != nil {
-		return base, ProjectPolicyStatus{}, fmt.Errorf("invalid project config: %w", err)
-	}
-	return merged, st, nil
+	return merged, st, raw, nil
 }
 
 // composeGitEnv gives [git] env the composition rule every SCALAR field in this
@@ -455,16 +472,41 @@ func readProjectConfigFile(path string) (data []byte, present bool, err error) {
 	if path == "" {
 		return nil, false, nil
 	}
-	data, err = os.ReadFile(path)
+	// A regular file, read through a cap. The [git] inheritance walk reads the
+	// project config of every directory above a workspace, including shared,
+	// world-writable ones such as /tmp or /Users/Shared. Another local user can
+	// plant a FIFO there, which would hang the attach on open, or a symlink to
+	// /dev/zero, which would read without end. The file is opened non-blocking,
+	// so a FIFO cannot hang the open, and is checked on the open descriptor, so
+	// a swap between a path check and the open cannot slip a FIFO through. This
+	// is readGoConfigFile's recipe (internal/tools/gomodfile.go).
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: a project config path plumb derived from a workspace root; it is read, never executed
 	switch {
-	case err == nil:
-		return data, true, nil
 	case os.IsNotExist(err):
 		return nil, false, nil
-	default:
+	case err != nil:
 		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
 	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
+	case !info.Mode().IsRegular():
+		return nil, false, fmt.Errorf("reading project config %s: not a regular file (%s)", path, info.Mode().Type())
+	}
+	data, err = io.ReadAll(io.LimitReader(f, maxProjectConfigBytes+1))
+	if err != nil {
+		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
+	}
+	if len(data) > maxProjectConfigBytes {
+		return nil, false, fmt.Errorf("reading project config %s: over the %d-byte limit", path, maxProjectConfigBytes)
+	}
+	return data, true, nil
 }
+
+// maxProjectConfigBytes bounds a project config read. A real one is a few KiB.
+const maxProjectConfigBytes = 1 << 20
 
 // forceGlobalOnlyToBase overwrites, in merged, every config section a project's
 // .plumb/config.toml must not be able to set AT ALL — not even with the user's

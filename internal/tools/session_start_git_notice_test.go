@@ -118,7 +118,7 @@ func TestFormatProjectGitNotice(t *testing.T) {
 			policy: closed,
 			wantContain: []string{
 				"git.allow_writes, git.commit_trailer",
-				"both directions",
+				"it can only narrow",
 				"PLUMB_GIT_ALLOW_WRITES",
 				"PLUMB_GIT_COMMIT_TRAILER",
 			},

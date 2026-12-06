@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -339,12 +340,13 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 // policySourceFor annotates a provenance label for a key in one of the
 // capability-granting sections.
 //
-// The plain label answers "where did the value in effect come from", and for a
-// forced-back key that answer is "global config" — true, and exactly the thing
-// that makes an ignored project setting invisible. The suffix restores the other
-// half: the project asked for something here, and it is not what you are looking
-// at.
+// The plain label answers where the value in effect came from; for a
+// forced-back key that is "global config", which hides the ignored project
+// setting. The suffix says the project asked for something else.
 func policySourceFor(st config.ProjectPolicyStatus, key, base string) string {
+	if src, ok := gitTierSource(st, key, base); ok {
+		return src
+	}
 	if st.Asked(key) {
 		if st.Trusted {
 			return "project config (trusted)"
@@ -361,6 +363,27 @@ func policySourceFor(st config.ProjectPolicyStatus, key, base string) string {
 		return "global config"
 	}
 	return base
+}
+
+// gitTierSource attributes a [git] tier config/git_inherit.go decided: one an
+// untrusted config narrowed (in force without trust) or one inherited. Env is
+// applied after both and keeps its own label.
+func gitTierSource(st config.ProjectPolicyStatus, key, base string) (string, bool) {
+	if strings.HasPrefix(base, "env") {
+		return "", false
+	}
+	if slices.Contains(st.GitNarrowed, key) {
+		return "project config (narrowed; a narrowing needs no trust)", true
+	}
+	tiers := []string{"git.allow_writes", "git.allow_destructive", "git.allow_push", "git.protected_branches"}
+	if st.GitFrom == "" || !slices.Contains(tiers, key) {
+		return "", false
+	}
+	src := "inherited from " + st.GitFrom
+	if st.Asked(key) && !st.Trusted {
+		src += " — project asked, UNTRUSTED"
+	}
+	return src, true
 }
 
 // printDirectoriesSection lists the base directories plumb resolves through

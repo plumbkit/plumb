@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/textfmt"
@@ -52,6 +53,40 @@ type ProjectGitStatus struct {
 	// InheritedFrom is the checkout whose grant a trusted linked worktree
 	// shares; "" when the grant is the workspace's own (or there is none).
 	InheritedFrom string
+	// GitFrom is the directory whose trusted config supplied the [git] tiers
+	// this workspace's own config does not grant: the nearest project above it,
+	// or a checkout of its repository family (config/git_inherit.go). "" when
+	// they come from the workspace itself or the global config.
+	GitFrom string
+	// GitNarrowed lists the [git] keys by which this workspace's untrusted
+	// config tightened the policy. A narrowing applies without trust.
+	GitNarrowed []string
+}
+
+// gitSourceLabel names where the tiers this workspace does not set itself come
+// from: the inheriting project's config, or the global one.
+func gitSourceLabel(st ProjectGitStatus) string {
+	if st.GitFrom != "" {
+		return "inherited from the trusted config of " + st.GitFrom
+	}
+	return "the global one"
+}
+
+// inheritedGitNotice says where an inherited policy came from, and what the
+// workspace's own untrusted config narrowed, so a tier that is on (or off)
+// with nothing in this checkout's config to explain it can be traced.
+func inheritedGitNotice(st ProjectGitStatus) string {
+	var sb strings.Builder
+	if st.GitFrom != "" {
+		fmt.Fprintf(&sb, "\nINHERITED: the [git] tiers this workspace's config does not grant itself come from the trusted "+
+			"project config of %s, the nearest trusted project above it or a checkout of its repository. "+
+			"Change them there, or set them in this workspace's own config and `plumb trust` it.\n", st.GitFrom)
+	}
+	if len(st.GitNarrowed) > 0 {
+		fmt.Fprintf(&sb, "\nNARROWED: this workspace's .plumb/config.toml tightens %s. A narrowing applies without `plumb trust`, "+
+			"because it grants nothing.\n", strings.Join(st.GitNarrowed, ", "))
+	}
+	return sb.String()
 }
 
 // gitPolicyField splits a "git.<field>" policy key. Matched case-INSENSITIVELY
@@ -126,12 +161,32 @@ func droppedGitKeys(keys []ProjectGitKey, p GitPolicy) []string {
 		if !ok {
 			continue
 		}
+		if field == "protected_branches" && stringListWithin(e.Value, p.ProtectedBranches) {
+			continue // an untrusted list only adds names, so every name present is in force
+		}
 		if inForce, _ := gitKeyInForce(field, e.Value, p); inForce {
 			continue
 		}
 		out = append(out, e.Key)
 	}
 	return out
+}
+
+// stringListWithin reports whether every string in a raw TOML array is in have.
+// An untrusted protected_branches narrows by adding its names to the list in
+// force, so it is in force exactly when they are all there, whatever else the
+// list holds. A value of any other shape is not.
+func stringListWithin(want any, have []string) bool {
+	list, ok := want.([]any)
+	if !ok {
+		return false
+	}
+	for _, v := range list {
+		if s, ok := v.(string); !ok || !slices.Contains(have, s) {
+			return false
+		}
+	}
+	return true
 }
 
 // overriddenGitKeys narrows a TRUSTED project's [git] request to the keys whose
@@ -200,22 +255,23 @@ func formatProjectGitNotice(ws string, st ProjectGitStatus, p GitPolicy) string 
 		return unreadableProjectConfigNotice(ws)
 	}
 	if st.Trusted {
-		return inheritedGrantNotice(st) + trustedGitOverrideNotice(ws, overriddenGitKeys(st.Keys, p))
+		return inheritedGrantNotice(st) + inheritedGitNotice(st) + trustedGitOverrideNotice(ws, overriddenGitKeys(st.Keys, p))
 	}
 	dropped := droppedGitKeys(st.Keys, p)
 	if len(dropped) == 0 {
-		return ""
+		return inheritedGitNotice(st)
 	}
 	var sb strings.Builder
+	sb.WriteString(inheritedGitNotice(st))
 	fmt.Fprintf(&sb, "\nIGNORED — this project's .plumb/config.toml sets %d [git] %s that %s NOT in force: %s.\n",
 		len(dropped),
 		textfmt.Plural(len(dropped), "key", "keys"),
 		textfmt.Plural(len(dropped), "is", "are"),
 		strings.Join(dropped, ", "))
-	sb.WriteString("The policy above is the global one. A project config is untrusted input — cloning a repository ships one — " +
-		"so plumb takes the WHOLE [git] table from the global config until this project's request is approved. " +
-		"That runs in both directions: unapproved, a project can neither open the destructive or network tier, shorten the " +
-		"protected-branch list, nor turn writes or the commit trailer off.\n")
+	fmt.Fprintf(&sb, "The policy above is %s. A project config is untrusted input — cloning a repository ships one — "+
+		"so until this project's request is approved it can only narrow: an allow_* set to false and extra protected "+
+		"branches apply, but it can neither open the destructive or network tier, shorten the protected-branch list, "+
+		"nor change env or the commit trailer.\n", gitSourceLabel(st))
 	fmt.Fprintf(&sb, "To apply this project's request HERE: review it with `plumb config show --workspace %s`, then run "+
 		"`plumb trust %s` (it prompts; `--yes` grants it non-interactively). To set the policy everywhere: use the global "+
 		"config (`plumb config show` prints its path) or the PLUMB_GIT_* environment variables (PLUMB_GIT_ALLOW_WRITES, "+

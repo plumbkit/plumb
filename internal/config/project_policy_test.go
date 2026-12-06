@@ -751,17 +751,21 @@ func TestProjectPolicySpec_CapturesFalseValuedGitKey(t *testing.T) {
 		t.Errorf("spec keys = %v, want %v — a present-but-false [git] key must still be reported as asked for", spec.Keys(), want)
 	}
 
-	// Reported, never honoured. Against a base that has the tier OPEN, the
-	// project's false must not close it either: [git] is forced back whole, so
-	// visibility is all the project's block earns.
+	// Reported AND honoured, because it narrows. Against a base with the tier
+	// OPEN, an untrusted false closes it. A narrowing grants nothing, so it needs
+	// no trust (PLAN-575, git_inherit.go), and the status names the key that
+	// did it.
 	base := defaults
 	base.Git.AllowDestructive = true
-	merged, err := LoadProject(base, ws)
+	merged, st, err := LoadProjectWithPolicy(base, ws)
 	if err != nil {
 		t.Fatalf("LoadProject: %v", err)
 	}
-	if !merged.Git.AllowDestructive {
-		t.Error("an untrusted project [git] key must not change the resolved policy in either direction")
+	if merged.Git.AllowDestructive {
+		t.Error("an untrusted project's allow_destructive = false must close the tier: a narrowing needs no trust")
+	}
+	if want := []string{"git.allow_destructive"}; !reflect.DeepEqual(st.GitNarrowed, want) {
+		t.Errorf("GitNarrowed = %v, want %v", st.GitNarrowed, want)
 	}
 }
 
