@@ -153,7 +153,7 @@ func TestSamePackage_AMethodIsCalledByNameFromSiblingFiles(t *testing.T) {
 	for _, want := range []string{
 		"[e1 heuristic] Savings — p/b.go:4 function; caller of (*Calc).Apply (same-package name match) — ",
 		"TestApply — p/c_test.go:5 test; caller of (*Calc).Apply (same-package name match, test)",
-		"callers of (*Calc).Apply: 0 in the index, 0 listed here, plus 2 same-package name match(es) (e1); 3 unresolved call(s) of Apply may also be it: p/b.go:6 (receiver), p/c_test.go:5 (receiver), p/external_test.go:11 (receiver)",
+		"callers of (*Calc).Apply: 0 in the index, 0 found by the walk, plus 2 same-package name match(es) (e1); 3 unresolved call(s) of Apply may also be it: p/b.go:6 (receiver), p/c_test.go:5 (receiver), p/external_test.go:11 (receiver)",
 		labelSamePackage,
 	} {
 		if !strings.Contains(out, want) {
@@ -313,7 +313,7 @@ func TestSamePackage_AMethodNeedsReceiverEvidenceInTheCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The count beside the resolved callers is of callers, not of candidates.
-	if want := "callers of (*A).Run: 2 in the index, 2 listed here, plus 5 same-package name match(es) (e1); 11 unresolved call(s) of Run"; !strings.Contains(out, want) {
+	if want := "callers of (*A).Run: 2 in the index, 2 found by the walk, plus 5 same-package name match(es) (e1); 11 unresolved call(s) of Run"; !strings.Contains(out, want) {
 		t.Errorf("output lacks %q:\n%s", want, out)
 	}
 	requireNeverNoCallers(t, out)
@@ -519,7 +519,7 @@ func TestSamePackage_AMethodOnAnEvidentLocalIsResolvedOnlyOnAnIndexThatRanTheLoc
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "callers of (*Calc).Apply: 4 in the index, 4 listed here, plus 1 same-package name match(es) (e1); 2 unresolved call(s) of Apply may also be it: p/twice.go:7 (receiver), p/twice.go:9 (receiver)"; !strings.Contains(out, want) {
+	if want := "callers of (*Calc).Apply: 4 in the index, 4 found by the walk, plus 1 same-package name match(es) (e1); 2 unresolved call(s) of Apply may also be it: p/twice.go:7 (receiver), p/twice.go:9 (receiver)"; !strings.Contains(out, want) {
 		t.Errorf("output lacks %q:\n%s", want, out)
 	}
 
@@ -537,7 +537,7 @@ func TestSamePackage_AMethodOnAnEvidentLocalIsResolvedOnlyOnAnIndexThatRanTheLoc
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "callers of (*Calc).Apply: 2 in the index, 2 listed here, plus 3 same-package name match(es) (e1); 4 unresolved call(s) of Apply"; !strings.Contains(out, want) {
+	if want := "callers of (*Calc).Apply: 2 in the index, 2 found by the walk, plus 3 same-package name match(es) (e1); 4 unresolved call(s) of Apply"; !strings.Contains(out, want) {
 		t.Errorf("output lacks %q:\n%s", want, out)
 	}
 }

@@ -307,7 +307,7 @@ func TestContextForTask_ACutWalkDoesNotClaimTheIndexHasNoCallers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const line = "callers of (*Cart).Total: 0 in the index, 0 listed here"
+	const line = "callers of (*Cart).Total: 0 in the index, 0 found by the walk"
 	if !strings.Contains(whole, line) {
 		t.Fatalf("control: the uncut walk should state the census:\n%s", whole)
 	}
