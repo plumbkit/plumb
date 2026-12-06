@@ -148,6 +148,7 @@ func TestFollow_AThreadIsVisibleToItsParticipantsByIdentityOnly(t *testing.T) {
 		{Claimant{Name: "x", ID: "sess-x", InheritedIDs: []string{"sess-alice"}, Workspace: unrelated}, 1}, // alice's provable heir
 		{Claimant{Name: "alice", ID: "sess-impostor", Workspace: unrelated}, 0},                            // a name is not an identity
 		{Claimant{Name: "carol", ID: "sess-carol", Workspace: unrelated}, 0},                               // a stranger
+		{Claimant{Name: "carol", ID: "sess-carol", Workspace: unrelated, CrossProject: true}, 0},           // consent to receive is not a licence to read (PR #742 review)
 		{Claimant{Name: "carol", ID: "sess-carol", Workspace: repo}, 1},                                    // positive control: its family still sees it
 	} {
 		rows, err := g.ConversationFor(ctx, conv, c.who, now)

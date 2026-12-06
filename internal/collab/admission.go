@@ -118,7 +118,14 @@ func (s *Store) ThreadPrior(ctx context.Context, in NoteInput, now time.Time) (T
 		return ThreadPrior{}, err
 	}
 	p.AuthorMember = p.AuthorIdentity
-	if !p.AuthorMember {
+	// On the daemon store a name proves nothing (design D4). Every project's
+	// threads meet there, and a name is a label any agent can take. Reporting a
+	// name-only member as a prior let an agent named after a thread's unbound row
+	// write into that thread in its own store, where its row then carried its
+	// identity, and from there reach a project that never consented (PR #742
+	// review). A workspace store keeps the name arm: everyone reading it is
+	// already inside that workspace, which the global name arm is not.
+	if !p.AuthorMember && !s.IsGlobal() {
 		if p.AuthorMember, err = s.isParticipant(ctx, conv, in.authorIdentities(), in.AuthorSession); err != nil {
 			return ThreadPrior{}, err
 		}

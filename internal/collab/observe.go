@@ -43,6 +43,14 @@ type ConversationSummary struct {
 	LastAt time.Time
 }
 
+// memberThreadsSubquery selects the threads a membershipPredicate matches; the
+// predicate is appended. "+kind" keeps idx_collab_kind out of the plan. Without
+// row statistics SQLite prefers that index, and it matches nearly every row, so
+// the daemon store was read whole on every listing. Disqualified, the
+// predicate's arms run as a MULTI-INDEX OR over author_id, addressee_id and
+// delivered_to_id (PR #742 review).
+const memberThreadsSubquery = `SELECT conversation_id FROM collab_rows WHERE +kind = ? AND namespace = ? AND `
+
 // ConversationSummaries counts the live conversations WHO takes part in, busiest
 // first. limit caps the result (non-positive means no cap).
 //
@@ -150,9 +158,7 @@ func (s *Store) conversationSummaries(
 		// caller's. The OUTER query already restricts what is COUNTED to unexpired
 		// rows.
 		member, memberArgs := membershipPredicate(who.identities(), who.Name)
-		where += ` AND conversation_id IN (
-		              SELECT conversation_id FROM collab_rows
-		              WHERE kind = ? AND namespace = ? AND ` + member + `)`
+		where += ` AND conversation_id IN (` + memberThreadsSubquery + member + `)`
 		args = append(args, string(KindNote), s.ns)
 		args = append(args, memberArgs...)
 	}

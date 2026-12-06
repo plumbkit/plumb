@@ -609,6 +609,29 @@ connection's session ID there too (its roster row records it as `mailbox_id`),
 with the row's own ID read as an alias, so its mail is not split between two
 identities.
 
+On the daemon store a name never proves thread membership, not even as a prior
+carried into the other store. A name-only prior from the daemon store let an
+agent named after a thread's legacy unbound row write into the thread in its
+own workspace store. Its row there then carried its identity and admitted it,
+through the thread, into a project that never consented (PR #742 review). A
+reader not in a thread by identity sees its own repository family's rows of it
+and, with cross-project consent, its unbound rows, but never another project's
+bound rows: consent to receive mail is not a licence to read other agents'
+exchanges.
+
+Residuals of the change, all bounded. (a) Bound rows written to the daemon
+store before PLAN-574 were gated by consent at delivery; they are now read by
+identity alone, so revoking `cross_project` no longer hides bound mail already
+written. Such rows were addressed to that identity, and they expire at their
+TTL. (b) The `max_exchanges` budget carried into the other store counts the
+thread's rows in the caller's current workspace store only; rows a thread left
+in another workspace's store after a second re-pin are not counted, and the
+read and the insert are two statements. A thread can overshoot its cap by
+those rows. Membership still fails closed. (c) Placing a recipient from a
+thread's history (`ConversationPeerWorkspace`) is not scoped to the reader.
+It reveals at most a workspace path for a name in a thread whose id the caller
+already holds, and consent is re-checked on the write it informs.
+
 **Known residual: a subagent that declares its parent's identity (#556).**
 Without the identity hook, the daemon cannot tell a runtime-injected stamp from
 one the model typed, so a subagent that declares its parent's conversation ID is

@@ -372,7 +372,7 @@ func (s *Store) ConversationCount(ctx context.Context, conversationID string) (i
 // project is the reader's business, a thread between two other projects is not.
 func (s *Store) ConversationFor(ctx context.Context, conversationID string, who Claimant, now time.Time) ([]Row, error) {
 	rows, err := s.Conversation(ctx, conversationID, now)
-	if err != nil || !s.IsGlobal() || who.CrossProject || len(rows) == 0 {
+	if err != nil || !s.IsGlobal() || len(rows) == 0 {
 		return rows, err
 	}
 	// A thread the reader is IN, by identity, is the reader's wherever it is
@@ -386,9 +386,15 @@ func (s *Store) ConversationFor(ctx context.Context, conversationID string, who 
 	if member {
 		return rows, nil
 	}
+	// Not a member: its own repository family's rows, and with cross-project
+	// consent the unbound rows too, as before. Never another project's BOUND
+	// rows. Since mail follows the agent the daemon store holds every project's
+	// bound threads, its same-workspace ones included, and consenting to RECEIVE
+	// cross-project mail must not let a reader quoting a thread id read two other
+	// agents' exchange (PR #742 review).
 	kept := rows[:0]
 	for _, r := range rows {
-		if s.ownedRow(r, who.Workspace, now) {
+		if s.ownedRow(r, who.Workspace, now) || (who.CrossProject && r.AddresseeID == "") {
 			kept = append(kept, r)
 		}
 	}

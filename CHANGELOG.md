@@ -225,7 +225,9 @@
   name stay in the workspace's own `collab.db`; older threads stay readable and
   continue in the daemon store, with one budget, on their next reply. The owner
   of a shared connection keeps one mailbox ID when it pins a shard elsewhere.
-  See the threat model for the privacy trade and the known residual.
+  Revoking `cross_project` no longer hides bound mail already written to the
+  daemon store, since bound mail is read by identity alone. See the threat model
+  for the privacy trade and the known residuals.
 
 ## 0.28.0 (2026-11-19)
 

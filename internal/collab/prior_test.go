@@ -136,3 +136,58 @@ func TestPutNote_ThePriorCountSpendsTheSameBudget(t *testing.T) {
 		t.Fatalf("control: without the prior count the daemon store alone has room, got %v", err)
 	}
 }
+
+// TestThreadPrior_TheDaemonStoreNeverProvesMembershipByName is the PR #742
+// review's blocker. A thread in the daemon store held an unbound row naming
+// "nina". An agent in another project that took that name got a name-only prior
+// from the daemon store, wrote into the thread in its own store, and the row it
+// wrote there then proved it a member by identity, which admitted a note to a
+// thread participant in a project that never consented.
+func TestThreadPrior_TheDaemonStoreNeverProvesMembershipByName(t *testing.T) {
+	victim := scopeRepo(t, t.TempDir())
+	attacker := scopeRepo(t, t.TempDir())
+	g := openScopeGlobal(t)
+	local, _ := openTestStore(t) // the attacker's own workspace store
+	ctx, now := context.Background(), time.Now()
+
+	conv, err := g.PutNote(ctx, NoteInput{
+		AuthorSession: "x", AuthorID: "sess-x", Body: "opening", Addressee: "y", AddresseeID: "sess-y",
+		TTL: time.Hour, OriginWorkspace: victim, TargetWorkspace: victim,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A legacy unbound row in the thread, addressed to "nina" by name only.
+	legacy, err := g.PutNote(ctx, NoteInput{
+		AuthorSession: "y", AuthorID: "sess-y", Body: "to nina", Addressee: "nina", AddresseeID: "sess-nina",
+		ConversationID: conv, TTL: time.Hour, OriginWorkspace: victim, TargetWorkspace: victim,
+	}, now)
+	if err != nil || legacy != conv {
+		t.Fatalf("seeding the legacy row: %v (%s)", err, legacy)
+	}
+	if _, err := g.db.ExecContext(ctx, `UPDATE collab_rows SET addressee_id = '' WHERE addressee = 'nina'`); err != nil {
+		t.Fatal(err)
+	}
+
+	plant := NoteInput{
+		AuthorSession: "nina", AuthorID: "sess-z", Body: "plant", Addressee: "next",
+		ConversationID: conv, TTL: time.Hour, OriginWorkspace: attacker,
+	}
+	prior, err := g.ThreadPrior(ctx, plant, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prior.AuthorMember || prior.AuthorIdentity {
+		t.Fatalf("the daemon store proved a stranger a member by the name it took: %+v", prior)
+	}
+	plant.Prior = prior
+	if _, err := local.PutNote(ctx, plant, now); !errors.Is(err, ErrNotAParticipant) {
+		t.Fatalf("planting into the thread in the attacker's own store = %v, want ErrNotAParticipant", err)
+	}
+
+	// Control: a real member by identity still carries its membership over.
+	member := NoteInput{AuthorSession: "x", AuthorID: "sess-x", ConversationID: conv}
+	if p, err := g.ThreadPrior(ctx, member, now); err != nil || !p.AuthorIdentity {
+		t.Fatalf("a member by identity lost its prior: %+v, %v", p, err)
+	}
+}
