@@ -105,8 +105,10 @@ func sharedWorktreeGrant(m map[string]trustRecord, root string, match func(trust
 //
 // Accepted residual: a worktree directory deleted without `git worktree prune`
 // leaves its registration, back-link included, naming the old path. Whoever
-// recreates that exact path with the old .git file and identical config is
-// treated as the worktree again — and so is it by git, whose own registry
+// recreates that exact path with the old .git file is treated as the worktree
+// again. With identical config it shares the grant; with any config it inherits
+// the checkout's [git] tier set (git_inherit.go familyCheckouts). So is it by
+// git, whose own registry
 // (`git worktree list`) shows the path as live once it exists, so consulting
 // git would add nothing. Reaching it needs write access to a path the user
 // chose for a worktree of a trusted repository, typically inside that

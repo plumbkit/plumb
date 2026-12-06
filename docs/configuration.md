@@ -431,22 +431,34 @@ and network calls additionally require `confirm: true` per call.
 > `plumb config show` and `session_start`'s git-policy section all report which
 > keys are being ignored. See [Project-config trust](#project-config-trust).
 
-**Inherited tiers, and narrowing.** A workspace whose own config does not grant a
-tier takes it from the nearest project config *above* it, when that config is
-trusted and sets `[git]`. A worktree checked out inside a trusted superproject
-(`plumb-ops/plumb-wt-12`) therefore pushes exactly as a session pinned at the
-superproject would. Failing that, it takes the tier from a trusted checkout of its
-own repository (a linked worktree's main checkout, found through its trust
-record). Only the nearest config above counts: one that is untrusted, or silent
-about `[git]`, passes nothing on. Each tier key the workspace's own *trusted*
-config sets stands, either way. An *untrusted* config may still **narrow**, because
-narrowing grants nothing: `allow_* = false` closes that tier, and the names in
-`protected_branches` are added. It can never open a tier or shorten the list.
-`[git] env`, `commit_trailer` and the timeouts are never inherited.
+**Inherited tiers, and narrowing.** The *tier set* is the three `allow_*`
+switches and `protected_branches`, and it is inherited whole or not at all. A
+workspace whose own config sets no part of it takes the whole set from the
+nearest project config *above* it, when that config is trusted and sets part of
+the set. A worktree checked out inside a trusted superproject
+(`super/wt-12`) therefore pushes exactly as a session pinned at the superproject
+would. Failing that, it takes the set from a trusted checkout of its own
+repository (a linked worktree's main checkout, found through its trust record).
+Only the nearest config above counts: one that is untrusted, or sets no tier,
+passes nothing on. A workspace whose own *trusted* config sets any part of the
+set keeps its own set, filled from the global config, and inherits nothing:
+mixing keys from two configs could pair one config's `allow_push` with
+another's shorter protected-branch list. An *untrusted* config may still
+**narrow**, because narrowing grants nothing: `allow_* = false` closes that
+tier, and the names in `protected_branches` are added. It can never open a tier
+or shorten the list. `[git] env`, `commit_trailer` and the timeouts are never
+inherited.
+
 `session_start` names the source (`Git: … (inherited from <dir>)`, and
-`INHERITED`/`NARROWED` lines in the full packet). The inherited value is read
-when the workspace is attached, so a change to the ancestor's config lands at the
-next attach.
+`INHERITED`/`NARROWED` lines in the full packet), and `plumb config show`
+labels an inherited tier with its source directory. The inherited set is read
+when the workspace's config is resolved: at attach, and when its own config or
+the global config is reloaded. A change to the ancestor's config alone,
+revoking its grant included, does not reach a live inheriting session until
+then. An ancestor's narrowing protects only the workspaces whose own config
+loads: a workspace with an unparseable config falls back to the global config,
+so an ancestor cannot lock the workspaces below it down. Grant less globally
+for that.
 
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|

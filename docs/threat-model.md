@@ -448,21 +448,36 @@ that grants a *capability* must come from the user.
 There are **two** tiers, and the difference is whether the user may delegate the
 setting to the project at all.
 
-**`[git]` inheritance and narrowing (PLAN-575).** A workspace inherits the
-`[git]` tiers its own config does not grant from the nearest project config above
-it, if that config is trusted, or else from a trusted checkout of its own
-repository family. This widens nothing that was not already reachable. A session
-pinned at the trusted ancestor already runs the git tool, with the ancestor's
-tiers, on any repository inside it, because `repo` chooses where git runs, not
-which policy applies.
+**`[git]` inheritance and narrowing (PLAN-575).** A workspace whose own config
+sets no tier inherits the whole tier set (the `allow_*` switches and
+`protected_branches`) from the nearest project config above it, if that config
+is trusted, or else from a trusted checkout of its own repository family. Inheriting
+from an ancestor widens nothing out of reach before: a session pinned at the
+trusted ancestor already runs the git tool, with the ancestor's tiers, on any
+repository inside it, because `repo` chooses where git runs, not which policy
+applies.
 
-The walk is one step deep, so an untrusted or `[git]`-silent nearest config
-passes nothing on. A cloned repository dropped *inside* a trusted tree does
-inherit that tree's tiers, which is the same reach a session pinned at the tree
-already had. An untrusted project config may narrow `[git]` (`allow_* = false`,
-extra `protected_branches`) but never open a tier. The worst it can do is
-refuse its own git operations, which it could do anyway by shipping a broken
-hook. `[git] env` is never inherited, because it names commands.
+The set is never mixed key by key between two configs. Mixing let one trusted
+config's `allow_push` pair with another trusted config's protected-branch list,
+so a force-push to `main` was allowed though neither config allowed it. A
+workspace whose own trusted config sets any tier therefore keeps its own set.
+
+Inheriting from the repository family does reach further than before. A
+checkout's grant now covers its repository's linked worktrees wherever they
+are, on any branch, and a recreated stale worktree path with any config. It is
+the same repository with the same remotes, and `plumb trust` says so when it
+records a grant. A grant at a tree likewise reaches repositories cloned inside
+it later, which is the reach a session pinned at the tree already had.
+
+The walk is one step deep, so an untrusted or tier-silent nearest config passes
+nothing on. Each config on the walk is opened non-blocking, checked as a regular
+file on the open descriptor and read through a 1 MiB cap, so a FIFO or a
+`/dev/zero` link planted in a shared directory such as `/tmp` cannot hang or
+exhaust the daemon. An untrusted project config may narrow `[git]`
+(`allow_* = false`, extra `protected_branches`) but never open a tier. The worst
+it can do is refuse its own git operations, which it could do anyway by
+shipping a broken hook. `[git] env` is never inherited, because it names
+commands.
 
 **Tier 1 — never, not even with the user's approval.** No trust grant reaches
 these; a project value is discarded unconditionally.
