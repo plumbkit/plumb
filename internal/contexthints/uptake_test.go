@@ -120,3 +120,42 @@ func TestOpenReadOnly(t *testing.T) {
 		t.Errorf("an absent ledger = %v, %v; want nil, nil", missing, err)
 	}
 }
+
+// A withheld hint is the holdout arm: the same proxy runs over the selectors it
+// would have named, into its own counts, so the emitted arm can be read against
+// how often agents name that code untold. It sends nothing, so it adds no
+// emitted bytes and no agent "sent at least one hint".
+func TestComputeUptake_WithheldIsItsOwnArm(t *testing.T) {
+	t0 := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	obs := []Observation{
+		{At: t0, Host: "claude-code", SessionID: "sent", Outcome: OutcomeEmitted, Emitted: []string{"Cart.Total"}, EmittedBytes: 90},
+		{At: t0, Host: "claude-code", SessionID: "held", Outcome: OutcomeWithheld, Emitted: []string{"Cart.Total"}},
+		{At: t0, Host: "claude-code", SessionID: "held", AgentID: "sub", Outcome: OutcomeWithheld, Emitted: []string{"Ledger.Post"}},
+		{At: t0, Host: "claude-code", SessionID: "quiet", Outcome: OutcomeWithheld, Emitted: []string{"Cart.Add"}},
+		{At: t0, Host: "claude-code", SessionID: "held", Outcome: OutcomeWithheld},
+	}
+	calls := func(agent string, _, _ time.Time, _ int) ([]string, error) {
+		switch agent {
+		case "sent", "held":
+			return []string{`{"name_path":"Cart.Total"}`}, nil
+		case "held/sub":
+			return []string{`{"pattern":"elsewhere"}`}, nil
+		}
+		return nil, nil
+	}
+	u, err := ComputeUptake(obs, t0, calls, 10*time.Minute, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := u.Hosts[0]
+	if h.Consumed != 1 || h.Unconsumed != 0 || h.Unattributed != 0 || h.RuleOnly != 0 {
+		t.Errorf("emitted arm = %+v, want only the sent hint, consumed", h.FollowThrough)
+	}
+	if want := (FollowThrough{Consumed: 1, Unconsumed: 1, Unattributed: 1, RuleOnly: 1}); h.Withheld != want {
+		t.Errorf("withheld arm = %+v, want %+v", h.Withheld, want)
+	}
+	if h.EmittedBytes != 90 || h.Agents != 1 || h.ByOutcome[OutcomeWithheld] != 4 {
+		t.Errorf("bytes %d agents %d withheld %d: a withheld hint must add no bytes and no sent-to agent",
+			h.EmittedBytes, h.Agents, h.ByOutcome[OutcomeWithheld])
+	}
+}

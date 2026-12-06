@@ -59,8 +59,11 @@ var openContextHintLedger = contexthints.Open
 // seeded request with noop(no-collector).
 //
 // configOn reads the live global [context] hints switch; the daemon's own
-// PLUMB_CONTEXT_HINTS is honoured beside it.
-func startContextHints(ctx context.Context, registry *connRegistry, hinter tools.ContextHinter, configOn func() bool) (func(context.Context, contextHintRequest) contextHintReply, func()) {
+// PLUMB_CONTEXT_HINTS is honoured beside it. holdout reads the live [context]
+// holdout_percent; nil holds nothing out.
+func startContextHints(ctx context.Context, registry *connRegistry, hinter tools.ContextHinter, configOn func() bool,
+	holdout func() int,
+) (func(context.Context, contextHintRequest) contextHintReply, func()) {
 	enabled := func() bool { return contextHintsEnabled(configOn) }
 	var (
 		mu     sync.Mutex
@@ -82,6 +85,7 @@ func startContextHints(ctx context.Context, registry *connRegistry, hinter tools
 		}
 		ledger = l
 		svc = newContextHintService(hinter, l, registry.hintRootFor, enabled)
+		svc.holdout = holdout
 		go pruneContextHints(ctx, l, reaperInterval)
 		return svc
 	}

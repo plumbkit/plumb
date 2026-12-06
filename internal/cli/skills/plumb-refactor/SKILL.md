@@ -1,6 +1,8 @@
 ---
 name: plumb-refactor
-description: Rename symbols, move files, and make cross-file edits safely using plumb MCP tools
+description: Rename symbols, move files, and make cross-file edits safely using plumb MCP tools.
+  Use when a change renames or moves code, spans several files, or an edit was refused (stale
+  read, uncommitted changes).
 ---
 
 When asked to rename, move, or edit code across files in a codebase that has plumb available, use these tools rather than grep/sed or your client's own file-editing tool.
@@ -35,6 +37,8 @@ Use **`rename_file`** for file moves — atomic, refuses to overwrite without `o
 
 1. Call `read_file` and copy the `mtime=` value from the response header.
 2. Call `edit_file` with `expected_mtime` set to that value.
+
+**A file that already had uncommitted git changes is refused by default** (`[edits] block_dirty_writes`, on unless configured off). An edit, overwrite or delete of such a file — untracked files included — is refused, because those changes may be someone else's unfinished work. Files plumb itself wrote earlier in this session are exempt. Review the changes (the `git` tool's `diff`) and commit them, or, when they are yours and you mean to build on them, pass `dirty_ok: true`.
 
 Editing several files in the same task no longer needs one `read_file` call each: `read_multiple_files` reads up to 20 paths in a single call, and each file's own per-file header carries the `mtime`/`sha256` `edit_file` needs — the read is recorded per file exactly like `read_file`, so a later `edit_file` on any of them works under strict mode with no re-read.
 

@@ -458,7 +458,8 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 		// Advisory context hints (PLAN-462): Slice A's collector over the daemon's
 		// already-open indexes, never opening one.
 		contextHint, closeHints := startContextHints(ctx, registry, newDaemonContextHinter(topoPool.forRoot, registry),
-			func() bool { return store.Current().Context.Hints })
+			func() bool { return store.Current().Context.Hints },
+			func() int { return store.Current().Context.HoldoutPercent })
 		defer closeHints()
 		handlers := registryCtrlHandlers(registry)
 		handlers.diags = diagsFn
