@@ -261,3 +261,14 @@ func TestRenderUptake_OutcomesOnlyWithHints(t *testing.T) {
 		t.Errorf("a report with hints lacks the outcome table and verdict:\n%s", with)
 	}
 }
+
+func TestMedianTime(t *testing.T) {
+	for in, want := range map[float64]string{
+		0: "0s", 0.4: "0s", 44.6: "45s", 59.4: "59s", 59.6: "1m00s", 120: "2m00s", 200.4: "3m20s",
+		3599: "59m59s", 3600: "1h00m", 3720: "1h02m", 90000: "25h00m",
+	} {
+		if got := medianTime(in); got != want {
+			t.Errorf("medianTime(%v) = %q, want %q", in, got, want)
+		}
+	}
+}

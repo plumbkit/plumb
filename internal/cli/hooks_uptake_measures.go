@@ -79,7 +79,14 @@ func failedCell(a contexthints.ArmMeasures) string {
 	return fmt.Sprintf("%.1f%% (%d/%d)", 100*a.FailedPerEdit, a.FailedEdits, a.EditAttempts)
 }
 
-// medianTime renders a median in seconds to the whole second.
+// medianTime renders a median in seconds to the whole second: 45s, 2m00s, 1h02m.
 func medianTime(seconds float64) string {
-	return time.Duration(seconds * float64(time.Second)).Round(time.Second).String()
+	d := time.Duration(seconds * float64(time.Second)).Round(time.Second)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
 }
