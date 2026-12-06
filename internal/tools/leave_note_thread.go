@@ -127,14 +127,18 @@ func (t *LeaveNote) threadParticipants(ctx context.Context, convID string) (part
 		others = mergeThreadPeer(others, byID, id, name)
 	}
 
-	// A thread with a session pinned elsewhere lives in the daemon-level store, a
-	// thread within this workspace in its own, and the caller does not say which.
-	// The global store is read through the reader's scope: without this
-	// workspace's cross_project consent it yields only the rows this repository
-	// family wrote, so a session here cannot learn the participants of a thread
-	// between two OTHER projects — precisely what the consent setting exists to
-	// prevent — while a thread with its own worktree or submodule still resolves.
-	reader := collab.Claimant{Workspace: t.deps.workspace(ctx), CrossProject: t.deps.policy(ctx).CrossProject}
+	// A bound thread lives in the daemon-level store, an older or "next" thread
+	// in this workspace's own, and the caller does not say which. The global store
+	// is read through the reader's scope. A thread the caller is IN, by identity,
+	// is its own wherever it is pinned (PLAN-574). Any other thread is visible only
+	// as before: without this workspace's cross_project consent, only the rows this
+	// repository family wrote — so a session here cannot learn the participants of
+	// a thread between two OTHER projects, precisely what the consent setting
+	// exists to prevent.
+	reader := collab.Claimant{
+		Name: t.deps.sessionName(ctx), ID: t.deps.sessionID(ctx), InheritedIDs: t.deps.inheritedIDs(ctx),
+		Workspace: t.deps.workspace(ctx), CrossProject: t.deps.policy(ctx).CrossProject,
+	}
 	stores := []*collab.Store{t.deps.store(ctx), t.globalIfExists()}
 	now := time.Now()
 	for _, store := range stores {
@@ -231,4 +235,51 @@ func (t *LeaveNote) selfMatcher(ctx context.Context) func(id, name string) bool 
 		}
 		return selfName != "" && name == selfName
 	}
+}
+
+// threadPeerNamed is the identity a thread the caller is in records for the one
+// participant answering to name, or "" when there is none, or several. An
+// explicit `to` in a thread then binds to the participant the caller has been
+// talking to — wherever it is pinned now — rather than to whichever live session
+// holds that name: names are reusable, and a reply bound to the name's current
+// holder would hand the thread to a stranger.
+func (t *LeaveNote) threadPeerNamed(ctx context.Context, convID, name string) string {
+	participant, others := t.threadParticipants(ctx, convID)
+	if !participant {
+		return ""
+	}
+	id := ""
+	for _, o := range others {
+		if o.name != name {
+			continue
+		}
+		if id != "" || o.id == "" {
+			return ""
+		}
+		id = o.id
+	}
+	return id
+}
+
+// priorElsewhere is what the store a reply is NOT written to knows of its
+// thread: a conversation that began in this workspace's own collab.db — before
+// mail followed the agent, or with a "next" note — continues in the daemon-level
+// store on its first bound reply, and the reverse holds for a "next" reply. Zero
+// for a note that opens a thread, or when the other store does not exist.
+func (t *LeaveNote) priorElsewhere(ctx context.Context, target *collab.Store, in collab.NoteInput, now time.Time) collab.ThreadPrior {
+	if in.ConversationID == "" || target == nil {
+		return collab.ThreadPrior{}
+	}
+	other := t.globalIfExists()
+	if target.IsGlobal() {
+		other = t.deps.storeIfExists(ctx)
+	}
+	if other == nil || other == target {
+		return collab.ThreadPrior{}
+	}
+	prior, err := other.ThreadPrior(ctx, in, now)
+	if err != nil {
+		return collab.ThreadPrior{}
+	}
+	return prior
 }

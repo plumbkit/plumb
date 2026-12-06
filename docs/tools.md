@@ -394,6 +394,25 @@ ever writes into another project's workspace — and are labelled with the
 sending project when read. `next` is always same-project: "whoever attaches
 next" has no meaning across projects. Requires `[collab] mailbox = true`.
 
+**Mail follows the agent.** A message addressed to a live session is **bound**
+to that session's identity, and a reply in a thread is bound to the participant
+the thread records. Bound mail is kept in the daemon-level database (in the user
+data directory, beside `stats.db`), not in either workspace, and the session it
+is bound to reads it from **whatever workspace it is pinned to** when it looks —
+a sibling worktree, an unrelated repository, a submodule's worktree — without
+pinning back. The workspace it was sent to is shown as a label only. Deleting a
+worktree therefore no longer deletes the threads its agents held. Who may read a
+bound message is decided by identity alone: a session that merely answers to the
+same name, in that workspace or any other, never reads it. Whether a bound
+message may be *written* is decided once, when it is sent: within one project
+it needs nothing; to another project it needs that project's `cross_project`;
+and a reply in a thread you already share with the recipient is admitted
+either way, so a conversation survives its participants moving between
+projects. `next` mail and a message to a name nobody holds stay in the
+workspace's own `collab.db`, where the place is the point. A thread started
+before this change stays readable where it is, and its next bound reply
+continues it in the daemon-level database.
+
 **Inputs:** `body` (string, required — the message); `to` (string, optional — a
 peer session name, or `next` (default)); `conversation_id` (string, optional —
 reply into an existing thread).

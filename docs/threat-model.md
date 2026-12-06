@@ -571,9 +571,76 @@ peer that exits before reading it was therefore claimable by whoever next
 answered to that name. Delivery is now bound to the recipient's session ID when
 that peer is live (`collab_rows.addressee_id`), so a successor reads nothing;
 `Register`/`Rename` refuse a name a live session already holds, closing the
-concurrent case; and cross-project rows remain scoped by `target_workspace`.
+concurrent case; and unbound daemon-level rows remain scoped by
+`target_workspace`.
 Unbound rows — a peer that was not connected, `next`, and anything written before
 the binding existed — are still addressed by name alone, which is the residual.
+
+**Mail follows the agent (PLAN-574).** A bound row now lives in the daemon-level
+store (`collab-xproject.db` in the user data directory) whichever workspaces its
+two sessions are pinned to, and its reader is decided by identity alone: the
+recorded `addressee_id`, matched against the claimant's own ID and the
+predecessor IDs it provably holds. The workspace is a label on a bound row, not a
+gate, so the session it is bound to reads it after moving to a sibling worktree,
+an unrelated repository or a submodule's worktree. Three properties carry the
+change. (1) **Bodies leave the project directory.** Mail between two sessions of
+one workspace used to stay in its `.plumb/collab.db`; bound mail is now kept in
+the user data directory, readable by the same user as before — the standing
+same-user boundary — and no longer deleted with a worktree. No session ever
+writes into another project's directory. (2) **Consent moves to write time for
+bound mail.** `PutNote` admits a bound row only between two checkouts of one
+project (verified from the disk, not from the caller), with the recipient
+project's confirmed `cross_project` (checked by `leave_note` against that
+project's own config), or as a reply addressed to a participant already in the
+thread. When the thread is all that admits it, BOTH ends must be in the thread by
+identity — a name is reusable — checked by guards inside the INSERT, so they
+cannot race. A recipient no session can place (not live, never heard from) is in
+no known project, never the sender's: its reply carries no target workspace and
+is admitted by its thread alone. The workspaces the rule compares are the
+daemon's own — the sender's pin, the recipient's roster entry, or the thread's
+recorded history — never a value the model supplies. A thread that began in a
+workspace's own store continues in the daemon store with the same membership and
+one `max_exchanges` budget counted across both.
+Unbound mail is still gated by the reader's consent at delivery, exactly as
+before, and `next` never leaves its workspace. A reader whose scope was not
+resolved reads nothing on either arm. (3) **One mailbox per agent.** The owner of
+a shared connection that pins its own shard elsewhere answers on the
+connection's session ID there too (its roster row records it as `mailbox_id`),
+with the row's own ID read as an alias, so its mail is not split between two
+identities.
+
+On the daemon store a name never proves thread membership, not even as a prior
+carried into the other store. A name-only prior from the daemon store let an
+agent named after a thread's legacy unbound row write into the thread in its
+own workspace store. Its row there then carried its identity and admitted it,
+through the thread, into a project that never consented (PR #742 review). A
+reader not in a thread by identity sees its own repository family's rows of it
+and, with cross-project consent, its unbound rows, but never another project's
+bound rows: consent to receive mail is not a licence to read other agents'
+exchanges.
+
+Residuals of the change, all bounded. (a) Bound rows written to the daemon
+store before PLAN-574 were gated by consent at delivery; they are now read by
+identity alone, so revoking `cross_project` no longer hides bound mail already
+written. Such rows were addressed to that identity, and they expire at their
+TTL. (b) The `max_exchanges` budget carried into the other store counts the
+thread's rows in the caller's current workspace store only; rows a thread left
+in another workspace's store after a second re-pin are not counted, and the
+read and the insert are two statements. A thread can overshoot its cap by
+those rows. Membership still fails closed. (c) Placing a recipient from a
+thread's history (`ConversationPeerWorkspace`) is not scoped to the reader.
+It reveals at most a workspace path for a name in a thread whose id the caller
+already holds, and consent is re-checked on the write it informs.
+
+**Known residual: a subagent that declares its parent's identity (#556).**
+Without the identity hook, the daemon cannot tell a runtime-injected stamp from
+one the model typed, so a subagent that declares its parent's conversation ID is
+treated as the connection's owner (known gap 1). That weakness predates this
+change, but mail following the agent widens what it reaches: such a caller now
+reads the parent's bound mail from whatever workspace it is pinned to, not only
+at the parent's pin. It is not fixed here; the boundary remains the connection —
+one client process, one user — and the fix is the identity hook's proof, not a
+mailbox rule.
 
 A non-owner agent on a shared connection holds a session row of its own, and that
 row's name and ID are recorded under (proxy session, agent) so the same proxy

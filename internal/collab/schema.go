@@ -103,11 +103,19 @@ var chatColumns = []struct{ name, ddl string }{
 // with delivered_at = 0, but unindexed the scan visits every one of them while
 // the result stays tiny. idx_collab_inbox is kept — PendingNotes and the
 // membership queries still lead with the name.
+//
+// idx_collab_delivered_id serves the one identity arm of membershipPredicate no
+// other index leads with. Without it the arms cannot be a MULTI-INDEX OR, so the
+// membership subquery in ConversationSummaries scans every row. Since mail
+// follows the agent (PLAN-574) the daemon store holds every bound thread on the
+// machine, and that scan ran on every workspace_sessions listing (PR #742
+// review).
 const chatIndexes = `
 CREATE INDEX IF NOT EXISTS idx_collab_inbox ON collab_rows(addressee, delivered_at, expires_at);
 CREATE INDEX IF NOT EXISTS idx_collab_inbox_id ON collab_rows(addressee_id, delivered_at, expires_at);
 CREATE INDEX IF NOT EXISTS idx_collab_conv  ON collab_rows(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_collab_target ON collab_rows(target_workspace, origin_git_common_dir);
+CREATE INDEX IF NOT EXISTS idx_collab_delivered_id ON collab_rows(delivered_to_id);
 `
 
 // schemaVersion is the current on-disk collab schema version, stamped in PRAGMA

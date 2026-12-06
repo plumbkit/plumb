@@ -234,7 +234,9 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithAgentIdentity(s.rosterIdentity).
 		WithAgentName(s.addressableNameFor).
 		WithCollabStoreFor(s.collabStoreIfExistsForWorkspace).
-		WithInheritedSessionsFor(s.inheritedSessionIDsFor).
+		// Every identity the caller's mail may be bound to, the connection's
+		// included for an owner listed under a row of its own (PLAN-574).
+		WithInheritedSessionsFor(s.mailboxIdentitiesFor).
 		WithTopology(topoFn).
 		WithPeerAwareness(func() bool { return s.collabConfig().PeerAwareness }).
 		WithCollab(

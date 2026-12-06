@@ -27,7 +27,7 @@ func (s *Store) Snapshot(ctx context.Context, who Claimant, now time.Time) (Mail
 	if err != nil {
 		return MailboxSnapshot{}, err
 	}
-	if sc.none {
+	if sc.none() {
 		// The digest of an empty set, so "nothing here" fingerprints identically
 		// whether or not the query ran.
 		return MailboxSnapshot{Fingerprint: hex.EncodeToString(sha256.New().Sum(nil))}, nil

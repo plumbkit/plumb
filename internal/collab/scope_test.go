@@ -354,33 +354,50 @@ func onlyConversation(t *testing.T, g *Store) string {
 }
 
 func TestScope_AnEmptyScopeMatchesNothingEvenUnchecked(t *testing.T) {
-	// A future read that forgets to test sc.none must still read nothing: the
-	// empty scope's term is "AND 0", never an empty filter that would match mail
-	// by name across every workspace.
+	// A future read that forgets to test sc.none() must still read nothing: an
+	// empty unbound arm renders as "AND 0", never an empty filter that would match
+	// mail by name across every workspace — and a scope nobody resolved (the zero
+	// value) admits nothing on EITHER arm.
 	repo := scopeRepo(t, t.TempDir())
 	other := scopeRepo(t, t.TempDir())
 	g := openScopeGlobal(t)
 	now := time.Now()
 	sendFrom(t, g, other, repo, "foreign", now)
-	who := Claimant{Name: "alice", ID: "sess-alice", Workspace: repo}
+	who := Claimant{Name: "alice", Workspace: repo}
 	sc, err := g.scope(context.Background(), who, now, true)
-	if err != nil || !sc.none {
-		t.Fatalf("scope = %+v, err %v; want an empty scope", sc, err)
+	if err != nil || !sc.none() {
+		t.Fatalf("scope = %+v, err %v; want an empty scope for an anonymous reader without consent", sc, err)
 	}
-	where, args := claimable(sc, now)
-	var n int
-	if err := g.db.QueryRow(`SELECT COUNT(*) FROM collab_rows WHERE `+where, args...).Scan(&n); err != nil {
-		t.Fatal(err)
+	countWith := func(sc readScope) int {
+		t.Helper()
+		where, args := claimable(sc, now)
+		var n int
+		if err := g.db.QueryRow(`SELECT COUNT(*) FROM collab_rows WHERE `+where, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if n != 0 {
+	if n := countWith(sc); n != 0 {
 		t.Fatalf("an unchecked empty scope matched %d rows; it must match none", n)
 	}
-	// Positive control: the same predicate under consent matches the row.
+	// With an identity the scope is no longer empty — the bound arm runs — but the
+	// unbound arm still admits nothing, so the foreign unbound row stays unread.
+	who.ID = "sess-alice"
+	if sc, _ = g.scope(context.Background(), who, now, true); sc.none() {
+		t.Fatal("a reader holding an identity must still run the bound arm")
+	}
+	if n := countWith(sc); n != 0 {
+		t.Fatalf("the unbound arm of a non-consenting reader matched %d foreign rows", n)
+	}
+	// The zero value reads nothing even for a consenting reader's claimant.
 	who.CrossProject = true
+	if n := countWith(readScope{who: who}); n != 0 {
+		t.Fatalf("a readScope nobody resolved matched %d rows", n)
+	}
+	// Positive control: the same predicate under consent matches the row.
 	sc, _ = g.scope(context.Background(), who, now, true)
-	where, args = claimable(sc, now)
-	if err := g.db.QueryRow(`SELECT COUNT(*) FROM collab_rows WHERE `+where, args...).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("control: consenting scope matched %d rows, err %v; want 1", n, err)
+	if n := countWith(sc); n != 1 {
+		t.Fatalf("control: consenting scope matched %d rows; want 1", n)
 	}
 }
 

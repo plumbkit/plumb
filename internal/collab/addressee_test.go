@@ -439,9 +439,21 @@ func TestClaimant_InheritedIDsReadTheirPredecessorAndNothingWider(t *testing.T) 
 		// name leaves the session renamed, and its bound mail then expires unread
 		// rather than passing to anyone, while the sender is told it was delivered.
 		{"bound to the predecessor under the name it then held", NoteInput{Addressee: "bob", AddresseeID: "sess-alice-1"}, true},
+		// Labelled with another workspace, bound to the predecessor: delivered. The
+		// workspace on a BOUND row is a label, not a gate — mail follows the agent
+		// it is bound to wherever it is pinned (PLAN-574) — and the inherited
+		// identity is the predecessor's own, so this widens delivery to the row's
+		// rightful owner and to nobody else.
 		{
-			"cross-project to another workspace, bound to the predecessor",
+			"labelled with another workspace, bound to the predecessor",
 			NoteInput{Addressee: "alice", AddresseeID: "sess-alice-1", TargetWorkspace: otherWS, OriginWorkspace: myWS},
+			true,
+		},
+		// The same row UNBOUND is addressed by name alone, and the workspace still
+		// gates it: an inherited identity never reaches another workspace's mail.
+		{
+			"cross-project to another workspace, unbound",
+			NoteInput{Addressee: "alice", TargetWorkspace: otherWS, OriginWorkspace: myWS},
 			false,
 		},
 	}
@@ -577,12 +589,12 @@ func TestAddresseeMatch_InterpolatesNoData(t *testing.T) {
 	// includeNext and a shape checked in only one of them is half-checked.
 	for _, tc := range []struct {
 		includeNext bool
-		wantArgs    int // 3 identities + the name, plus "next" when admitted
+		wantArgs    int // the namespace, 3 identities, the name and the workspace, plus "next" when admitted
 	}{
-		{true, 5},
-		{false, 4},
+		{true, 7},
+		{false, 6},
 	} {
-		idSQL, args := addresseeMatch(hostile, tc.includeNext)
+		idSQL, args := addresseeMatch(workspaceScope(hostile), tc.includeNext)
 		for _, v := range values {
 			if strings.Contains(idSQL, v) {
 				t.Fatalf("generated SQL carries the caller value %q: %q", v, idSQL)

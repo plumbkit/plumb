@@ -353,8 +353,9 @@ func (t *CheckMessages) empty(policy CollabPolicy) string {
 	var sb strings.Builder
 	sb.WriteString("No messages.\n")
 	if !policy.CrossProject {
-		sb.WriteString("  (Only sessions in this project — this workspace and its git worktrees and submodules — " +
-			"can reach you; [collab] cross_project is off.)\n")
+		sb.WriteString("  ([collab] cross_project is off: another project's session can reach you only by " +
+			"replying in a thread you share. Mail from this project — this workspace and its git worktrees " +
+			"and submodules — reaches you, and mail bound to you follows you wherever you are pinned.)\n")
 	}
 	sb.WriteString("  A peer that is idle waiting on its human makes no tool calls, so it may not " +
 		"have read yours yet. Silence is not a refusal.\n")

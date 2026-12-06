@@ -24,7 +24,9 @@
 // with their author session (cleared on close); notes survive their author.
 //
 // Storage is a small SQLite DB at <workspace>/.plumb/collab.db (WAL,
-// auto-gitignored like topology.db), created lazily on first write. A workspace
+// auto-gitignored like topology.db), created lazily on first write — except for
+// mail bound to a session, which follows that session between workspaces and so
+// lives in the daemon-level store (global.go). A workspace
 // where both the intents and mailbox flags stay off never gets a collab.db.
 // Losing collab.db loses only advisory data — by default expiring, or where a
 // workspace keeps delivered notes, a transcript without a backup — which is
@@ -90,9 +92,9 @@ type Row struct {
 	// which membershipPredicate treats as "fall back to the name" — the same
 	// concession AddresseeID makes.
 	DeliveredToID string
-	// OriginWorkspace is the sender's workspace root, stamped only on a note in
-	// the daemon-level store so the recipient can see where it came from. Empty
-	// for a note in a workspace's own collab.db.
+	// OriginWorkspace is the sender's workspace root, stamped on a note in the
+	// daemon-level store so the recipient can see where it came from. Empty for a
+	// note in a workspace's own collab.db.
 	OriginWorkspace string
 	// OriginGitCommonDir is the git common directory of the sender's VERIFIED
 	// checkout, stamped by PutNote on a daemon-level note — empty when the sender's
@@ -100,15 +102,17 @@ type Row struct {
 	// without cross_project consent recognise mail from its own repository family
 	// (see scope.go), and it outlives the sender's worktree.
 	OriginGitCommonDir string
-	// TargetWorkspace is the workspace the recipient must be pinned to for this
-	// note to be claimable. Set on every cross-project note; empty on a
-	// same-project one, where the containing collab.db is itself the scope.
+	// TargetWorkspace is where the recipient was pinned when the note was sent.
+	// Set on every daemon-level note; empty on one in a workspace's own collab.db,
+	// where the containing file is itself the scope.
 	//
-	// It exists because a session NAME is not a safe address on its own: names
-	// are drawn from a small pool with no uniqueness check, and rename_session
-	// lets a session adopt any name it likes. Without this column a session in
-	// one project could claim another project's cross-project mail simply by
-	// being called the right thing.
+	// On an UNBOUND note it is a gate: the recipient must be pinned there to claim
+	// it, because a session NAME is not a safe address on its own — names are
+	// drawn from a small pool with no uniqueness check, and rename_session lets a
+	// session adopt any name it likes, so without this column a session in one
+	// project could claim another project's mail simply by being called the right
+	// thing. On a BOUND note it is only a label: the identity is the gate, and the
+	// note follows its recipient wherever it pins (PLAN-574).
 	TargetWorkspace string
 }
 
@@ -149,13 +153,27 @@ type NoteInput struct {
 	// a fresh one, which PutNote returns so the caller can tell the sender what to
 	// quote in order to continue the thread.
 	ConversationID string
-	// OriginWorkspace is the sender's workspace root. Set only when the note
-	// crosses a project boundary (it lands in the daemon-level store); left empty
-	// for a same-project note in the workspace's own collab.db.
+	// OriginWorkspace is the sender's workspace root. Set on every note that lands
+	// in the daemon-level store; left empty for a note in a workspace's own
+	// collab.db.
 	OriginWorkspace string
-	// TargetWorkspace is the workspace the recipient must be pinned to. Required
-	// for a cross-project note; empty for a same-project one.
+	// TargetWorkspace is where the recipient is pinned. Required for a
+	// daemon-level note, where it gates an unbound note and labels a bound one.
 	TargetWorkspace string
+	// Consented records that the recipient's project has confirmed [collab]
+	// cross_project, as checked by the sender's tool against that project's own
+	// config, which this package cannot read. It admits a BOUND note to the
+	// daemon-level store between unrelated projects (see ErrNotAdmitted); a note
+	// between two checkouts of one project needs no consent, and the store
+	// verifies that itself.
+	Consented bool
+	// Prior is what the OTHER store knows of this thread, for a conversation
+	// whose earlier notes live there: a thread opened in a workspace's own
+	// collab.db before mail followed the agent, or by a "next" note, continues
+	// in the daemon-level store on its first bound reply (PLAN-574). Filled by the
+	// caller from that store's own answer (Store.ThreadPrior); zero for a thread
+	// that lives in one store.
+	Prior ThreadPrior
 	// MaxExchanges caps how many unexpired notes the conversation may hold.
 	// PutNote enforces it as part of the insert and refuses an over-budget note
 	// with ErrConversationFull; a non-positive value means uncapped. It lives on
