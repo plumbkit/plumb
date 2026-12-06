@@ -78,7 +78,7 @@ func (m Model) setNumber(it settingItem, dir int) Model {
 	if it.value != "off" { // rate limit renders 0 as "off"
 		_, _ = fmt.Sscanf(it.value, "%d", &cur)
 	}
-	n := max(cur+dir*step, 0)
+	n := numberCeiling(it.key, max(cur+dir*step, 0))
 	apply := func(c *config.Config) {
 		if p := intField(c, it.key); p != nil {
 			*p = n
@@ -155,6 +155,7 @@ var numberMetaTable = map[settingKey]struct {
 	skMemoryMaxHints:             {1, "max hints"},
 	skMemoryIdleSummaryMin:       {5, "idle summary (min)"},
 	skMemoryGeneratedKeep:        {10, "generated keep"},
+	skContextHoldoutPercent:      {10, "context hint holdout (%)"},
 	skCollabHintBudgetBytes:      {128, "collab hint budget (B)"},
 	skCollabIntentTTLMin:         {30, "collab intent ttl (min)"},
 	skCollabNoteTTLMin:           {30, "collab note ttl (min)"},
@@ -231,31 +232,6 @@ func intFieldMore(c *config.Config, key settingKey) *int {
 		return &c.Memory.GeneratedMemoryKeep
 	default:
 		return intFieldCollab(c, key)
-	}
-}
-
-// intFieldCollab returns a pointer to the int config field a [collab] number
-// row edits. Split out from intFieldMore to stay within the gocyclo-15 contract.
-func intFieldCollab(c *config.Config, key settingKey) *int {
-	switch key {
-	case skCollabHintBudgetBytes:
-		return &c.Collab.HintBudgetBytes
-	case skCollabIntentTTLMin:
-		return &c.Collab.IntentTTLMinutes
-	case skCollabNoteTTLMin:
-		return &c.Collab.NoteTTLMinutes
-	case skCollabMaxExchanges:
-		return &c.Collab.MaxExchanges
-	case skCollabChatBudgetBytes:
-		return &c.Collab.ChatBudgetBytes
-	case skCollabMaxWaitSec:
-		return &c.Collab.MaxWaitSeconds
-	case skCollabWakeWindowSec:
-		return &c.Collab.WakeWindowSeconds
-	case skCollabWakePeerWindowSec:
-		return &c.Collab.WakePeerWindowSeconds
-	default:
-		return nil
 	}
 }
 

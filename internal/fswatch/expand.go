@@ -77,6 +77,14 @@ func (w *Watcher) expand(path string, emit func(string)) {
 			}
 		} else if w.excluded(p) {
 			return nil
+		} else if d.Name() == ".git" && w.worktrees.inside(p, Create) {
+			// A worktree caught mid `git worktree add`: git writes the admin
+			// gitdir back-link, then this .git, then commondir, so when the
+			// directory arrived it did not verify and the bookkeeping predated
+			// it. Its .git, the first file it holds, is judged as a raw .git
+			// event is, which re-reads the bookkeeping; the rest of the
+			// directory is not reported (PLAN-570).
+			return filepath.SkipDir
 		}
 		if n++; n > w.expandLimit {
 			return errExpandLimit

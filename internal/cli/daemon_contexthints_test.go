@@ -24,7 +24,7 @@ func TestStartContextHints_LedgerOpensOnlyOnceHintsAreOn(t *testing.T) {
 	on := false
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	handler, closeLedger := startContextHints(ctx, newConnRegistry(), nil, func() bool { return on })
+	handler, closeLedger := startContextHints(ctx, newConnRegistry(), nil, func() bool { return on }, nil)
 	defer closeLedger()
 	req := contextHintRequest{Host: "claude-code", Event: "UserPromptSubmit", SessionID: "c"}
 
@@ -60,7 +60,7 @@ func TestStartContextHints_FirstPromptReachesAServedWorkspace(t *testing.T) {
 	registry.add("a", connHandle{workspace: func() string { return root }})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	handler, closeLedger := startContextHints(ctx, registry, &fakeHinter{}, func() bool { return true })
+	handler, closeLedger := startContextHints(ctx, registry, &fakeHinter{}, func() bool { return true }, nil)
 	defer closeLedger()
 
 	req := prompt("fresh", "Total")
@@ -70,6 +70,32 @@ func TestStartContextHints_FirstPromptReachesAServedWorkspace(t *testing.T) {
 	req.Workspace = root
 	if r := handler(ctx, req); r.Outcome != contexthints.OutcomeEmitted || !strings.Contains(r.Text, cwdRootNote) {
 		t.Fatalf("first prompt in a served workspace: %+v, want an emitted hint from the working-directory root", r)
+	}
+}
+
+// The daemon wires the configured holdout into the service it builds. With
+// everything held out, the same first prompt that is emitted above comes back
+// withheld, with no text: a lost wiring would silently disable the experiment
+// while every arm-level test still passed.
+func TestStartContextHints_HoldoutReachesTheService(t *testing.T) {
+	t.Setenv(contextHintsEnv, "")
+	path := filepath.Join(t.TempDir(), "context_hints.db")
+	prev := openContextHintLedger
+	openContextHintLedger = func() (*contexthints.Store, error) { return contexthints.OpenAt(path) }
+	t.Cleanup(func() { openContextHintLedger = prev })
+
+	root := t.TempDir()
+	registry := newConnRegistry()
+	registry.add("a", connHandle{workspace: func() string { return root }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	handler, closeLedger := startContextHints(ctx, registry, &fakeHinter{}, func() bool { return true }, func() int { return 100 })
+	defer closeLedger()
+
+	req := prompt("held", "Total")
+	req.Workspace = root
+	if r := handler(ctx, req); r.Outcome != contexthints.OutcomeWithheld || r.Text != "" {
+		t.Fatalf("a 100%% holdout: %+v, want withheld with no text", r)
 	}
 }
 

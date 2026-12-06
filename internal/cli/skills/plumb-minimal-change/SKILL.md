@@ -1,6 +1,8 @@
 ---
 name: plumb-minimal-change
-description: Prove reuse and minimality with plumb evidence before writing non-trivial code
+description: Prove reuse and minimality with plumb evidence before writing non-trivial code.
+  Use before adding a new function, type, abstraction or dependency, to show the codebase
+  does not already have one.
 ---
 
 Before writing non-trivial code in a codebase that has plumb available, work through this ladder. Each step is evidence, not vibes — cite what the tools actually returned.
@@ -37,7 +39,7 @@ Before committing, `minimal_diff_review(mode="changed")` reviews the working dif
 
 ## 8. Name the ceiling of a simplified approach
 
-If you chose a simpler implementation with a known limit, leave a short `plumb:` comment naming the ceiling and the upgrade path — don't let it pass as the general solution.
+If you chose a simpler implementation with a known limit, leave a short comment, in the project's own style, naming the ceiling and the upgrade path — don't let it pass as the general solution.
 
 ## Guardrails
 
