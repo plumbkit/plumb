@@ -233,10 +233,6 @@ succeeded since. The topology tools are answering from the last good snapshot,
 which may be missing recent changes, so an empty result is not evidence of
 absence. `topology_status` shows the last error and the last good sync.
 
-`⚠ INCOMPLETE INDEX` is the other case: the index's first full pass over the
-workspace (a fresh clone or worktree) has not finished, so answers cover only
-the files indexed so far. Call again once `topology_status` reports idle.
-
 1. **Wait first.** The indexer retries on its own with a full resync, backing off
    from 30 seconds to 30 minutes, and a successful resync clears the flag.
 2. **If it persists, restart gracefully.** Run `plumb stop`. It sends SIGTERM
@@ -261,6 +257,13 @@ deleted file, nothing rebuilds until it restarts, and a SQLite WAL removed
 under a live writer loses whatever it held. For the
 same reason, inspect the index with `topology_status` or `plumb doctor`, not by
 opening the live `.plumb/*.db` files with `sqlite3` or other tools.
+
+## Answers carry `⚠ INCOMPLETE INDEX`
+
+The index's first full pass over the workspace (a fresh clone or worktree) has
+not finished, so answers cover only the files indexed so far and an empty
+result is not evidence of absence. Nothing is wrong: call again once
+`topology_status` reports idle.
 
 ## Too much (or too little) log output
 
