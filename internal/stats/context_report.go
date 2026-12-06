@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/redact"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // Report bounds.
@@ -155,6 +156,7 @@ type contextRow struct {
 	tool   string
 	at     time.Time
 	ok     bool
+	kind   toolerror.Kind
 	in     string
 	out    string
 }
@@ -202,7 +204,7 @@ func (d *DB) eachContextStream(filter Filter, fn func([]contextRow)) error {
 		             SELECT DISTINCT session_id, logical_agent FROM tool_calls WHERE workspace = ? AND called_at >= ?)`
 		args = append(args, filter.Workspace, since)
 	}
-	q := `SELECT session_id, logical_agent, tool, called_at, success, input_json,
+	q := `SELECT session_id, logical_agent, tool, called_at, success, error_kind, input_json,
 	             CASE WHEN tool IN (` + ph + `) THEN output_text ELSE '' END
 	      FROM tool_calls ` + where + ` ORDER BY session_id, logical_agent, called_at, id`
 	rs, err := d.db.Query(q, args...)
@@ -215,10 +217,11 @@ func (d *DB) eachContextStream(filter Filter, fn func([]contextRow)) error {
 		var sid, agent, tool, in, outText string
 		var at int64
 		var ok bool
-		if err := rs.Scan(&sid, &agent, &tool, &at, &ok, &in, &outText); err != nil {
+		var kind toolerror.Kind
+		if err := rs.Scan(&sid, &agent, &tool, &at, &ok, &kind, &in, &outText); err != nil {
 			return fmt.Errorf("stats: context report: %w", err)
 		}
-		r := contextRow{stream: sid + "\x00" + agent, tool: tool, at: time.UnixMilli(at), ok: ok, in: in, out: outText}
+		r := contextRow{stream: sid + "\x00" + agent, tool: tool, at: time.UnixMilli(at), ok: ok, kind: kind, in: in, out: outText}
 		if len(cur) > 0 && cur[0].stream != r.stream {
 			fn(cur)
 			cur = nil
@@ -424,7 +427,7 @@ func (b *reportBuilder) search(s *streamState, r contextRow) {
 
 // testRun records a run_task test run's outcome.
 func (s *streamState) testRun(r contextRow) {
-	o := testOutcome(r.in, r.out)
+	o := testOutcome(r.in, r.out, r.kind)
 	if o == "" {
 		return
 	}

@@ -1408,6 +1408,12 @@ command must be trusted first (`plumb trust`); defaults and global-config
 commands always run. Pairs with `topology_affected` (which says *which* tests to
 run) — the `plumb-testing` skill walks the whole post-edit loop.
 
+A failing, timed-out or cancelled child returns an MCP tool error with the
+captured command report and an error kind. With `run` set, a direct `go test`
+command that reports no matching tests in any package returns `task_no_match`
+even if Go exits zero. A custom command can communicate failure by exiting
+nonzero.
+
 **`env` and `unset` change the environment, never the command.** `env` sets
 variables for that call only (`{"MODE": "experiment"}`; `{workspace}` and
 `{working_dir}` expand exactly as they do in `[tasks.<lang>] env`), and `unset`
