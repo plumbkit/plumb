@@ -127,6 +127,30 @@ func TestTopology_AFailedFirstPassIsNotRecordedBuilt(t *testing.T) {
 	}
 }
 
+// TestTopology_AStoppedFirstPassIsNotRecordedBuilt: closing a store mid first
+// pass aborts the resync walk, which reports success. That must not persist the
+// built marker, or the reopened half-built index would read as complete and
+// carry no incomplete notice (#733 review).
+func TestTopology_AStoppedFirstPassIsNotRecordedBuilt(t *testing.T) {
+	root := copyShopFixture(t)
+	store := openPausedStore(t, root)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openPausedStore(t, root)
+	if h := reopened.Health(); h.Built {
+		t.Fatalf("a first pass cut short by Close is recorded as built: %+v", h)
+	}
+	tool := NewTopologyAffected(func() *topology.Store { return reopened })
+	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
+	if err != nil {
+		out = err.Error()
+	}
+	if !strings.Contains(out, "⚠ INCOMPLETE INDEX") {
+		t.Errorf("the reopened half-built index answers unlabelled:\n%s", out)
+	}
+}
+
 // TestContextForTask_DoesNotLabelAReopenedCompleteIndex is the positive control:
 // a complete index the daemon reopens runs its startup pass too, and while that
 // pass runs nothing in memory has seen a pass finish (LastSync is zero). The pack

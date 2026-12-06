@@ -52,6 +52,9 @@
   keeps its own wording for a pack. Its seed-resolution error now carries the
   same notice. The LSP tools' index fallbacks still carry only the stale
   notice.
+  A first build cut short by a daemon restart or eviction is no longer
+  recorded as complete: the aborted walk reported success, so the reopened,
+  half-built index carried no label at all.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
