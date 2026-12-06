@@ -245,97 +245,37 @@ func (s *Store) PutNote(ctx context.Context, in NoteInput, now time.Time) (strin
 		conv = newConversationID()
 	}
 	expires := now.Add(clampTTL(in.TTL))
-	originCommon := ""
-	if s.IsGlobal() {
-		// The daemon-level store is shared by every project on the machine, so a
-		// row there must name the workspace allowed to claim it. Refusing here
-		// rather than defaulting keeps the addressing invariant a property of the
-		// store instead of a convention its callers are trusted to follow.
-		if in.TargetWorkspace == "" {
-			return "", errors.New("collab: a cross-project note requires a target workspace")
-		}
-		if addr == AddresseeNext {
-			return "", errors.New(`collab: "next" has no meaning across projects`)
-		}
-		// Stamped HERE, from the sender's checkout as it is on disk now, rather than
-		// taken from the caller: it is what lets a reader without cross_project
-		// consent recognise mail from its own repository family (scope.go), so it
-		// must be the store's verified answer and never a value a caller supplied.
-		originCommon = stampOrigin(in.OriginWorkspace)
+	threading := strings.TrimSpace(in.ConversationID) != ""
+	adm, err := s.admit(in, addr, addrID, threading)
+	if err != nil {
+		return "", err
 	}
-	stmt := insertNote
-	args := []any{
-		string(KindNote), in.AuthorSession, in.AuthorID, in.Body,
-		addr, now.UnixNano(), expires.UnixNano(), conv, in.OriginWorkspace,
-		in.TargetWorkspace, addrID, originCommon, s.ns,
-	}
-
 	// Membership is checked only when THREADING onto an exchange the caller named.
 	// A freshly minted conversation has no rows to be a member of, and demanding
 	// membership of one would refuse every opening note.
-	threading := strings.TrimSpace(in.ConversationID) != ""
-	capped := in.MaxExchanges > 0
-	var conds []string
-	if threading {
-		guard, guardArgs := participantGuard(conv, s.ns, in.authorIdentities(), in.AuthorSession)
-		conds = append(conds, guard)
-		args = append(args, guardArgs...)
-	}
-	if capped {
-		conds = append(conds, budgetGuard)
-		args = append(args, string(KindNote), conv, s.ns, now.UnixNano(), in.MaxExchanges)
-	}
+	g := guardSet{threading: threading, addressee: adm.needAddressee, capped: in.MaxExchanges > 0}
+	conds, guardArgs := s.noteGuards(conv, in, addrID, now, g)
+	stmt := insertNote
 	if len(conds) > 0 {
 		stmt += "\n\t WHERE " + strings.Join(conds, "\n\t   AND ")
 	}
+	args := make([]any, 0, 13+len(guardArgs))
+	args = append(args,
+		string(KindNote), in.AuthorSession, in.AuthorID, in.Body,
+		addr, now.UnixNano(), expires.UnixNano(), conv, in.OriginWorkspace,
+		in.TargetWorkspace, addrID, adm.originCommon, s.ns)
+	args = append(args, guardArgs...)
 
 	res, err := s.db.ExecContext(ctx, stmt, args...)
 	if err != nil {
 		return "", fmt.Errorf("collab: insert note: %w", err)
 	}
 	if len(conds) > 0 {
-		if err := s.guardOutcome(ctx, res, conv, in, threading, capped); err != nil {
+		if err := s.guardOutcome(ctx, res, conv, in, g); err != nil {
 			return "", err
 		}
 	}
 	return conv, nil
-}
-
-// guardOutcome turns a guarded insert's row count into the right error, or nil.
-//
-// The guards are WHERE clauses, so a refusal is an insert that matched nothing
-// rather than an error the driver reports. A RowsAffected error is surfaced
-// rather than ignored: treating "cannot tell" as "accepted" would report a note
-// as sent that may never have been written.
-func (s *Store) guardOutcome(ctx context.Context, res sql.Result, conv string, in NoteInput, threading, capped bool) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("collab: insert note: rows affected: %w", err)
-	}
-	if n > 0 {
-		return nil
-	}
-	// Two guards can suppress the same insert and the caller needs to know which:
-	// "the thread is full" and "this is not your thread" call for opposite
-	// responses. Asked only on the refusal path, so the common case still costs
-	// one statement.
-	if threading {
-		ok, mErr := s.isParticipant(ctx, conv, in)
-		if mErr != nil {
-			return mErr
-		}
-		if !ok {
-			return ErrNotAParticipant
-		}
-		if !capped {
-			// Membership held and no budget was configured, so nothing here could
-			// have refused the row — a concurrent insert landed between the guarded
-			// statement and this check. Reporting a limit that was never set would
-			// render to the agent as "reached its 0-message limit".
-			return ErrNotAParticipant
-		}
-	}
-	return ErrConversationFull
 }
 
 // newConversationID mints an opaque thread identifier. Short enough to quote
@@ -423,8 +363,19 @@ func (s *Store) ConversationCount(ctx context.Context, conversationID string) (i
 // project is the reader's business, a thread between two other projects is not.
 func (s *Store) ConversationFor(ctx context.Context, conversationID string, who Claimant, now time.Time) ([]Row, error) {
 	rows, err := s.Conversation(ctx, conversationID, now)
-	if err != nil || !s.IsGlobal() || who.CrossProject {
+	if err != nil || !s.IsGlobal() || who.CrossProject || len(rows) == 0 {
 		return rows, err
+	}
+	// A thread the reader is IN, by identity, is the reader's wherever it is
+	// pinned (PLAN-574): mail follows the agent, and so does the transcript it is
+	// part of. Names never count here — a name is not an identity, and on the
+	// daemon-level store a name collision would hand one project another's thread.
+	member, err := s.isParticipant(ctx, conversationID, who.identities(), "")
+	if err != nil {
+		return nil, err
+	}
+	if member {
+		return rows, nil
 	}
 	kept := rows[:0]
 	for _, r := range rows {

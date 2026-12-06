@@ -72,10 +72,15 @@ func (s *Store) ConversationSummaries(
 // opted in, without being shown any other project's traffic.
 //
 // Note what it does NOT do: unlike ConversationSummaries it is not scoped to the
-// caller's own threads, so every cross-project note aimed at this workspace is
-// counted, including exchanges between two other sessions here. That is
-// deliberate — the question it answers is "how much traffic is aimed at this
-// project", a property of the project rather than of one session in it.
+// caller's own threads, so every UNBOUND note aimed at this workspace is counted,
+// including exchanges between two other sessions here. That is deliberate — the
+// question it answers is "how much traffic is aimed at this project", a property
+// of the project rather than of one session in it. Bound notes are excluded:
+// since mail follows the agent (PLAN-574) a bound row's workspace is a label, not
+// an address, and the daemon-level store holds every bound thread between two
+// sessions of one workspace — counting those here would hand their ids to any
+// session pinned there. A bound thread is listed to its participants, by
+// identity, through ConversationSummaries.
 //
 // Consent is applied HERE, through the read scope, rather than left to the
 // caller: only reader.Workspace and reader.CrossProject are consulted. With
@@ -90,7 +95,7 @@ func (s *Store) ConversationSummariesForWorkspace(
 		return nil, nil
 	}
 	sc, err := s.scope(ctx, reader, now, false)
-	if err != nil || sc.none {
+	if err != nil || sc.flatNone() {
 		return nil, err
 	}
 	return s.conversationSummaries(ctx, now, limit, &sc, nil)
@@ -118,8 +123,14 @@ func (s *Store) conversationSummaries(
 	if sc != nil {
 		scope = *sc
 	}
-	where += ` ` + scope.term
-	args = append(args, scope.args...)
+	term, termArgs := scope.flat()
+	where += ` ` + term
+	args = append(args, termArgs...)
+	if sc != nil {
+		// A workspace-scoped count is of UNBOUND rows only; see
+		// ConversationSummariesForWorkspace.
+		where += ` AND addressee_id = ''`
+	}
 	if who != nil {
 		// Membership is a property of the THREAD, not of the row, so this selects
 		// conversations containing at least one row the claimant is in — not only

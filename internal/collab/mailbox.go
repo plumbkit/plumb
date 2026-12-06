@@ -53,14 +53,17 @@ type Claimant struct {
 	// predecessor's mailbox for the cost of a rename_session call, which is the
 	// hole addressee_id exists to close.
 	InheritedIDs []string
-	// Workspace is the caller's pinned root, which scopes cross-project mail: a
+	// Workspace is the caller's pinned root, which scopes UNBOUND mail: an unbound
 	// row carrying a target_workspace is claimable only by a session pinned there.
+	// A bound row ignores it — the workspace is a label there, and the row follows
+	// the session it is bound to wherever that session pins (PLAN-574).
 	Workspace string
 	// CrossProject is the caller's own [collab] cross_project consent. It decides
-	// what the caller may read from the daemon-level store: everything aimed at
-	// its workspace when on, and only the rows its own repository family wrote
-	// when off (scope.go). The zero value is the narrow one, so a reader that
-	// forgets to set it reads less, never more.
+	// what unbound mail the caller may read from the daemon-level store: everything
+	// aimed at its workspace when on, and only the rows its own repository family
+	// wrote when off (scope.go). Bound mail was admitted when it was written, so
+	// consent is not asked again. The zero value is the narrow one, so a reader
+	// that forgets to set it reads less, never more.
 	CrossProject bool
 }
 
@@ -83,6 +86,12 @@ func (c Claimant) identities() []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// hasIdentity reports whether the claimant holds any identity a bound row could
+// name. An anonymous claimant reads only unbound mail.
+func (c Claimant) hasIdentity() bool {
+	return slices.ContainsFunc(c.identities(), func(id string) bool { return id != "" })
 }
 
 // addresseeMatch builds the WHOLE addressing predicate — "is this row addressed
@@ -128,13 +137,29 @@ func (c Claimant) identities() []string {
 // includeNext admits the reserved "next" address, which is a first-claimer race
 // rather than a mailbox. Callers that list rather than claim pass false: see
 // PendingNotes.
-func addresseeMatch(who Claimant, includeNext bool) (string, []any) {
+func addresseeMatch(sc readScope, includeNext bool) (string, []any) {
+	if !sc.valid {
+		// A scope nobody resolved reads nothing, on either arm.
+		return `AND 0`, nil
+	}
+	who := sc.who
 	ids := who.identities()
 	marks := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+2)
+	args := make([]any, 0, len(ids)+4)
+	args = append(args, sc.ns)
 	for i, id := range ids {
 		marks[i] = "?"
 		args = append(args, id)
+	}
+	bound := `addressee_id != '' AND addressee_id IN (` + strings.Join(marks, ", ") + `)`
+	if sc.unboundNone {
+		// The unbound arm admits nothing, so it is left out rather than rendered as
+		// "OR (… AND 0)": a constant-false disjunct stops SQLite planning the OR as a
+		// MULTI-INDEX OR on idx_collab_inbox_id, and the probe falls back to
+		// idx_collab_kind, which walks every note in the store (measured: ~0.56 ms
+		// against ~4.5 µs on 3,000 rows). Alone, the bound arm is an IN lookup on
+		// that index.
+		return `AND namespace = ? AND ` + bound, args
 	}
 	// An anonymous claimant (empty ID, no inheritance) yields `addressee_id IN
 	// ('')`, which the `addressee_id != ''` guard in front of it makes
@@ -145,8 +170,11 @@ func addresseeMatch(who Claimant, includeNext bool) (string, []any) {
 		name = `(addressee = ? OR addressee = ?)`
 		args = append(args, AddresseeNext)
 	}
-	return `AND ((addressee_id != '' AND addressee_id IN (` + strings.Join(marks, ", ") + `))
-			    OR (addressee_id = '' AND ` + name + `))`, args
+	// The workspace terms constrain the UNBOUND arm only: a bound row is the
+	// agent's own wherever the agent is pinned (scope.go). The namespace binds both.
+	unbound, unboundArgs := sc.unboundTerm()
+	return `AND namespace = ? AND ((` + bound + `)
+			    OR (addressee_id = '' AND ` + name + ` ` + unbound + `))`, append(args, unboundArgs...)
 }
 
 // notAuthoredBy builds the sender-exclusion half of the delivery predicate,
@@ -181,7 +209,8 @@ func notAuthoredBy(who Claimant) (string, []any) {
 
 // claimable is the FULL predicate for "a note this claimant may be handed":
 // unexpired, unclaimed, addressed to it or to "next", identity-matched, not
-// written by it, and within its namespace and workspace scope. ClaimNotes,
+// written by it, and within its namespace and — for an unbound row — its
+// workspace scope. ClaimNotes,
 // HasPendingNotes and ClaimableNotes share it verbatim.
 //
 // They must, because HasPendingNotes exists to decide whether ClaimNotes is
@@ -195,23 +224,21 @@ func notAuthoredBy(who Claimant) (string, []any) {
 //
 // Note what the identity clause does NOT touch. "next" is matched by the
 // addressee arm and always carries an empty addressee_id, so no number of
-// identities widens it. The workspace scope is its own AND term, so an inherited
-// ID never reaches another project's mail. Both remain exactly as strict as
-// before.
+// identities widens it. The workspace scope sits inside the UNBOUND arm, so an
+// inherited ID never reaches another project's unbound mail. A bound row is read
+// by identity alone wherever the reader is pinned, and an inherited ID reads it
+// only because it IS the identity the row was bound to: the predecessor's own.
 //
 // It takes a readScope rather than a Claimant so that no delivery read can be
 // written without resolving the scope first (Store.scope in scope.go).
 func claimable(sc readScope, now time.Time) (string, []any) {
-	who := sc.who
-	idSQL, idArgs := addresseeMatch(who, true)
-	authorSQL, authorArgs := notAuthoredBy(who)
+	idSQL, idArgs := addresseeMatch(sc, true)
+	authorSQL, authorArgs := notAuthoredBy(sc.who)
 	where := `kind = ? AND delivered_at = 0 AND expires_at > ?
 			   ` + idSQL + `
-			   ` + authorSQL + `
-			   ` + sc.term
+			   ` + authorSQL
 	args := append([]any{string(KindNote), now.UnixNano()}, idArgs...)
-	args = append(args, authorArgs...)
-	return where, append(args, sc.args...)
+	return where, append(args, authorArgs...)
 }
 
 // HasPendingNotes reports whether ClaimNotes would hand this claimant anything,
@@ -233,7 +260,7 @@ func (s *Store) HasPendingNotes(ctx context.Context, who Claimant, now time.Time
 		return false, nil
 	}
 	sc, err := s.scope(ctx, who, now, true)
-	if err != nil || sc.none {
+	if err != nil || sc.none() {
 		return false, err
 	}
 	where, args := claimable(sc, now)
@@ -326,10 +353,10 @@ func (s *Store) PendingNotes(ctx context.Context, who Claimant, now time.Time) (
 	// query as a whole is still not claimable minus "next": claimable also excludes
 	// self-authored rows (notAuthoredBy), which this one does not.
 	sc, err := s.scope(ctx, who, now, true)
-	if err != nil || sc.none {
+	if err != nil || sc.none() {
 		return nil, err
 	}
-	idSQL, idArgs := addresseeMatch(who, false)
+	idSQL, idArgs := addresseeMatch(sc, false)
 	args := append([]any{string(KindNote), now.UnixNano()}, idArgs...)
 	//nolint:gosec // G202: idSQL is generated by addresseeMatch from a count, not from
 	// caller data — it contains only "?" placeholders and fixed SQL, and every identity
@@ -339,9 +366,8 @@ func (s *Store) PendingNotes(ctx context.Context, who Claimant, now time.Time) (
 		 FROM collab_rows
 		 WHERE kind = ? AND delivered_at = 0 AND expires_at > ?
 		   `+idSQL+`
-		   `+sc.term+`
 		 ORDER BY created_at DESC`,
-		append(args, sc.args...)...)
+		args...)
 	if err != nil {
 		return nil, fmt.Errorf("collab: query notes: %w", err)
 	}
@@ -376,7 +402,7 @@ func (s *Store) ClaimableNotes(ctx context.Context, who Claimant, now time.Time,
 		return nil, nil
 	}
 	sc, err := s.scope(ctx, who, now, true)
-	if err != nil || sc.none {
+	if err != nil || sc.none() {
 		return nil, err
 	}
 	where, args := claimable(sc, now)
@@ -415,13 +441,13 @@ func (s *Store) ClaimableNotes(ctx context.Context, who Claimant, now time.Time,
 // same "next" note cannot both win: the second one's UPDATE matches no rows.
 //
 // who.Workspace and who.ID are together what make a session NAME safe to address
-// by. A row carrying a target_workspace is claimable only by a session pinned
-// there; same-project rows carry none and are scoped by the database they live
-// in. Without that a session could claim another project's cross-project mail
-// just by adopting the right name. Within one project the same argument applies
-// across TIME rather than across projects, and addresseeMatch answers it: a bound
-// row names the session it is for, so a later session that inherits the name
-// cannot read its predecessor's mail.
+// by. An UNBOUND row carrying a target_workspace is claimable only by a session
+// pinned there; a same-workspace row carries none and is scoped by the database
+// it lives in. Without that a session could claim another project's mail just by
+// adopting the right name. A BOUND row names the session it is for, and only a
+// claimant presenting that ID reads it — from any workspace, since mail follows
+// the agent (PLAN-574) — so a later session that inherits the name, here or in
+// another project, cannot read it.
 //
 // limit caps how many are claimed (non-positive means no cap). The cap is
 // applied by the STATEMENT, not by the caller trimming the result: a claimed row
@@ -474,7 +500,7 @@ func (s *Store) claimNotes(ctx context.Context, who Claimant, now time.Time, lim
 		return nil, nil
 	}
 	sc, err := s.scope(ctx, who, now, true)
-	if err != nil || sc.none {
+	if err != nil || sc.none() {
 		return nil, err
 	}
 	where, whereArgs := claimable(sc, now)
@@ -523,7 +549,7 @@ func (s *Store) PendingCount(ctx context.Context, who Claimant, now time.Time) (
 		return 0, nil
 	}
 	sc, err := s.scope(ctx, who, now, true)
-	if err != nil || sc.none {
+	if err != nil || sc.none() {
 		return 0, err
 	}
 	where, args := claimable(sc, now)

@@ -34,7 +34,7 @@ func TestHookMailbox_FirstMessageWithOtherStoreAbsent(t *testing.T) {
 			_, err := store.PutNote(context.Background(), collab.NoteInput{
 				AuthorSession: "peer", AuthorID: "peer-id", Addressee: recipient.s.sessionName(),
 				AddresseeID: recipient.s.sessionID(), Body: "first valid note", TTL: time.Hour,
-				TargetWorkspace: root, OriginWorkspace: "/peer",
+				TargetWorkspace: root, OriginWorkspace: "/peer", Consented: true,
 			}, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -218,6 +218,7 @@ func TestMailboxProbe_UnrelatedStoreCreationDoesNotRepeatNotice(t *testing.T) {
 				_, err := store.PutNote(context.Background(), collab.NoteInput{
 					AuthorSession: "peer", AuthorID: "peer-id", Addressee: to, AddresseeID: id,
 					Body: body, TTL: time.Hour, TargetWorkspace: target, OriginWorkspace: "/peer",
+					Consented: true,
 				}, time.Now())
 				if err != nil {
 					t.Fatal(err)

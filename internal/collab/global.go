@@ -10,52 +10,68 @@ import (
 	"github.com/plumbkit/plumb/internal/sqlitex"
 )
 
-// global.go holds the daemon-level store that carries CROSS-PROJECT messages.
+// global.go holds the daemon-level store: where mail lives that no single
+// workspace can be the home of.
 //
-// Same-project messages stay in <workspace>/.plumb/collab.db, where the
-// package's per-workspace privacy property holds: a project's message bodies
-// never leave that project's directory. A message between two projects has no
-// such home. The obvious alternative — having the sender write into the
-// recipient's <their-workspace>/.plumb/collab.db — was rejected: it would have a
-// session write outside its pinned workspace, which is exactly the class of bug
-// the workspace-pin hardening closed. No session ever writes into another
-// project's directory.
+// Two kinds of message land here.
 //
-// So a cross-project message lands in one daemon-level database beside stats.db
-// and session_state.db, addressed by recipient session name and stamped with the
-// sender's workspace. That location is also what makes consent cheap to enforce:
-// a recipient whose [collab] cross_project is off simply never reads this
-// database, so a row this package accepts is never handed to a project that
-// declined it, and one project can never inject text into another's context by
-// writing a file it controls.
+//   - BOUND mail — every note addressed to a session whose identity is known, and
+//     every reply in a thread that records its peer's identity — whichever
+//     workspaces the two sessions are pinned to, the same one included. A bound
+//     note follows the session it is bound to: that session reads it from
+//     whatever workspace it pins next, a sibling worktree, an unrelated
+//     repository or a submodule's worktree, without re-pinning back (PLAN-574).
+//     Only the daemon-level store can be reached from all of them, and only an
+//     identity — never a workspace — decides who reads it (scope.go).
+//   - UNBOUND mail to a session pinned in another workspace — a reply to a peer
+//     that is not connected, placed by its thread's history — addressed by name
+//     and scoped by the recipient's workspace, its repository family and its
+//     consent, as it always was.
 //
-// This package itself gates only that DELIVERY side — it has no opinion on
-// whether a row should have been written at all. internal/tools' leave_note
-// ALSO checks the target's consent before it ever calls PutNote here, so a
-// send to an unconsenting project is refused up front rather than accepted
-// and left to expire unread with the sender never told. That send-side check
-// is a courtesy for an honest reply, not a second privacy boundary: this
-// package's own delivery gate is what actually protects a recipient that
-// never opted in, including against a row written before the send-side check
-// existed, or by a caller that skips it.
+// "next" mail and a note to a name nobody holds stay in <workspace>/.plumb/
+// collab.db: for them the place is the point. So do intents.
+//
+// THE PRIVACY PROPERTY THIS GIVES UP, deliberately. Before mail followed the
+// agent, a message between two sessions of one workspace never left that
+// workspace's directory. Bound mail now lives in the user's data directory, beside
+// stats.db and session_state.db — which is also why deleting a worktree no longer
+// deletes the threads its agents held: they belong to the agents, not to the
+// checkout. What still holds: no session ever writes into ANOTHER project's
+// directory (the class of bug the workspace-pin hardening closed), and a project
+// that has not opted in to [collab] cross_project is protected from other
+// projects' mail on both kinds.
+//
+//   - For unbound mail, consent is enforced on DELIVERY: a recipient whose
+//     cross_project is off reads only the unbound rows its own repository family
+//     wrote, so a row this package accepts is never handed to a project that
+//     declined it.
+//   - For bound mail, consent is enforced on WRITE: PutNote admits a bound note
+//     only between two checkouts of one project (verified from the disk), with
+//     the recipient project's confirmed consent, or as a reply to a participant
+//     of its own thread (ErrNotAdmitted). A bound note is then read by identity
+//     alone, so the workspace its recipient later pins is a label, not a gate.
+//
+// internal/tools' leave_note also checks the target's consent before it ever
+// calls PutNote, so a send to an unconsenting project is refused up front with an
+// honest reply rather than accepted and left to expire unread.
 //
 // The schema is identical to the per-workspace one, so the same Store type and
-// every query serve both. Only the file location and the origin_workspace stamp
+// every query serve both. Only the file location and the origin/target stamps
 // differ.
 
-// globalDBName is the daemon-level cross-project message store, kept in the data
+// globalDBName is the daemon-level message store, kept in the data
 // directory (persistent, alongside stats.db) rather than the state directory:
 // like a per-workspace collab.db its rows are the only copy of the data, not a
 // rebuildable index.
 const globalDBName = "collab-xproject.db"
 
-// GlobalDBPath returns the canonical path of the daemon-level cross-project
-// store.
+// GlobalDBPath returns the canonical path of the daemon-level store. The file
+// keeps its historical name: older plumb binaries read and write the same one.
 func GlobalDBPath() string { return filepath.Join(paths.DataDir(), globalDBName) }
 
 // GlobalExists reports whether the daemon-level store already exists, without
 // creating it. Delivery and prune paths call this first so a daemon whose
-// sessions never send a cross-project message never materialises the file.
+// sessions never send bound or cross-project mail never materialises the file.
 func GlobalExists() bool {
 	_, err := os.Stat(GlobalDBPath())
 	return err == nil

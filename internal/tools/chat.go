@@ -53,11 +53,14 @@ const MaxPreviewedPerCall = maxDeliveredPerCall
 
 // Inbox resolves the stores a session may read messages from and claims from
 // them in one place. The two stores are deliberately distinct: the workspace's
-// own collab.db, and the daemon-level store that holds every note addressed to a
-// session pinned somewhere else. Cross-project consent is enforced on the second
-// at delivery, by the recipient, rather than at send by the sender — through the
-// claimant's CrossProject flag, which the store's read scope applies: without it
-// the session reads only the daemon-level notes its own repository family wrote.
+// own collab.db, which holds "next" mail and older notes, and the daemon-level
+// store, which holds every note BOUND to a session — read by that identity from
+// whatever workspace the session is pinned to (PLAN-574) — and unbound mail to a
+// session pinned somewhere else. Cross-project consent on that unbound mail is
+// enforced by the recipient at delivery, through the claimant's CrossProject flag,
+// which the store's read scope applies: without it the session reads only the
+// unbound notes its own repository family wrote. Bound mail was admitted when it
+// was written (collab.ErrNotAdmitted).
 //
 // Concurrency: a value type holding accessor funcs; safe to construct per call.
 type Inbox struct {

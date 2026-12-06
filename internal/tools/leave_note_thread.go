@@ -127,14 +127,18 @@ func (t *LeaveNote) threadParticipants(ctx context.Context, convID string) (part
 		others = mergeThreadPeer(others, byID, id, name)
 	}
 
-	// A thread with a session pinned elsewhere lives in the daemon-level store, a
-	// thread within this workspace in its own, and the caller does not say which.
-	// The global store is read through the reader's scope: without this
-	// workspace's cross_project consent it yields only the rows this repository
-	// family wrote, so a session here cannot learn the participants of a thread
-	// between two OTHER projects — precisely what the consent setting exists to
-	// prevent — while a thread with its own worktree or submodule still resolves.
-	reader := collab.Claimant{Workspace: t.deps.workspace(ctx), CrossProject: t.deps.policy(ctx).CrossProject}
+	// A bound thread lives in the daemon-level store, an older or "next" thread
+	// in this workspace's own, and the caller does not say which. The global store
+	// is read through the reader's scope. A thread the caller is IN, by identity,
+	// is its own wherever it is pinned (PLAN-574). Any other thread is visible only
+	// as before: without this workspace's cross_project consent, only the rows this
+	// repository family wrote — so a session here cannot learn the participants of
+	// a thread between two OTHER projects, precisely what the consent setting
+	// exists to prevent.
+	reader := collab.Claimant{
+		Name: t.deps.sessionName(ctx), ID: t.deps.sessionID(ctx), InheritedIDs: t.deps.inheritedIDs(ctx),
+		Workspace: t.deps.workspace(ctx), CrossProject: t.deps.policy(ctx).CrossProject,
+	}
 	stores := []*collab.Store{t.deps.store(ctx), t.globalIfExists()}
 	now := time.Now()
 	for _, store := range stores {

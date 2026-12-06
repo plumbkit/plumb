@@ -173,20 +173,63 @@ func (t *WorkspaceSessions) collabObservations(
 	if err != nil {
 		local = nil
 	}
-	var global []collab.ConversationSummary
+	var aimed, own []collab.ConversationSummary
 	if g := t.globalStoreIfExists(); g != nil {
 		reader := collab.Claimant{Workspace: workspace, CrossProject: t.crossProjectOn()}
 		if rows, gErr := g.ConversationSummariesForWorkspace(
 			ctx, reader, now, collabVolumeCap,
 		); gErr == nil {
-			global = rows
+			aimed = rows
+		}
+		// The caller's own bound threads, which follow it from workspace to
+		// workspace (PLAN-574). By identity only: on the daemon-level store a name
+		// is not evidence of having been in another project's thread.
+		bySelf := self
+		bySelf.Name = ""
+		if rows, gErr := g.ConversationSummaries(ctx, bySelf, now, collabVolumeCap); gErr == nil {
+			own = rows
 		}
 	}
 	// Merged rather than concatenated: one thread can hold notes in both stores
 	// under the same id, and listing it twice would overstate the number of
 	// conversations while understating each one's length.
-	vols = collab.MergeConversationSummaries(collabVolumeCap, local, global)
+	vols = collab.MergeConversationSummaries(collabVolumeCap, local, mergeSameStore(own, aimed))
 	return sent, vols
+}
+
+// pendingFor is every note waiting for the caller, newest first: this
+// workspace's own, and from the daemon-level store the mail bound to the caller —
+// which follows it to every workspace it pins (PLAN-574) — and the unbound mail
+// this workspace's consent lets it read, exactly as delivery reads it.
+func (t *WorkspaceSessions) pendingFor(
+	ctx context.Context, store *collab.Store, workspace string, caller wsCaller, now time.Time,
+) []collab.Row {
+	who := collab.Claimant{
+		Name: caller.name, ID: caller.id, InheritedIDs: caller.inherited, Workspace: workspace,
+	}
+	notes, _ := store.PendingNotes(ctx, who, now)
+	if g := t.globalStoreIfExists(); g != nil {
+		who.CrossProject = t.crossProjectOn()
+		if more, err := g.PendingNotes(ctx, who, now); err == nil {
+			notes = append(notes, more...)
+		}
+	}
+	sort.SliceStable(notes, func(i, j int) bool { return notes[i].CreatedAt.After(notes[j].CreatedAt) })
+	return notes
+}
+
+// mergeSameStore unions two summary lists read from ONE store: a thread both
+// list is the same rows counted twice, so the first copy wins rather than the
+// counts being added. The caller passes its own threads first, whose counts are
+// of every row rather than only the unbound ones.
+func mergeSameStore(a, b []collab.ConversationSummary) []collab.ConversationSummary {
+	out := a
+	for _, s := range b {
+		if !slices.ContainsFunc(out, func(x collab.ConversationSummary) bool { return x.ID == s.ID }) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // globalStoreIfExists returns the daemon-level store only when it already
@@ -220,7 +263,10 @@ func (t *WorkspaceSessions) collabBlock(workspace string, caller wsCaller, now t
 		return ""
 	}
 	store := t.resolveCollabStore(workspace)
-	if store == nil {
+	if store == nil && t.globalStoreIfExists() == nil {
+		// Neither store exists: nothing has ever been written anywhere this caller
+		// could read. A workspace with no collab.db of its own may still hold its
+		// agents' bound mail in the daemon-level store, so that alone is not enough.
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wsSessionsTimeout)
@@ -241,13 +287,7 @@ func (t *WorkspaceSessions) collabBlock(workspace string, caller wsCaller, now t
 	// already empty in that case; this is the tool refusing to depend on its
 	// caller having done so.
 	if mailboxOn && caller.name != "" && caller.id != "" {
-		who := collab.Claimant{
-			Name: caller.name, ID: caller.id, InheritedIDs: caller.inherited, Workspace: workspace,
-		}
-		notes, err := store.PendingNotes(ctx, who, now)
-		if err == nil {
-			writeCollabNotes(&sb, notes, now)
-		}
+		writeCollabNotes(&sb, t.pendingFor(ctx, store, workspace, caller, now), now)
 	}
 	// Observational sections last: they are the least urgent thing in the block,
 	// and a human scanning for a message addressed to them should not have to read

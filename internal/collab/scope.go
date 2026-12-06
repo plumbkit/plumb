@@ -10,14 +10,28 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// scope.go is the one place that decides which rows of the daemon-level store a
-// reader may see. Every read of that store — the claim, the probe, the preview,
-// the wake snapshot, the roster's volume and a thread's participants — resolves a
-// readScope here first, and the predicates in mailbox.go and observe.go accept
-// nothing else, so a reader cannot reach a global row without passing through it.
+// scope.go is the one place that decides which rows of a store a reader may
+// see. Every delivery read — the claim, the probe, the preview, the wake
+// snapshot, the listing and the counts — resolves a readScope here first, and the
+// predicates in mailbox.go and observe.go accept nothing else, so a reader cannot
+// reach a row without passing through it.
 //
-// The daemon-level store holds two kinds of traffic, and the reader's consent
-// separates them:
+// A scope has two ARMS, because a row answers "who may read me?" in one of two
+// ways (PLAN-574):
+//
+//   - BOUND rows (addressee_id set) name the session they belong to, and that
+//     identity is the whole gate. The workspace a bound row was written in, or is
+//     labelled with, is a label: the agent it is bound to reads it from whatever
+//     workspace it is pinned to now. Mail follows the agent. Whether the row
+//     should have been written at all — across projects, without the recipient's
+//     consent — is decided once, at write time, by PutNote's admission rule.
+//   - UNBOUND rows (addressee_id empty: "next", a note to a name nobody held, a
+//     pre-binding row) carry no identity, so WHERE the reader is pinned is all
+//     there is, and the workspace and repository-family terms below apply
+//     unchanged.
+//
+// The daemon-level store holds two kinds of unbound traffic, and the reader's
+// consent separates them:
 //
 //   - cross-project mail, between unrelated repositories, which a recipient reads
 //     only when its own project sets [collab] cross_project;
@@ -30,54 +44,88 @@ import (
 // paths.CheckoutAt). It is re-verified here, against the reader's own checkout, on
 // the read side: the sender may be a worktree deleted minutes after sending, so its
 // stamp is the only half of the question that survives, and the reader's half is
-// whatever is on disk now. Without consent, a reader sees a row only when it was
-// aimed at the reader's workspace AND that stamp is one project with it.
+// whatever is on disk now. Without consent, a reader sees an unbound row only when
+// it was aimed at the reader's workspace AND that stamp is one project with it.
 //
 // Concurrency: the ownership cache is guarded by its own mutex; readScope is a
 // value type built per call.
 
-// readScope is a Claimant resolved against one store: the namespace and
-// target-workspace terms every read of that store applies. Only Store.scope makes
-// one, which is what makes the scope impossible to skip — the predicates take a
-// readScope, not a Claimant — and what carries the view's namespace into every
-// delivery read without any of them having to remember it.
+// readScope is a Claimant resolved against one store: the namespace every read
+// binds, and the workspace terms the UNBOUND arm applies. Only the constructors
+// in this file make one, which is what makes the scope impossible to skip — the
+// predicates take a readScope, not a Claimant.
+//
+// A reader that forgets to set a scope reads LESS, never more. That is what valid
+// is for: only the constructors here set it, and a readScope that was not built
+// by them — the zero value above all — renders as a predicate admitting no row on
+// either arm (addresseeMatch, flat). Without it the zero value's empty term would
+// read as "no restriction at all".
 type readScope struct {
-	who Claimant
-	// term is the SQL that limits rows to this reader's namespace and workspace,
-	// beginning with AND; args are its arguments, in the term's placeholder order.
-	term string
-	args []any
-	// none reports that the scope admits no row at all — the global store, read
-	// without consent, holding nothing this workspace's project wrote — so the
-	// caller can answer without running its query. term then carries "AND 0", so a
-	// read that forgot to check none still matches nothing.
-	none bool
+	who   Claimant
+	valid bool
+	// ns is the namespace every read of the store binds (namespace.go).
+	ns string
+	// unbound is the SQL that limits UNBOUND rows to this reader's workspace and,
+	// on the daemon-level store without consent, its repository family. It begins
+	// with AND, or is empty for no restriction; unboundArgs are its arguments in
+	// placeholder order.
+	unbound     string
+	unboundArgs []any
+	// unboundNone reports that the unbound arm admits no row at all — the global
+	// store, read without consent, holding no unbound row this workspace's project
+	// wrote. The bound arm is unaffected: an agent's bound mail is its own wherever
+	// it is pinned.
+	unboundNone bool
 }
+
+// none reports that the scope admits no row at all, so the caller can answer
+// without running its query: an invalid scope, or one whose unbound arm is empty
+// and whose reader holds no identity a bound row could name.
+func (sc readScope) none() bool {
+	return !sc.valid || (sc.unboundNone && !sc.who.hasIdentity())
+}
+
+// unboundTerm is the unbound arm's restriction and its arguments: "AND 0" when the
+// arm admits nothing, so a caller that forgot to check none still matches nothing.
+func (sc readScope) unboundTerm() (string, []any) {
+	if !sc.valid || sc.unboundNone {
+		return `AND 0`, nil
+	}
+	return sc.unbound, sc.unboundArgs
+}
+
+// flat is the scope as ONE term — the namespace and the unbound arm's workspace
+// restriction — for a read that counts what is AIMED at a workspace rather than
+// what one reader may claim (ConversationSummariesForWorkspace), and for the
+// participant-scoped and operator reads, which use namespaceScope. It never
+// admits a bound row by identity: those reads ask a question about places.
+func (sc readScope) flat() (string, []any) {
+	if !sc.valid {
+		return `AND 0`, nil
+	}
+	term, args := sc.unboundTerm()
+	return `AND namespace = ? ` + term, append([]any{sc.ns}, args...)
+}
+
+// flatNone is none for a read through flat: the unbound arm alone decides.
+func (sc readScope) flatNone() bool { return !sc.valid || sc.unboundNone }
 
 // scope resolves who against this store. unreadOnly narrows the stamp lookup to
 // undelivered rows, which is all a delivery path can claim; observation paths
 // (summaries, threads) count delivered rows too.
 func (s *Store) scope(ctx context.Context, who Claimant, now time.Time, unreadOnly bool) (readScope, error) {
 	sc, err := s.workspaceBoundScope(ctx, who, now, unreadOnly)
-	return sc.inNamespace(s.ns), err
+	sc.ns = s.ns
+	return sc, err
 }
 
 // namespaceScope is the scope that admits every row of one namespace and nothing
 // else: the term a read with no workspace restriction still applies.
-func namespaceScope(ns string) readScope { return readScope{}.inNamespace(ns) }
-
-// inNamespace narrows sc to namespace ns. The namespace term comes FIRST, ahead
-// of the workspace and family terms sc keeps, so args stay in placeholder order.
-// A scope that already admits no row (none) stays that way: its `AND 0` is still
-// in the term.
-func (sc readScope) inNamespace(ns string) readScope {
-	sc.term = `AND namespace = ? ` + sc.term
-	sc.args = append([]any{ns}, sc.args...)
-	return sc
-}
+func namespaceScope(ns string) readScope { return readScope{valid: true, ns: ns} }
 
 // workspaceBoundScope is scope without the namespace: the workspace restriction,
-// and on the daemon-level store the repository-family restriction, alone.
+// and on the daemon-level store the repository-family restriction, of the unbound
+// arm.
 func (s *Store) workspaceBoundScope(ctx context.Context, who Claimant, now time.Time, unreadOnly bool) (readScope, error) {
 	if !s.IsGlobal() || who.CrossProject {
 		return workspaceScope(who), nil
@@ -87,30 +135,33 @@ func (s *Store) workspaceBoundScope(ctx context.Context, who Claimant, now time.
 	if err != nil {
 		return sc, err
 	}
+	sc.valid = true
 	if len(origins) == 0 {
-		sc.none, sc.term = true, `AND 0`
+		sc.unboundNone = true
 		return sc, nil
 	}
 	marks := make([]string, len(origins))
-	sc.args = make([]any, 0, 1+len(origins))
-	sc.args = append(sc.args, who.Workspace)
+	sc.unboundArgs = make([]any, 0, 1+len(origins))
+	sc.unboundArgs = append(sc.unboundArgs, who.Workspace)
 	for i, o := range origins {
 		marks[i] = "?"
-		sc.args = append(sc.args, o)
+		sc.unboundArgs = append(sc.unboundArgs, o)
 	}
-	sc.term = `AND target_workspace = ? AND origin_git_common_dir IN (` + strings.Join(marks, ", ") + `)`
+	sc.unbound = `AND target_workspace = ? AND origin_git_common_dir IN (` + strings.Join(marks, ", ") + `)`
 	return sc, nil
 }
 
-// workspaceScope is the scope with no family restriction: every row aimed at the
-// reader's workspace. A workspace's own collab.db is scoped by the file it lives
-// in, and its rows carry no target; a consenting reader of the global store reads
-// every row aimed at its workspace, from any project — the historical rule.
+// workspaceScope is the scope with no family restriction: every unbound row aimed
+// at the reader's workspace. A workspace's own collab.db is scoped by the file it
+// lives in, and its rows carry no target; a consenting reader of the global store
+// reads every unbound row aimed at its workspace, from any project — the
+// historical rule.
 func workspaceScope(who Claimant) readScope {
 	return readScope{
-		who:  who,
-		term: `AND (target_workspace = '' OR target_workspace = ?)`,
-		args: []any{who.Workspace},
+		who:         who,
+		valid:       true,
+		unbound:     `AND (target_workspace = '' OR target_workspace = ?)`,
+		unboundArgs: []any{who.Workspace},
 	}
 }
 
