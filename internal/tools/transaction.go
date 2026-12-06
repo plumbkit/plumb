@@ -24,7 +24,7 @@ var transactionApplySchema = json.RawMessage(`{
   "properties": {
     "allow_nondurable": {
       "type": "boolean",
-      "description": "Disable crash recovery (default false)."
+      "description": "Explicitly run without crash recovery when the journal cannot be established. In-process rollback still checks file versions. Default false."
     },
     "dirty_ok": {
       "type": "boolean",
@@ -100,11 +100,11 @@ var transactionApplySchema = json.RawMessage(`{
 // Limits: up to 50 operations per call. Rate limit applies once per operation.
 type TransactionApply struct {
 	deps  WriteDeps
-	write func(string, []byte, os.FileMode) (writeResult, error)
+	write func(string, []byte, os.FileMode, beforeFilePublish) (writeResult, error)
 }
 
 func NewTransactionApply(deps WriteDeps) *TransactionApply {
-	return &TransactionApply{deps: deps, write: safeWrite}
+	return &TransactionApply{deps: deps, write: safeWriteStaged}
 }
 
 func (*TransactionApply) Name() string                 { return "transaction_apply" }
@@ -141,6 +141,7 @@ type txPrepared struct {
 	preMtime time.Time
 	perm     os.FileMode
 	written  fileSnapshot
+	version  txlog.WriteVersion
 	existed  bool
 }
 
@@ -442,11 +443,14 @@ func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepa
 		return nil, nil, err
 	}
 	written := make([]txPrepared, 0, len(prepared))
-	for _, p := range prepared {
-		if err := txCheckUnchanged(p); err != nil {
-			return nil, nil, t.txAbort(ctx, written, txl, err)
-		}
-		res, err := t.write(p.target, []byte(p.after), p.perm)
+	for i, p := range prepared {
+		res, err := t.write(p.target, []byte(p.after), p.perm, func(info os.FileInfo, staged fileSnapshot) error {
+			p.version = txlog.VersionOf(info, staged.sha)
+			if err := txl.RecordPublication(i, p.version); err != nil {
+				return fmt.Errorf("cannot record staged recovery version: %w", err)
+			}
+			return txCheckUnchanged(p)
+		})
 		if err != nil {
 			return nil, nil, t.txAbort(ctx, written, txl, fmt.Errorf("write %q: %w", p.path, err))
 		}
@@ -464,19 +468,23 @@ func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepa
 }
 
 func (t *TransactionApply) txPrepareJournal(ctx context.Context, prepared []txPrepared, allowNondurable bool) (*txlog.Log, error) {
-	if allowNondurable || t.deps.WorkspaceFn == nil {
+	if allowNondurable {
 		return &txlog.Log{}, nil
 	}
-	txl, err := txlog.Begin(t.deps.WorkspaceFn(ctx), mcp.CallIDFromCtx(ctx))
+	var workspace string
+	if t.deps.WorkspaceFn != nil {
+		workspace = t.deps.WorkspaceFn(ctx)
+	}
+	txl, err := txlog.Begin(workspace, mcp.CallIDFromCtx(ctx))
 	if err != nil {
-		return nil, fmt.Errorf("transaction_apply: cannot start recovery journal: %w", err)
+		return nil, fmt.Errorf("transaction_apply: cannot start recovery journal: %w; repair the journal location or explicitly opt out with allow_nondurable", err)
 	}
 	if !txl.Durable() {
-		return nil, errors.New("transaction_apply: no recovery journal; initialise the workspace with plumb init or opt out with allow_nondurable")
+		return nil, badArgument(errors.New("transaction_apply: no recovery journal; initialise the workspace with plumb init or opt out with allow_nondurable"))
 	}
 	for _, p := range prepared {
-		if err := txl.RecordWrite(p.target, []byte(p.before), p.perm, sha256OfString(p.after)); err != nil {
-			return nil, errors.Join(fmt.Errorf("transaction_apply: cannot record recovery snapshot: %w", err), txl.Commit())
+		if err := txl.RecordWrite(p.target, []byte(p.before), p.perm); err != nil {
+			return nil, errors.Join(fmt.Errorf("transaction_apply: cannot record recovery snapshot: %w; address the journal error or explicitly opt out with allow_nondurable", err), txl.Commit())
 		}
 	}
 	return txl, nil

@@ -34,6 +34,7 @@ func callTransactionInWorkspace(t *testing.T, ws string, args map[string]any) (s
 
 func callTransaction(t *testing.T, args map[string]any) (string, error) {
 	t.Helper()
+	args["allow_nondurable"] = true
 	raw, _ := json.Marshal(args)
 	return NewTransactionApply(WriteDeps{}).Execute(context.Background(), raw)
 }

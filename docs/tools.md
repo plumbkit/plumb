@@ -835,10 +835,12 @@ part nothing else in the transcript shows). Gated by
 ### `transaction_apply`
 Multi-file edits with verified rollback (up to 50 ops). Validates everything
 and saves recovery snapshots before writing under per-path locks. A failed
-write or diagnostic gate restores files that still hold this transaction's
-contents and reports files left untouched or unrecovered. Crash recovery
-uses the same content check for newly written journals. The response lists
-per-file unified diffs when `[edits].show_write_diff` is enabled.
+write or diagnostic gate restores files that still match the version published
+by this transaction and reports files left untouched or unrecovered. The
+journal records the staged version before the file is published. Recovery
+checks the contents, modification time and file identity before restoring,
+so a later atomic save with identical contents is preserved. The response
+lists per-file unified diffs when `[edits].show_write_diff` is enabled.
 
 The workspace needs a `.plumb` directory (`plumb init`). Each preimage must
 fit the 10 MiB journal limit. Pass `allow_nondurable: true` to opt out of

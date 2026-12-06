@@ -18,7 +18,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/history"
@@ -178,7 +177,7 @@ func (t *TransactionApply) txRollback(ctx context.Context, written []txPrepared,
 	t.txNotifyRestored(ctx, written, rep.restored)
 	if len(rep.failed) != 0 {
 		if txl.Durable() {
-			rep.journal = "Recovery journal retained for a later recovery attempt.\n"
+			rep.journal = "Recovery journal retained for another recovery attempt after a daemon restart.\n"
 		}
 		return rep
 	}
@@ -221,19 +220,16 @@ func (t *TransactionApply) rollbackVerified(ctx context.Context, written []txPre
 			rep.skipped = append(rep.skipped, p.path)
 			continue
 		}
-		current, err := fileSHA256(p.target)
+		_, matches, err := p.version.Match(p.target)
 		switch {
-		case os.IsNotExist(err):
-			rep.skipped = append(rep.skipped, p.path)
-			continue
 		case err != nil:
 			rep.failed = append(rep.failed, fmt.Sprintf("%s: %v", p.path, err))
 			continue
-		case current != sha256OfString(p.after):
+		case !matches:
 			rep.skipped = append(rep.skipped, p.path)
 			continue
 		}
-		res, err := t.write(p.target, []byte(p.before), p.perm)
+		res, err := t.write(p.target, []byte(p.before), p.perm, nil)
 		if err != nil {
 			rep.failed = append(rep.failed, fmt.Sprintf("%s: %v", p.path, err))
 			continue

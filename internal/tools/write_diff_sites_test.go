@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/tools/txlog"
 )
 
 func executeDelete(t *testing.T, deps WriteDeps, args map[string]any) string {
@@ -349,17 +351,22 @@ func TestTransactionRollbackReportsOnlyWhatItRestored(t *testing.T) {
 		{path: okPath, target: okPath, before: "before\n", after: "after\n", perm: 0o644, existed: true},
 		{path: badPath, target: badPath, before: "before\n", after: "current\n", perm: 0o644, existed: true},
 	}
-	for _, p := range written {
-		if err := os.WriteFile(p.path, []byte(p.after), p.perm); err != nil {
+	for i := range written {
+		p := &written[i]
+		_, err := safeWriteStaged(p.path, []byte(p.after), p.perm, func(info os.FileInfo, staged fileSnapshot) error {
+			p.version = txlog.VersionOf(info, staged.sha)
+			return nil
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	tool := NewTransactionApply(WriteDeps{})
-	tool.write = func(path string, content []byte, perm os.FileMode) (writeResult, error) {
+	tool.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
 		if path == badPath {
 			return writeResult{}, os.ErrPermission
 		}
-		return safeWrite(path, content, perm)
+		return safeWriteStaged(path, content, perm, publish)
 	}
 	result := tool.rollbackVerified(t.Context(), written)
 	restored := txRestoredReverted(written, result.restored)

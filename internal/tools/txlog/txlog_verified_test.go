@@ -13,16 +13,20 @@ import (
 func TestVerifiedReplayKeepsExternalChanges(t *testing.T) {
 	root, journal := verifiedJournal(t)
 	const before, after = "before", "after"
-	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(after)))
-	for name, current := range map[string]string{"owned": after, "peer": "editor save", "unwritten": before} {
-		path := filepath.Join(root, name)
-		if err := journal.RecordWrite(path, []byte(before), 0o600, digest); err != nil {
-			t.Fatal(err)
-		}
-		writeJournalFixture(t, path, current)
+	publishJournalFixture(t, journal, filepath.Join(root, "owned"), before, after)
+	peer := filepath.Join(root, "peer")
+	publishJournalFixture(t, journal, peer, before, after)
+	writeJournalFixture(t, peer, "editor save")
+
+	// This file has a preimage but no published version from the journal.
+	// A later independent write can carry exactly the expected after-image.
+	unwritten := filepath.Join(root, "unwritten")
+	if err := journal.RecordWrite(unwritten, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	writeJournalFixture(t, unwritten, after)
 	Scan(root, time.Now().Add(time.Second), func(string) error { return nil })
-	for name, want := range map[string]string{"owned": before, "peer": "editor save", "unwritten": before} {
+	for name, want := range map[string]string{"owned": before, "peer": "editor save", "unwritten": after} {
 		got, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil || string(got) != want {
 			t.Errorf("%s after replay = %q, %v, want %q", name, got, err, want)
@@ -33,15 +37,42 @@ func TestVerifiedReplayKeepsExternalChanges(t *testing.T) {
 	}
 }
 
+func TestVerifiedReplayKeepsReplacementWithSameContentAndMtime(t *testing.T) {
+	root, journal := verifiedJournal(t)
+	path := filepath.Join(root, "file")
+	const before, after = "before", "after"
+	publishJournalFixture(t, journal, path, before, after)
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileIdentity(info) == "" {
+		t.Skip("this platform does not expose a persistent file identity")
+	}
+	replacement := filepath.Join(root, "later")
+	writeJournalFixture(t, replacement, after)
+	if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	later, err := os.Lstat(path)
+	if err != nil || !info.ModTime().Equal(later.ModTime()) || os.SameFile(info, later) {
+		t.Fatalf("replacement fixture must have the old mtime and a different identity: %v", err)
+	}
+	Scan(root, time.Now().Add(time.Second), func(string) error { return nil })
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != after {
+		t.Fatalf("replay reverted a same-content replacement: %q, %v", got, err)
+	}
+}
+
 func TestVerifiedReplayRetainsFailedRestore(t *testing.T) {
 	root, journal := verifiedJournal(t)
 	path := filepath.Join(root, "file")
 	const before, after = "before", "after"
-	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(after)))
-	if err := journal.RecordWrite(path, []byte(before), 0o600, digest); err != nil {
-		t.Fatal(err)
-	}
-	writeJournalFixture(t, path, after)
+	publishJournalFixture(t, journal, path, before, after)
 	snapshot := snapshotPath(journal.dir, 0)
 	if err := os.Remove(snapshot); err != nil {
 		t.Fatal(err)
@@ -64,11 +95,7 @@ func TestRetiredJournalCleanupFailureCannotReplay(t *testing.T) {
 	root, journal := verifiedJournal(t)
 	path := filepath.Join(root, "file")
 	const before, after = "before", "after"
-	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(after)))
-	if err := journal.RecordWrite(path, []byte(before), 0o600, digest); err != nil {
-		t.Fatal(err)
-	}
-	writeJournalFixture(t, path, after)
+	publishJournalFixture(t, journal, path, before, after)
 	var cleanupAttempted bool
 	if err := journal.commit(func(string) error {
 		cleanupAttempted = true
@@ -103,6 +130,26 @@ func verifiedJournal(t *testing.T) (string, *Log) {
 		t.Fatalf("Begin: %v", err)
 	}
 	return root, journal
+}
+
+func publishJournalFixture(t *testing.T, journal *Log, path, before, after string) {
+	t.Helper()
+	if err := journal.RecordWrite(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	staged := path + ".staged"
+	writeJournalFixture(t, staged, after)
+	info, err := os.Lstat(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(after)))
+	if err := journal.RecordPublication(len(journal.manifest.Ops)-1, VersionOf(info, digest)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staged, path); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeJournalFixture(t *testing.T, path, content string) {

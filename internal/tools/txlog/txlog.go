@@ -52,11 +52,13 @@ func newID() string {
 
 // opMeta describes one operation recorded in the manifest.
 type opMeta struct {
-	N           int         `json:"n"`
-	Path        string      `json:"path"`
-	Perm        os.FileMode `json:"perm"`
-	Snapshotted bool        `json:"snapshotted"`
-	AfterSHA    string      `json:"after_sha,omitempty"`
+	N           int           `json:"n"`
+	Path        string        `json:"path"`
+	Perm        os.FileMode   `json:"perm"`
+	Snapshotted bool          `json:"snapshotted"`
+	Verified    bool          `json:"verified,omitempty"`
+	BeforeSHA   string        `json:"before_sha,omitempty"`
+	After       *WriteVersion `json:"after,omitempty"`
 }
 
 type txManifest struct {
@@ -160,29 +162,45 @@ func (l *Log) Durable() bool { return l.dir != "" && !strings.HasSuffix(l.dir, c
 // Record writes a legacy snapshot without an after-image, for reading and
 // exercising journals written before verified recovery.
 func (l *Log) Record(path string, content []byte, perm os.FileMode) error {
-	return l.record(path, content, perm, "")
+	return l.record(opMeta{Path: path, Perm: perm}, content)
 }
 
-// RecordWrite durably stores both the preimage and the expected post-write
-// digest before the caller writes the file. Replay can then distinguish an
-// unchanged preimage, a write this call made, and a later external edit.
-func (l *Log) RecordWrite(path string, content []byte, perm os.FileMode, afterSHA string) error {
-	if l.Durable() && len(content) > maxSnapSize {
+// RecordWrite durably snapshots the preimage without authorising a restore.
+// The caller must record the staged version before publishing it.
+func (l *Log) RecordWrite(path string, content []byte, perm os.FileMode) error {
+	if !l.Durable() {
+		return nil
+	}
+	if len(content) > maxSnapSize {
 		return fmt.Errorf("txlog: snapshot for %q exceeds the %d-byte limit", path, maxSnapSize)
 	}
-	return l.record(path, content, perm, afterSHA)
+	return l.record(opMeta{
+		Path: path, Perm: perm, Verified: true,
+		BeforeSHA: hex.EncodeToString(history.SideFromBytes(content).SHA()),
+	}, content)
 }
 
-func (l *Log) record(path string, content []byte, perm os.FileMode, afterSHA string) error {
+// RecordPublication durably binds the recorded preimage to the staged file.
+// Call it before rename so replay is safe even if a crash follows publication
+// immediately. If the rename never lands, the path will have a different version.
+func (l *Log) RecordPublication(index int, version WriteVersion) error {
+	if !l.Durable() {
+		return nil
+	}
+	l.manifest.Ops[index].After = &version
+	return l.writeManifest()
+}
+
+func (l *Log) record(meta opMeta, content []byte) error {
 	if !l.Durable() {
 		return nil
 	}
 	n := l.n
 	l.n++
-	meta := opMeta{N: n, Path: path, Perm: perm, AfterSHA: afterSHA}
+	meta.N = n
 	if len(content) <= maxSnapSize {
 		if err := fsync.AtomicWrite(snapshotPath(l.dir, n), content, fsync.Options{Mode: 0o600, Label: "txlog-snapshot"}); err != nil {
-			return fmt.Errorf("txlog: writing snapshot for %q: %w", path, err)
+			return fmt.Errorf("txlog: writing snapshot for %q: %w", meta.Path, err)
 		}
 		meta.Snapshotted = true
 	}
@@ -265,36 +283,51 @@ func snapshotPath(dir string, n int) string {
 
 // restoreOp returns false if a verified journal should be retained for retry.
 func restoreOp(dir string, op opMeta, perm os.FileMode, target string, sink RestoreSink, callID string) bool {
-	var before history.Side
-	if op.AfterSHA != "" || sink != nil {
-		var err error
-		if before, err = history.SideFromFile(target); err != nil {
-			slog.Warn("txlog: cannot read current content before rollback", "path", target, "err", err)
-			if op.AfterSHA != "" {
-				return false
-			}
+	before, matches, err := recoverySide(op, target, sink != nil)
+	if err != nil {
+		slog.Warn("txlog: cannot read current version before rollback", "path", target, "err", err)
+		if op.Verified {
+			return false
 		}
 	}
-	if op.AfterSHA != "" && hex.EncodeToString(before.SHA()) != op.AfterSHA {
-		return true // unwritten, already restored, or changed outside the transaction
+	if !matches {
+		return true
 	}
 	if !op.Snapshotted {
 		slog.Warn("txlog: rollback skipped a file without a snapshot", "path", op.Path)
-		return op.AfterSHA == ""
+		return !op.Verified
 	}
 	snapPath := snapshotPath(dir, op.N)
 	content, err := os.ReadFile(snapPath)
 	if err != nil {
 		slog.Error("txlog: rollback: cannot read snapshot", "snap", snapPath, "err", err)
-		return op.AfterSHA == ""
+		return !op.Verified
 	}
 	if err := fsync.AtomicWrite(target, content, fsync.Options{Mode: perm, Label: "txlog"}); err != nil {
 		slog.Error("txlog: rollback: cannot restore file", "path", target, "err", err)
-		return op.AfterSHA == ""
+		return !op.Verified
 	}
 	sink.recordHistory(Restored{Path: target, Before: before, After: content, CallID: callID})
 	slog.Info("txlog: rollback: restored", "path", target)
 	return true
+}
+
+func recoverySide(op opMeta, target string, recordsHistory bool) (history.Side, bool, error) {
+	if !op.Verified {
+		if !recordsHistory {
+			return history.Side{}, true, nil
+		}
+		side, err := history.SideFromFile(target)
+		return side, true, err
+	}
+	if op.After == nil {
+		return history.Side{}, false, nil // nothing was published for this operation
+	}
+	side, matches, err := op.After.Match(target)
+	if err == nil && !matches && hex.EncodeToString(side.SHA()) != op.BeforeSHA {
+		slog.Warn("txlog: rollback preserved a different file version", "path", target)
+	}
+	return side, matches, err
 }
 
 func (l *Log) writeManifest() error {

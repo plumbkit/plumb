@@ -154,13 +154,15 @@ func TestEditFile_OutsiderWriteAfterOwnEditIsNotRecordedAsOwn(t *testing.T) {
 func TestTransactionApply_OutsiderWriteAfterCommitIsNotRecordedAsOwn(t *testing.T) {
 	for _, m := range outsiderModes {
 		t.Run(m.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "f.go")
+			dir := initPlumbWorkspace(t)
+			path := filepath.Join(dir, "f.go")
 			if err := os.WriteFile(path, []byte("a\nb\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			deps := raceDeps()
 			hook := onceHook(path, func() { outsiderWrite(t, path, "outsider\n", m.keepMtime) })
 			deps.PostWriteNotifyFn = func(_ context.Context, p string) error { hook(p); return nil }
+			deps.WorkspaceFn = func(context.Context) string { return dir }
 			if _, err := NewTransactionApply(deps).Execute(context.Background(), mustJSON(map[string]any{
 				"operations": []map[string]any{{
 					"file_path": path,

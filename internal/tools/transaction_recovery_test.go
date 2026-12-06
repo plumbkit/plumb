@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/tools/txlog"
 )
 
 func TestTransactionWriteFailureChecksInterveningSave(t *testing.T) {
@@ -19,9 +23,9 @@ func TestTransactionWriteFailureChecksInterveningSave(t *testing.T) {
 			e := newTxEnv(t)
 			tool := NewTransactionApply(e.deps)
 			cause := errors.New("injected second-file write failure")
-			tool.write = func(path string, content []byte, perm os.FileMode) (writeResult, error) {
+			tool.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
 				if filepath.Base(path) != "b.go" {
-					return safeWrite(path, content, perm)
+					return safeWriteStaged(path, content, perm, publish)
 				}
 				if got := readFileString(t, e.files[0]); got != txAfter {
 					t.Fatalf("first write should have run before the injected failure: %q", got)
@@ -59,6 +63,101 @@ func TestTransactionWriteFailureChecksInterveningSave(t *testing.T) {
 	}
 }
 
+func TestTransactionReplayDistinguishesOwnedWriteFromIdenticalCommittedRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		retry bool
+		want  string
+	}{
+		{"recover original write", false, txBefore},
+		{"preserve identical committed retry", true, txAfter},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTxEnv(t)
+			first := NewTransactionApply(e.deps)
+			first.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
+				if filepath.Base(path) == "b.go" || string(content) == txBefore {
+					return writeResult{}, os.ErrPermission
+				}
+				return safeWriteStaged(path, content, perm, publish)
+			}
+			if _, err := first.Execute(t.Context(), transactionTestArgs(e, false)); !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "NOT restored (rollback I/O failed)") || !txLogOpen(e.dir) {
+				t.Fatalf("first attempt must leave a recovery journal after rollback I/O fails: %v", err)
+			}
+			if got := readFileString(t, e.files[0]); got != txAfter {
+				t.Fatalf("partial write should still be there: %q", got)
+			}
+			if tc.retry {
+				if err := os.WriteFile(e.files[0], []byte(txBefore), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := NewTransactionApply(e.deps).Execute(t.Context(), transactionTestArgs(e, false)); err != nil {
+					t.Fatalf("the byte-identical retry must commit: %v", err)
+				}
+			}
+			txlog.Scan(e.dir, time.Now().Add(time.Second), func(path string) error {
+				if path == paths.Canonical(e.files[0]) || path == paths.Canonical(e.files[1]) {
+					return nil
+				}
+				return os.ErrPermission
+			})
+			for _, path := range e.files {
+				if got := readFileString(t, path); got != tc.want {
+					t.Errorf("replay left %s as %q, want %q", path, got, tc.want)
+				}
+			}
+			if txLogOpen(e.dir) {
+				t.Error("the replayed journal should be resolved")
+			}
+		})
+	}
+}
+
+func TestTransactionRechecksTargetBeforePublication(t *testing.T) {
+	for _, change := range []string{"contents", "mtime"} {
+		t.Run(change, func(t *testing.T) {
+			e := newTxEnv(t)
+			const outside = "package p\n\nfunc a() int { return 3 }\n"
+			tool := NewTransactionApply(e.deps)
+			tool.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
+				return safeWriteStaged(path, content, perm, func(info os.FileInfo, staged fileSnapshot) error {
+					original, err := os.Stat(path)
+					if err != nil {
+						return err
+					}
+					when := original.ModTime()
+					if change == "contents" {
+						if err := os.WriteFile(path, []byte(outside), perm); err != nil {
+							return err
+						}
+					} else {
+						when = when.Add(-time.Hour)
+					}
+					if err := os.Chtimes(path, when, when); err != nil {
+						return err
+					}
+					return publish(info, staged)
+				})
+			}
+
+			_, err := tool.Execute(t.Context(), transactionTestArgs(e, false))
+			if err == nil || !strings.Contains(err.Error(), change+" moved") || txLogOpen(e.dir) {
+				t.Fatalf("publication should refuse the change and resolve its journal: %v", err)
+			}
+			want := txBefore
+			if change == "contents" {
+				want = outside
+			}
+			if got := readFileString(t, e.files[0]); got != want {
+				t.Errorf("external file state changed: %q", got)
+			}
+			if got := readFileString(t, e.files[1]); got != txBefore {
+				t.Errorf("second file changed after refusal: %q", got)
+			}
+		})
+	}
+}
+
 func TestTransactionRefusesIncompleteJournal(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -83,7 +182,7 @@ func TestTransactionRefusesIncompleteJournal(t *testing.T) {
 			e := newTxEnv(t)
 			tc.prepare(t, e)
 			tool := NewTransactionApply(e.deps)
-			tool.write = func(string, []byte, os.FileMode) (writeResult, error) {
+			tool.write = func(string, []byte, os.FileMode, beforeFilePublish) (writeResult, error) {
 				t.Fatal("write ran before the journal was ready")
 				return writeResult{}, nil
 			}
@@ -100,6 +199,10 @@ func TestTransactionRefusesIncompleteJournal(t *testing.T) {
 
 func TestTransactionUnmarkedWorkspaceRequiresOptOut(t *testing.T) {
 	e := newTxEnv(t)
+	if _, err := NewTransactionApply(WriteDeps{}).Execute(t.Context(), transactionTestArgs(e, false)); err == nil ||
+		!strings.Contains(err.Error(), "allow_nondurable") {
+		t.Fatalf("missing workspace was not refused with a remedy: %v", err)
+	}
 	if err := os.Remove(filepath.Join(e.dir, ".plumb")); err != nil {
 		t.Fatal(err)
 	}

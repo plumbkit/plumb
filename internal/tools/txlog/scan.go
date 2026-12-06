@@ -156,8 +156,9 @@ func replayOrphan(dir string, guard PathGuard, sink RestoreSink) bool {
 			continue
 		}
 		if target != op.Path {
-			if op.AfterSHA != "" {
-				continue // the canonical target changed after this write was prepared
+			if op.Verified {
+				slog.Warn("txlog: rollback preserved a changed file target", "path", op.Path)
+				continue
 			}
 			if err := admitReplayPath(target, guard); err != nil {
 				slog.Error("txlog: replay REFUSED — manifest path is a symlink resolving outside the session's roots",
