@@ -142,6 +142,16 @@ func TestGitInherit_NothingFromAnUntrustedOrSilentNearestProject(t *testing.T) {
 			t.Errorf("a grant two projects up was inherited through a [git]-silent one: push = %v from %q", g.AllowPush, st.GitFrom)
 		}
 	})
+	// Trusted, but for something other than [git]: still nothing to inherit, and
+	// it must not be named as the source of a policy it never set.
+	t.Run("nearest project is trusted but sets no [git]", func(t *testing.T) {
+		mid := mkdir(t, filepath.Join(root, "trusted-silent"))
+		trustedProject(t, s, mid, "[collab]\nmailbox = true\n")
+		g, st := loadGit(t, mkdir(t, filepath.Join(mid, "wt")))
+		if g.AllowPush || st.GitFrom != "" {
+			t.Errorf("a trusted [git]-silent project was treated as a [git] source: push = %v from %q", g.AllowPush, st.GitFrom)
+		}
+	})
 }
 
 // A linked worktree outside its repository's tree inherits from the trusted
