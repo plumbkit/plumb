@@ -42,6 +42,13 @@
 
 ### Fixed
 
+- **An idle language server now always stays a full grace after its last call.**
+  A call's end re-arms the idle teardown on a goroutine of its own. If the
+  scheduler ran that late, the teardown armed by the last session's release
+  could fire first and stop a server that had just been used, which is one
+  explanation for a macOS CI failure of `TestPool_GraceCountsFromTheLastCall`
+  (whose margins are also widened). The teardown now counts the grace from the
+  last call itself, and re-arms for whatever remains.
 - **`minimal_diff_review` no longer flags a helper called several times as a
   single-use abstraction.** The call graph has one edge per calling function, so a helper
   called six times from one test read as "one call site", with advice to inline
