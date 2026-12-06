@@ -62,6 +62,7 @@ var settingDottedKeys = map[settingKey]string{
 	skMemoryIdleSummaryMin:       "memory.idle_summary_minutes",
 	skMemoryGeneratedKeep:        "memory.generated_memory_keep",
 	skContextHints:               "context.hints",
+	skContextHoldoutPercent:      "context.holdout_percent",
 	skCollabPeerAwareness:        "collab.peer_awareness",
 	skCollabHintBudgetBytes:      "collab.hint_budget_bytes",
 	skCollabIntents:              "collab.intents",

@@ -83,6 +83,17 @@
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
 
+### Added
+
+- **A holdout arm for context hints, so their effect can be measured.**
+  `[context] holdout_percent` (0-100, default 0) picks that share of
+  sessions, fixed by session id and shared with their subagents, whose hints
+  are composed and charged exactly as usual but never sent. The ledger
+  records each as `withheld`, with the selectors it would have named, and
+  keeps it as long as an emitted hint. `plumb hooks uptake` prints a
+  `holdout:` line beside the consumed count: how often an agent named that
+  code without being told, the baseline the consumed count must beat.
+
 ### Changed
 
 - Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.

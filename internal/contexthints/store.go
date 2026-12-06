@@ -60,7 +60,11 @@ const (
 type Outcome string
 
 const (
-	OutcomeEmitted   Outcome = "emitted"
+	OutcomeEmitted Outcome = "emitted"
+	// OutcomeWithheld is a hint composed and charged exactly like an emitted
+	// one, then not sent because its session is in the holdout arm ([context]
+	// holdout_percent). It records the selectors the hint would have named.
+	OutcomeWithheld  Outcome = "withheld"
 	OutcomeNoop      Outcome = "noop"
 	OutcomeThrottled Outcome = "throttled"
 	OutcomeError     Outcome = "error"
@@ -68,10 +72,17 @@ const (
 
 func (o Outcome) valid() bool {
 	switch o {
-	case OutcomeEmitted, OutcomeNoop, OutcomeThrottled, OutcomeError:
+	case OutcomeEmitted, OutcomeWithheld, OutcomeNoop, OutcomeThrottled, OutcomeError:
 		return true
 	}
 	return false
+}
+
+// Composed reports whether o is a hint that was composed and charged: emitted,
+// or withheld in its place. These are the rows the uptake comparison reads, so
+// they keep EmittedRetention and are the last the caps evict.
+func (o Outcome) Composed() bool {
+	return o == OutcomeEmitted || o == OutcomeWithheld
 }
 
 // Observation is one hook invocation. Every caller-controlled text field is
@@ -306,7 +317,7 @@ func (s *Store) Record(o Observation) error {
 
 // enforceCaps deletes a workspace's oldest rows until it holds at most
 // MaxRowsPerWorkspace rows and MaxBytesPerWorkspace bytes, every row that is
-// not an emitted hint before any that is.
+// not a composed hint (emitted or withheld) before any that is.
 func enforceCaps(tx *sql.Tx, workspace string, now time.Time) error {
 	var rows, bytes int
 	if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(size), 0) FROM obs WHERE workspace=?`, workspace).
@@ -316,7 +327,8 @@ func enforceCaps(tx *sql.Tx, workspace string, now time.Time) error {
 	if rows <= MaxRowsPerWorkspace && bytes <= MaxBytesPerWorkspace {
 		return nil
 	}
-	q, err := tx.Query(`SELECT id, size FROM obs WHERE workspace=? ORDER BY outcome = ?, at_ms, id`, workspace, string(OutcomeEmitted))
+	q, err := tx.Query(`SELECT id, size FROM obs WHERE workspace=? ORDER BY outcome IN (?, ?), at_ms, id`, workspace,
+		string(OutcomeEmitted), string(OutcomeWithheld))
 	if err != nil {
 		return fmt.Errorf("contexthints: caps: %w", err)
 	}
@@ -357,9 +369,9 @@ func countEvicted(tx *sql.Tx, workspace string, n int, now time.Time) error {
 	return nil
 }
 
-// Prune ages out emitted hints older than EmittedRetention, other
-// observations and idle allowances older than Retention, counting aged-out
-// observations as evicted. nil-safe.
+// Prune ages out composed hints (emitted or withheld) older than
+// EmittedRetention, and other observations and idle allowances older than
+// Retention, counting aged-out observations as evicted. nil-safe.
 func (s *Store) Prune(now time.Time) error {
 	if s == nil {
 		return nil
@@ -373,8 +385,8 @@ func (s *Store) Prune(now time.Time) error {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	q, err := tx.Query(`SELECT workspace, COUNT(*) FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome <> ?3) GROUP BY workspace`,
-		cutoff, emittedCutoff, string(OutcomeEmitted))
+	q, err := tx.Query(`SELECT workspace, COUNT(*) FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome NOT IN (?3, ?4)) GROUP BY workspace`,
+		cutoff, emittedCutoff, string(OutcomeEmitted), string(OutcomeWithheld))
 	if err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
@@ -391,8 +403,8 @@ func (s *Store) Prune(now time.Time) error {
 	if err := q.Close(); err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome <> ?3)`,
-		cutoff, emittedCutoff, string(OutcomeEmitted)); err != nil {
+	if _, err := tx.Exec(`DELETE FROM obs WHERE at_ms < ?1 AND (at_ms < ?2 OR outcome NOT IN (?3, ?4))`,
+		cutoff, emittedCutoff, string(OutcomeEmitted), string(OutcomeWithheld)); err != nil {
 		return fmt.Errorf("contexthints: prune: %w", err)
 	}
 	for ws, n := range aged {

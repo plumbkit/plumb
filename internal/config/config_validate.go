@@ -47,6 +47,7 @@ func validate(cfg Config) error {
 		func() error { return validateSemantics(cfg.Semantics) },
 		func() error { return validateMemory(cfg.Memory) },
 		func() error { return validateCollab(cfg.Collab) },
+		func() error { return validateContext(cfg.Context) },
 		func() error { return validateTasks(cfg.Tasks) },
 		func() error { return validateCommands(cfg.Commands) },
 		func() error { return validateTools(cfg.Tools) },
