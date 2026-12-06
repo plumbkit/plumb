@@ -367,6 +367,10 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 					info.Health = ""
 					info.HealthMessage = ""
 				})
+				// A second caller declaring the same root now relies on it too, so
+				// the pin is no longer one agent's own: a later forced move by its
+				// first owner would otherwise count as displacing nobody.
+				s.pinContest.share(mcp.LogicalAgentFromCtx(ctx))
 			}
 			return
 		}

@@ -296,6 +296,60 @@ func TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests(t *testing.T) {
 	}
 }
 
+// TestForcedRepin_UndeclaredJoinerMakesThePinShared: a declared agent pins r0,
+// then an undeclared caller declares the same r0, so it relies on that pin too.
+// The first agent's later forced moves displace the joiner and must contest,
+// even though the first agent set r0 itself.
+func TestForcedRepin_UndeclaredJoinerMakesThePinShared(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(declared, roots[0], "", false, false); err != nil {
+		t.Fatalf("declared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared same-root session_start(r0): %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("an undeclared caller relied on the pin and was displaced twice, and the connection was not contested")
+	}
+}
+
+// TestForcedRepin_OwnerRedeclaringKeepsOwnership: the same declared agent
+// re-declaring its own root is not a second party, so its later moves between
+// its own worktrees still do not contest (the PLAN-567 case).
+func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	for _, step := range []struct {
+		root  string
+		force bool
+	}{{roots[0], false}, {roots[0], false}, {roots[1], true}, {roots[2], true}, {roots[0], true}} {
+		if _, err := s.repinWorkspace(declared, step.root, "", step.force, false); err != nil {
+			t.Fatalf("repin(%s): %v", step.root, err)
+		}
+	}
+	if s.pinContested() {
+		t.Fatal("one declared agent re-declaring its own root, then moving between its own roots, was latched as contested")
+	}
+}
+
 // TestUnforcedRepin_DoesNotContest: the guard is on force, not on movement. An
 // agent that re-pins its own connection without overriding anything, however
 // often, is not contending with anyone.

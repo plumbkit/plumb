@@ -118,6 +118,18 @@ func (p *pinContestState) claim(owner string) {
 	p.owner = owner
 }
 
+// share records an explicit session_start naming the pin's current root. The
+// owner survives only if it is the same declared agent; anyone else, including
+// an undeclared caller, makes the owner unknown, because the pin now has a
+// second party relying on it.
+func (p *pinContestState) share(by string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if by == "" || by != p.owner {
+		p.owner = ""
+	}
+}
+
 // contested reports the latched signal.
 func (p *pinContestState) isContested() bool {
 	p.mu.Lock()
