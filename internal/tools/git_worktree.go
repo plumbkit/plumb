@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -164,11 +163,11 @@ func (t *Git) checkWorktreeRemove(ctx context.Context, a gitToolArgs) error {
 // only this worktree points at would look reachable and the guard would never
 // fire. `force` does not lift this either; confirm does, in the caller.
 func refuseOrphanedHead(ctx context.Context, target string, force bool) error {
-	head := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "-C", target, "symbolic-ref", "-q", "HEAD")
+	head := gitCommand(ctx, gitNoOptionalLocks, "-C", target, "symbolic-ref", "-q", "HEAD")
 	if err := head.Run(); err == nil {
 		return nil // on a branch: the branch names whatever it points at
 	}
-	out, err := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "-C", target,
+	out, err := gitCommand(ctx, gitNoOptionalLocks, "-C", target,
 		"rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes").Output()
 	if err != nil {
 		return nil // not a repository plumb can read: git's own failure is the better report

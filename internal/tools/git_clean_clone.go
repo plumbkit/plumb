@@ -152,7 +152,7 @@ func optionTakesValue(arg string) bool {
 // revParseCommit resolves rev to a commit SHA in root, reporting false when it is
 // not a revision at all (a path, a flag value) rather than failing the call.
 func revParseCommit(ctx context.Context, root, rev string) (string, bool) {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "-C", root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "-C", root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", false
@@ -175,7 +175,7 @@ func writeAlternateRepo(ctx context.Context, root, dir string) error {
 		return fmt.Errorf("git merge-tree: clean-clone preview: creating the preview repository: %w: %s",
 			err, strings.TrimSpace(string(out)))
 	}
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "-C", root, "rev-parse", "--git-path", "objects")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "-C", root, "rev-parse", "--git-path", "objects")
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("git merge-tree: clean-clone preview: locating this repository's object store: %w", err)
@@ -198,7 +198,10 @@ func writeAlternateRepo(ctx context.Context, root, dir string) error {
 // conflict (exit 1) is returned as an error carrying git's own report, exactly as
 // the ordinary path reports one — the report is the answer, not a tool failure.
 func runCleanCloneMergeTree(ctx context.Context, dir string, args []string, attrSource string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"merge-tree"}, args...)...) //nolint:gosec // G204: argv is the caller's already-classified merge-tree arguments
+	// --git-dir names the throwaway repository: it is bare, and a git whose
+	// global config sets safe.bareRepository=explicit would refuse to find it
+	// from its working directory alone.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", dir, "merge-tree"}, args...)...) //nolint:gosec // G204: argv is the caller's already-classified merge-tree arguments, after a git directory plumb created
 	cmd.Dir = dir
 	cmd.Env = cleanCloneEnv(attrSource)
 	out, err := cmd.CombinedOutput()
