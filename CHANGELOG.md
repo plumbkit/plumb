@@ -42,6 +42,17 @@
 
 ### Fixed
 
+- **`minimal_diff_review` reviews the work tree that holds the files you name.**
+  Given `files` in a linked worktree or submodule checkout under the pinned
+  workspace, it used to run `git diff` in the pinned repository. That silently
+  reported "0 file(s) reviewed, findings: none", or compared the files against
+  the wrong commit, so an agent working one worktree per PR had to re-pin
+  before every review. It now diffs in the files' own work tree, and refuses
+  files from two work trees in one call, naming both. A deleted file, even one
+  whose directory is gone, is still reviewed from the work tree that held it.
+  A submodule directory named in `files` is now reviewed by its contents
+  rather than as a gitlink pointer. With no `files` it reviews the pinned
+  repository as before.
 - **One agent moving between its own worktrees no longer marks the connection as
   contested.** Two forced re-pins to different roots within 30 minutes used to
   latch the connection as contested, whoever made them. After that, the agent's
