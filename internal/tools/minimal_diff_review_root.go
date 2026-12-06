@@ -25,7 +25,7 @@ func reviewRepoRoot(ws string, files []string) (string, error) {
 	byDir := map[string]string{}
 	root := ""
 	for _, f := range files {
-		dir := nearestExisting(f)
+		dir := reviewDirOf(f)
 		tree, ok := byDir[dir]
 		if !ok {
 			var err error
@@ -43,13 +43,19 @@ func reviewRepoRoot(ws string, files []string) (string, error) {
 	return root, nil
 }
 
-// nearestExisting is the path itself when it exists, otherwise its closest
-// existing ancestor: a file deleted in the working tree, possibly with its
-// whole directory, is still reviewed from the work tree that held it.
-func nearestExisting(path string) string {
+// reviewDirOf is the directory to find path's work tree from: path itself when
+// it is a directory, the directory holding it when it is a file, and otherwise
+// its closest existing ancestor. A file deleted in the working tree (possibly
+// with its whole directory), or a symlink whose target is gone, is still
+// reviewed from the work tree that held it. os.Stat follows the link, so a
+// dangling one counts as missing.
+func reviewDirOf(path string) string {
 	for p := path; ; {
-		if _, err := os.Lstat(p); err == nil {
-			return p
+		if fi, err := os.Stat(p); err == nil {
+			if fi.IsDir() {
+				return p
+			}
+			return filepath.Dir(p)
 		}
 		parent := filepath.Dir(p)
 		if parent == p {

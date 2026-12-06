@@ -82,3 +82,42 @@ func TestMinimalDiffReview_DeletedFileInDeletedDirectory(t *testing.T) {
 		t.Errorf("the deletion was not reviewed:\n%s", out)
 	}
 }
+
+// A tracked symlink whose target is gone is reviewed from its directory's work
+// tree, not reported as "not a git repository" (a dangling link stats as
+// missing).
+func TestMinimalDiffReview_DanglingSymlink(t *testing.T) {
+	dir, run := setupReviewRepo(t)
+	link := filepath.Join(dir, "link.go")
+	if err := os.Symlink("existing.go", link); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "link.go")
+	run("commit", "-q", "-m", "link")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing.go", link); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := callReview(t, newReviewTool(dir), map[string]any{"files": []string{link}})
+	if err != nil {
+		t.Fatalf("reviewing a dangling symlink failed: %v", err)
+	}
+	if strings.Contains(out, "not a git repository") {
+		t.Fatalf("a dangling symlink was reported as outside git:\n%s", out)
+	}
+}
+
+// A directory named in files is judged as itself: a worktree directory under
+// the pin is reviewed in the worktree, not in the repository that holds it.
+func TestReviewRepoRoot_DirectoryPathspecIsItsOwnTree(t *testing.T) {
+	dir, run := setupReviewRepo(t)
+	run("worktree", "add", "-q", "-b", "feature", "wt")
+	wt := filepath.Join(dir, "wt")
+	root, err := reviewRepoRoot(dir, []string{wt})
+	if err != nil || root != paths.Canonical(wt) {
+		t.Fatalf("review root for the worktree directory = %q, %v; want %q", root, err, wt)
+	}
+}
