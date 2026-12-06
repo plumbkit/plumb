@@ -24,6 +24,26 @@ func TestIndexHealthNote(t *testing.T) {
 		t.Errorf("a healthy index with a historical error got a notice: %q", got)
 	}
 
+	// PLAN-567: a first build in progress answers from part of the tree, so an
+	// empty answer must say so. A failing index keeps the stale notice instead,
+	// and indexHealthNote (context_for_task's) stays stale-only.
+	if got := indexHealthNote(topology.Health{State: "running"}, now); got != "" {
+		t.Errorf("indexHealthNote gained the incomplete notice, which context_for_task already words: %q", got)
+	}
+	if failing := answerHealthNote(topology.Health{State: "running", Failing: true, LastError: "x"}, now); !strings.HasPrefix(failing, staleIndexMarker) {
+		t.Errorf("a failing index lost its stale notice: %q", failing)
+	}
+	building := answerHealthNote(topology.Health{State: "running"}, now)
+	if !strings.HasPrefix(building, incompleteIndexMarker) || !strings.Contains(building, "not evidence of absence") {
+		t.Errorf("a first build in progress got no incomplete notice: %q", building)
+	}
+	if got := answerHealthNote(topology.Health{State: "running", Built: true}, now); got != "" {
+		t.Errorf("a re-sync of a built index got a notice: %q", got)
+	}
+	if got := answerHealthNote(topology.Health{State: "stopped"}, now); got != "" {
+		t.Errorf("a stopped indexer got the incomplete notice: %q", got)
+	}
+
 	never := indexHealthNote(topology.Health{State: "error", Failing: true, LastError: "boom"}, now)
 	if !strings.HasPrefix(never, staleIndexMarker) || !strings.Contains(never, "no indexing cycle has succeeded") {
 		t.Errorf("failing with no good sync: %q", never)

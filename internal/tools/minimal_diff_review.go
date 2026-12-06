@@ -134,7 +134,10 @@ func (t *MinimalDiffReview) Execute(ctx context.Context, raw json.RawMessage) (s
 		}
 		resolvedFiles[i] = resolved
 	}
-	repoRoot, gitErr := findGitRoot(ws)
+	repoRoot, gitErr := reviewRepoRoot(ws, resolvedFiles)
+	if mixed, ok := errors.AsType[reviewMixedTreesError](gitErr); ok {
+		return "", badArgument(mixed)
+	}
 	if gitErr != nil {
 		return notAGitRepoMessage(), nil
 	}
@@ -384,10 +387,11 @@ func (t *MinimalDiffReview) review(ctx context.Context, diffText string, a minim
 	})
 }
 
-// callerCountAt returns an approximate caller count for one indexed symbol. The
-// path and kind are part of the lookup so a common name cannot select a different
-// package; derived edges are admitted only for this subject when the call-graph
-// gate accepts it.
+// callerCountAt returns an approximate count of the uses of one indexed symbol:
+// its calling functions, or, when there is one, that function's calls of it
+// (singleCallerSites). The path and kind are part of the lookup so a common
+// name cannot select a different package; derived edges are admitted only for
+// this subject when the call-graph gate accepts it.
 func (t *MinimalDiffReview) callerCountAt(ctx context.Context, name, path, kind string) (int, minchange.SymbolRef, bool) {
 	store := t.storeFn()
 	if store == nil {
@@ -418,7 +422,8 @@ func (t *MinimalDiffReview) callerCountAt(ctx context.Context, name, path, kind 
 	callers := callableNodes(res.DependedOnBy.Nodes)
 	count := len(callers)
 	if count == 1 {
-		return 1, nodeToSymbolRef(callers[0]), true
+		n, site := singleCallerSites(ctx, store, callers[0], name)
+		return n, site, true
 	}
 	return count, minchange.SymbolRef{}, true
 }

@@ -245,7 +245,7 @@ func TestContextForTask_BudgetNeverExceededAndOmissionsAreExactAcrossMaxBytes(t 
 		}
 	}
 	budgets := []int{contextMinMaxBytes, contextMinMaxBytes + 1, contextMaxBytesCap}
-	for mb := contextMinMaxBytes; mb < contextMaxBytesCap; mb += 41 {
+	for mb := contextMinMaxBytes; mb < contextMaxBytesCap; mb += sweepStride(41) {
 		budgets = append(budgets, mb)
 	}
 	saw := map[string]bool{}

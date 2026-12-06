@@ -49,6 +49,75 @@
   explanation for a macOS CI failure of `TestPool_GraceCountsFromTheLastCall`
   (whose margins are also widened). The teardown now counts the grace from the
   last call itself, and re-arms for whatever remains.
+- **`minimal_diff_review` no longer flags a helper called several times as a
+  single-use abstraction.** The call graph has one edge per calling function, so a helper
+  called six times from one test read as "one call site", with advice to inline
+  it, and the line it named was the caller's declaration. A single caller is
+  now refined to its recorded calls: several calls mean no finding, and one
+  call is reported at its own line, with the caller named.
+- **A git tier refusal names the workspace whose policy decided it.** The
+  `[git]` policy is the pinned workspace's, but a call can aim `repo` at another
+  repository, such as a worktree under the pin. The same push was then allowed
+  or refused depending on where the connection was pinned, and the refusal did
+  not say why. When `repo` names a different repository, a refusal caused by
+  a disabled tier now says the pinned workspace's policy is in force. It also
+  says how to use the target's own policy: pin it with `session_start`. A
+  `repo` outside the workspace boundary gets the plain refusal, with no path
+  named. An untrusted-config note is no longer attached to a confirm request,
+  which it used to relabel as a disabled tier.
+- **A language-server refusal for a file outside its build names build
+  constraints, not a stale index.** `find_references` and the other LSP query
+  tools met gopls's "no package metadata for file" on an `//go:build
+  integration` file with a hint to re-run `diagnostics` and retry, which never
+  helps. The hint now says the server never analysed the file, names build
+  constraints as the usual cause, and points to `search_in_files` or
+  `topology_search`.
+- **Topology answers say when the index is still on its first build.** On a
+  fresh worktree, `topology_affected` answered "likely affected tests: (none
+  found)" for changed production files while the index held only part of the
+  tree, and nothing said the answer was partial. `topology_affected`,
+  `topology_explore`, `topology_impact`, `topology_search`, `topology_routes`
+  and `structural_query` now lead with `⚠ INCOMPLETE INDEX` while the first
+  full pass is running, so an absence is not read as fact. `context_for_task`
+  keeps its own wording for a pack. Its seed-resolution error now carries the
+  same notice. The LSP tools' index fallbacks still carry only the stale
+  notice.
+  A first build cut short by a daemon restart or eviction is no longer
+  recorded as complete: the aborted walk reported success, so the reopened,
+  half-built index carried no label at all.
+- **`minimal_diff_review` reviews the work tree that holds the files you name.**
+  Given `files` in a linked worktree or submodule checkout under the pinned
+  workspace, it used to run `git diff` in the pinned repository. That silently
+  reported "0 file(s) reviewed, findings: none", or compared the files against
+  the wrong commit, so an agent working one worktree per PR had to re-pin
+  before every review. It now diffs in the files' own work tree, and refuses
+  files from two work trees in one call, naming both. A deleted file, even one
+  whose directory is gone, is still reviewed from the work tree that held it.
+  A submodule directory named in `files` is now reviewed by its contents
+  rather than as a gitlink pointer. With no `files` it reviews the pinned
+  repository as before.
+- **One agent moving between its own worktrees no longer marks the connection as
+  contested.** Two forced re-pins to different roots within 30 minutes used to
+  latch the connection as contested, whoever made them. After that, the agent's
+  relative paths and `run_task` were refused, and it was told several agents
+  were sharing the connection. Each forced re-pin now records the declared
+  agent that made it and whether that agent had set the pin it moved. A
+  connection counts as contested only when two declared agents force moves, or
+  a move takes a pin its forcer did not set: one set by an undeclared caller,
+  another agent, or an unknown party. A declared agent that takes an undeclared
+  peer's pin and then moves on is therefore still contested, so the peer's next
+  relative path is refused rather than landing in the other checkout.
+  A second caller declaring the pinned root, or re-acquiring it with a
+  different language, shares the pin rather than claiming it, so it is no
+  longer the first agent's own. Undeclared callers are treated as before.
+  Some cases stay conservative and still contest, as on earlier releases:
+  - a connection-scoped move (`scope: "connection"`) counts as undeclared;
+  - after a daemon restart, a restored pin has no known owner;
+  - a pin attached from client roots, then declared in place by an agent, has
+    no known owner. Moving off it to another root does establish one.
+
+  The check runs in the daemon, so it applies to every client that declares an
+  agent identity.
 - **A linked worktree caught mid-`git worktree add` is no longer reported.**
   git writes a new worktree's admin `gitdir`, then its `.git`, then
   `commondir`. A watcher that saw the directory arrive between the last two
