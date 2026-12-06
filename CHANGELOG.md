@@ -42,6 +42,15 @@
 
 ### Fixed
 
+- **One agent moving between its own worktrees no longer marks the connection as
+  contested.** Two forced re-pins to different roots within 30 minutes used to
+  latch the connection as contested, whoever made them. After that, the agent's
+  relative paths and `run_task` were refused, and it was told several agents
+  were sharing the connection. Each forced re-pin now records the declared
+  agent that made it, and a connection counts as contested only when the pin
+  passes between two declared agents or an undeclared caller takes part.
+  Undeclared callers are treated as before. The check runs in the daemon, so it
+  applies to every client that declares an agent identity.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
   A failing, cancelled or timed-out step keeps its command output and records
