@@ -2,11 +2,13 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/pelletier/go-toml/v2"
@@ -470,16 +472,41 @@ func readProjectConfigFile(path string) (data []byte, present bool, err error) {
 	if path == "" {
 		return nil, false, nil
 	}
-	data, err = os.ReadFile(path)
+	// A regular file, read through a cap. The [git] inheritance walk reads the
+	// project config of every directory above a workspace, including shared,
+	// world-writable ones such as /tmp or /Users/Shared. Another local user can
+	// plant a FIFO there, which would hang the attach on open, or a symlink to
+	// /dev/zero, which would read without end. The file is opened non-blocking,
+	// so a FIFO cannot hang the open, and is checked on the open descriptor, so
+	// a swap between a path check and the open cannot slip a FIFO through. This
+	// is readGoConfigFile's recipe (internal/tools/gomodfile.go).
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: a project config path plumb derived from a workspace root; it is read, never executed
 	switch {
-	case err == nil:
-		return data, true, nil
 	case os.IsNotExist(err):
 		return nil, false, nil
-	default:
+	case err != nil:
 		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
 	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
+	case !info.Mode().IsRegular():
+		return nil, false, fmt.Errorf("reading project config %s: not a regular file (%s)", path, info.Mode().Type())
+	}
+	data, err = io.ReadAll(io.LimitReader(f, maxProjectConfigBytes+1))
+	if err != nil {
+		return nil, false, fmt.Errorf("reading project config %s: %w", path, err)
+	}
+	if len(data) > maxProjectConfigBytes {
+		return nil, false, fmt.Errorf("reading project config %s: over the %d-byte limit", path, maxProjectConfigBytes)
+	}
+	return data, true, nil
 }
+
+// maxProjectConfigBytes bounds a project config read. A real one is a few KiB.
+const maxProjectConfigBytes = 1 << 20
 
 // forceGlobalOnlyToBase overwrites, in merged, every config section a project's
 // .plumb/config.toml must not be able to set AT ALL — not even with the user's
