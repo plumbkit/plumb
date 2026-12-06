@@ -379,6 +379,34 @@ func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
 	}
 }
 
+// TestForcedRepin_UndeclaredLanguageChangeEndsOwnership: the declared agent's
+// own pin is re-acquired by an undeclared caller with a different language, so
+// that caller now relies on it too; the owner's later forced moves contest.
+func TestForcedRepin_UndeclaredLanguageChangeEndsOwnership(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(declared, roots[0], "", false, false); err != nil {
+		t.Fatalf("declared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "go", false, false); err != nil {
+		t.Fatalf("undeclared same-root language change: %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("an undeclared caller joined the pin by a language change and was displaced twice, and the connection was not contested")
+	}
+}
+
 // TestForcedRepin_MoveOffARootsPinIsOwn: a roots-attached pin is not sticky,
 // so a declared agent moves off it without force and owns where it lands; its
 // later moves between its own roots do not contest.
