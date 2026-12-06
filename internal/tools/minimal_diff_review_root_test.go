@@ -2,6 +2,7 @@ package tools
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,5 +52,33 @@ func TestMinimalDiffReview_RefusesFilesFromTwoWorkTrees(t *testing.T) {
 	var mixed reviewMixedTreesError
 	if !errors.As(err, &mixed) {
 		t.Errorf("refusal is not classified as a bad argument with its cause: %T", err)
+	}
+}
+
+// A tracked file deleted together with its directory is still reviewed from the
+// work tree that held it, not reported as "not a git repository".
+func TestMinimalDiffReview_DeletedFileInDeletedDirectory(t *testing.T) {
+	dir, run := setupReviewRepo(t)
+	if err := os.MkdirAll(filepath.Join(dir, "pkg", "old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFileT(t, dir, "pkg/old/gone.go", "package old\n\nfunc Gone() int { return 1 }\n")
+	run("add", "pkg/old/gone.go")
+	run("commit", "-q", "-m", "add gone")
+	if err := os.RemoveAll(filepath.Join(dir, "pkg")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := callReview(t, newReviewTool(dir), map[string]any{
+		"files": []string{filepath.Join(dir, "pkg", "old", "gone.go")},
+	})
+	if err != nil {
+		t.Fatalf("reviewing a deleted file failed: %v", err)
+	}
+	if strings.Contains(out, "not a git repository") {
+		t.Fatalf("a deleted file in a deleted directory was reported as outside git:\n%s", out)
+	}
+	if !strings.Contains(out, "1 file(s) reviewed") {
+		t.Errorf("the deletion was not reviewed:\n%s", out)
 	}
 }

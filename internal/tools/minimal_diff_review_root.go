@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 )
 
@@ -9,7 +10,7 @@ import (
 // it is the pinned workspace's repository. With files it is the work tree that
 // holds them: a linked worktree or submodule checkout under the pinned
 // workspace has its own HEAD and index, and diffing its files from the pinned
-// repository fails ("bad revision") or compares them against the wrong
+// repository silently reviews nothing or compares them against the wrong
 // commit. Resolving it here means one agent working one worktree per PR does
 // not have to re-pin the connection before every review (PLAN-567).
 //
@@ -20,29 +21,42 @@ func reviewRepoRoot(ws string, files []string) (string, error) {
 	if len(files) == 0 {
 		return findGitRoot(ws)
 	}
-	root, err := fileWorkTree(files[0])
-	if err != nil {
-		return "", err
-	}
-	for _, f := range files[1:] {
-		other, err := fileWorkTree(f)
-		if err != nil {
-			return "", err
+	// Files usually share a few directories; ask git once per directory.
+	byDir := map[string]string{}
+	root := ""
+	for _, f := range files {
+		dir := nearestExisting(f)
+		tree, ok := byDir[dir]
+		if !ok {
+			var err error
+			if tree, err = findGitRoot(dir); err != nil {
+				return "", err
+			}
+			byDir[dir] = tree
 		}
-		if other != root {
-			return "", reviewMixedTreesError{first: root, other: other, file: f}
+		if root == "" {
+			root = tree
+		} else if tree != root {
+			return "", reviewMixedTreesError{first: root, other: tree, file: f}
 		}
 	}
 	return root, nil
 }
 
-// fileWorkTree finds the work tree holding path. A file deleted in the working
-// tree no longer exists, so its directory answers instead.
-func fileWorkTree(path string) (string, error) {
-	if root, err := findGitRoot(path); err == nil {
-		return root, nil
+// nearestExisting is the path itself when it exists, otherwise its closest
+// existing ancestor: a file deleted in the working tree, possibly with its
+// whole directory, is still reviewed from the work tree that held it.
+func nearestExisting(path string) string {
+	for p := path; ; {
+		if _, err := os.Lstat(p); err == nil {
+			return p
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return p
+		}
+		p = parent
 	}
-	return findGitRoot(filepath.Dir(path))
 }
 
 // reviewMixedTreesError refuses files from two work trees in one review.
