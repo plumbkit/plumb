@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
@@ -44,7 +45,7 @@ func TestGitInherit_FromTheNearestTrustedProjectAbove(t *testing.T) {
 	trustedProject(t, s, super, pushGrant)
 
 	cases := map[string]string{
-		// The plumb-ops case: a worktree checked out inside the superproject,
+		// A worktree checked out inside a superproject,
 		// whose own config says nothing about git.
 		"no config":              "",
 		"a config without [git]": "[tasks.go.env]\nGOTMPDIR = \"x\"\n",
@@ -97,24 +98,59 @@ func TestGitInherit_AnUntrustedConfigOnlyNarrows(t *testing.T) {
 	})
 }
 
-// A grant is a grant both ways: each key the workspace's own trusted config
-// sets stands, and only the keys it is silent about are inherited.
-func TestGitInherit_AWorkspacesOwnTrustedKeysStand(t *testing.T) {
+// A trusted workspace that sets any part of the tier set keeps its own set,
+// filled from the global config, never mixed with the ancestor's. One that sets
+// only non-tier keys inherits the whole set and keeps its own other settings.
+func TestGitInherit_AWorkspacesOwnTrustedTierSetStandsWhole(t *testing.T) {
 	s := tempTrustStore(t)
 	super := realTempDir(t)
 	trustedProject(t, s, super, "[git]\nallow_push = true\nallow_destructive = true\n")
-	wt := mkdir(t, filepath.Join(super, "wt"))
-	trustedProject(t, s, wt, "[git]\nallow_destructive = false\ncommit_trailer = true\n")
 
+	wt := mkdir(t, filepath.Join(super, "own-tiers"))
+	trustedProject(t, s, wt, "[git]\nallow_destructive = false\ncommit_trailer = true\n")
 	g, st := loadGit(t, wt)
-	if g.AllowDestructive {
-		t.Error("the workspace's own trusted allow_destructive = false was overridden by the ancestor")
+	if g.AllowDestructive || g.AllowPush || st.GitFrom != "" {
+		t.Errorf("a workspace with its own trusted tier key got the ancestor's set mixed in: %+v from %q", g, st.GitFrom)
 	}
-	if !g.AllowPush || st.GitFrom != canonRoot(super) {
-		t.Errorf("push = %v from %q; the key the workspace is silent about comes from the ancestor", g.AllowPush, st.GitFrom)
+
+	wt = mkdir(t, filepath.Join(super, "trailer-only"))
+	trustedProject(t, s, wt, "[git]\ncommit_trailer = true\n")
+	g, st = loadGit(t, wt)
+	if !g.AllowPush || !g.AllowDestructive || st.GitFrom != canonRoot(super) {
+		t.Errorf("a workspace setting no tier did not inherit the ancestor's set: %+v from %q", g, st.GitFrom)
 	}
 	if !g.CommitTrailer {
 		t.Error("the workspace's own non-tier [git] setting was lost")
+	}
+}
+
+// TestGitInherit_NeverPushWithAListNeitherConfigPairedWithIt is the PR #740
+// review's B1. Mixing tier keys between two configs let allow_push come from one
+// and the protected-branch list from the other, so a force-push to main was
+// allowed though neither config allowed it.
+func TestGitInherit_NeverPushWithAListNeitherConfigPairedWithIt(t *testing.T) {
+	cases := []struct{ name, ancestor, own string }{
+		{
+			"push from the workspace, the list from the ancestor",
+			"[git]\nprotected_branches = [\"release\"]\n", "[git]\nallow_push = true\n",
+		},
+		{
+			"push from the ancestor, an empty list from the workspace",
+			pushGrant, "[git]\nprotected_branches = []\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := tempTrustStore(t)
+			super := realTempDir(t)
+			trustedProject(t, s, super, c.ancestor)
+			wt := mkdir(t, filepath.Join(super, "wt"))
+			trustedProject(t, s, wt, c.own)
+			g, _ := loadGit(t, wt)
+			if g.AllowPush && !slices.Contains(g.ProtectedBranches, "main") {
+				t.Errorf("push with main unprotected, from two configs neither of which allowed it: %+v", g)
+			}
+		})
 	}
 }
 
@@ -213,7 +249,7 @@ func TestGitInherit_NarrowingNeverWritesIntoTheBase(t *testing.T) {
 // one-step walk relies on. `make test` puts every t.TempDir() under the
 // checkout's .testcache, whose nearest project above is this repository's own
 // config. While that config sets no [git], no test inherits a grant a
-// developer trusted further up (plumb-ops trusts push and destructive). Give it
+// developer trusted further up (a superproject trusted with push). Give it
 // a [git] block and tests would run with those grants on a developer machine
 // and without them in CI.
 func TestRepositoryConfigSetsNoGitSoTestsInheritNothing(t *testing.T) {
@@ -246,5 +282,34 @@ func TestGitInherit_TheProtectedBranchListIsInherited(t *testing.T) {
 	writeProjectConfig(t, wt, "[git]\nprotected_branches = [\"release\"]\n")
 	if g, _ := loadGit(t, wt); !reflect.DeepEqual(g.ProtectedBranches, []string{"trunk", "release"}) {
 		t.Errorf("protected_branches = %v, want the ancestor's list plus the worktree's [trunk release]", g.ProtectedBranches)
+	}
+}
+
+// An ancestor whose trusted [git] sets no tier has none to hand down, and must
+// not be named as the source of the global ones.
+func TestGitInherit_AnAncestorWithoutTiersIsNoSource(t *testing.T) {
+	s := tempTrustStore(t)
+	super := realTempDir(t)
+	trustedProject(t, s, super, "[git]\ncommit_trailer = true\n")
+	if _, st := loadGit(t, mkdir(t, filepath.Join(super, "wt"))); st.GitFrom != "" {
+		t.Errorf("GitFrom = %q for an ancestor that sets no tier", st.GitFrom)
+	}
+}
+
+// Fold-variant tables can name a key twice. A false always wins, so map order
+// never decides whether an untrusted narrowing applies.
+func TestGitInherit_AFalseInAnySpellingNarrows(t *testing.T) {
+	tempTrustStore(t)
+	ws := projectConfigWorkspace(t, "[git]\nallow_push = false\n\n[GIT]\nallow_push = true\n")
+	base := Defaults()
+	base.Git.AllowPush = true
+	for range 20 { // map iteration order varies run to run
+		cfg, _, err := LoadProjectWithPolicy(base, ws)
+		if err != nil {
+			t.Skipf("this TOML decoder refuses fold-variant duplicate tables: %v", err)
+		}
+		if cfg.Git.AllowPush {
+			t.Fatal("an untrusted allow_push = false in one spelling was lost to a true in another")
+		}
 	}
 }
