@@ -42,6 +42,12 @@
 
 ### Fixed
 
+- **`minimal_diff_review` no longer flags a helper called several times as a
+  single-use abstraction.** The call graph has one edge per calling function, so a helper
+  called six times from one test read as "one call site", with advice to inline
+  it, and the line it named was the caller's declaration. A single caller is
+  now refined to its recorded calls: several calls mean no finding, and one
+  call is reported at its own line, with the caller named.
 - **A git tier refusal names the workspace whose policy decided it.** The
   `[git]` policy is the pinned workspace's, but a call can aim `repo` at another
   repository, such as a worktree under the pin. The same push was then allowed
