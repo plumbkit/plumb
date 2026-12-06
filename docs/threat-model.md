@@ -448,6 +448,22 @@ that grants a *capability* must come from the user.
 There are **two** tiers, and the difference is whether the user may delegate the
 setting to the project at all.
 
+**`[git]` inheritance and narrowing (PLAN-575).** A workspace inherits the
+`[git]` tiers its own config does not grant from the nearest project config above
+it, if that config is trusted, or else from a trusted checkout of its own
+repository family. This widens nothing that was not already reachable. A session
+pinned at the trusted ancestor already runs the git tool, with the ancestor's
+tiers, on any repository inside it, because `repo` chooses where git runs, not
+which policy applies.
+
+The walk is one step deep, so an untrusted or `[git]`-silent nearest config
+passes nothing on. A cloned repository dropped *inside* a trusted tree does
+inherit that tree's tiers, which is the same reach a session pinned at the tree
+already had. An untrusted project config may narrow `[git]` (`allow_* = false`,
+extra `protected_branches`) but never open a tier. The worst it can do is
+refuse its own git operations, which it could do anyway by shipping a broken
+hook. `[git] env` is never inherited, because it names commands.
+
 **Tier 1 — never, not even with the user's approval.** No trust grant reaches
 these; a project value is discarded unconditionally.
 

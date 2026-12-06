@@ -232,7 +232,7 @@ func (s *connSession) logProjectPolicy(workspace string, st config.ProjectPolicy
 // session_start renders. Pure, so the capture at config apply is the only place
 // the answer is decided.
 func projectGitStatusOf(st config.ProjectPolicyStatus) tools.ProjectGitStatus {
-	out := tools.ProjectGitStatus{Trusted: st.Trusted, InheritedFrom: st.InheritedFrom}
+	out := tools.ProjectGitStatus{Trusted: st.Trusted, InheritedFrom: st.InheritedFrom, GitFrom: st.GitFrom, GitNarrowed: st.GitNarrowed}
 	for _, e := range st.Spec {
 		out.Keys = append(out.Keys, tools.ProjectGitKey{Key: e.Key, Value: e.Value})
 	}

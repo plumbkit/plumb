@@ -380,6 +380,15 @@ type ProjectPolicyStatus struct {
 	// record (see sharedWorktreeGrant); "" otherwise. Revoking the grant means
 	// revoking it there.
 	InheritedFrom string
+	// GitFrom is the directory whose trusted project config supplied this
+	// workspace's [git] tiers: the nearest project above it, or a checkout of
+	// its repository family (git_inherit.go). "" when the tiers are the
+	// workspace's own or the global config's.
+	GitFrom string
+	// GitNarrowed lists the [git] keys ("git.allow_push", ...) by which the
+	// workspace's untrusted config tightened the policy in force. A narrowing
+	// needs no trust.
+	GitNarrowed []string
 }
 
 // InEffect reports whether the project's capability-granting keys are actually

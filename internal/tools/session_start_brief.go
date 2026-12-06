@@ -117,7 +117,7 @@ func (t *SessionStart) executeBrief(ws, lang, inheritedName, repinLine string, l
 	sb.WriteString(t.linkageNote(linked))
 	sb.WriteString(stampNote)
 	if t.gitPolicyFn != nil && head != "" {
-		fmt.Fprintf(&sb, "Git:      %s\n", briefGitPolicy(t.gitPolicyFn()))
+		fmt.Fprintf(&sb, "Git:      %s%s\n", briefGitPolicy(t.gitPolicyFn()), t.briefGitSource())
 	}
 	sb.WriteString(briefSubmodulesLine(ws))
 	fmt.Fprintf(&sb, "Diagnostics: %d\n", t.diagnosticsCount())
@@ -133,6 +133,19 @@ func (t *SessionStart) executeBrief(ws, lang, inheritedName, repinLine string, l
 	t.writeSessionMessages(&sb, ws, claimable, mail)
 	sb.WriteString("\n" + briefOrientationFooter)
 	return sb.String()
+}
+
+// briefGitSource names the project whose trusted config the tiers were
+// inherited from, so a push that is on with nothing in this checkout's config to
+// explain it is traceable from the brief alone (PLAN-575).
+func (t *SessionStart) briefGitSource() string {
+	if t.projectGitFn == nil {
+		return ""
+	}
+	if from := t.projectGitFn().GitFrom; from != "" {
+		return " (inherited from " + from + ")"
+	}
+	return ""
 }
 
 // briefGitPolicy renders the one-line git policy summary the brief packet

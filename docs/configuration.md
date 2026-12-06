@@ -431,6 +431,23 @@ and network calls additionally require `confirm: true` per call.
 > `plumb config show` and `session_start`'s git-policy section all report which
 > keys are being ignored. See [Project-config trust](#project-config-trust).
 
+**Inherited tiers, and narrowing.** A workspace whose own config does not grant a
+tier takes it from the nearest project config *above* it, when that config is
+trusted and sets `[git]`. A worktree checked out inside a trusted superproject
+(`plumb-ops/plumb-wt-12`) therefore pushes exactly as a session pinned at the
+superproject would. Failing that, it takes the tier from a trusted checkout of its
+own repository (a linked worktree's main checkout, found through its trust
+record). Only the nearest config above counts: one that is untrusted, or silent
+about `[git]`, passes nothing on. Each tier key the workspace's own *trusted*
+config sets stands, either way. An *untrusted* config may still **narrow**, because
+narrowing grants nothing: `allow_* = false` closes that tier, and the names in
+`protected_branches` are added. It can never open a tier or shorten the list.
+`[git] env`, `commit_trailer` and the timeouts are never inherited.
+`session_start` names the source (`Git: … (inherited from <dir>)`, and
+`INHERITED`/`NARROWED` lines in the full packet). The inherited value is read
+when the workspace is attached, so a change to the ancestor's config lands at the
+next attach.
+
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|
 | `allow_writes` | bool | `true` | `PLUMB_GIT_ALLOW_WRITES` | Safe-write tier: `add`, `commit`, `switch`, `merge`, `branch`/`tag` create, `stash` push/pop. |
@@ -1385,9 +1402,9 @@ actually in force, not the one in the project file.
 
 All of those address the **user**. An untrusted `[git]` request is additionally
 reported to the **agent**, in `session_start`'s git-policy section, beneath the
-resolved policy it annotates: it names the ignored keys, explains that plumb
-takes the whole `[git]` table from the global config until the request is
-approved, and gives both fixes (`plumb trust` here — `--yes` to skip the prompt —
+resolved policy it annotates: it names the ignored keys, explains that until the
+request is approved the policy is the inherited or global one, narrowed by the
+request but never widened, and gives both fixes (`plumb trust` here — `--yes` to skip the prompt —
 or the global config / `PLUMB_GIT_*` everywhere). Without it an agent sees only
 `Push/fetch/pull: off.`, cannot reconcile that with the `allow_push = true` in
 the repository it is looking at, and concludes the tier is unimplemented — which
@@ -1404,11 +1421,11 @@ above it:
   `plumb trust` that would change nothing attached to it. A `[git]` field the
   notice does not recognise cannot be compared, so it is named rather than
   assumed satisfied.
-- **The reason runs in both directions**, because `[git]` is forced back
-  *wholesale*, not tier by tier: unapproved, a project can neither open the
-  destructive or network tier and shorten the protected-branch list, nor turn
-  `allow_writes` or `commit_trailer` off. All four `PLUMB_GIT_*` variables are
-  named for the same reason.
+- **The reason says what an unapproved request can still do.** It can only
+  narrow (`allow_* = false`, extra protected branches). It can neither open the
+  destructive or network tier, shorten the protected-branch list, nor change
+  `env` or `commit_trailer`. All four `PLUMB_GIT_*` variables are named, because
+  they outrank every layer.
 - **The remediation is stated per route, because the three land at different
   moments.** `plumb trust` writes `DataDir/trust.json`, which nothing watches, so
   the grant lands when the workspace is next attached — a new session, `plumb

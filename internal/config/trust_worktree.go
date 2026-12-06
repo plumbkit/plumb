@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/paths"
@@ -38,6 +39,34 @@ import (
 // Only the two hash-bound gates use this (IsTrustedForPolicy, IsTrustedForTasks).
 // The coarse Trusted flag is not bound to content, so sharing it would let a
 // branch change whatever it gates without an approval; it stays per path.
+
+// familyCheckouts returns, sorted, the other checkouts of a verified linked
+// worktree's repository that hold a policy grant: the candidates whose [git]
+// the worktree may inherit when neither it nor the project around it grants
+// one (git_inherit.go). Each is only a candidate. The caller re-reads its
+// config and keeps it only if that content is trusted now. A forged worktree
+// gets none, for the reason sharedWorktreeGrant gives.
+func (s *TrustStore) familyCheckouts(root string) []string {
+	common := linkedWorktreeCommonDir(canonRoot(root))
+	if common == "" {
+		return nil
+	}
+	s.mu.Lock()
+	m, err := s.load()
+	s.mu.Unlock()
+	if err != nil {
+		return nil
+	}
+	key := canonRoot(root)
+	var out []string
+	for other, rec := range m {
+		if other != key && rec.PolicyHash != "" && checkoutCommonDir(other) == common {
+			out = append(out, other)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
 
 // sharedWorktreeGrant returns the root whose grant a verified linked worktree
 // at root shares — another checkout of the same repository holding a grant that
