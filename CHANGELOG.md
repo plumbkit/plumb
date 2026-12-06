@@ -42,6 +42,28 @@
 
 ### Fixed
 
+- **One agent moving between its own worktrees no longer marks the connection as
+  contested.** Two forced re-pins to different roots within 30 minutes used to
+  latch the connection as contested, whoever made them. After that, the agent's
+  relative paths and `run_task` were refused, and it was told several agents
+  were sharing the connection. Each forced re-pin now records the declared
+  agent that made it and whether that agent had set the pin it moved. A
+  connection counts as contested only when two declared agents force moves, or
+  a move takes a pin its forcer did not set: one set by an undeclared caller,
+  another agent, or an unknown party. A declared agent that takes an undeclared
+  peer's pin and then moves on is therefore still contested, so the peer's next
+  relative path is refused rather than landing in the other checkout.
+  A second caller declaring the pinned root, or re-acquiring it with a
+  different language, shares the pin rather than claiming it, so it is no
+  longer the first agent's own. Undeclared callers are treated as before.
+  Some cases stay conservative and still contest, as on earlier releases:
+  - a connection-scoped move (`scope: "connection"`) counts as undeclared;
+  - after a daemon restart, a restored pin has no known owner;
+  - a pin attached from client roots, then declared in place by an agent, has
+    no known owner. Moving off it to another root does establish one.
+
+  The check runs in the daemon, so it applies to every client that declares an
+  agent identity.
 - **A linked worktree caught mid-`git worktree add` is no longer reported.**
   git writes a new worktree's admin `gitdir`, then its `.git`, then
   `commondir`. A watcher that saw the directory arrive between the last two
