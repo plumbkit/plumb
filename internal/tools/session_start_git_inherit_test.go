@@ -35,6 +35,26 @@ func TestFormatProjectGitNotice_NamesTheInheritedSourceAndNarrowing(t *testing.T
 	}
 }
 
+// An untrusted protected_branches that narrowed the list is in force, so it is
+// reported as NARROWED and never also as IGNORED (PR #740 review SF2). Names
+// it asks for that are missing would be a real drop and are still reported.
+func TestFormatProjectGitNotice_ANarrowingListIsNotAlsoIgnored(t *testing.T) {
+	ws := "/repo/wt"
+	st := ProjectGitStatus{
+		Workspace:   ws,
+		Keys:        []ProjectGitKey{{Key: "git.protected_branches", Value: []any{"release"}}},
+		GitNarrowed: []string{"git.protected_branches"},
+	}
+	got := formatProjectGitNotice(ws, st, GitPolicy{AllowWrites: true, ProtectedBranches: []string{"main", "master", "release"}})
+	if !strings.Contains(got, "NARROWED") || strings.Contains(got, "IGNORED") {
+		t.Errorf("a list that narrowed must read NARROWED and not IGNORED:\n%s", got)
+	}
+	got = formatProjectGitNotice(ws, st, GitPolicy{AllowWrites: true, ProtectedBranches: []string{"main", "master"}})
+	if !strings.Contains(got, "IGNORED") {
+		t.Errorf("a list whose names are not in force must still be reported as ignored:\n%s", got)
+	}
+}
+
 func TestBriefGitSource(t *testing.T) {
 	st := &SessionStart{}
 	if got := st.briefGitSource(); got != "" {

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/textfmt"
@@ -160,12 +161,32 @@ func droppedGitKeys(keys []ProjectGitKey, p GitPolicy) []string {
 		if !ok {
 			continue
 		}
+		if field == "protected_branches" && stringListWithin(e.Value, p.ProtectedBranches) {
+			continue // an untrusted list only adds names, so every name present is in force
+		}
 		if inForce, _ := gitKeyInForce(field, e.Value, p); inForce {
 			continue
 		}
 		out = append(out, e.Key)
 	}
 	return out
+}
+
+// stringListWithin reports whether every string in a raw TOML array is in have.
+// An untrusted protected_branches narrows by adding its names to the list in
+// force, so it is in force exactly when they are all there, whatever else the
+// list holds. A value of any other shape is not.
+func stringListWithin(want any, have []string) bool {
+	list, ok := want.([]any)
+	if !ok {
+		return false
+	}
+	for _, v := range list {
+		if s, ok := v.(string); !ok || !slices.Contains(have, s) {
+			return false
+		}
+	}
+	return true
 }
 
 // overriddenGitKeys narrows a TRUSTED project's [git] request to the keys whose

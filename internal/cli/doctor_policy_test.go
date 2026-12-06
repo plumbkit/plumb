@@ -238,3 +238,25 @@ func TestTrustDisclosure_DescribesOnlyLiveCommandsKeys(t *testing.T) {
 		t.Errorf("`plumb trust --help` lists [commands] without naming require_sandbox:\n%s", trustCmd.Long)
 	}
 }
+
+// An inherited tier and an untrusted narrowing are attributed to where they
+// really came from, not to the global config (PR #740 review SF3). An
+// environment override is applied last, so it keeps the env label.
+func TestPolicySourceFor_NamesInheritedAndNarrowedGitTiers(t *testing.T) {
+	st := config.ProjectPolicyStatus{
+		Spec:        config.ProjectPolicySpec{{Key: "git.allow_push", Value: true}, {Key: "git.allow_destructive", Value: false}},
+		GitFrom:     "/repo/super",
+		GitNarrowed: []string{"git.allow_destructive"},
+	}
+	for _, c := range []struct{ key, base, want string }{
+		{"git.allow_writes", "global config", "inherited from /repo/super"},
+		{"git.allow_push", "global config", "inherited from /repo/super — project asked, UNTRUSTED"},
+		{"git.allow_destructive", "global config", "project config (narrowed; a narrowing needs no trust)"},
+		{"git.allow_writes", "env (PLUMB_GIT_ALLOW_WRITES=0)", "env (PLUMB_GIT_ALLOW_WRITES=0)"},
+		{"git.commit_trailer", "default", "default"}, // not a tier: never inherited
+	} {
+		if got := policySourceFor(st, c.key, c.base); got != c.want {
+			t.Errorf("%s from %q: source = %q, want %q", c.key, c.base, got, c.want)
+		}
+	}
+}
