@@ -136,7 +136,7 @@ func TestMoveRollbackRemovingACreatedFileRecordsRevert(t *testing.T) {
 }
 
 func TestTransactionRecordsUpdates(t *testing.T) {
-	dir := t.TempDir()
+	dir := transactionWorkspace(t)
 	p1 := filepath.Join(dir, "f1.txt")
 	p2 := filepath.Join(dir, "f2.txt")
 	if err := os.WriteFile(p1, []byte("hello A\n"), 0o644); err != nil {
@@ -172,7 +172,7 @@ func TestTransactionRecordsUpdates(t *testing.T) {
 }
 
 func TestTransactionPartialFailureRecordsRevertsBeforeTheAntecedentIsWritten(t *testing.T) {
-	dir := t.TempDir()
+	dir := transactionWorkspace(t)
 	p1 := filepath.Join(dir, "f1.txt")
 	sub := filepath.Join(dir, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {

@@ -38,7 +38,7 @@ const unclassifiedBucketCap = 10
 // FailureCount is one bucket of the failure breakdown.
 //
 // Two of the four grouping keys are low-cardinality by construction: Kind is a
-// closed thirteen-value set and Tool is the fixed registry. The other two are
+// closed set and Tool is the fixed registry. The other two are
 // NOT. ClientName and ClientVersion are copied verbatim out of the MCP
 // `initialize` frame's `clientInfo`, with no validation, normalisation or length
 // cap anywhere on that path, so a client that varies its version string varies

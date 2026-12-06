@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/stats"
@@ -75,24 +76,30 @@ func TestReportFormats_DiagnosticsDelta(t *testing.T) {
 
 func TestReportFormats_RunTaskOutcome(t *testing.T) {
 	root := t.TempDir()
-	run := func(step string) string {
+	run := func(step string, wantError bool) string {
 		tool := NewTasks(WriteDeps{WorkspaceFn: func(context.Context) string { return root }},
 			func(_ context.Context, req TaskRequest) (TaskCommand, error) {
 				return TaskCommand{Slot: req.Slot, Provenance: "project", Root: root, Steps: [][]string{{"sh", "-c", step}}}, nil
 			})
 		out, err := tool.Execute(context.Background(), json.RawMessage(`{"slot":"test"}`))
-		if err != nil {
-			t.Fatal(err)
+		if (err != nil) != wantError {
+			t.Fatalf("Execute returned %v, want error: %v", err, wantError)
 		}
 		return out
 	}
-	if got := stats.TestOutcomeForReport(`{"slot":"test"}`, run("true")); got != "pass" {
+	const testArgs = `{"slot":"test"}`
+	green := run("true", false)
+	if got := stats.TestOutcomeForReport(testArgs, green); got != "pass" {
 		t.Errorf("a passing test run reads as %q", got)
 	}
-	if got := stats.TestOutcomeForReport(`{"slot":"test"}`, run("echo '→ ok'; exit 1")); got != "fail" {
+	firstLine, _, _ := strings.Cut(green, "\n")
+	if got := stats.TestOutcomeForReport(testArgs, firstLine+"\n[truncated output]"); got != "pass" {
+		t.Errorf("a capped passing test run reads as %q", got)
+	}
+	if got := stats.TestOutcomeForReport(`{"slot":"test"}`, run("echo '→ ok'; exit 1", true)); got != "fail" {
 		t.Errorf("a failing test run (whose own output says → ok) reads as %q", got)
 	}
-	if got := stats.TestOutcomeForReport(`{"slot":"build"}`, run("true")); got != "" {
+	if got := stats.TestOutcomeForReport(`{"slot":"build"}`, run("true", false)); got != "" {
 		t.Errorf("a build run is not a test outcome; got %q", got)
 	}
 }

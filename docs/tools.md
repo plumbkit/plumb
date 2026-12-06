@@ -833,10 +833,21 @@ part nothing else in the transcript shows). Gated by
 `dirty_ok`.
 
 ### `transaction_apply`
-Multi-file atomic edits with rollback (up to 50 ops). Validates everything in
-memory, then writes under locks, rolling back on partial failure. The response
-lists each file with a per-file unified diff, gated by `[edits].show_write_diff`.
-**Inputs:** `operations` (array of `{file_path, edits, expected_mtime?}`), `dirty_ok`.
+Multi-file edits with verified rollback (up to 50 ops). Validates everything
+and saves recovery snapshots before writing under per-path locks. A failed
+write or diagnostic gate restores files that still match the version published
+by this transaction and reports files left untouched or unrecovered. The
+journal records the staged version before the file is published. Recovery
+checks the contents, modification time and file identity before restoring,
+so a later atomic save with identical contents is preserved. The response
+lists per-file unified diffs when `[edits].show_write_diff` is enabled.
+
+The workspace needs a `.plumb` directory (`plumb init`). Each preimage must
+fit the 10 MiB journal limit. Pass `allow_nondurable: true` to opt out of
+crash recovery explicitly. In-process rollback still checks for intervening
+changes. **Inputs:** `operations` (array of `{file_path, edits,
+expected_mtime?, expected_sha?}`), `dirty_ok`, `allow_nondurable`,
+`await_diagnostics`, `fail_on_new_errors`.
 
 ### `undo_edit`
 Revert plumb's most recent write to a file — the safe alternative to a whole-file
@@ -1407,6 +1418,12 @@ Commands run with the language's `[tasks.<lang>] env`, which the response lists
 command must be trusted first (`plumb trust`); defaults and global-config
 commands always run. Pairs with `topology_affected` (which says *which* tests to
 run) — the `plumb-testing` skill walks the whole post-edit loop.
+
+A failing, timed-out or cancelled child returns an MCP tool error with the
+captured command report and an error kind. With `run` set, a direct `go test`
+command that reports no matching tests in any package returns `task_no_match`
+even if Go exits zero. A custom command can communicate failure by exiting
+nonzero.
 
 **`env` and `unset` change the environment, never the command.** `env` sets
 variables for that call only (`{"MODE": "experiment"}`; `{workspace}` and

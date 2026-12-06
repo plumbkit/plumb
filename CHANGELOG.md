@@ -43,6 +43,10 @@
 ### Fixed
 
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
+- **`run_task` reports failed verification as a tool error.** A direct, filtered
+  Go test that matches nothing reports the filter and returns `task_no_match`.
+  A failing, cancelled or timed-out step keeps its command output and records
+  a classified failure in stats.
 - **Context hints no longer treat a background task's notification as a
   prompt.** Claude Code delivers a finished subagent's result, and the
   reminders it appends, as a user turn, and UserPromptSubmit hinted from the
@@ -70,6 +74,15 @@
   is kept 30 days, every other row 7 days as before, and the per-workspace
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
+
+### Changed
+
+- **`transaction_apply` requires crash recovery by default.** The tool journals
+  every preimage before writing. Rollback preserves intervening changes and
+  reports each skipped or failed restore. Completed journals are retired before
+  cleanup, so a cleanup failure cannot undo a committed transaction on restart.
+  Transactions without an initialised workspace or beyond the snapshot limit
+  require the explicit `allow_nondurable` option.
 
 ## 0.28.0 (2026-11-19)
 
