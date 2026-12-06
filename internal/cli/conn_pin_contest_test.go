@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -75,6 +76,35 @@ func TestContestedRing_VerdictShape(t *testing.T) {
 			want: true,
 		},
 		{name: "empty ring", ring: nil, want: false},
+		{
+			// PLAN-567: one stamped agent moving between its own worktrees forces
+			// the pin from root to root but displaces nobody.
+			name: "one declared agent moving between its own roots is not contested",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/c", by: "agent-a", at: ago(5 * time.Minute)},
+				{from: "/c", to: "/a", by: "agent-a", at: ago(2 * time.Minute)},
+			},
+			want: false,
+		},
+		{
+			name: "two declared agents taking the pin from each other",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/a", by: "agent-b", at: ago(2 * time.Minute)},
+			},
+			want: true,
+		},
+		{
+			// An anonymous displacement may be a different agent, and plumb cannot
+			// tell, so it keeps the conservative verdict.
+			name: "a declared agent and an anonymous one",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/a", at: ago(2 * time.Minute)},
+			},
+			want: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,16 +124,16 @@ func TestContestState_LatchesOnce(t *testing.T) {
 	var p pinContestState
 	now := time.Unix(1_800_000_000, 0)
 
-	if p.record("/a", "/b", now) {
+	if p.record("/a", "/b", "", now) {
 		t.Fatal("a single displacement must not flip the signal")
 	}
 	if p.isContested() {
 		t.Fatal("isContested true after one displacement")
 	}
-	if !p.record("/b", "/a", now.Add(time.Minute)) {
+	if !p.record("/b", "/a", "", now.Add(time.Minute)) {
 		t.Fatal("the second displacement to a different root must flip the signal")
 	}
-	if p.record("/a", "/b", now.Add(2*time.Minute)) {
+	if p.record("/a", "/b", "", now.Add(2*time.Minute)) {
 		t.Error("the signal flipped a second time; the WARN and health mark would repeat")
 	}
 	if !p.isContested() {
@@ -122,7 +152,7 @@ func TestContestState_RingIsBounded(t *testing.T) {
 	var p pinContestState
 	now := time.Unix(1_800_000_000, 0)
 	for i := range pinDisplacementRing + 5 {
-		p.record("/a", "/b", now.Add(time.Duration(i)*time.Second))
+		p.record("/a", "/b", "", now.Add(time.Duration(i)*time.Second))
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -187,6 +217,42 @@ func TestForcedRepin_MarksProvenanceAndContests(t *testing.T) {
 	// the announce earlier and every other assertion in this file still passes.
 	if health, msg := sessionHealth(t, s.sessionID()); health != "contested_pin" {
 		t.Errorf("session health = %q (%q), want contested_pin — the re-pin's own Health reset wiped the mark it just earned", health, msg)
+	}
+}
+
+// TestForcedRepin_OneDeclaredAgentDoesNotContest drives the real re-pin path
+// with a stamped caller, the PLAN-567 case: one agent working several worktrees
+// forces the connection's pin from one to the next. Its pin moves and records
+// Forced, but nobody was displaced, so the connection must not latch as
+// contested and start refusing that agent's relative paths and run_task.
+// TestForcedRepin_MarksProvenanceAndContests is the anonymous positive control
+// on the same sequence.
+func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	ctx := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(ctx, roots[0], "", false, false); err != nil {
+		t.Fatalf("repinWorkspace(A): %v", err)
+	}
+	for _, r := range []string{roots[1], roots[2], roots[0], roots[1]} {
+		if _, err := s.repinWorkspace(ctx, r, "", true, false); err != nil {
+			t.Fatalf("forced repin(%s): %v", r, err)
+		}
+	}
+	prov := s.pinProvenance()
+	if !prov.Forced || prov.Previous != roots[0] {
+		t.Errorf("the forced moves were not recorded: %+v", prov)
+	}
+	if prov.Contested || s.pinContested() {
+		t.Fatal("one declared agent moving between its own worktrees made the connection contested")
+	}
+	if health, msg := sessionHealth(t, s.sessionID()); health == "contested_pin" {
+		t.Errorf("health marked contested_pin for a single agent: %q", msg)
 	}
 }
 

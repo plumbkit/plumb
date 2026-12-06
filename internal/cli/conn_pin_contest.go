@@ -54,10 +54,12 @@ const (
 )
 
 // pinDisplacement is one forced re-pin that took the connection away from a
-// root another caller had deliberately pinned.
+// root another caller had deliberately pinned. by is the declared logical agent
+// that forced it, or "" for an anonymous caller.
 type pinDisplacement struct {
 	from string
 	to   string
+	by   string
 	at   time.Time
 }
 
@@ -80,10 +82,10 @@ type pinContestState struct {
 
 // record appends a displacement and reports whether it is the one that made the
 // connection contested (true exactly once per connection).
-func (p *pinContestState) record(from, to string, now time.Time) bool {
+func (p *pinContestState) record(from, to, by string, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.ring = append(p.ring, pinDisplacement{from: from, to: to, at: now})
+	p.ring = append(p.ring, pinDisplacement{from: from, to: to, by: by, at: now})
 	if len(p.ring) > pinDisplacementRing {
 		p.ring = p.ring[len(p.ring)-pinDisplacementRing:]
 	}
@@ -128,7 +130,14 @@ func (p *pinContestState) summary(now time.Time) (count int, roots []string) {
 
 // contestedRing is the verdict: at least pinContestMinDisplacements
 // displacements inside the window, naming at least two DISTINCT destination
-// roots.
+// roots, forced by more than one agent.
+//
+// "More than one agent" means two distinct declared identities, or any
+// anonymous displacement, because anonymous callers cannot be told apart. One
+// declared agent moving between its own worktrees forces the pin from root to
+// root, but it is not fighting anyone. Before this term it was latched as
+// contested, which then refused its relative paths and run_task for the life of
+// the connection and told it that "several agents" were sharing it (PLAN-567).
 //
 // The distinct-destination term is what separates a fight from a retry. An
 // agent that forces its way to the same project twice — because its first
@@ -140,6 +149,7 @@ func (p *pinContestState) summary(now time.Time) (count int, roots []string) {
 func contestedRing(ring []pinDisplacement, now time.Time) bool {
 	count := 0
 	dests := map[string]struct{}{}
+	actors := map[string]struct{}{}
 	for _, d := range ring {
 		if now.Sub(d.at) > pinContestWindow {
 			continue
@@ -148,8 +158,11 @@ func contestedRing(ring []pinDisplacement, now time.Time) bool {
 		if d.to != "" {
 			dests[d.to] = struct{}{}
 		}
+		actors[d.by] = struct{}{}
 	}
-	return count >= pinContestMinDisplacements && len(dests) >= 2
+	_, anonymous := actors[""]
+	several := anonymous || len(actors) >= 2
+	return count >= pinContestMinDisplacements && len(dests) >= 2 && several
 }
 
 // pinContested reports whether this connection's pin is contested. Safe to call
@@ -174,14 +187,14 @@ func (s *connSession) pinContested() bool { return s.pinContest.isContested() }
 // displaces someone when there was a root to displace and it was pinned
 // deliberately. A forced FIRST attach, or a force over a roots-origin pin, took
 // nothing from anybody.
-func (s *connSession) recordForcedDisplacement(v *sessionView, prev, root string, force bool) (justContested bool) {
+func (s *connSession) recordForcedDisplacement(v *sessionView, prev, root, by string, force bool) (justContested bool) {
 	if !force || prev == "" || root == "" || prev == root {
 		return false
 	}
 	if v.pinOrigin != sessionstate.PinSourceSessionStart {
 		return false
 	}
-	return s.pinContest.record(prev, root, time.Now())
+	return s.pinContest.record(prev, root, by, time.Now())
 }
 
 // announceContestedPin emits the one-per-connection operator signal for a

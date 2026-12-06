@@ -380,7 +380,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// otherwise wipe the mark the displacement just earned. The "is this a
 		// displacement at all?" question lives inside the helper, on the view it is
 		// judging.
-		justContested := s.recordForcedDisplacement(v, prev, root, force)
+		justContested := s.recordForcedDisplacement(v, prev, root, mcp.LogicalAgentFromCtx(ctx), force)
 		s.logLanguageOverrideBreadcrumb(v, prev, root, language, langForced)
 		// The pinned LS reference (if any) for the workspace we are leaving;
 		// released at the end once the new root is acquired, so the pool can reclaim
