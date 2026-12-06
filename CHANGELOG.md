@@ -42,6 +42,14 @@
 
 ### Fixed
 
+- **`minimal_diff_review` reviews the work tree that holds the files you name.**
+  Given `files` in a linked worktree or submodule checkout under the pinned
+  workspace, it used to run `git diff` in the pinned repository, which failed
+  with `bad revision` or compared the files against the wrong commit, so an
+  agent working one worktree per PR had to re-pin before every review. It now
+  diffs in the files' own work tree, and refuses files from two work trees in
+  one call, naming both. With no `files` it reviews the pinned repository as
+  before.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
   A failing, cancelled or timed-out step keeps its command output and records
