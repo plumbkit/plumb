@@ -81,11 +81,22 @@ func TestContestedRing_VerdictShape(t *testing.T) {
 			// the pin from root to root but displaces nobody.
 			name: "one declared agent moving between its own roots is not contested",
 			ring: []pinDisplacement{
-				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
-				{from: "/b", to: "/c", by: "agent-a", at: ago(5 * time.Minute)},
-				{from: "/c", to: "/a", by: "agent-a", at: ago(2 * time.Minute)},
+				{from: "/a", to: "/b", by: "agent-a", own: true, at: ago(9 * time.Minute)},
+				{from: "/b", to: "/c", by: "agent-a", own: true, at: ago(5 * time.Minute)},
+				{from: "/c", to: "/a", by: "agent-a", own: true, at: ago(2 * time.Minute)},
 			},
 			want: false,
+		},
+		{
+			// The reviewed escape: one declared agent takes a pin it did not set
+			// (an undeclared peer's), then moves its own. Counting forcers would
+			// call this one agent; the first move displaced someone.
+			name: "a declared agent that took someone else's pin, then moved its own",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/c", by: "agent-a", own: true, at: ago(2 * time.Minute)},
+			},
+			want: true,
 		},
 		{
 			name: "two declared agents taking the pin from each other",
@@ -253,6 +264,35 @@ func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
 	}
 	if health, msg := sessionHealth(t, s.sessionID()); health == "contested_pin" {
 		t.Errorf("health marked contested_pin for a single agent: %q", msg)
+	}
+}
+
+// TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests is the reviewed
+// escape, on the real re-pin path: an undeclared agent (B: a client with no
+// identity stamp) pins the connection, then a declared agent (A) forces it away
+// twice. Only A forced anything, but A's first move took B's pin, so the
+// connection is contested and B's next relative path is refused rather than
+// landing silently in A's checkout.
+func TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	anonymous := context.Background()
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(anonymous, roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared repinWorkspace(r0): %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("a declared agent took an undeclared agent's pin and moved on, and the connection was not contested")
 	}
 }
 

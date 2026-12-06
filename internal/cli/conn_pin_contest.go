@@ -55,11 +55,14 @@ const (
 
 // pinDisplacement is one forced re-pin that took the connection away from a
 // root another caller had deliberately pinned. by is the declared logical agent
-// that forced it, or "" for an anonymous caller.
+// that forced it, or "" for an anonymous caller. own is true only when by is
+// declared AND is the agent that set the pin it moved: the one case where no
+// one else was displaced.
 type pinDisplacement struct {
 	from string
 	to   string
 	by   string
+	own  bool
 	at   time.Time
 }
 
@@ -78,14 +81,22 @@ type pinContestState struct {
 	// connection that has been fought over is one whose agents are not declaring
 	// identities, and that does not stop being true because they paused.
 	contested bool
+	// owner is the declared logical agent whose explicit session_start set the
+	// connection's current pin, or "" when that is unknown: an anonymous caller,
+	// a roots notification, or a restore that carried no identity. Unknown is
+	// never treated as the forcing agent's own pin, because an undeclared peer
+	// may be the one relying on it.
+	owner string
 }
 
 // record appends a displacement and reports whether it is the one that made the
-// connection contested (true exactly once per connection).
+// connection contested (true exactly once per connection). It reads the owner
+// of the pin being moved, so call it BEFORE claim records the new one.
 func (p *pinContestState) record(from, to, by string, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.ring = append(p.ring, pinDisplacement{from: from, to: to, by: by, at: now})
+	own := by != "" && by == p.owner
+	p.ring = append(p.ring, pinDisplacement{from: from, to: to, by: by, own: own, at: now})
 	if len(p.ring) > pinDisplacementRing {
 		p.ring = p.ring[len(p.ring)-pinDisplacementRing:]
 	}
@@ -97,6 +108,14 @@ func (p *pinContestState) record(from, to, by string, now time.Time) bool {
 	}
 	p.contested = true
 	return true
+}
+
+// claim records who set the connection's pin after it moves: the declared
+// agent behind an explicit session_start, or "" for anything else.
+func (p *pinContestState) claim(owner string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.owner = owner
 }
 
 // contested reports the latched signal.
@@ -132,12 +151,19 @@ func (p *pinContestState) summary(now time.Time) (count int, roots []string) {
 // displacements inside the window, naming at least two DISTINCT destination
 // roots, forced by more than one agent.
 //
-// "More than one agent" means two distinct declared identities, or any
-// anonymous displacement, because anonymous callers cannot be told apart. One
-// declared agent moving between its own worktrees forces the pin from root to
-// root, but it is not fighting anyone. Before this term it was latched as
-// contested, which then refused its relative paths and run_task for the life of
-// the connection and told it that "several agents" were sharing it (PLAN-567).
+// "More than one agent" means two distinct declared identities forced moves, or
+// at least one move took a pin its forcer did not set (an anonymous forcer, or
+// a pin set by someone else or by an unknown party). One declared agent moving
+// between its own worktrees forces the pin from root to root, but displaces
+// nobody. Before this term it was latched as contested, which then refused its
+// relative paths and run_task for the life of the connection and told it that
+// "several agents" were sharing it (PLAN-567).
+//
+// Counting forcers alone is not enough. A declared agent that takes an
+// undeclared peer's pin and then moves again would look like one agent on its
+// own worktrees, and the peer's next relative write would land silently in the
+// declared agent's checkout. The first move took a pin the forcer did not own,
+// so it is not own, and the verdict stays contested.
 //
 // The distinct-destination term is what separates a fight from a retry. An
 // agent that forces its way to the same project twice — because its first
@@ -150,6 +176,7 @@ func contestedRing(ring []pinDisplacement, now time.Time) bool {
 	count := 0
 	dests := map[string]struct{}{}
 	actors := map[string]struct{}{}
+	foreign := false
 	for _, d := range ring {
 		if now.Sub(d.at) > pinContestWindow {
 			continue
@@ -159,9 +186,9 @@ func contestedRing(ring []pinDisplacement, now time.Time) bool {
 			dests[d.to] = struct{}{}
 		}
 		actors[d.by] = struct{}{}
+		foreign = foreign || !d.own
 	}
-	_, anonymous := actors[""]
-	several := anonymous || len(actors) >= 2
+	several := foreign || len(actors) >= 2
 	return count >= pinContestMinDisplacements && len(dests) >= 2 && several
 }
 
@@ -195,6 +222,17 @@ func (s *connSession) recordForcedDisplacement(v *sessionView, prev, root, by st
 		return false
 	}
 	return s.pinContest.record(prev, root, by, time.Now())
+}
+
+// claimConnectionPin records who set the connection's pin after a move, for the
+// next displacement's own-pin test. Only an explicit session_start by a declared
+// agent establishes an owner; a roots notification, an anonymous call, or a
+// restore that carried no identity leaves it unknown, the safe direction.
+func (s *connSession) claimConnectionPin(origin sessionstate.PinSource, by string) {
+	if origin != sessionstate.PinSourceSessionStart {
+		by = ""
+	}
+	s.pinContest.claim(by)
 }
 
 // announceContestedPin emits the one-per-connection operator signal for a

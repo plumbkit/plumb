@@ -47,10 +47,16 @@
   latch the connection as contested, whoever made them. After that, the agent's
   relative paths and `run_task` were refused, and it was told several agents
   were sharing the connection. Each forced re-pin now records the declared
-  agent that made it, and a connection counts as contested only when the pin
-  passes between two declared agents or an undeclared caller takes part.
-  Undeclared callers are treated as before. The check runs in the daemon, so it
-  applies to every client that declares an agent identity.
+  agent that made it and whether that agent had set the pin it moved. A
+  connection counts as contested only when two declared agents force moves, or
+  a move takes a pin its forcer did not set: one set by an undeclared caller,
+  another agent, or an unknown party. A declared agent that takes an undeclared
+  peer's pin and then moves on is therefore still contested, so the peer's next
+  relative path is refused rather than landing in the other checkout.
+  Undeclared callers are treated as before. Two cases stay conservative: a
+  connection-scoped move (`scope: "connection"`) counts as undeclared, and so
+  does the first move after a restore that carried no identity. The check runs
+  in the daemon, so it applies to every client that declares an agent identity.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
   A failing, cancelled or timed-out step keeps its command output and records
