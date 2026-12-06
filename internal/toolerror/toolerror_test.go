@@ -10,8 +10,8 @@ import (
 
 func TestAllKinds_SortedCompleteAndValid(t *testing.T) {
 	kinds := AllKinds()
-	if len(kinds) != 14 {
-		t.Fatalf("AllKinds() returned %d kinds, want 14 (add the new kind to allKinds and update this pin)", len(kinds))
+	if len(kinds) != 18 {
+		t.Fatalf("AllKinds() returned %d kinds, want 18 (add the new kind to allKinds and update this pin)", len(kinds))
 	}
 	if !slices.IsSorted(kinds) {
 		t.Errorf("AllKinds() is not sorted: %v", kinds)
@@ -36,7 +36,7 @@ func TestKindValid(t *testing.T) {
 	}{
 		{"declared kind", KindDirtyFile, true},
 		{"internal is declared", KindInternal, true},
-		{"git_command_failed is the deliberate 13th", KindGitCommandFailed, true},
+		{"git_command_failed is distinct from git_policy", KindGitCommandFailed, true},
 		{"empty is not a kind", Kind(""), false},
 		{"unknown label", Kind("something_else"), false},
 		{"near miss on case", Kind("Dirty_File"), false},
