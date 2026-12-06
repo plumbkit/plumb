@@ -10,9 +10,11 @@ import (
 // idle teardown on a goroutine of its own (onIdle), and a starved scheduler can
 // leave the release's teardown to fire first. The teardown itself must count
 // the grace from the last call, so the server still stays a full grace after
-// it. The re-arm is held back for good here, which makes the race certain.
+// it. The re-arm is held back for good here, which makes that race certain.
+// (Whether it is what failed on CI is not proven: an oversleeping test
+// goroutine fits the same symptom, so that test's margins are widened too.)
 func TestPool_GraceCountsFromTheLastCallWhenItsReArmIsLate(t *testing.T) {
-	const grace = time.Second
+	const grace = 2 * time.Second
 	pool, ctx := fastWarmingPool(t, grace)
 	defer pool.close()
 	const root = "/tmp/plumb-lease-late-rearm"
@@ -28,21 +30,23 @@ func TestPool_GraceCountsFromTheLastCallWhenItsReArmIsLate(t *testing.T) {
 	e.proxy.onIdle = func() {} // the call's own re-arm never comes
 	released := time.Now()
 	pool.release(root, "go") // arms a teardown for released+grace
-	time.Sleep(300 * time.Millisecond)
-	done() // the call ends inside the release's grace; its own runs to ~1300 ms
+	time.Sleep(time.Second)
+	done() // the call ends inside the release's grace; its own runs to ~3000 ms
 
 	// Look between the two: the release's grace has expired, the call's has
-	// not, with 150 ms of margin on each side.
-	time.Sleep(time.Until(released.Add(grace + 150*time.Millisecond)))
+	// not, with 500 ms of margin on each side.
+	time.Sleep(time.Until(released.Add(grace + 500*time.Millisecond)))
 	if pool.lookup(root, "go") == nil {
 		t.Fatal("reaped on the release's clock, although a call ended after the release")
 	}
-	waitEntryGone(t, pool, root, 3*time.Second) // and the deferred teardown still comes
+	// And the deferred teardown still comes, a grace after the call (~3000 ms),
+	// not a whole grace after the release's timer fired (~4000 ms).
+	waitEntryGone(t, pool, root, time.Until(released.Add(grace+1700*time.Millisecond)))
 }
 
 // TestPool_GraceLeftIsBounded: no call means no grace is owed, a call one grace
 // ago owes none, a recent one owes the rest, and a last call stamped in the
-// future (a wall clock stepped backwards) owes at most one grace.
+// future (a wall clock stepped backwards) owes none either.
 func TestPool_GraceLeftIsBounded(t *testing.T) {
 	const grace = time.Minute
 	pool := &workspacePool{idleGrace: grace}
@@ -55,9 +59,9 @@ func TestPool_GraceLeftIsBounded(t *testing.T) {
 		ago      time.Duration
 		min, max time.Duration
 	}{
-		{"a grace ago", grace + time.Second, -grace, 0},
+		{"a grace ago", grace + time.Second, -2 * time.Second, 0},
 		{"just now", time.Second, grace - 5*time.Second, grace - time.Second},
-		{"in the future", -10 * grace, grace, grace},
+		{"in the future", -10 * grace, 0, 0},
 	} {
 		e.proxy.lastUsed.Store(time.Now().Add(-tc.ago).UnixNano())
 		if got := pool.graceLeft(e); got < tc.min || got > tc.max {

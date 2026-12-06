@@ -45,9 +45,10 @@
 - **An idle language server now always stays a full grace after its last call.**
   A call's end re-arms the idle teardown on a goroutine of its own. If the
   scheduler ran that late, the teardown armed by the last session's release
-  could fire first and stop a server that had just been used, which made
-  `TestPool_GraceCountsFromTheLastCall` flaky on macOS CI. The teardown now
-  counts the grace from the last call itself, and re-arms for whatever remains.
+  could fire first and stop a server that had just been used, which is one
+  explanation for a macOS CI failure of `TestPool_GraceCountsFromTheLastCall`
+  (whose margins are also widened). The teardown now counts the grace from the
+  last call itself, and re-arms for whatever remains.
 - **A linked worktree caught mid-`git worktree add` is no longer reported.**
   git writes a new worktree's admin `gitdir`, then its `.git`, then
   `commondir`. A watcher that saw the directory arrive between the last two

@@ -34,8 +34,9 @@ func (p *workspacePool) reapEntry(e *poolEntry) {
 	// goroutine and may not have done so yet when this timer fires. The idle
 	// clock it touched already says when the entry was last used, so a grace
 	// that has not run its full length since then is re-armed for the rest of
-	// it here, whatever the scheduler did (PLAN-571).
-	if rest := p.graceLeft(e); rest > 0 {
+	// it here, whatever the scheduler did (PLAN-571). A closed pool has torn
+	// every entry down already and arms nothing more.
+	if rest := p.graceLeft(e); rest > 0 && !p.closed {
 		p.cancelGraceLocked(e)
 		e.graceTimer = time.AfterFunc(rest, func() { p.reapEntry(e) })
 		p.mu.Unlock()
@@ -62,15 +63,20 @@ func (p *workspacePool) reapEntry(e *poolEntry) {
 }
 
 // graceLeft is how much of an idle grace remains for e, counted from its last
-// tool call: 0 when a full grace has passed or no call was ever made. It is
-// capped at one grace, so a wall clock stepped backwards cannot defer a
-// teardown further than that.
+// tool call: 0 when a full grace has passed or no call was ever made. A last
+// call stamped in the future (the wall clock stepped backwards; lastUsed holds
+// no monotonic reading) owes nothing either, so such a step never defers a
+// teardown, let alone repeatedly until the clock catches up.
 func (p *workspacePool) graceLeft(e *poolEntry) time.Duration {
 	last := e.proxy.lastUsed.Load()
 	if last == 0 {
 		return 0
 	}
-	return min(p.grace()-time.Since(time.Unix(0, last)), p.grace())
+	since := time.Since(time.Unix(0, last))
+	if since < 0 {
+		return 0
+	}
+	return p.grace() - since
 }
 
 // awaitReady waits up to startGrace for a freshly started entry to become

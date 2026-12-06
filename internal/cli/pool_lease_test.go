@@ -353,7 +353,7 @@ func TestPool_GraceCountsFromTheLastCall(t *testing.T) {
 
 func graceFromLastCall(t *testing.T, callFirst bool) {
 	t.Helper()
-	pool, ctx := fastWarmingPool(t, 600*time.Millisecond)
+	pool, ctx := fastWarmingPool(t, 1500*time.Millisecond)
 	defer pool.close()
 	const root = "/tmp/plumb-lease-last-call"
 
@@ -375,15 +375,15 @@ func graceFromLastCall(t *testing.T, callFirst bool) {
 	if !callFirst {
 		call()
 	}
-	time.Sleep(400 * time.Millisecond)
-	done() // the call ends inside the release's grace; its own runs to ~1000 ms
-	// Look between the two: the release's grace has expired (600 ms), the call's
-	// has not, with 200 ms of margin on each side.
-	time.Sleep(time.Until(released.Add(pool.idleGrace + 200*time.Millisecond)))
+	time.Sleep(time.Second)
+	done() // the call ends inside the release's grace; its own runs to ~2500 ms
+	// Look between the two: the release's grace has expired (1500 ms), the
+	// call's has not, with 500 ms of margin on each side (PLAN-571).
+	time.Sleep(time.Until(released.Add(pool.idleGrace + 500*time.Millisecond)))
 	if pool.lookup(root, "go") == nil {
 		t.Fatal("reaped when the release's grace expired, although a call ended after the release")
 	}
-	waitEntryGone(t, pool, root, 2*time.Second)
+	waitEntryGone(t, pool, root, 4*time.Second)
 }
 
 // TestClientProxy_BeginOnANotReadyServerTakesNoLease: begin on a server that is
