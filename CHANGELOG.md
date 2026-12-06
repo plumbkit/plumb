@@ -84,6 +84,7 @@
   keeps it as long as an emitted hint. `plumb hooks uptake` prints a
   `holdout:` line beside the consumed count: how often an agent named that
   code without being told, the baseline the consumed count must beat.
+
 ### Changed
 
 - **`transaction_apply` requires crash recovery by default.** The tool journals

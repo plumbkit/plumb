@@ -1,5 +1,7 @@
 package config
 
+import "fmt"
+
 // ContextConfig is the [context] section: plumb's advisory context hints, the
 // selector-only blocks lifecycle hooks put in front of an agent when it names
 // code in a prompt, resumes, compacts or starts a subagent (PLAN-462).
@@ -25,3 +27,13 @@ type ContextConfig struct {
 
 // MaxHoldoutPercent bounds [context] holdout_percent: a percentage.
 const MaxHoldoutPercent = 100
+
+// validateContext rejects a holdout share that is not a percentage. The hint
+// service clamps at run time, but a config that says 150 should be refused on
+// load rather than silently acting as 100, like every other bounded field.
+func validateContext(c ContextConfig) error {
+	if c.HoldoutPercent < 0 || c.HoldoutPercent > MaxHoldoutPercent {
+		return fmt.Errorf("context.holdout_percent must be between 0 and %d, got %d", MaxHoldoutPercent, c.HoldoutPercent)
+	}
+	return nil
+}

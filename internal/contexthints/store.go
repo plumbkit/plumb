@@ -370,9 +370,8 @@ func countEvicted(tx *sql.Tx, workspace string, n int, now time.Time) error {
 }
 
 // Prune ages out composed hints (emitted or withheld) older than
-// EmittedRetention, other
-// observations and idle allowances older than Retention, counting aged-out
-// observations as evicted. nil-safe.
+// EmittedRetention, and other observations and idle allowances older than
+// Retention, counting aged-out observations as evicted. nil-safe.
 func (s *Store) Prune(now time.Time) error {
 	if s == nil {
 		return nil

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"reflect"
 	"slices"
 	"testing"
@@ -46,6 +47,38 @@ func TestInHoldout(t *testing.T) {
 	}
 	if !differs {
 		t.Error("the namespace never changed a session's arm: it is not part of the hash")
+	}
+}
+
+// TestInHoldout_PercentIsExact pins the boundary: a session whose bucket is k
+// is outside the arm at percent=k and inside it at k+1. Off by one here would
+// make 99% withhold from every session and 1% from two in a hundred, which the
+// statistical band above cannot see. The bucket is the documented assignment
+// (FNV-32a over namespace, NUL, session id, mod 100), computed here on its own
+// so a change to the assignment shows up as a failure, not as a new baseline.
+func TestInHoldout_PercentIsExact(t *testing.T) {
+	bucket := func(namespace, id string) int {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(namespace + "\x00" + id))
+		return int(h.Sum32() % 100)
+	}
+	checked := 0
+	for i := 0; i < 400 && checked < 20; i++ {
+		id := fmt.Sprintf("conv-%d", i)
+		k := bucket("ns", id)
+		if k == 0 {
+			continue // percent=0 is the off switch, tested above
+		}
+		checked++
+		if inHoldout("ns", id, k) {
+			t.Errorf("%s (bucket %d) held out at %d%%; the arm is buckets below the percent", id, k, k)
+		}
+		if !inHoldout("ns", id, k+1) {
+			t.Errorf("%s (bucket %d) not held out at %d%%", id, k, k+1)
+		}
+	}
+	if checked < 20 {
+		t.Fatalf("only %d sessions checked", checked)
 	}
 }
 
