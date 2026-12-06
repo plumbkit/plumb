@@ -187,3 +187,23 @@ func containsPrefix(list []string, prefix string) bool {
 	}
 	return false
 }
+
+// TestTopologyAffected_LabelsAnAnswerFromAFirstBuild is PLAN-567's finding: on a
+// fresh worktree topology_affected answered "(none found)" from an index that
+// held a sliver of the tree, with nothing to say so. The answer now leads with
+// the incomplete-index notice.
+func TestTopologyAffected_LabelsAnAnswerFromAFirstBuild(t *testing.T) {
+	root := copyShopFixture(t)
+	store := openPausedStore(t, root)
+	if h := store.Health(); h.Built || h.Failing {
+		t.Fatalf("control: a first pass must be neither built nor failing, got %+v", h)
+	}
+	tool := NewTopologyAffected(func() *topology.Store { return store })
+	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
+	if err != nil {
+		out = err.Error()
+	}
+	if !strings.HasPrefix(out, incompleteIndexMarker) {
+		t.Fatalf("an answer from a half-built index does not lead with the incomplete notice:\n%s", out)
+	}
+}
