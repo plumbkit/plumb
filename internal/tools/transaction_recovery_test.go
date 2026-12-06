@@ -81,8 +81,15 @@ func TestTransactionReplayDistinguishesOwnedWriteFromIdenticalCommittedRetry(t *
 				}
 				return safeWriteStaged(path, content, perm, publish)
 			}
-			if _, err := first.Execute(t.Context(), transactionTestArgs(e, false)); !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "NOT restored (rollback I/O failed)") || !txLogOpen(e.dir) {
+			_, err := first.Execute(t.Context(), transactionTestArgs(e, false))
+			if !errors.Is(err, os.ErrPermission) || !txLogOpen(e.dir) {
 				t.Fatalf("first attempt must leave a recovery journal after rollback I/O fails: %v", err)
+			}
+			// The receipt must say WHICH file is still in its written state, or the
+			// agent cannot inspect it before retrying.
+			if !strings.Contains(err.Error(), "NOT restored (rollback I/O failed):\n  "+e.files[0]+": ") ||
+				!strings.Contains(err.Error(), "Recovery journal retained") {
+				t.Fatalf("rollback receipt does not name the unrestored file and the retained journal: %v", err)
 			}
 			if got := readFileString(t, e.files[0]); got != txAfter {
 				t.Fatalf("partial write should still be there: %q", got)
@@ -193,7 +200,63 @@ func TestTransactionRefusesIncompleteJournal(t *testing.T) {
 			if got := readFileString(t, e.files[0]); got != txBefore {
 				t.Errorf("first file changed before the journal was ready: %q", got)
 			}
+			// A refused journal must be retired, not left active: an active one holds
+			// the first file's snapshot and a later crash scan would treat it as an
+			// orphan to replay.
+			if txLogOpen(e.dir) {
+				t.Error("the refused transaction left its journal behind")
+			}
 		})
+	}
+}
+
+// TestTransactionCommitFailureRestoresOwnWrites covers a journal that cannot be
+// retired after every write landed. The transaction is not accepted, so its own
+// writes must be undone and the failure reported, rather than returning success
+// with a live journal that a restart would replay over newer work.
+func TestTransactionCommitFailureRestoresOwnWrites(t *testing.T) {
+	e := newTxEnv(t)
+	tool := NewTransactionApply(e.deps)
+	tool.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
+		res, err := safeWriteStaged(path, content, perm, publish)
+		if err == nil && filepath.Base(path) == "b.go" {
+			blockJournalRetirement(t, e.dir)
+		}
+		return res, err
+	}
+	_, err := tool.Execute(t.Context(), transactionTestArgs(e, false))
+	if err == nil || !strings.Contains(err.Error(), "retiring journal") ||
+		!strings.Contains(err.Error(), "the whole transaction was ROLLED BACK") {
+		t.Fatalf("commit failure must abort and roll back, got %v", err)
+	}
+	for _, path := range e.files {
+		if got := readFileString(t, path); got != txBefore {
+			t.Errorf("%s = %q after a failed commit, want the original", filepath.Base(path), got)
+		}
+	}
+}
+
+// blockJournalRetirement makes Commit's rename of the active journal fail by
+// occupying its retired name with a non-empty directory. Unlike a permission
+// change, this also fails when the tests run as root.
+func blockJournalRetirement(t *testing.T, workspace string) {
+	t.Helper()
+	root := filepath.Join(workspace, ".plumb", "tx-log")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var active []string
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.HasSuffix(entry.Name(), ".closed") {
+			active = append(active, entry.Name())
+		}
+	}
+	if len(active) != 1 {
+		t.Fatalf("want exactly one active journal, got %q among %d entries", active, len(entries))
+	}
+	if err := os.MkdirAll(filepath.Join(root, active[0]+".closed", "occupied"), 0o700); err != nil {
+		t.Fatal(err)
 	}
 }
 

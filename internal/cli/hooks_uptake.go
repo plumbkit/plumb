@@ -213,6 +213,10 @@ func renderUptake(r uptakeReport) string {
 			h.ByOutcome[contexthints.OutcomeError], h.Agents)
 		fmt.Fprintf(&b, "    consumed %d, not consumed %d, unattributed %d, rule only %d (proxy: a later plumb call by the same agent named it)\n",
 			h.Consumed, h.Unconsumed, h.Unattributed, h.RuleOnly)
+		if w := h.Withheld; h.ByOutcome[contexthints.OutcomeWithheld] > 0 {
+			fmt.Fprintf(&b, "    holdout: %d withheld; named anyway %d, not named %d, unattributed %d, rule only %d (the baseline for consumed)\n",
+				h.ByOutcome[contexthints.OutcomeWithheld], w.Consumed, w.Unconsumed, w.Unattributed, w.RuleOnly)
+		}
 		keys := make([]string, 0, len(h.ByDetail))
 		for k := range h.ByDetail {
 			keys = append(keys, k)

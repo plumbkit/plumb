@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -75,6 +76,46 @@ func TestContestedRing_VerdictShape(t *testing.T) {
 			want: true,
 		},
 		{name: "empty ring", ring: nil, want: false},
+		{
+			// PLAN-567: one stamped agent moving between its own worktrees forces
+			// the pin from root to root but displaces nobody.
+			name: "one declared agent moving between its own roots is not contested",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", own: true, at: ago(9 * time.Minute)},
+				{from: "/b", to: "/c", by: "agent-a", own: true, at: ago(5 * time.Minute)},
+				{from: "/c", to: "/a", by: "agent-a", own: true, at: ago(2 * time.Minute)},
+			},
+			want: false,
+		},
+		{
+			// The reviewed escape: one declared agent takes a pin it did not set
+			// (an undeclared peer's), then moves its own. Counting forcers would
+			// call this one agent; the first move displaced someone.
+			name: "a declared agent that took someone else's pin, then moved its own",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/c", by: "agent-a", own: true, at: ago(2 * time.Minute)},
+			},
+			want: true,
+		},
+		{
+			name: "two declared agents taking the pin from each other",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/a", by: "agent-b", at: ago(2 * time.Minute)},
+			},
+			want: true,
+		},
+		{
+			// An anonymous displacement may be a different agent, and plumb cannot
+			// tell, so it keeps the conservative verdict.
+			name: "a declared agent and an anonymous one",
+			ring: []pinDisplacement{
+				{from: "/a", to: "/b", by: "agent-a", at: ago(9 * time.Minute)},
+				{from: "/b", to: "/a", at: ago(2 * time.Minute)},
+			},
+			want: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,16 +135,16 @@ func TestContestState_LatchesOnce(t *testing.T) {
 	var p pinContestState
 	now := time.Unix(1_800_000_000, 0)
 
-	if p.record("/a", "/b", now) {
+	if p.record("/a", "/b", "", now) {
 		t.Fatal("a single displacement must not flip the signal")
 	}
 	if p.isContested() {
 		t.Fatal("isContested true after one displacement")
 	}
-	if !p.record("/b", "/a", now.Add(time.Minute)) {
+	if !p.record("/b", "/a", "", now.Add(time.Minute)) {
 		t.Fatal("the second displacement to a different root must flip the signal")
 	}
-	if p.record("/a", "/b", now.Add(2*time.Minute)) {
+	if p.record("/a", "/b", "", now.Add(2*time.Minute)) {
 		t.Error("the signal flipped a second time; the WARN and health mark would repeat")
 	}
 	if !p.isContested() {
@@ -122,7 +163,7 @@ func TestContestState_RingIsBounded(t *testing.T) {
 	var p pinContestState
 	now := time.Unix(1_800_000_000, 0)
 	for i := range pinDisplacementRing + 5 {
-		p.record("/a", "/b", now.Add(time.Duration(i)*time.Second))
+		p.record("/a", "/b", "", now.Add(time.Duration(i)*time.Second))
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -187,6 +228,208 @@ func TestForcedRepin_MarksProvenanceAndContests(t *testing.T) {
 	// the announce earlier and every other assertion in this file still passes.
 	if health, msg := sessionHealth(t, s.sessionID()); health != "contested_pin" {
 		t.Errorf("session health = %q (%q), want contested_pin — the re-pin's own Health reset wiped the mark it just earned", health, msg)
+	}
+}
+
+// TestForcedRepin_OneDeclaredAgentDoesNotContest drives the real re-pin path
+// with a stamped caller, the PLAN-567 case: one agent working several worktrees
+// forces the connection's pin from one to the next. Its pin moves and records
+// Forced, but nobody was displaced, so the connection must not latch as
+// contested and start refusing that agent's relative paths and run_task.
+// TestForcedRepin_MarksProvenanceAndContests is the anonymous positive control
+// on the same sequence.
+func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	ctx := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(ctx, roots[0], "", false, false); err != nil {
+		t.Fatalf("repinWorkspace(A): %v", err)
+	}
+	for _, r := range []string{roots[1], roots[2], roots[0], roots[1]} {
+		if _, err := s.repinWorkspace(ctx, r, "", true, false); err != nil {
+			t.Fatalf("forced repin(%s): %v", r, err)
+		}
+	}
+	prov := s.pinProvenance()
+	if !prov.Forced || prov.Previous != roots[0] {
+		t.Errorf("the forced moves were not recorded: %+v", prov)
+	}
+	if prov.Contested || s.pinContested() {
+		t.Fatal("one declared agent moving between its own worktrees made the connection contested")
+	}
+	if health, msg := sessionHealth(t, s.sessionID()); health == "contested_pin" {
+		t.Errorf("health marked contested_pin for a single agent: %q", msg)
+	}
+}
+
+// TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests is the reviewed
+// escape, on the real re-pin path: an undeclared agent (B: a client with no
+// identity stamp) pins the connection, then a declared agent (A) forces it away
+// twice. Only A forced anything, but A's first move took B's pin, so the
+// connection is contested and B's next relative path is refused rather than
+// landing silently in A's checkout.
+func TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	anonymous := context.Background()
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(anonymous, roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared repinWorkspace(r0): %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("a declared agent took an undeclared agent's pin and moved on, and the connection was not contested")
+	}
+}
+
+// TestForcedRepin_UndeclaredJoinerMakesThePinShared: a declared agent pins r0,
+// then an undeclared caller declares the same r0, so it relies on that pin too.
+// The first agent's later forced moves displace the joiner and must contest,
+// even though the first agent set r0 itself.
+func TestForcedRepin_UndeclaredJoinerMakesThePinShared(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(declared, roots[0], "", false, false); err != nil {
+		t.Fatalf("declared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared same-root session_start(r0): %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("an undeclared caller relied on the pin and was displaced twice, and the connection was not contested")
+	}
+}
+
+// TestForcedRepin_OwnerRedeclaringKeepsOwnership: the same declared agent
+// re-declaring its own root is not a second party, so its later moves between
+// its own worktrees still do not contest (the PLAN-567 case).
+func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	for _, step := range []struct {
+		root  string
+		force bool
+	}{{roots[0], false}, {roots[0], false}, {roots[1], true}, {roots[2], true}, {roots[0], true}} {
+		if _, err := s.repinWorkspace(declared, step.root, "", step.force, false); err != nil {
+			t.Fatalf("repin(%s): %v", step.root, err)
+		}
+	}
+	if s.pinContested() {
+		t.Fatal("one declared agent re-declaring its own root, then moving between its own roots, was latched as contested")
+	}
+}
+
+// TestForcedRepin_SameRootLanguageChangeDoesNotClaim: an undeclared caller pins
+// r0, then a declared agent re-acquires r0 with a different language (no force
+// needed, the root does not move). That must not make r0 the declared agent's
+// own, or its forced moves would displace the undeclared caller uncontested.
+func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(declared, roots[0], "go", false, false); err != nil {
+		t.Fatalf("declared same-root language change: %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("a same-root language change claimed an undeclared caller's pin, and the declared agent's moves went uncontested")
+	}
+}
+
+// TestForcedRepin_UndeclaredLanguageChangeEndsOwnership: the declared agent's
+// own pin is re-acquired by an undeclared caller with a different language, so
+// that caller now relies on it too; the owner's later forced moves contest.
+func TestForcedRepin_UndeclaredLanguageChangeEndsOwnership(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(declared, roots[0], "", false, false); err != nil {
+		t.Fatalf("declared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "go", false, false); err != nil {
+		t.Fatalf("undeclared same-root language change: %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("an undeclared caller joined the pin by a language change and was displaced twice, and the connection was not contested")
+	}
+}
+
+// TestForcedRepin_MoveOffARootsPinIsOwn: a roots-attached pin is not sticky,
+// so a declared agent moves off it without force and owns where it lands; its
+// later moves between its own roots do not contest.
+func TestForcedRepin_MoveOffARootsPinIsOwn(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	s.attachWorkspace(context.Background(), "file://"+roots[0])
+	if _, err := s.repinWorkspace(declared, roots[1], "", false, false); err != nil {
+		t.Fatalf("declared move off the roots pin: %v", err)
+	}
+	for _, r := range []string{roots[2], roots[0], roots[1]} {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if s.pinContested() {
+		t.Fatal("one declared agent moving between roots it set itself was latched as contested")
 	}
 }
 

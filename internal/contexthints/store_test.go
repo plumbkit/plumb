@@ -152,15 +152,22 @@ func TestRecord_ByteCapEvicts(t *testing.T) {
 	}
 }
 
+func withheldObs(ws string, at time.Time) Observation {
+	o := obs(ws, "s1", "", at)
+	o.Outcome, o.EmittedBytes = OutcomeWithheld, 0
+	return o
+}
+
 func noopObs(ws string, at time.Time) Observation {
 	o := obs(ws, "s1", "", at)
 	o.Outcome, o.Detail, o.EmittedBytes = OutcomeNoop, "no-seeds", 0
 	return o
 }
 
-// Age-out counts as evicted. A no-op leaves after Retention; an emitted hint
-// stays until EmittedRetention, so a measurement window longer than a week
-// still sees every hint it compares.
+// Age-out counts as evicted. A no-op leaves after Retention; an emitted hint,
+// and a withheld one (the holdout arm it is compared against), stays until
+// EmittedRetention, so a measurement window longer than a week still sees
+// both arms whole.
 func TestPrune_AgesOutAndCounts(t *testing.T) {
 	s, _ := openTest(t)
 	now := time.Now()
@@ -169,6 +176,8 @@ func TestPrune_AgesOutAndCounts(t *testing.T) {
 		noopObs("/ws", now),                                        // kept
 		obs("/ws", "s1", "", now.Add(-Retention-time.Hour)),        // kept: emitted
 		obs("/ws", "s1", "", now.Add(-EmittedRetention-time.Hour)), // gone
+		withheldObs("/ws", now.Add(-Retention-time.Hour)),          // kept: withheld
+		withheldObs("/ws", now.Add(-EmittedRetention-time.Hour)),   // gone
 	} {
 		if err := s.Record(o); err != nil {
 			t.Fatal(err)
@@ -178,26 +187,30 @@ func TestPrune_AgesOutAndCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum, _ := s.Summary("/ws")
-	if sum.Rows != 2 || sum.Evicted != 2 || sum.ByOutcome[OutcomeEmitted] != 1 || sum.ByOutcome[OutcomeNoop] != 1 {
-		t.Fatalf("summary = %+v, want one emitted and one noop row kept, 2 evicted", sum)
+	if sum.Rows != 3 || sum.Evicted != 3 || sum.ByOutcome[OutcomeEmitted] != 1 || sum.ByOutcome[OutcomeWithheld] != 1 || sum.ByOutcome[OutcomeNoop] != 1 {
+		t.Fatalf("summary = %+v, want one emitted, one withheld and one noop row kept, 3 evicted", sum)
 	}
 }
 
-// The caps evict every no-op before any emitted hint, oldest first within each.
+// The caps evict every no-op before any composed hint (emitted or withheld),
+// oldest first within each.
 func TestRecord_CapsEvictNoopsBeforeEmittedHints(t *testing.T) {
 	s, _ := openTest(t)
 	base := time.Now().Add(-time.Hour)
-	if err := s.Record(obs("/ws", "s1", "", base)); err != nil { // the oldest row of all
+	if err := s.Record(obs("/ws", "s1", "", base)); err != nil { // the oldest rows of all
 		t.Fatal(err)
 	}
-	for i := range MaxRowsPerWorkspace {
+	if err := s.Record(withheldObs("/ws", base)); err != nil {
+		t.Fatal(err)
+	}
+	for i := range MaxRowsPerWorkspace - 1 {
 		if err := s.Record(noopObs("/ws", base.Add(time.Duration(i+1)*time.Millisecond))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sum, _ := s.Summary("/ws")
-	if sum.Rows != MaxRowsPerWorkspace || sum.Evicted != 1 || sum.ByOutcome[OutcomeEmitted] != 1 {
-		t.Fatalf("summary = %+v, want the emitted hint kept and one no-op evicted", sum)
+	if sum.Rows != MaxRowsPerWorkspace || sum.Evicted != 1 || sum.ByOutcome[OutcomeEmitted] != 1 || sum.ByOutcome[OutcomeWithheld] != 1 {
+		t.Fatalf("summary = %+v, want the emitted and withheld hints kept and one no-op evicted", sum)
 	}
 	rows, _ := s.recent("/ws", MaxRowsPerWorkspace)
 	for _, r := range rows {

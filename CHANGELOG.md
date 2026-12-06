@@ -55,6 +55,47 @@
   A first build cut short by a daemon restart or eviction is no longer
   recorded as complete: the aborted walk reported success, so the reopened,
   half-built index carried no label at all.
+- **`minimal_diff_review` reviews the work tree that holds the files you name.**
+  Given `files` in a linked worktree or submodule checkout under the pinned
+  workspace, it used to run `git diff` in the pinned repository. That silently
+  reported "0 file(s) reviewed, findings: none", or compared the files against
+  the wrong commit, so an agent working one worktree per PR had to re-pin
+  before every review. It now diffs in the files' own work tree, and refuses
+  files from two work trees in one call, naming both. A deleted file, even one
+  whose directory is gone, is still reviewed from the work tree that held it.
+  A submodule directory named in `files` is now reviewed by its contents
+  rather than as a gitlink pointer. With no `files` it reviews the pinned
+  repository as before.
+- **One agent moving between its own worktrees no longer marks the connection as
+  contested.** Two forced re-pins to different roots within 30 minutes used to
+  latch the connection as contested, whoever made them. After that, the agent's
+  relative paths and `run_task` were refused, and it was told several agents
+  were sharing the connection. Each forced re-pin now records the declared
+  agent that made it and whether that agent had set the pin it moved. A
+  connection counts as contested only when two declared agents force moves, or
+  a move takes a pin its forcer did not set: one set by an undeclared caller,
+  another agent, or an unknown party. A declared agent that takes an undeclared
+  peer's pin and then moves on is therefore still contested, so the peer's next
+  relative path is refused rather than landing in the other checkout.
+  A second caller declaring the pinned root, or re-acquiring it with a
+  different language, shares the pin rather than claiming it, so it is no
+  longer the first agent's own. Undeclared callers are treated as before.
+  Some cases stay conservative and still contest, as on earlier releases:
+  - a connection-scoped move (`scope: "connection"`) counts as undeclared;
+  - after a daemon restart, a restored pin has no known owner;
+  - a pin attached from client roots, then declared in place by an agent, has
+    no known owner. Moving off it to another root does establish one.
+
+  The check runs in the daemon, so it applies to every client that declares an
+  agent identity.
+- **A linked worktree caught mid-`git worktree add` is no longer reported.**
+  git writes a new worktree's admin `gitdir`, then its `.git`, then
+  `commondir`. A watcher that saw the directory arrive between the last two
+  could not verify it yet, so it reported the directory's contents. The
+  worktree's `.git` leaked as an event, which was the intermittent macOS
+  failure of `TestWatcher_GitWorktreeAddAndRemoveAreQuiet`. A `.git` met while
+  reporting an arrived directory is now judged as a `.git` event is, and a
+  worktree it identifies is not reported.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
@@ -88,8 +129,26 @@
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
 
+### Added
+
+- **A holdout arm for context hints, so their effect can be measured.**
+  `[context] holdout_percent` (0-100, default 0) picks that share of
+  sessions, fixed by session id and shared with their subagents, whose hints
+  are composed and charged exactly as usual but never sent. The ledger
+  records each as `withheld`, with the selectors it would have named, and
+  keeps it as long as an emitted hint. `plumb hooks uptake` prints a
+  `holdout:` line beside the consumed count: how often an agent named that
+  code without being told, the baseline the consumed count must beat.
+
 ### Changed
 
+- Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
+- The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
+- Skill changes:
+  - plumb-explore, plumb-refactor and plumb-minimal-change now say when to use them.
+  - plumb-refactor explains the default-on refusal to edit a file with uncommitted changes, and `dirty_ok`.
+  - plumb-minimal-change no longer asks for a `plumb:`-prefixed code comment.
+  - The plumb-chat hook reference lists every hook `plumb hooks install` adds.
 - **`transaction_apply` requires crash recovery by default.** The tool journals
   every preimage before writing. Rollback preserves intervening changes and
   reports each skipped or failed restore. Completed journals are retired before

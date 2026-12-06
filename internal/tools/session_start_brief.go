@@ -61,7 +61,8 @@ func resolveDetail(raw json.RawMessage, autoBrief bool) (string, error) {
 // descriptions or sizes), the edit-lane rule for clients that need it, and
 // the closing pointer to the full packet. Everything else in the full packet
 // (context.md, commits, working-tree diffstat, tool stats, the tokens
-// banner, the full client guidance block, submodules, tasks, the episodic
+// banner, the full client guidance block, the submodule section (brief keeps
+// a one-line form of it), tasks, the episodic
 // summary, collab policy) is full-only — per the card's Do NOT, brief never
 // grows a second "sections" knob to pick among them.
 //
@@ -118,6 +119,7 @@ func (t *SessionStart) executeBrief(ws, lang, inheritedName, repinLine string, l
 	if t.gitPolicyFn != nil && head != "" {
 		fmt.Fprintf(&sb, "Git:      %s\n", briefGitPolicy(t.gitPolicyFn()))
 	}
+	sb.WriteString(briefSubmodulesLine(ws))
 	fmt.Fprintf(&sb, "Diagnostics: %d\n", t.diagnosticsCount())
 	if n, names := t.briefPeers(ws); n > 0 {
 		fmt.Fprintf(&sb, "Peers (%d): %s\n", n, joinBriefNames(names))
@@ -221,9 +223,13 @@ func briefMemoriesLine(ws string) string {
 // packet uses (writeUserMemoryList, formatPeerDigest) so a brief field never
 // grows unbounded with workspace size.
 func joinBriefNames(names []string) string {
-	if len(names) <= maxListedBriefNames {
+	return joinCappedNames(names, maxListedBriefNames)
+}
+
+// joinCappedNames joins the first limit names and counts the rest as "+N more".
+func joinCappedNames(names []string, limit int) string {
+	if len(names) <= limit {
 		return strings.Join(names, ", ")
 	}
-	shown := names[:maxListedBriefNames]
-	return fmt.Sprintf("%s, +%d more", strings.Join(shown, ", "), len(names)-maxListedBriefNames)
+	return fmt.Sprintf("%s, +%d more", strings.Join(names[:limit], ", "), len(names)-limit)
 }
