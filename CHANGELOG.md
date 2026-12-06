@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
   A failing, cancelled or timed-out step keeps its command output and records
@@ -87,6 +88,13 @@
 
 ### Changed
 
+- Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
+- The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
+- Skill changes:
+  - plumb-explore, plumb-refactor and plumb-minimal-change now say when to use them.
+  - plumb-refactor explains the default-on refusal to edit a file with uncommitted changes, and `dirty_ok`.
+  - plumb-minimal-change no longer asks for a `plumb:`-prefixed code comment.
+  - The plumb-chat hook reference lists every hook `plumb hooks install` adds.
 - **`transaction_apply` requires crash recovery by default.** The tool journals
   every preimage before writing. Rollback preserves intervening changes and
   reports each skipped or failed restore. Completed journals are retired before

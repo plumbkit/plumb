@@ -326,6 +326,29 @@ func writeSessionSubmodules(sb *strings.Builder, ws string) {
 	sb.WriteString("\n")
 }
 
+// maxListedBriefSubmodules caps the submodule names the brief spells out.
+// Lower than maxListedBriefNames because a path, unlike a peer or memory
+// name, has no length bound; the line only has to say "these are separate
+// repositories", and the full packet lists every one.
+const maxListedBriefSubmodules = 3
+
+// briefSubmodulesLine is the brief packet's one-line form of
+// writeSessionSubmodules: the same footgun, at a fraction of the bytes. Brief
+// is what a subagent in a superproject reads, and committing a submodule file
+// against the superproject is the mistake it most needs warning about.
+func briefSubmodulesLine(ws string) string {
+	subs := gitSubmodules(ws)
+	if len(subs) == 0 {
+		return ""
+	}
+	names := make([]string, len(subs))
+	for i, s := range subs {
+		names[i] = s + "/"
+	}
+	return fmt.Sprintf("Submodules: %s (separate repos: pass the git tool a repo inside one)\n",
+		joinCappedNames(names, maxListedBriefSubmodules))
+}
+
 // writeSessionGitPolicy reports the connection's live, resolved git tool policy
 // so an agent learns up front whether it can commit through the git tool —
 // rather than discovering it via a rejected call or, worse, trusting a stale

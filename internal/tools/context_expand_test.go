@@ -203,7 +203,7 @@ func TestContextForTask_C01_CalleesAreDerivedEvidenceAndTheGraphIsDisclosed(t *t
 	requireNeverNoCallers(t, out)
 	// An empty resolved list with open calls of the name is never "complete": it
 	// names the calls that may be callers, so the reader checks those and no more.
-	if !strings.Contains(out, "callers of (*Cart).Total: 0 in the index, 0 listed here") ||
+	if !strings.Contains(out, "callers of (*Cart).Total: 0 in the index, 0 found by the walk") ||
 		!strings.Contains(out, "5 unresolved call(s) of Total may also be it: api/checkout.go:13 (receiver)") ||
 		strings.Contains(out, "callers of (*Cart).Total: complete") {
 		t.Errorf("an empty caller list with open calls must name them and not claim completeness:\n%s", out)
