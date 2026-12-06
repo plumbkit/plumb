@@ -14,8 +14,8 @@ package stats
 //   - the wall time from its first call to its first successful edit.
 //
 // A "successful edit" is an edit-type call that succeeded and was not a
-// preview: find_replace and replace_symbol_body default dry_run to true, so a
-// call to either that did not say dry_run:false changed nothing and is not an
+// preview: find_replace and the symbol-edit tools default dry_run to true, so a
+// call to one that did not say dry_run:false changed nothing and is not an
 // edit. A call that errored is an edit attempt whether or not it was a preview:
 // the error is the signal. Everything below is read-only.
 
@@ -36,11 +36,16 @@ var outcomeReadTools = []string{
 	"find_files", "file_outline", "workspace_search", "topology_search",
 }
 
-// outcomeEditTools are the edit-type calls. Kept here, not imported, because
-// stats sits below internal/tools; the tools package pins these names against
-// its registry, so a rename cannot silently zero a measure.
+// outcomeEditTools are the edit-type calls: every tool that changes source
+// text. The symbol tools count too, because a session whose first change was
+// an insert_after_symbol or a rename_symbol did make its first edit there.
+// rename_file and delete_file move or remove whole files and are left out.
+// Kept here, not imported, because stats sits below internal/tools; the tools
+// package pins these names against its registry, so a rename cannot silently
+// zero a measure.
 var outcomeEditTools = []string{
 	"edit_file", "write_file", "find_replace", "transaction_apply", "replace_symbol_body",
+	"insert_before_symbol", "insert_after_symbol", "rename_symbol", "move_symbol",
 }
 
 // OutcomeTools returns the read-type and edit-type tool names the session

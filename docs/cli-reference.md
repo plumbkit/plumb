@@ -440,15 +440,17 @@ mid-window, is left out and counted. Three measures:
   `file_outline`, `workspace_search`, `topology_search`) before the session's
   first successful edit, as a median over the sessions that made one;
 - **failed edits per attempt**: edit-type calls (`edit_file`, `write_file`,
-  `find_replace`, `transaction_apply`, `replace_symbol_body`) that errored,
+  `find_replace`, `transaction_apply`, `replace_symbol_body`,
+  `insert_before_symbol`, `insert_after_symbol`, `rename_symbol`, `move_symbol`)
+  that errored,
   over those that errored or really edited, pooled over every measured
   session;
 - **time to first edit**: the median time from the session's first call to that
   edit.
 
 A successful edit is an edit-type call that succeeded and was not a preview:
-`find_replace` and `replace_symbol_body` default `dry_run` to true, so a call
-to either that did not say `dry_run: false` changed nothing and counts as
+`find_replace` and the symbol-edit tools default `dry_run` to true, so a call
+to one that did not say `dry_run: false` changed nothing and counts as
 neither an edit nor an attempt (an error counts as an attempt either way).
 Sessions with no attributable call are not measured, and the report says how
 many of each arm were.

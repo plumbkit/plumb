@@ -51,6 +51,15 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	rec("c-preview", "", "replace_symbol_body", `{"dry_run":false}`, true, 20*s)
 	rec("c-preview", "", "find_replace", `{"dry_run":true}`, false, 30*s) // a failed preview is a failed attempt
 
+	// symbol: the symbol-edit tools are edits too, and preview by default. A
+	// rename_symbol that never said dry_run:false changed nothing; the
+	// insert_after_symbol that did is the first edit.
+	declare("c-symbol", "symbol", 0)
+	rec("c-symbol", "", "read_file", `{}`, true, 5*s)
+	rec("c-symbol", "", "rename_symbol", `{"new_name":"X"}`, true, 10*s)
+	rec("c-symbol", "", "read_symbol", `{}`, true, 12*s)
+	rec("c-symbol", "", "insert_after_symbol", `{"dry_run":false}`, true, 20*s)
+
 	// truncated: an input cut at the storage cap is not JSON, so the tool's own
 	// default decides: find_replace stays a preview, edit_file really edits.
 	declare("c-truncated", "truncated", 0)
@@ -135,7 +144,7 @@ func sameOutcome(a, b SessionOutcome) bool {
 
 func TestSessionOutcomes(t *testing.T) {
 	db, t0, from := outcomesFixture(t)
-	convs := []string{"plain", "preview", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "famheld", "contested-1", "undeclared", "garbage", "absent"}
+	convs := []string{"plain", "preview", "symbol", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "famheld", "contested-1", "undeclared", "garbage", "absent"}
 	got, err := db.SessionOutcomes(convs, from)
 	if err != nil {
 		t.Fatalf("SessionOutcomes: %v", err)
@@ -152,6 +161,9 @@ func TestSessionOutcomes(t *testing.T) {
 		}},
 		{"a successful preview is no edit and no attempt", "preview", SessionOutcome{
 			FirstCall: at(0), FirstEdit: at(20 * s), ReadsBeforeEdit: 2, EditAttempts: 2, FailedEdits: 1,
+		}},
+		{"a symbol-edit tool's real edit counts, its default preview does not", "symbol", SessionOutcome{
+			FirstCall: at(0), FirstEdit: at(20 * s), ReadsBeforeEdit: 2, EditAttempts: 1,
 		}},
 		{"an input cut at the storage cap takes the tool's default", "truncated", SessionOutcome{
 			FirstCall: at(0), FirstEdit: at(10 * s), ReadsBeforeEdit: 0, EditAttempts: 1,
