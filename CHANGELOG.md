@@ -42,8 +42,8 @@
 
 ### Fixed
 
-- **`minimal_diff_review` no longer calls a helper used several times a single-use
-  abstraction.** The call graph has one edge per calling function, so a helper
+- **`minimal_diff_review` no longer flags a helper called several times as a
+  single-use abstraction.** The call graph has one edge per calling function, so a helper
   called six times from one test read as "one call site", with advice to inline
   it, and the line it named was the caller's declaration. A single caller is
   now refined to its recorded calls: several calls mean no finding, and one
