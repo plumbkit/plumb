@@ -245,3 +245,67 @@ func TestFollow_AnUnplacedBoundNoteIsAdmittedOnlyByItsThread(t *testing.T) {
 		t.Fatalf("an unplaced reply to a non-participant = %v, want ErrNotAdmitted", err)
 	}
 }
+
+// legacyInsert is the INSERT a plumb from before PLAN-574 wrote, frozen here as
+// text rather than calling PutNote: the compatibility claim is about rows an
+// OLDER binary put on disk, so the oracle must not move with the code under
+// test. Schema v5 columns, the default namespace.
+const legacyInsert = `INSERT INTO collab_rows (kind, author_session, author_id, body, path_globs,
+	addressee, created_at, expires_at, conversation_id, origin_workspace,
+	target_workspace, addressee_id, origin_git_common_dir, namespace)
+	VALUES ('note', ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, '')`
+
+func TestFollow_RowsAnOlderPlumbWroteStayReadable(t *testing.T) {
+	repo := scopeRepo(t, t.TempDir())
+	other := scopeRepo(t, t.TempDir())
+	unrelated := scopeRepo(t, t.TempDir())
+	g := openScopeGlobal(t)
+	local, ws := openTestStore(t)
+	now := time.Now()
+	created, expires := now.Add(-time.Minute).UnixNano(), now.Add(time.Hour).UnixNano()
+	legacy := func(s *Store, body, addrID, origin, target, stamp string) {
+		t.Helper()
+		if _, err := s.db.Exec(legacyInsert, "bob", "sess-bob", body, "alice", created, expires,
+			"conv-"+body, origin, target, addrID, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An old cross-project note bound to alice, an old cross-project note to her
+	// name alone, and an old same-workspace note in a workspace's own store.
+	legacy(g, "old bound", "sess-alice", other, repo, stampOrigin(other))
+	legacy(g, "old unbound", "", other, repo, stampOrigin(other))
+	legacy(local, "old local", "sess-alice", "", "", "")
+
+	bodies := func(s *Store, who Claimant) []string {
+		t.Helper()
+		rows, err := s.ClaimableNotes(context.Background(), who, now, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, r.Body)
+		}
+		return out
+	}
+	alice := Claimant{Name: "alice", ID: "sess-alice", Workspace: repo}
+	if got := bodies(g, alice); len(got) != 1 || got[0] != "old bound" {
+		t.Errorf("alice at the old target without consent reads %v; want the bound row only", got)
+	}
+	alice.CrossProject = true
+	if got := bodies(g, alice); len(got) != 2 {
+		t.Errorf("alice at the old target with consent reads %v; want both old rows", got)
+	}
+	away := Claimant{Name: "alice", ID: "sess-alice", Workspace: unrelated}
+	if got := bodies(g, away); len(got) != 1 || got[0] != "old bound" {
+		t.Errorf("alice pinned elsewhere reads %v; want the old bound row, which now follows her", got)
+	}
+	impostor := Claimant{Name: "alice", ID: "sess-impostor", Workspace: repo, CrossProject: true}
+	if got := bodies(g, impostor); len(got) != 1 || got[0] != "old unbound" {
+		t.Errorf("a session that only answers to the name reads %v; want the unbound row alone", got)
+	}
+	// The workspace store's old row is read where it always was.
+	if got := bodies(local, Claimant{Name: "alice", ID: "sess-alice", Workspace: ws}); len(got) != 1 || got[0] != "old local" {
+		t.Errorf("the old same-workspace row reads %v at its workspace", got)
+	}
+}

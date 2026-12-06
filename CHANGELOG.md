@@ -212,6 +212,20 @@
   cleanup, so a cleanup failure cannot undo a committed transaction on restart.
   Transactions without an initialised workspace or beyond the snapshot limit
   require the explicit `allow_nondurable` option.
+- **Mail follows the agent.** A note bound to a session (addressed to a live
+  peer, or a reply in a thread) is now kept in the daemon-level store in the
+  user data directory, not in either workspace. The session it is bound to reads
+  it from whatever workspace it pins next — a sibling worktree, an unrelated
+  repository, a submodule's worktree — and deleting a worktree no longer deletes
+  its agents' threads. Only that identity reads it: a session that merely
+  answers to the name never does. Consent for bound mail is checked when it is
+  written: none is needed within one project, another project's
+  `[collab] cross_project` is needed for a new note to it, and a reply in a
+  thread you share is admitted either way. `next` mail and notes to an unknown
+  name stay in the workspace's own `collab.db`; older threads stay readable and
+  continue in the daemon store, with one budget, on their next reply. The owner
+  of a shared connection keeps one mailbox ID when it pins a shard elsewhere.
+  See the threat model for the privacy trade and the known residual.
 
 ## 0.28.0 (2026-11-19)
 
