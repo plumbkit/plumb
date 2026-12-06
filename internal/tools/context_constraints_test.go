@@ -356,14 +356,20 @@ func TestContextForTask_Constraints_AFailingIndexDropsDocumentsAndKeepsMemories(
 
 // The packer's degradation order across the new classes: as the budget shrinks the
 // one-line pointers for the rest of the neighbourhood go first, then the follow-up
-// calls, then the constraints, then the affected tests, and the top of the
-// neighbourhood last.
-func TestPackLines_DegradationOrderIsPointersThenNextThenConstraintsThenAffectedThenRelated(t *testing.T) {
+// calls, then the constraints, then the gap candidates, then the affected tests,
+// and the top of the neighbourhood last. The gap candidate's priority is the one
+// gapCandidateLines gives it, so the renderer, not only the constant, is pinned:
+// unconfirmed names must never cost the pack its list of tests to run.
+func TestPackLines_DegradationOrderIsPointersNextConstraintsGapCandidatesAffectedRelated(t *testing.T) {
 	// Each record is longer than the footer the packer reserves, so records leave one
 	// at a time and the order they leave in is the order of their priorities.
 	pad := strings.Repeat("x", 400)
 	record := func(tag string, prio int, class packClass) packLine {
 		return packLine{text: "  " + tag + pad, prio: prio, section: secRelated, class: class}
+	}
+	gap := (&contextPack{Related: []contextRelated{{Gap: true}}}).gapCandidateLines()
+	if len(gap) != 2 {
+		t.Fatalf("gapCandidateLines = %d lines, want a heading and one candidate", len(gap))
 	}
 	lines := []packLine{
 		{text: "HEADER", prio: prioHeader},
@@ -372,17 +378,18 @@ func TestPackLines_DegradationOrderIsPointersThenNextThenConstraintsThenAffected
 		record("CONSTRAINT", prioConstraint, classConstraint),
 		record("NEXT", prioNext, classNext),
 		record("RELREST", prioRelRest, classRelated),
+		record("GAPCAND", gap[1].prio, classCandidate),
 	}
 	vanished := map[string]int{} // the largest budget at which the record is no longer there
 	for budget := len(lines)*(len(pad)+16) + footerCeiling(); budget >= len(lines[0].text); budget-- {
 		out := packLines(lines, budget).Text
-		for _, tag := range []string{"RELTOP", "AFFECTED", "CONSTRAINT", "NEXT", "RELREST"} {
+		for _, tag := range []string{"RELTOP", "AFFECTED", "GAPCAND", "CONSTRAINT", "NEXT", "RELREST"} {
 			if _, gone := vanished[tag]; !gone && !strings.Contains(out, tag) {
 				vanished[tag] = budget
 			}
 		}
 	}
-	order := []string{"RELREST", "NEXT", "CONSTRAINT", "AFFECTED", "RELTOP"}
+	order := []string{"RELREST", "NEXT", "CONSTRAINT", "GAPCAND", "AFFECTED", "RELTOP"}
 	for i := 1; i < len(order); i++ {
 		if vanished[order[i-1]] <= vanished[order[i]] {
 			t.Errorf("%s vanished at budget %d and %s at %d; %s must go first", order[i-1], vanished[order[i-1]], order[i], vanished[order[i]], order[i-1])

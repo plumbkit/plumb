@@ -21,9 +21,11 @@ import (
 // Bodies come after those disclosures: a pack that cannot afford a body still tells
 // the truth about what it left out. The best-ranked related declarations, each with
 // the body it may carry, follow the seeds' bodies. The affected test packages come
-// next (they say what to run), then the constraints retrieved from memories and
-// documents (evidence a reader should have, not code), then follow-up calls, and
-// the one-line pointers for the rest of the ranked list last.
+// next (they say what to run), then the gap candidates (unconfirmed names: the
+// census and gaps lines already disclose that they exist), then the constraints
+// retrieved from memories and documents (evidence a reader should have, not
+// code), then follow-up calls, and the one-line pointers for the rest of the
+// ranked list last.
 const (
 	prioHeader = iota
 	prioSeed
@@ -32,6 +34,7 @@ const (
 	prioRelTop
 	prioUses
 	prioAffected
+	prioGapCandidate
 	prioConstraint
 	prioNext
 	prioRelRest

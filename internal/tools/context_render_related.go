@@ -161,20 +161,22 @@ func (p *contextPack) relatedBodyLine(i int) (packLine, bool) {
 	return packLine{prio: prioRelTop, section: secRelated, class: classBody, body: unit}, true
 }
 
-// gapCandidateLines renders the gap candidates under their own heading, with the
-// same priority as the other disclosures: they are what stops a short caller list
-// being read as a complete one.
+// gapCandidateLines renders the gap candidates under their own heading. They rank
+// below the affected tests: what stops a short caller list being read as a
+// complete one is the census line and the gaps section (prioDetail), which name
+// the open calls and refuse "complete" on their own, so a tight budget spends its
+// bytes on what to run before the unconfirmed names.
 func (p *contextPack) gapCandidateLines() []packLine {
 	var ls []packLine
 	for _, r := range p.Related {
 		if r.Gap {
-			ls = append(ls, packLine{text: gapText(r), prio: prioDetail, section: secGapCandidates, class: classCandidate})
+			ls = append(ls, packLine{text: gapText(r), prio: prioGapCandidate, section: secGapCandidates, class: classCandidate})
 		}
 	}
 	if len(ls) == 0 {
 		return nil
 	}
-	head := packLine{text: gapCandidateHeading, prio: prioDetail, section: secGapCandidates, heading: true, class: classCandidate}
+	head := packLine{text: gapCandidateHeading, prio: prioGapCandidate, section: secGapCandidates, heading: true, class: classCandidate}
 	return append([]packLine{head}, ls...)
 }
 
