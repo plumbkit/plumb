@@ -156,6 +156,68 @@ func (s *connSession) inheritedSessionIDsFor(ctx context.Context) []string {
 	return nil
 }
 
+// Mail is bound to ONE identity per logical agent: its mailbox ID (PLAN-574).
+//
+// A non-owner's mailbox ID is its own roster row's ID, which follows it from root
+// to root (registerAgentRow moves the row rather than minting another). The
+// owner's is the CONNECTION's session ID, wherever the owner is pinned. That is
+// the part that needed fixing: an owner that pins its own shard off the
+// connection's root is listed there under a fresh roster row (syncAgentRoster),
+// and claiming under that row's ID made every note bound to the connection's ID
+// unreadable the moment the owner moved — and every note bound to the row's ID
+// unreadable the moment it came back and the row was retired. One agent, two
+// mailboxes, each lost in turn. The row now carries the connection's ID as its
+// MailboxID (resolvePeer binds to that), and the owner claims under it.
+//
+// The row's own ID is kept as an ALIAS while the owner holds it, for notes bound
+// to it before this rule existed. Granting it needs no proof beyond the one that
+// made the row: the daemon minted it for this owner, which ownsConnectionID
+// identifies, and nobody else ever answers to it.
+
+// mailboxIdentityOf maps a caller's roster identity to its mailbox identity: the
+// ID its mail is bound to and claimed under, and the aliases it also reads. Only
+// the owner's differ from what identityFor reports.
+func (s *connSession) mailboxIdentityOf(owner bool, rowID string, inherited []string) (string, []string) {
+	if !owner || rowID == "" {
+		return rowID, inherited
+	}
+	conn := s.sessionID()
+	if conn == "" || conn == rowID {
+		return rowID, inherited
+	}
+	aliases := make([]string, 0, len(inherited)+1)
+	aliases = append(aliases, inherited...)
+	return conn, append(aliases, rowID)
+}
+
+// mailboxIDFor is the calling agent's mailbox ID: what its notes are authored,
+// bound and claimed under. "" for a caller with no identity of its own.
+func (s *connSession) mailboxIDFor(ctx context.Context) string {
+	who := s.identityFor(ctx)
+	id, _ := s.mailboxIdentityOf(who.owner, who.id, nil)
+	return id
+}
+
+// mailboxAliasesFor is every other identity the calling agent's mail may be bound
+// to: the owner's provable predecessors and, while it holds one, its roster row.
+func (s *connSession) mailboxAliasesFor(ctx context.Context) []string {
+	who := s.identityFor(ctx)
+	_, aliases := s.mailboxIdentityOf(who.owner, who.id, s.inheritedSessionIDsFor(ctx))
+	return aliases
+}
+
+// mailboxIdentitiesFor is the mailbox ID and every alias together, for a surface
+// that names the caller by its ROSTER row (workspace_sessions marks that row as
+// "you") yet must read the mail bound to any of the agent's identities.
+func (s *connSession) mailboxIdentitiesFor(ctx context.Context) []string {
+	who := s.identityFor(ctx)
+	id, aliases := s.mailboxIdentityOf(who.owner, who.id, s.inheritedSessionIDsFor(ctx))
+	if id == "" {
+		return aliases
+	}
+	return append([]string{id}, aliases...)
+}
+
 // inboxFor is the message inbox of the calling agent in ctx, for a path about to
 // claim from it. See inbox for what that is.
 func (s *connSession) inboxFor(ctx context.Context) tools.Inbox {
@@ -199,6 +261,9 @@ func (s *connSession) mailboxRecipient(ctx context.Context, register bool) (call
 	if owner {
 		inherited = v.inheritedSessionIDs
 	}
+	// The name stays the row's — it is what peers at this root address unbound
+	// mail to — but the ID is the agent's mailbox ID (see mailboxIdentityOf).
+	who.id, inherited = s.mailboxIdentityOf(owner, who.id, inherited)
 	return who, root, inherited
 }
 

@@ -224,7 +224,9 @@ func (s *connSession) resolvePeer(name string) (tools.PeerSession, bool) {
 	matches := 0
 	for _, p := range all {
 		if p.Name == name {
-			found = tools.PeerSession{Workspace: p.Folder, ID: p.ID}
+			// The mailbox identity, not the row's ID: an owner listed under a row
+			// of its own at this root claims under its connection's ID (PLAN-574).
+			found = tools.PeerSession{Workspace: p.Folder, ID: p.MailboxIdentity()}
 			matches++
 		}
 	}
@@ -244,7 +246,7 @@ func (s *connSession) collabDeps() tools.CollabDeps {
 		SessionName:              s.sessionName,
 		SessionNameFor:           s.sessionNameFor,
 		SessionID:                s.sessionID,
-		SessionIDFor:             s.sessionIDFor,
+		SessionIDFor:             s.mailboxIDFor,
 		Policy:                   s.collabPolicy,
 		PolicyFor:                s.collabPolicyFor,
 		InboxFor:                 s.inboxFor,
@@ -259,7 +261,7 @@ func (s *connSession) collabDeps() tools.CollabDeps {
 		Notifier:                 s.collabPool.notifier(),
 		ResolvePeer:              s.resolvePeer,
 		RecordUnended:            session.RecordUnended,
-		InheritedSessionIDs:      s.inheritedSessionIDsFor,
+		InheritedSessionIDs:      s.mailboxAliasesFor,
 		TargetAllowsCrossProject: s.targetAllowsCrossProject,
 	}
 }

@@ -79,6 +79,13 @@ type Info struct {
 	// (issue #472), since workspace_sessions matches on Folder alone. Empty on
 	// a connection's own row, which is every row a single-agent connection has.
 	ParentID string `json:"parent_id,omitempty"`
+	// MailboxID is the identity mail addressed to this row is bound to, when that
+	// is not the row's own ID (PLAN-574). It is set on exactly one kind of row:
+	// the one a connection's OWNER holds while it works off the connection's pin,
+	// which lists it there under a name of its own but must not split its mail
+	// from the connection's. Empty everywhere else; read it through
+	// MailboxIdentity.
+	MailboxID string `json:"mailbox_id,omitempty"`
 	// Namespace is the public ID of the namespace this session belongs to
 	// (PLAN-520), or empty for the default namespace. Rosters and mail address
 	// only sessions of the caller's own namespace; NamespaceVisible is the rule.
@@ -569,6 +576,15 @@ func pidAlive(pid int) bool {
 		return false
 	}
 	return proc.Signal(syscall.Signal(0)) == nil
+}
+
+// MailboxIdentity is the session ID a note addressed to this row binds to: its
+// MailboxID when it carries one, otherwise its own ID.
+func (i Info) MailboxIdentity() string {
+	if i.MailboxID != "" {
+		return i.MailboxID
+	}
+	return i.ID
 }
 
 func newID() string {

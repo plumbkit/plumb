@@ -167,7 +167,7 @@ func mailReportFor(selector, value string) (mailReport, error) {
 	if err != nil {
 		return mailReport{}, err
 	}
-	ages, err := mailWaitingNS(collab.Claimant{Name: info.Name, ID: info.ID, Workspace: info.Folder}, info.Namespace, openGlobalMailbox)
+	ages, err := mailWaitingNS(mailClaimant(info), info.Namespace, openGlobalMailbox)
 	if err != nil {
 		return mailReport{}, err
 	}
@@ -335,6 +335,18 @@ func openGlobalMailbox() (*collab.Store, error) {
 // a test reads a store of its own rather than the host's.
 func mailWaitingIn(who collab.Claimant, openGlobal func() (*collab.Store, error)) ([]int, error) {
 	return mailWaitingNS(who, "", openGlobal)
+}
+
+// mailClaimant is the claimant a session row reads its mail as: its mailbox
+// identity, plus the row's own ID when the two differ — an owner listed under a
+// row of its own claims under its connection's ID, and may also hold notes bound
+// to the row itself (PLAN-574).
+func mailClaimant(info session.Info) collab.Claimant {
+	who := collab.Claimant{Name: info.Name, ID: info.MailboxIdentity(), Workspace: info.Folder}
+	if who.ID != info.ID {
+		who.InheritedIDs = []string{info.ID}
+	}
+	return who
 }
 
 // mailWaitingNS returns the age in seconds of every message waiting for name in

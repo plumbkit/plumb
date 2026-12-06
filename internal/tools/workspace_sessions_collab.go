@@ -12,6 +12,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -134,12 +135,17 @@ func (t *WorkspaceSessions) collabObservations(
 ) (sent []collab.Row, vols []collab.ConversationSummary) {
 	callerID := caller.id
 	if callerID != "" {
-		if rows, err := store.SentBy(ctx, callerID, now, collabSentCap); err == nil {
-			sent = rows
-		}
-		if g := t.globalStoreIfExists(); g != nil {
-			if rows, err := g.SentBy(ctx, callerID, now, collabSentCap); err == nil {
+		// Every identity the caller's notes may be authored under: an owner
+		// listed under a row of its own authors under its connection's mailbox ID
+		// (PLAN-574), so the row's ID alone would show it an empty outbox.
+		for _, id := range callerIdentities(caller) {
+			if rows, err := store.SentBy(ctx, id, now, collabSentCap); err == nil {
 				sent = append(sent, rows...)
+			}
+			if g := t.globalStoreIfExists(); g != nil {
+				if rows, err := g.SentBy(ctx, id, now, collabSentCap); err == nil {
+					sent = append(sent, rows...)
+				}
 			}
 		}
 		// Each store returns its own rows newest-first, so concatenating two of
@@ -297,4 +303,16 @@ func writeCollabNotes(sb *strings.Builder, notes []collab.Row, now time.Time) {
 		fmt.Fprintf(sb, "  from %s — \"%s\"  (%s ago)\n",
 			r.AuthorSession, textfmt.ClampBytes(r.Body, collabNoteBodyCap), humaniseAge(now.Sub(r.CreatedAt)))
 	}
+}
+
+// callerIdentities is the caller's own ID followed by every other identity it
+// provably holds, blanks and duplicates dropped.
+func callerIdentities(c wsCaller) []string {
+	out := make([]string, 0, 1+len(c.inherited))
+	for _, id := range append([]string{c.id}, c.inherited...) {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

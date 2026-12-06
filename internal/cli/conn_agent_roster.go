@@ -104,10 +104,12 @@ func (s *connSession) registerAgentRow(sh *agentShard, root, language string) {
 	sh.mu.RLock()
 	id := sh.rosterID
 	sh.mu.RUnlock()
+	mailbox := s.ownerMailboxID(sh)
 	if id != "" {
 		session.Patch(id, func(info *session.Info) {
 			info.Folder = root
 			info.Language = language
+			info.MailboxID = mailbox
 		})
 		sh.mu.Lock()
 		sh.rosterFolder = root
@@ -123,6 +125,7 @@ func (s *connSession) registerAgentRow(sh *agentShard, root, language string) {
 		Folder:    root,
 		Language:  language,
 		Namespace: s.view().namespace,
+		MailboxID: mailbox,
 	}, s.reservedNamesFor("", ""))
 	if err != nil {
 		s.log().Debug("daemon: registering the agent's roster row failed", "agent", sh.id, "root", root, "err", err)
@@ -138,6 +141,18 @@ func (s *connSession) registerAgentRow(sh *agentShard, root, language string) {
 	sh.mu.Unlock()
 	s.log().Info("daemon: logical agent registered in its own workspace roster",
 		"agent", sh.id, "root", root, "row", info.ID, "name", info.Name, "parent", s.sessionID())
+}
+
+// ownerMailboxID is the MailboxID an agent's row carries: the connection's session
+// ID on the OWNER's row, so a peer addressing the owner by the name it is listed
+// under at this root binds the note to the identity the owner claims under
+// everywhere (PLAN-574, mailboxIdentityOf); "" on every other row, whose own ID is
+// already its mailbox.
+func (s *connSession) ownerMailboxID(sh *agentShard) string {
+	if !s.ownsConnectionID(sh.id) {
+		return ""
+	}
+	return s.sessionID()
 }
 
 // retireAgentRoster removes the agent's row, for an owner that has returned to its
