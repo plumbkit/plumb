@@ -120,6 +120,7 @@ type contextHintService struct {
 	ledger  *contexthints.Store
 	resolve func(external, workspace, namespace string) (hintRoot, bool)
 	enabled func() bool
+	holdout func() int // [context] holdout_percent, read live; nil holds nothing out
 	now     func() time.Time
 	limits  contexthints.Limits
 
@@ -258,10 +259,11 @@ type hintDecision struct {
 	emitted []string // the selectors the rendered text names
 }
 
-// emittedIf returns the named selectors only for a hint that was emitted: a
-// refused or failed one named nothing to the agent.
+// emittedIf returns the named selectors only for a composed hint: one emitted,
+// or withheld in its place (the holdout arm's would-be selectors are its
+// baseline). A refused or failed one named nothing.
 func emittedIf(o contexthints.Outcome, sels []string) []string {
-	if o != contexthints.OutcomeEmitted {
+	if !o.Composed() {
 		return nil
 	}
 	return sels
@@ -287,7 +289,7 @@ func (c *contextHintService) decide(ctx context.Context, req contextHintRequest,
 	if d.text == "" {
 		return d
 	}
-	return c.charge(req, turn, d)
+	return c.withhold(req, c.charge(req, turn, d))
 }
 
 // admit resolves the caller's root, or names why there is none to hint for.

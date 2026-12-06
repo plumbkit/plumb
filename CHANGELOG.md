@@ -97,8 +97,26 @@
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
 
+### Added
+
+- **A holdout arm for context hints, so their effect can be measured.**
+  `[context] holdout_percent` (0-100, default 0) picks that share of
+  sessions, fixed by session id and shared with their subagents, whose hints
+  are composed and charged exactly as usual but never sent. The ledger
+  records each as `withheld`, with the selectors it would have named, and
+  keeps it as long as an emitted hint. `plumb hooks uptake` prints a
+  `holdout:` line beside the consumed count: how often an agent named that
+  code without being told, the baseline the consumed count must beat.
+
 ### Changed
 
+- Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
+- The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
+- Skill changes:
+  - plumb-explore, plumb-refactor and plumb-minimal-change now say when to use them.
+  - plumb-refactor explains the default-on refusal to edit a file with uncommitted changes, and `dirty_ok`.
+  - plumb-minimal-change no longer asks for a `plumb:`-prefixed code comment.
+  - The plumb-chat hook reference lists every hook `plumb hooks install` adds.
 - **`transaction_apply` requires crash recovery by default.** The tool journals
   every preimage before writing. Rollback preserves intervening changes and
   reports each skipped or failed restore. Completed journals are retired before

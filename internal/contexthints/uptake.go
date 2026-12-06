@@ -22,6 +22,22 @@ import (
 // made in (from, to], oldest first.
 type CallInputs func(agent string, from, to time.Time, limit int) ([]string, error)
 
+// FollowThrough is the consumption proxy over one arm's composed hints.
+type FollowThrough struct {
+	// Consumed is hints a later call by the same agent mentioned; Unconsumed
+	// had attributable calls that did not; Unattributed had no attributable
+	// call in the window at all (a session that never declared its id or
+	// declared another one, a connection several sessions declared or shared,
+	// or an agent that went quiet), so it is no evidence either way.
+	Consumed     int
+	Unconsumed   int
+	Unattributed int
+	// RuleOnly is hints that named no selector (a subagent start told only how
+	// to get context): there is nothing a later call could mention, so they are
+	// outside the proxy rather than unattributed.
+	RuleOnly int
+}
+
 // HostUptake is one host's line in an uptake report.
 type HostUptake struct {
 	Host         string
@@ -29,18 +45,12 @@ type HostUptake struct {
 	ByOutcome    map[Outcome]int
 	ByDetail     map[string]int // noop/throttled/error reasons
 	EmittedBytes int
-	// Consumed is emitted hints a later call by the same agent mentioned;
-	// Unconsumed had attributable calls that did not; Unattributed had no
-	// attributable call in the window at all (a session that never declared its
-	// id or declared another one, a connection several sessions declared or
-	// shared, or an agent that went quiet), so it is no evidence either way.
-	Consumed     int
-	Unconsumed   int
-	Unattributed int
-	// RuleOnly is emitted hints that named no selector (a subagent start told
-	// only how to get context): there is nothing a later call could mention, so
-	// they are outside the proxy rather than unattributed.
-	RuleOnly int
+	// FollowThrough is over emitted hints, the ones an agent was sent.
+	FollowThrough
+	// Withheld is the same proxy over the holdout arm's hints, composed and
+	// charged but never sent: how often an agent named those selectors without
+	// being told. It is the baseline the emitted arm is read against.
+	Withheld FollowThrough
 	// Agents counts distinct logical agents that were sent at least one hint.
 	Agents int
 }
@@ -69,27 +79,19 @@ func ComputeUptake(obs []Observation, since time.Time, calls CallInputs, window 
 		if o.Detail != "" {
 			h.ByDetail[string(o.Outcome)+":"+o.Detail]++
 		}
-		if o.Outcome != OutcomeEmitted {
-			continue
-		}
-		h.EmittedBytes += o.EmittedBytes
 		agent := externalOf(o.SessionID, o.AgentID)
-		agents[o.Host][agent] = true
-		if len(o.Emitted) == 0 {
-			h.RuleOnly++
+		arm := &h.FollowThrough
+		switch o.Outcome {
+		case OutcomeEmitted:
+			h.EmittedBytes += o.EmittedBytes
+			agents[o.Host][agent] = true
+		case OutcomeWithheld:
+			arm = &h.Withheld
+		default:
 			continue
 		}
-		consumed, attributed, err := consumedBy(o, agent, calls, window, maxCalls)
-		if err != nil {
+		if err := arm.tally(o, agent, calls, window, maxCalls); err != nil {
 			return Uptake{}, err
-		}
-		switch {
-		case !attributed:
-			h.Unattributed++
-		case consumed:
-			h.Consumed++
-		default:
-			h.Unconsumed++
 		}
 	}
 	out := Uptake{Since: since}
@@ -99,6 +101,27 @@ func ComputeUptake(obs []Observation, since time.Time, calls CallInputs, window 
 	}
 	sort.Slice(out.Hosts, func(i, j int) bool { return out.Hosts[i].Host < out.Hosts[j].Host })
 	return out, nil
+}
+
+// tally counts one composed hint into the arm.
+func (f *FollowThrough) tally(o Observation, agent string, calls CallInputs, window time.Duration, maxCalls int) error {
+	if len(o.Emitted) == 0 {
+		f.RuleOnly++
+		return nil
+	}
+	consumed, attributed, err := consumedBy(o, agent, calls, window, maxCalls)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !attributed:
+		f.Unattributed++
+	case consumed:
+		f.Consumed++
+	default:
+		f.Unconsumed++
+	}
+	return nil
 }
 
 // externalOf is the identity a logical agent's calls are recorded under:
