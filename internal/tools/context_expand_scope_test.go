@@ -229,7 +229,7 @@ func TestContextForTask_NodeCapIsSixtyAndTheCutIsDeterministic(t *testing.T) {
 	}
 	// The caller line's counts are the index's own (the census), so a cut walk
 	// cannot shrink them: Run is called nowhere, and every call of its name resolves.
-	if !strings.Contains(out, "callers of Run: complete (every recorded call of Run resolves): 0 in the index, 0 listed here") {
+	if !strings.Contains(out, "callers of Run: complete (every recorded call of Run resolves): 0 in the index, 0 found by the walk") {
 		t.Errorf("the caller line must state the index's census, whatever the walk listed:\n%s", out)
 	}
 }
