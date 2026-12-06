@@ -33,6 +33,22 @@ func (g *Greeter) Farewell() string {
 }
 `
 
+// waitIndexBuilt waits for the store's first full pass to finish (or fail), so
+// an answer carries no INCOMPLETE INDEX notice: a test that sizes a byte
+// budget from one answer, or checks an answer's length or first line, would
+// otherwise race the build that the notice describes (PLAN-567, #733).
+func waitIndexBuilt(t *testing.T, s *topology.Store) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		if h := s.Health(); h.Built || h.Failing {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the index's first pass did not finish within 30s; health = %+v", s.Health())
+}
+
 func openExploreFixture(t *testing.T) (*tools.TopologyExplore, *topology.Store) {
 	t.Helper()
 	return openExploreFixtureSource(t, exploreFixtureGo)
@@ -50,6 +66,7 @@ func openExploreFixtureSource(t *testing.T, src string) (*tools.TopologyExplore,
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	waitIndexBuilt(t, store)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {

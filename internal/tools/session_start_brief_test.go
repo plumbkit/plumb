@@ -51,6 +51,15 @@ func TestSessionStartBrief_ByteBudget(t *testing.T) {
 	for i := range 15 {
 		writeBriefMemory(t, ws, fmt.Sprintf("memory-%02d", i))
 	}
+	// Eight submodules with long paths: gitSubmodules reads .gitmodules itself,
+	// so declaring them is enough, and a path has no length bound of its own.
+	var gm strings.Builder
+	for i := range 8 {
+		fmt.Fprintf(&gm, "[submodule \"s%d\"]\n\tpath = vendor/third_party/a-rather-long-module-%02d\n", i, i)
+	}
+	if err := os.WriteFile(filepath.Join(ws, ".gitmodules"), []byte(gm.String()), 0o644); err != nil {
+		t.Fatalf("WriteFile .gitmodules: %v", err)
+	}
 	diags := map[string][]protocol.Diagnostic{}
 	for i := range 20 {
 		uri := fmt.Sprintf("file://%s/f%d.go", ws, i)
@@ -69,6 +78,9 @@ func TestSessionStartBrief_ByteBudget(t *testing.T) {
 	}
 	if !strings.Contains(out, briefOrientationFooter) {
 		t.Errorf("brief render must carry the closing pointer to detail:\"full\"\n%s", out)
+	}
+	if !strings.Contains(out, "a-rather-long-module-02/, +5 more (separate repos") {
+		t.Errorf("want the submodule line capped at three names:\n%s", out)
 	}
 	if !strings.Contains(out, "Diagnostics: 40") {
 		t.Errorf("want a diagnostics COUNT (40), got:\n%s", out)

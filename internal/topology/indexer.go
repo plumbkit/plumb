@@ -403,7 +403,13 @@ func (idx *Indexer) runQueueCycle(initial indexOp) bool {
 		idx.Enqueue("", opResync)
 	default:
 		idx.catchUpQueued = false
-		if resynced {
+		// A resync aborted by Stop returns no error (it skips the prune and
+		// reports success), so a first pass cut short by a restart would
+		// otherwise be persisted as complete, and every later process would
+		// serve the half-built index unlabelled. Never mark while stopping; a
+		// pass that really finished just as Stop began is re-marked by the next
+		// process's own pass.
+		if resynced && !idx.stopping() {
 			idx.markBuilt(context.Background())
 		}
 		idx.setState("idle", "")

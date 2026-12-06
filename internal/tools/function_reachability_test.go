@@ -82,6 +82,7 @@ func TestOnly() { entry() }
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	waitForHealth(t, store, "built", func(h topology.Health) bool { return h.Built || h.Failing })
 
 	tool := NewTopologyImpact(func() *topology.Store { return store })
 	args := json.RawMessage(`{"mode":"reachability","granularity":"function","roots":["main"]}`)

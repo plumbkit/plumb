@@ -421,9 +421,12 @@ Codex and Claude Code sessions with or without subagents. A subagent's stamped
 call is only ever its own. An agent that never identifies itself on such a
 connection leaves no trace, so its calls count as the declaring agent's, and a
 subagent's unstamped call counts as its parent's. The ledger keeps an emitted
-hint 30 days and every other row 7 days, and its per-workspace caps evict other
-rows before emitted hints, so over a window longer than 7 days the report's
-other counts cover only the last 7 days and it says so.
+or withheld hint 30 days and every other row 7 days, and its per-workspace caps
+evict other rows before those, so over a window longer than 7 days the report's
+other counts cover only the last 7 days and it says so. With
+`[context] holdout_percent` set, a `holdout:` line runs the same proxy over the
+hints held-out sessions were never sent: how often an agent named that code
+untold, which is what the consumed count has to beat.
 
 Lifecycle hooks are the one place plumb can reach an agent between tool calls:
 at the start of a session, and at the end of a turn. Bare `plumb hooks` is
