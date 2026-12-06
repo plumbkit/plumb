@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // TestMinimalDiffReview_ReviewsAWorktreeUnderThePin is PLAN-567's finding: an
@@ -30,7 +32,7 @@ func TestMinimalDiffReview_ReviewsAWorktreeUnderThePin(t *testing.T) {
 	}
 	// The run moved to the worktree; the pinned repository does not track these
 	// files at all.
-	if root, err := reviewRepoRoot(dir, []string{filepath.Join(wt, "existing.go")}); err != nil || root != canonicalTemp(t, wt) {
+	if root, err := reviewRepoRoot(dir, []string{filepath.Join(wt, "existing.go")}); err != nil || root != paths.Canonical(wt) {
 		t.Errorf("review root = %q, %v; want the worktree %q", root, err, wt)
 	}
 }
@@ -50,15 +52,4 @@ func TestMinimalDiffReview_RefusesFilesFromTwoWorkTrees(t *testing.T) {
 	if !errors.As(err, &mixed) {
 		t.Errorf("refusal is not classified as a bad argument with its cause: %T", err)
 	}
-}
-
-// canonicalTemp resolves a temp path the way git reports it (macOS /var is a
-// symlink to /private/var).
-func canonicalTemp(t *testing.T, p string) string {
-	t.Helper()
-	r, err := filepath.EvalSymlinks(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
 }
