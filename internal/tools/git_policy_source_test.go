@@ -2,10 +2,13 @@ package tools
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // TestGit_RefusalNamesThePinnedPolicyForAnotherRepo is PLAN-567's finding 4: a
@@ -42,5 +45,33 @@ func TestGit_RefusalNamesThePinnedPolicyForAnotherRepo(t *testing.T) {
 	_, err = callGit(t, tool(GitPolicy{AllowWrites: true, AllowPush: true}), map[string]any{"subcommand": "push", "repo": wt})
 	if err == nil || !strings.Contains(err.Error(), "requires confirm") || strings.Contains(err.Error(), "pinned workspace's") {
 		t.Errorf("a confirm request got the policy-source note, or was not a confirm request: %v", err)
+	}
+}
+
+// TestGit_PolicySourceNoteStaysInsideTheBoundary: the tier gate runs before the
+// boundary check, so the note checks the boundary itself. A `repo` outside the
+// workspace, directly or through a symlink inside it, gets the plain refusal:
+// no outside toplevel is named, and the note cannot serve as an oracle for
+// which paths on disk are git repositories.
+func TestGit_PolicySourceNoteStaysInsideTheBoundary(t *testing.T) {
+	requireGit(t)
+	ws := initTestRepo(t)
+	outside := initTestRepo(t)
+	link := filepath.Join(ws, "outside-link")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewGit(WriteDeps{
+		WorkspaceFn: func(context.Context) string { return ws },
+		Boundary:    testBoundaryGuard(ws),
+	}, func() GitPolicy { return GitPolicy{AllowWrites: true} })
+	for _, repo := range []string{outside, link} {
+		_, err := callGit(t, tool, map[string]any{"subcommand": "push", "confirm": true, "repo": repo})
+		if err == nil {
+			t.Fatalf("push into %s succeeded with allow_push off", repo)
+		}
+		if strings.Contains(err.Error(), "pinned workspace's") || strings.Contains(err.Error(), paths.Canonical(outside)) {
+			t.Errorf("repo %s outside the boundary got the policy-source note:\n%s", repo, err)
+		}
 	}
 }

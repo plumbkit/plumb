@@ -48,7 +48,10 @@
   or refused depending on where the connection was pinned, and the refusal did
   not say why. When `repo` names a different repository, a refusal caused by
   a disabled tier now says the pinned workspace's policy is in force. It also
-  says how to use the target's own policy: pin it with `session_start`.
+  says how to use the target's own policy: pin it with `session_start`. A
+  `repo` outside the workspace boundary gets the plain refusal, with no path
+  named. An untrusted-config note is no longer attached to a confirm request,
+  which it used to relabel as a disabled tier.
 - **A language-server refusal for a file outside its build names build
   constraints, not a stale index.** `find_references` and the other LSP query
   tools met gopls's "no package metadata for file" on an `//go:build

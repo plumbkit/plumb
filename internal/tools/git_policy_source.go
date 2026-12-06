@@ -25,17 +25,27 @@ func (t *Git) policySourceNote(ctx context.Context, repo string) string {
 	if ws == "" || err != nil {
 		return ""
 	}
+	// The tier gate runs before the call's boundary check, so this note must
+	// apply that check itself: a `repo` outside the boundary (directly, or
+	// through a symlink) gets the plain refusal, never its git toplevel, which
+	// would name a directory the caller may not see and answer "is there a git
+	// repository here?" for any path on disk. The toplevel is checked too, so
+	// the note never names an ancestor the caller did not supply.
+	if t.deps.checkBoundary(ctx, target) != nil {
+		return ""
+	}
 	wsRoot, err := findGitRoot(ws)
 	if err != nil {
 		return ""
 	}
 	targetRoot, err := findGitRoot(target)
-	if err != nil || targetRoot == wsRoot {
+	if err != nil || targetRoot == wsRoot || t.deps.checkBoundary(ctx, targetRoot) != nil {
 		return ""
 	}
 	return fmt.Sprintf(". The [git] policy in force is the pinned workspace's (%s: global config plus its .plumb/config.toml); "+
 		"`repo` chooses where git runs (%s), not which policy applies. To use that repository's own project policy, "+
-		"pin it with session_start({workspace: %q})", ws, targetRoot, targetRoot)
+		"pin it with session_start({workspace: %q}); add force: true if this connection already holds another explicit pin, "+
+		"and note that the workspace boundary moves with the pin", ws, targetRoot, targetRoot)
 }
 
 // gate applies the tier policy (gateGit). When a tier's switch is off it adds

@@ -47,7 +47,7 @@ func resolvedSymbolErr(tool, name string, err error) error {
 // retries would make analysable (PLAN-567). The usual cause is a build
 // constraint the server's build does not satisfy.
 func noPackageErr(tool string, err error) error {
-	if !strings.Contains(err.Error(), "no package metadata") {
+	if !strings.Contains(err.Error(), "no package metadata for file") {
 		return nil
 	}
 	return fmt.Errorf("%s: %w\n\nHint: the language server has no package for this file, so it never analysed it; this is not a stale index, "+
