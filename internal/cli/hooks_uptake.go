@@ -52,6 +52,15 @@ ledger and its tool-call stats, both opened read-only.
               connection only that agent declared (session_start) and that was
               never observed shared
 
+With [context] holdout_percent set, the report also compares the two arms on how
+the sessions went: reads before the first successful edit, failed edits per edit
+attempt, and time to the first successful edit, each over the session's own plumb
+calls from the start of the window. It ends with a verdict that applies the
+decision rule mechanically: drop the hint path when under 20% of attributable
+emitted hints were followed and the hint arm was better on fewer than 2 of those 3
+measures; keep it otherwise; and say there is not enough data below 20 sessions
+with an edit per arm or 20 attributable hints.
+
 Rows the ledger evicted (1000 rows / 1 MiB / 7 days per workspace) are counted, so a
 missing row is never read as a no-op.`,
 	Args: cobra.NoArgs,
@@ -76,6 +85,10 @@ type uptakeReport struct {
 	Clients []uptakeClient            `json:"clients"`
 	Hosts   []contexthints.HostUptake `json:"hosts"`
 	Evicted int                       `json:"evicted"`
+	// Measures and Decision are the holdout's outcome comparison and the decision
+	// rule applied to it (PLAN-573).
+	Measures contexthints.Measures `json:"measures"`
+	Decision contexthints.Decision `json:"decision"`
 }
 
 func runHooksUptake(out *os.File) error {
@@ -94,15 +107,25 @@ func runHooksUptake(out *os.File) error {
 		return err
 	}
 	var calls contexthints.CallInputs
+	var measureSource contexthints.MeasureSource
 	if sdb, err := stats.OpenReadOnly(); err == nil && sdb != nil {
 		defer sdb.Close()
 		calls = sdb.InputsForAgent
+		measureSource = statsMeasureSource(sdb)
 	}
 	u, err := contexthints.ComputeUptake(obs, since, calls, uptakeWindow, uptakeMaxCalls)
 	if err != nil {
 		return err
 	}
-	report := uptakeReport{Since: since, Clients: uptakeClients(), Hosts: u.Hosts, Evicted: evicted}
+	measures, err := contexthints.ComputeMeasures(obs, since, measureSource)
+	if err != nil {
+		return err
+	}
+	followed, attributable := u.HintFollowThrough()
+	report := uptakeReport{
+		Since: since, Clients: uptakeClients(), Hosts: u.Hosts, Evicted: evicted,
+		Measures: measures, Decision: contexthints.Decide(measures, followed, attributable),
+	}
 	if hooksUptakeJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -225,6 +248,9 @@ func renderUptake(r uptakeReport) string {
 		for _, k := range keys {
 			fmt.Fprintf(&b, "    %-28s %d\n", k, h.ByDetail[k])
 		}
+	}
+	if len(r.Hosts) > 0 {
+		b.WriteString(renderMeasures(r.Measures, r.Decision))
 	}
 	if r.Evicted > 0 {
 		fmt.Fprintf(&b, "\n  %d older observation(s) were evicted from the ledger and are not counted above.\n", r.Evicted)

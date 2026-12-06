@@ -993,8 +993,12 @@ arm is fixed by its id, so its subagents share it, and both arms spend the
 same allowance, so they throttle alike. `plumb hooks uptake` then reports,
 beside how often an agent's later plumb calls named an emitted hint's
 selectors, how often a held-out agent named them untold: the baseline the
-first figure means nothing without. Leave it at 0 outside an experiment; a
-held-out session gets no hints at all.
+first figure means nothing without. It also compares the two arms on reads
+before a first edit, failed edits and time to a first edit, and prints whether
+the rule (drop the hint path when under 20% of hints are followed and the hint
+arm shows no gain) says to keep or drop hints, once each arm has 20 sessions
+with an edit and 20 emitted hints can be judged. Leave it at 0 outside an experiment; a held-out session gets no
+hints at all.
 
 ## `[rastro]` — Rastro associative-memory integration
 

@@ -390,7 +390,7 @@ plumb hooks install [client]     # install or refresh, context-hint handlers inc
 plumb hooks install [client] --no-context       # leave the context-hint handlers out
 plumb hooks uninstall [client]   # remove plumb's handlers, and only those
 plumb hooks uninstall [client] --only context   # remove just the context-hint handlers
-plumb hooks uptake [--since 168h] [--json]       # are context hints configured, trusted, invoked, consumed
+plumb hooks uptake [--since 168h] [--json]       # are context hints configured, trusted, invoked, consumed; holdout outcomes and verdict
 ```
 
 **Context hints.** `install` adds two advisory hint handlers, UserPromptSubmit
@@ -427,6 +427,58 @@ other counts cover only the last 7 days and it says so. With
 `[context] holdout_percent` set, a `holdout:` line runs the same proxy over the
 hints held-out sessions were never sent: how often an agent named that code
 untold, which is what the consumed count has to beat.
+
+The report then compares the two arms on how their sessions went, and ends on a
+verdict. A session's calls are the ones attributed to it as above (its
+subagents' stamped calls included), from the start of the `--since` window, and
+the arms are the sessions whose hints were sent (hint) or composed and
+withheld (holdout); a session in both, because `holdout_percent` changed
+mid-window, is left out and counted. Three measures:
+
+- **reads before first edit**: read-type calls (`read_file`,
+  `read_multiple_files`, `read_symbol`, `search_in_files`, `find_files`,
+  `file_outline`, `workspace_search`, `topology_search`, `context_for_task`,
+  `find_references`, `get_definition`, `explain_symbol`, `topology_explore`)
+  before the session's first successful edit, as a median over the sessions
+  that made one. `context_for_task` counts like any read: a hint that swaps four
+  reads for one saved three;
+- **failed edits per attempt**: edit-type calls (`edit_file`, `write_file`,
+  `find_replace`, `transaction_apply`, `replace_symbol_body`,
+  `insert_before_symbol`, `insert_after_symbol`, `rename_symbol`, `move_symbol`,
+  `safe_delete_symbol`) that errored, over those that errored or really edited,
+  pooled over every measured session;
+- **time to first edit**: the median time from the session's first call to that
+  edit.
+
+A successful edit is an edit-type call that succeeded and was not a preview:
+`find_replace` and the symbol-edit tools default `dry_run` to true, so a call
+to one that did not say `dry_run: false` changed nothing and counts as
+neither an edit nor an attempt (an error counts as an attempt either way).
+Sessions with no attributable call are not measured, and the report says how
+many of each arm were.
+
+The verdict applies this rule mechanically, with no judgement in the output:
+
+- **not enough data (n<20 per arm)** unless each arm has at least 20 sessions
+  with a successful edit and at least 20 emitted hints had an attributable call
+  to judge by;
+- otherwise **drop the hint path (rule: follow-through <20% and no outcome
+  gain)** when fewer than 20% of those hints were followed (consumed, over
+  consumed plus not consumed, pooled over hosts; exactly 20% is not under it)
+  and the hint arm was strictly better on fewer than 2 of the 3 measures (a
+  tie is no gain);
+- otherwise **keep hints**.
+
+The thresholds are constants in `internal/contexthints`, not configuration. The
+comparison has no significance test: it is the owner's rule, applied as written,
+so a difference of one read counts as a gain once there are 20 sessions per arm.
+Known limits, the same in both arms, so they blur a difference rather than
+favour an arm: a session's measures start at the window's start, not at its
+first hint, so an edit made before any hint counts; the failure rate is pooled
+over attempts, so a session with thousands of attempts outweighs many small
+ones; and a failed preview is an attempt while a successful one is not. Calls an
+agent makes through its client's own tools leave no row and are not counted.
+`--json` carries the same figures as `measures` and `decision`.
 
 Lifecycle hooks are the one place plumb can reach an agent between tool calls:
 at the start of a session, and at the end of a turn. Bare `plumb hooks` is

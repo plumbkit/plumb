@@ -169,6 +169,17 @@
   keeps it as long as an emitted hint. `plumb hooks uptake` prints a
   `holdout:` line beside the consumed count: how often an agent named that
   code without being told, the baseline the consumed count must beat.
+- **`plumb hooks uptake` compares the two holdout arms on how the sessions
+  went, and applies the decision rule.** Per arm it reports the median reads
+  before a session's first successful edit, failed edits per edit attempt, and
+  the median time from its first call to that edit, from each session's own
+  plumb calls in `stats.db`; a `find_replace` or symbol-edit call that did not
+  say `dry_run: false` changed nothing and is no edit. It then prints a
+  verdict: drop the hint path when under 20% of attributable emitted hints were
+  followed and the hint arm was not better on at least 2 of the 3 measures,
+  keep it otherwise, and "not enough data" below 20 sessions with an edit per
+  arm or 20 attributable hints. The report's `--json` carries `measures` and
+  `decision`.
 
 ### Changed
 
