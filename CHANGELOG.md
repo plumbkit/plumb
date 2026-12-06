@@ -42,6 +42,13 @@
 
 ### Fixed
 
+- **A language-server refusal for a file outside its build names build
+  constraints, not a stale index.** `find_references` and the other LSP query
+  tools met gopls's "no package metadata for file" on an `//go:build
+  integration` file with a hint to re-run `diagnostics` and retry, which never
+  helps. The hint now says the server never analysed the file, names build
+  constraints as the usual cause, and points to `search_in_files` or
+  `topology_search`.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
