@@ -76,8 +76,8 @@
   every preimage before writing. Rollback preserves intervening changes and
   reports each skipped or failed restore. Completed journals are retired before
   cleanup, so a cleanup failure cannot undo a committed transaction on restart.
-  Unmarked workspaces and transactions beyond the snapshot limit require the
-  explicit `allow_nondurable` option.
+  Transactions without an initialised workspace or beyond the snapshot limit
+  require the explicit `allow_nondurable` option.
 
 ## 0.28.0 (2026-11-19)
 

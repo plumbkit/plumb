@@ -124,7 +124,7 @@ func TestTransactionCaseVariantSpellingsOfOnePathRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args := map[string]any{"operations": []map[string]any{
+	args := map[string]any{"allow_nondurable": true, "operations": []map[string]any{
 		{"file_path": lower, "edits": []map[string]any{{"old_string": "v", "new_string": "w"}}},
 		{"file_path": upper, "edits": []map[string]any{{"old_string": "v", "new_string": "x"}}},
 	}}

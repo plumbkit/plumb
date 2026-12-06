@@ -252,7 +252,8 @@ func TestRecordWritten_OwnWritesStayUnflagged(t *testing.T) {
 		}},
 		{"transaction_apply", func() error {
 			_, err := NewTransactionApply(deps).Execute(ctx, mustJSON(map[string]any{
-				"operations": []map[string]any{{"file_path": path, "edits": []map[string]string{{"old_string": "b", "new_string": "B"}}}},
+				"allow_nondurable": true,
+				"operations":       []map[string]any{{"file_path": path, "edits": []map[string]string{{"old_string": "b", "new_string": "B"}}}},
 			}))
 			return err
 		}},
