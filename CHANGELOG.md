@@ -42,6 +42,13 @@
 
 ### Fixed
 
+- **A git tier refusal names the workspace whose policy decided it.** The
+  `[git]` policy is the pinned workspace's, but a call can aim `repo` at another
+  repository, such as a worktree under the pin. The same push was then allowed
+  or refused depending on where the connection was pinned, and the refusal did
+  not say why. When `repo` names a different repository, a refusal caused by
+  a disabled tier now says the pinned workspace's policy is in force. It also
+  says how to use the target's own policy: pin it with `session_start`.
 - **A language-server refusal for a file outside its build names build
   constraints, not a stale index.** `find_references` and the other LSP query
   tools met gopls's "no package metadata for file" on an `//go:build
