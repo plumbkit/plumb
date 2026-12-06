@@ -179,7 +179,7 @@ func isExportedName(name string) bool {
 // no open call of the name anywhere, inside the scope or outside it, and nothing
 // that would hide one (censusDoubt).
 func (c callerNote) censusText() string {
-	here := fmt.Sprintf("%d in the index, %d listed here%s", c.Indexed, c.Resolved, c.matched())
+	here := fmt.Sprintf("%d in the index, %d found by the walk%s", c.Indexed, c.Resolved, c.matched())
 	if c.IndexedOutside > 0 {
 		here += fmt.Sprintf(" (and %d outside the scope)", c.IndexedOutside)
 	}

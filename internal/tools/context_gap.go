@@ -396,11 +396,11 @@ func (c callerNote) text(capped bool) string {
 	case capped && c.Resolved == 0:
 		return fmt.Sprintf("callers of %s: none reached before the walk was cut (a cap, the deadline or an index error stopped it), so the index was not fully asked; this is not proof of no callers", c.Selector)
 	case capped:
-		return fmt.Sprintf("callers of %s: %d resolved and listed%s; the list may be incomplete (a cap or the deadline cut the walk)", c.Selector, c.Resolved, c.matched())
+		return fmt.Sprintf("callers of %s: %d resolved by the walk%s; the list may be incomplete (a cap or the deadline cut the walk)", c.Selector, c.Resolved, c.matched())
 	case c.Resolved == 0:
-		return fmt.Sprintf("callers of %s: none resolved in the index%s; this is not proof of no callers (gap candidates, if any, are listed separately)", c.Selector, c.matched())
+		return fmt.Sprintf("callers of %s: none resolved in the index%s; this is not proof of no callers (gap candidates, if any, are listed separately or counted as omitted)", c.Selector, c.matched())
 	}
-	return fmt.Sprintf("callers of %s: %d resolved and listed%s; the call graph is syntactic, so more may exist", c.Selector, c.Resolved, c.matched())
+	return fmt.Sprintf("callers of %s: %d resolved by the walk%s; the call graph is syntactic, so more may exist", c.Selector, c.Resolved, c.matched())
 }
 
 // matched words the same-package name matches beside the resolved callers, so the

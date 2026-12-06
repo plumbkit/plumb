@@ -60,8 +60,11 @@
   - a connection-scoped move (`scope: "connection"`) counts as undeclared;
   - after a daemon restart, a restored pin has no known owner;
   - a pin attached from client roots, then declared in place by an agent, has
-    no known owner. Moving off it to another root does establish one. The check runs
-  in the daemon, so it applies to every client that declares an agent identity.
+    no known owner. Moving off it to another root does establish one.
+
+  The check runs in the daemon, so it applies to every client that declares an
+  agent identity.
+- A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
   A failing, cancelled or timed-out step keeps its command output and records
