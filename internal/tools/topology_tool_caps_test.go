@@ -163,6 +163,7 @@ func wideCallGraphStore(t *testing.T, n int) *topology.Store {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
@@ -274,6 +275,7 @@ func fatCallGraphStore(t *testing.T, n int) *topology.Store {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {

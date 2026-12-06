@@ -306,7 +306,7 @@ func TestContextHint_IsBoundedByMaxBytesAndCountsWhatItDropped(t *testing.T) {
 		t.Fatalf("control: the unbounded hint has only %d lines", len(full.Lines))
 	}
 	sawPartial := false
-	for budget := 1; budget <= hintSize(full)+8; budget++ {
+	for budget := 1; budget <= hintSize(full)+8; budget += sweepStride(1) {
 		req := hintReq(s, seed)
 		req.MaxBytes = budget
 		res := mustHint(t, h, req)

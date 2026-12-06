@@ -170,7 +170,7 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 		return "", fmt.Errorf("git: start_line, end_line and pattern window a read command's output, and %q is not a read", a.Subcommand)
 	}
 	policy := t.resolvePolicy()
-	if err := t.gate(tier, policy, a.Confirm); err != nil {
+	if err := t.gate(ctx, tier, policy, a.Confirm, a.Repo); err != nil {
 		return "", err
 	}
 	if err := checkPushProtection(a, policy, tier); err != nil {
@@ -222,20 +222,6 @@ func (t *Git) guardCall(ctx context.Context, a gitToolArgs) error {
 		return err
 	}
 	return checkReadCallPaths(a)
-}
-
-// gate applies the tier policy (gateGit), adding the untrusted-project note
-// when an untrusted project config is why the tier is off.
-func (t *Git) gate(tier gitTier, policy GitPolicy, confirm bool) error {
-	err := gateGit(tier, policy, confirm)
-	if err == nil {
-		return nil
-	}
-	if note := untrustedTierNote(t.projectGitStatus(), tier, policy); note != "" {
-		// A note means the tier's switch is off, so err is the disabled refusal.
-		return policyDisabled(err.Error() + note)
-	}
-	return err
 }
 
 // commitTrailerToken returns the `Plumb-Session: <session-name>` trailer to

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // positionErr wraps a raw LSP error that occurred at a cursor position the
@@ -15,6 +16,9 @@ import (
 func positionErr(tool string, err error) error {
 	if timeout := lspTimeout(tool, err); timeout != nil {
 		return timeout
+	}
+	if unanalysed := noPackageErr(tool, err); unanalysed != nil {
+		return unanalysed
 	}
 	return fmt.Errorf("%s: %w\n\nHint: line and character are 0-based. Ensure the cursor is on a valid identifier and within the file's line length", tool, err)
 }
@@ -29,7 +33,26 @@ func resolvedSymbolErr(tool, name string, err error) error {
 	if timeout := lspTimeout(tool, err); timeout != nil {
 		return timeout
 	}
+	if unanalysed := noPackageErr(tool, err); unanalysed != nil {
+		return unanalysed
+	}
 	return fmt.Errorf("%s: %w\n\nHint: the position was resolved from symbol %q via the language server's own document-symbol tree, so it is not a coordinate you passed. The server rejecting it usually means its index is stale after recent edits: call diagnostics to let it re-analyse, then retry", tool, err, name)
+}
+
+// noPackageErr explains gopls's "no package metadata for file" refusal, or
+// returns nil for any other error. That refusal means the server's build never
+// included the file, so it has nothing to analyse; neither the coordinate hint
+// nor the stale-index hint fits, and the stale-index one sent an agent to
+// re-run diagnostics on an //go:build integration file that no number of
+// retries would make analysable (PLAN-567). The usual cause is a build
+// constraint the server's build does not satisfy.
+func noPackageErr(tool string, err error) error {
+	if !strings.Contains(err.Error(), "no package metadata for file") {
+		return nil
+	}
+	return fmt.Errorf("%s: %w\n\nHint: the language server has no package for this file, so it never analysed it; this is not a stale index, "+
+		"and retrying will not help. In Go the usual cause is a build constraint its build does not satisfy (//go:build integration, "+
+		"a _windows.go suffix, …). Use search_in_files or topology_search for this file, or add the tag to the language server's build flags", tool, err)
 }
 
 // queryErr renders a language-server failure with the hint that fits how the

@@ -917,7 +917,8 @@ agent supplies the text; no LLM summary.
 
 ```toml
 [context]
-hints = true   # default
+hints = true          # default
+holdout_percent = 0   # default; 0-100
 ```
 
 On by default. `plumb hooks install <client>` adds two hint-only hook handlers
@@ -952,8 +953,19 @@ whether hints are not installed, installed but off, or on.
 The daemon keeps one bounded observation ledger for hints, `context_hints.db`
 in the data directory, created by the first request that finds hints on (a user
 who turns them off before any hook fires has none): metadata only (session, agent, event, capped
-selectors, bytes, outcome), at most 1000 rows and 1 MiB per workspace, seven
-days. A project config's `[context]` has no effect.
+selectors, bytes, outcome), at most 1000 rows and 1 MiB per workspace. Emitted
+and withheld hints are kept 30 days, every other row seven, and the caps evict
+those other rows first. A project config's `[context]` has no effect.
+
+`holdout_percent` measures whether hints help. That share of sessions gets
+every hint composed and charged exactly as usual, then not sent: the ledger
+records it as `withheld`, with the selectors it would have named. A session's
+arm is fixed by its id, so its subagents share it, and both arms spend the
+same allowance, so they throttle alike. `plumb hooks uptake` then reports,
+beside how often an agent's later plumb calls named an emitted hint's
+selectors, how often a held-out agent named them untold: the baseline the
+first figure means nothing without. Leave it at 0 outside an experiment; a
+held-out session gets no hints at all.
 
 ## `[rastro]` — Rastro associative-memory integration
 

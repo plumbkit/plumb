@@ -15,6 +15,8 @@ var minZero = int64(0)
 // a value validateCollab would reject on save.
 var maxWakeWindow = int64(maxCollabWakeWindowSeconds)
 
+var maxHoldout = int64(MaxHoldoutPercent)
+
 var registryData = []Field{
 	// --- Daemon (the account-wide service) ---
 	{
@@ -264,6 +266,10 @@ var registryData = []Field{
 	{
 		Key: "context.hints", Type: FieldBool, ReloadTier: ReloadLive,
 		Description: "Advisory context hints from lifecycle hooks: a few selectors and locations (never source) when a prompt names code, after a resume or compaction, and when a subagent starts. At most 1 KiB a turn and 8 KiB per agent. Default on; `plumb hooks install` adds the hint-only hooks unless given --no-context, and PLUMB_CONTEXT_HINTS=on|off overrides this.",
+	},
+	{
+		Key: "context.holdout_percent", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero, Max: &maxHoldout,
+		Description: "Share of sessions (0-100) whose context hints are composed and charged but never sent, recorded as withheld so `plumb hooks uptake` can compare follow-through with and without hints. A session keeps its arm for life, subagents included. Default 0.",
 	},
 
 	// --- Collab ---

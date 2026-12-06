@@ -74,6 +74,7 @@ func Dead() {}
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	waitForReachabilityGraph(t, s)
 	return s
@@ -294,6 +295,7 @@ func H() {}
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
@@ -395,6 +397,7 @@ func TestReachabilityGoOnlyRefusal(t *testing.T) {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(10 * time.Second)
 	var g *topology.PackageGraph
@@ -463,6 +466,7 @@ func buildStdlibOnlyFixture(t *testing.T) *topology.Store {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
@@ -552,6 +556,7 @@ func TestA(t *testing.T) { b.B() }
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
@@ -632,6 +637,7 @@ func TestReachabilitySingleDirZeroEdgesIsBenign(t *testing.T) {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(10 * time.Second)
 	var g *topology.PackageGraph
@@ -745,6 +751,7 @@ func TestReachabilityNonGoLanguagesStillRefused(t *testing.T) {
 				t.Fatalf("topology.Open: %v", err)
 			}
 			t.Cleanup(func() { _ = s.Close() })
+			waitIndexBuilt(t, s)
 
 			deadline := time.Now().Add(60 * time.Second)
 			var g *topology.PackageGraph
@@ -805,6 +812,7 @@ func TestReachabilityPolyglotScopesToGo(t *testing.T) {
 		t.Fatalf("topology.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	waitIndexBuilt(t, s)
 
 	deadline := time.Now().Add(60 * time.Second)
 	var g *topology.PackageGraph

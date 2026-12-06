@@ -54,3 +54,14 @@ func (s *Store) IndexedFileCount(ctx context.Context) (int, error) {
 		`SELECT COUNT(*) FROM topology_files WHERE error_msg = '' AND content_hash != ''`).Scan(&n)
 	return n, err
 }
+
+// stopping reports whether Stop has begun: a resync that returned in this state
+// may have been aborted mid-walk, which it reports as success.
+func (idx *Indexer) stopping() bool {
+	select {
+	case <-idx.done:
+		return true
+	default:
+		return false
+	}
+}

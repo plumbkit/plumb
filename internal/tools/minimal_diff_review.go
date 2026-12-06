@@ -134,7 +134,10 @@ func (t *MinimalDiffReview) Execute(ctx context.Context, raw json.RawMessage) (s
 		}
 		resolvedFiles[i] = resolved
 	}
-	repoRoot, gitErr := findGitRoot(ws)
+	repoRoot, gitErr := reviewRepoRoot(ws, resolvedFiles)
+	if mixed, ok := errors.AsType[reviewMixedTreesError](gitErr); ok {
+		return "", badArgument(mixed)
+	}
 	if gitErr != nil {
 		return notAGitRepoMessage(), nil
 	}

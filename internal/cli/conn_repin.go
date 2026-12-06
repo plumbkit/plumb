@@ -367,6 +367,10 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 					info.Health = ""
 					info.HealthMessage = ""
 				})
+				// A second caller declaring the same root now relies on it too, so
+				// the pin is no longer one agent's own: a later forced move by its
+				// first owner would otherwise count as displacing nobody.
+				s.pinContest.share(mcp.LogicalAgentFromCtx(ctx))
 			}
 			return
 		}
@@ -380,7 +384,15 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// otherwise wipe the mark the displacement just earned. The "is this a
 		// displacement at all?" question lives inside the helper, on the view it is
 		// judging.
-		justContested := s.recordForcedDisplacement(v, prev, root, force)
+		by := mcp.LogicalAgentFromCtx(ctx)
+		justContested := s.recordForcedDisplacement(v, prev, root, by, force)
+		if root == prev {
+			// Only the language changed: the pin stays where another caller may
+			// have set it, so this is a join, not a claim.
+			s.pinContest.share(by)
+		} else {
+			s.claimConnectionPin(origin, by)
+		}
 		s.logLanguageOverrideBreadcrumb(v, prev, root, language, langForced)
 		// The pinned LS reference (if any) for the workspace we are leaving;
 		// released at the end once the new root is acquired, so the pool can reclaim

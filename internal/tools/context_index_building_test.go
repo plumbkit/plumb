@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +127,30 @@ func TestTopology_AFailedFirstPassIsNotRecordedBuilt(t *testing.T) {
 	}
 }
 
+// TestTopology_AStoppedFirstPassIsNotRecordedBuilt: closing a store mid first
+// pass aborts the resync walk, which reports success. That must not persist the
+// built marker, or the reopened half-built index would read as complete and
+// carry no incomplete notice (#733 review).
+func TestTopology_AStoppedFirstPassIsNotRecordedBuilt(t *testing.T) {
+	root := copyShopFixture(t)
+	store := openPausedStore(t, root)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openPausedStore(t, root)
+	if h := reopened.Health(); h.Built {
+		t.Fatalf("a first pass cut short by Close is recorded as built: %+v", h)
+	}
+	tool := NewTopologyAffected(func() *topology.Store { return reopened })
+	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
+	if err != nil {
+		out = err.Error()
+	}
+	if !strings.Contains(out, "⚠ INCOMPLETE INDEX") {
+		t.Errorf("the reopened half-built index answers unlabelled:\n%s", out)
+	}
+}
+
 // TestContextForTask_DoesNotLabelAReopenedCompleteIndex is the positive control:
 // a complete index the daemon reopens runs its startup pass too, and while that
 // pass runs nothing in memory has seen a pass finish (LastSync is zero). The pack
@@ -186,4 +211,30 @@ func containsPrefix(list []string, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// TestTopologyAffected_LabelsAnAnswerFromAFirstBuild is PLAN-567's finding: on a
+// fresh worktree topology_affected answered "(none found)" from an index that
+// held a sliver of the tree, with nothing to say so. The answer now leads with
+// the incomplete-index notice.
+func TestTopologyAffected_LabelsAnAnswerFromAFirstBuild(t *testing.T) {
+	root := copyShopFixture(t)
+	store := openPausedStore(t, root)
+	if h := store.Health(); h.Built || h.Failing {
+		t.Fatalf("control: a first pass must be neither built nor failing, got %+v", h)
+	}
+	tool := NewTopologyAffected(func() *topology.Store { return store })
+	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
+	if err != nil {
+		out = err.Error()
+	}
+	if !strings.HasPrefix(out, "⚠ INCOMPLETE INDEX — ") {
+		t.Fatalf("an answer from a half-built index does not lead with the incomplete notice:\n%s", out)
+	}
+
+	// The error path carries it too: a "not in the index" from a half-built
+	// index is the absence answer that most needs it.
+	if err := withIndexHealthErr(store, errors.New("symbol not found in the index")); !strings.Contains(err.Error(), "⚠ INCOMPLETE INDEX") {
+		t.Errorf("an error from a half-built index lacks the incomplete notice: %v", err)
+	}
 }
