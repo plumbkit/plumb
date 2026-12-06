@@ -17,13 +17,15 @@ import (
 // session declares itself on its own unshared connection, makes `reads` read_file
 // calls, `failed` edit_file calls that error, then one that succeeds
 // secondsToEdit after its first call. The first `follow` sessions also call
-// context_for_task naming the file the hint named.
+// context_for_task naming the file the hint named. A stale session also read a
+// file eight days ago, before the report's seven-day window opens.
 type outcomeArm struct {
 	sessions      int
 	follow        int
 	reads         int
 	secondsToEdit int
 	failed        int
+	stale         bool
 }
 
 // seedOutcomeArm records one arm into both real stores: a composed hint per
@@ -46,6 +48,9 @@ func seedOutcomeArm(t *testing.T, ledger *contexthints.Store, sdb *stats.DB, pre
 			if err := sdb.Record(stats.Call{SessionID: conn, Workspace: "/w", Tool: tool, InputJSON: in, Success: ok, CalledAt: at}); err != nil {
 				t.Fatalf("record call: %v", err)
 			}
+		}
+		if a.stale {
+			call("read_file", `{"path":"old.go"}`, true, time.Now().Add(-8*24*time.Hour))
 		}
 		call("session_start", `{"detail":"brief","session_id":"`+sid+`"}`, true, first)
 		for r := range a.reads {
@@ -125,7 +130,8 @@ func TestHooksUptake_OutcomeVerdictOverBothStores(t *testing.T) {
 }
 
 // The measures themselves, pinned through the whole path: ledger arm split,
-// stats attribution, and the three folds.
+// stats attribution, and the three folds. The hint arm's sessions each made a call
+// before the window opened; none of it may reach a measure.
 func TestHooksUptake_OutcomeMeasuresPerArm(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
@@ -138,7 +144,7 @@ func TestHooksUptake_OutcomeMeasuresPerArm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open stats: %v", err)
 	}
-	seedOutcomeArm(t, ledger, sdb, "hint", contexthints.OutcomeEmitted, outcomeArm{sessions: 4, follow: 1, reads: 2, secondsToEdit: 30}, base)
+	seedOutcomeArm(t, ledger, sdb, "hint", contexthints.OutcomeEmitted, outcomeArm{sessions: 4, follow: 1, reads: 2, secondsToEdit: 30, stale: true}, base)
 	seedOutcomeArm(t, ledger, sdb, "held", contexthints.OutcomeWithheld, outcomeArm{sessions: 3, reads: 5, secondsToEdit: 90, failed: 2}, base.Add(5*time.Minute))
 	ledger.Close()
 	sdb.Close()

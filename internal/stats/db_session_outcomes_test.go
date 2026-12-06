@@ -98,6 +98,7 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	// tie: a read and an edit in the same millisecond order by their row ids.
 	declare("c-tie", "tie", 0)
 	rec("c-tie", "", "read_file", `{}`, true, 5*s)
+	rec("c-tie", "", "read_file", `{}`, true, 5*s)
 	rec("c-tie", "", "edit_file", `{}`, true, 5*s)
 	rec("c-tie", "", "read_file", `{}`, true, 5*s) // recorded after the edit: not before it
 
@@ -108,6 +109,15 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	declare("c-famheld", "famheld/sub", 1*s)
 	rec("c-famheld", "famheld/sub", "read_file", `{}`, true, 2*s)
 	rec("c-famheld", "", "edit_file", `{}`, true, 3*s)
+	// undeclared and garbage: a session_start that named no one, or whose input is
+	// not JSON, may be somebody unannounced holding the connection too, so neither
+	// connection is held and neither conversation is measured.
+	declare("c-undeclared", "undeclared", 0)
+	rec("c-undeclared", "", "session_start", `{"detail":"brief"}`, true, 1*s)
+	rec("c-undeclared", "", "edit_file", `{}`, true, 5*s)
+	declare("c-garbage", "garbage", 0)
+	rec("c-garbage", "", "session_start", `not json`, true, 1*s)
+	rec("c-garbage", "", "edit_file", `{}`, true, 5*s)
 	// contested: a connection two conversations declared; its unstamped calls are
 	// neither's, so neither is measured.
 	declare("c-contested", "contested-1", 0)
@@ -125,7 +135,7 @@ func sameOutcome(a, b SessionOutcome) bool {
 
 func TestSessionOutcomes(t *testing.T) {
 	db, t0, from := outcomesFixture(t)
-	convs := []string{"plain", "preview", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "famheld", "contested-1", "absent"}
+	convs := []string{"plain", "preview", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "famheld", "contested-1", "undeclared", "garbage", "absent"}
 	got, err := db.SessionOutcomes(convs, from)
 	if err != nil {
 		t.Fatalf("SessionOutcomes: %v", err)
@@ -161,7 +171,7 @@ func TestSessionOutcomes(t *testing.T) {
 			FirstCall: at(-30 * time.Minute), FirstEdit: at(-29 * time.Minute), ReadsBeforeEdit: 1, EditAttempts: 1,
 		}},
 		{"a tie in time orders by row id", "tie", SessionOutcome{
-			FirstCall: at(0), FirstEdit: at(5 * s), ReadsBeforeEdit: 1, EditAttempts: 1,
+			FirstCall: at(0), FirstEdit: at(5 * s), ReadsBeforeEdit: 2, EditAttempts: 1,
 		}},
 		{"a subagent's stamped call on a held connection counts once", "famheld", SessionOutcome{
 			FirstCall: at(0), FirstEdit: at(3 * s), ReadsBeforeEdit: 1, EditAttempts: 1,
@@ -172,15 +182,17 @@ func TestSessionOutcomes(t *testing.T) {
 		}
 	}
 	// No attributable call is no entry, never a zero one: "absent" made no call at
-	// all, and "contested-1" shared its connection with a second declared
-	// conversation, whose unstamped calls plumb cannot tell apart.
-	for _, conv := range []string{"absent", "contested-1"} {
+	// all, "contested-1" shared its connection with a second declared conversation,
+	// and "undeclared" and "garbage" held connections somebody unannounced may have
+	// shared; plumb cannot tell their unstamped calls apart.
+	absent := []string{"absent", "contested-1", "undeclared", "garbage"}
+	for _, conv := range absent {
 		if o, ok := got[conv]; ok {
 			t.Errorf("%s has no attributable call but an entry: %+v", conv, o)
 		}
 	}
-	if len(got) != len(convs)-2 {
-		t.Errorf("got %d conversations, want %d (every one but the two absent)", len(got), len(convs)-2)
+	if len(got) != len(convs)-len(absent) {
+		t.Errorf("got %d conversations, want %d (every one but the absent)", len(got), len(convs)-len(absent))
 	}
 }
 
@@ -238,7 +250,7 @@ var scanOfCalls = regexp.MustCompile(`^SCAN (tool_calls|tc|sd|sk)\b`)
 // planner then walks idx_tc_session whole, to get its DISTINCT for free), and
 // dropping the unary plus on `sd.tool` (it then probes every session_start by
 // idx_tc_tool_dur for each connection, instead of the connection's own rows). A
-// `convs` left unmaterialised shows as the loss of its automatic index.
+// `convs` or `starts` left unmaterialised shows as the loss of its automatic index.
 func TestSessionOutcomes_QueryPlanIsKeyed(t *testing.T) {
 	db, _, from := outcomesFixture(t)
 	rows, err := db.db.Query("EXPLAIN QUERY PLAN "+sessionOutcomesSQL, `["a"]`, from.UnixMilli(), `["read_file"]`, `["edit_file"]`, `["find_replace"]`)
@@ -262,8 +274,10 @@ func TestSessionOutcomes_QueryPlanIsKeyed(t *testing.T) {
 		}
 	}
 	// The conversation ids are matched through an automatic index on the
-	// materialised `convs`; unmaterialised, json_each is rescanned for every call.
-	for _, want := range []string{"idx_tc_called_at (called_at>?)", "idx_tc_session (session_id=?)", "AUTOMATIC COVERING INDEX (conv=?)"} {
+	// materialised `convs` (unmaterialised, json_each is rescanned for every call),
+	// and declared_by probes the materialised `starts` by connection through
+	// another (unmaterialised, it evaluates `starts` twice).
+	for _, want := range []string{"idx_tc_called_at (called_at>?)", "idx_tc_session (session_id=?)", "AUTOMATIC COVERING INDEX (conv=?)", "st USING AUTOMATIC COVERING INDEX (session_id=?)"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the plan never searches by %s:\n%s", want, all)
 		}

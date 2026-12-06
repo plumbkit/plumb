@@ -82,9 +82,11 @@ type SessionOutcome struct {
 // attributable calls), not a query per conversation. Four spellings are
 // load-bearing and none of them changes a result, so none would be noticed:
 //
-//   - convs, starts and win are MATERIALIZED. Left to be inlined, json_each is
-//     rescanned for every call row, and `starts` is planned a second time where
-//     it is joined to itself.
+//   - convs and starts are MATERIALIZED. Inlined, json_each is rescanned for
+//     every call row, and `starts`, which declared_by joins to itself, is
+//     evaluated twice and each time probed per connection: five times slower
+//     over 120k calls. The other CTEs are used once; measured, a hint on them
+//     changes nothing.
 //   - win says INDEXED BY idx_tc_called_at. Unaided, the planner walks all of
 //     idx_tc_session to get its DISTINCT without a sort, and so reads the whole
 //     table for a window of it.
@@ -94,10 +96,10 @@ type SessionOutcome struct {
 //     the called_at range; they cannot search by it.
 const sessionOutcomesSQL = `
 WITH convs AS MATERIALIZED (SELECT value AS conv FROM json_each(?1)),
-reads_t AS MATERIALIZED (SELECT value AS tool FROM json_each(?3)),
-edits_t AS MATERIALIZED (SELECT value AS tool FROM json_each(?4)),
-previews_t AS MATERIALIZED (SELECT value AS tool FROM json_each(?5)),
-win AS MATERIALIZED (
+reads_t AS (SELECT value AS tool FROM json_each(?3)),
+edits_t AS (SELECT value AS tool FROM json_each(?4)),
+previews_t AS (SELECT value AS tool FROM json_each(?5)),
+win AS (
   SELECT DISTINCT session_id FROM tool_calls INDEXED BY idx_tc_called_at
    WHERE called_at >= ?2 AND logical_agent = ''
 ),
