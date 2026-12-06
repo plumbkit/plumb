@@ -130,7 +130,7 @@ func singleUseFindings(ctx context.Context, added []addedSymbol, deps Deps, opts
 			File:       s.File,
 			Line:       s.Line,
 			Rationale:  fmt.Sprintf("%s appears to have a single call site — it may not need to be a separate %s", s.Name, s.Kind),
-			Evidence:   fmt.Sprintf("topology found one call site: %s:%d (cross-file edges are included only for admitted subjects; dynamic dispatch is not counted — confirm with find_references before acting)", site.Path, site.Line),
+			Evidence:   fmt.Sprintf("topology found one call site, in %s: %s:%d (cross-file edges are included only for admitted subjects; dynamic dispatch is not counted — confirm with find_references before acting)", site.Name, site.Path, site.Line),
 		}
 		if opts.IncludeSuggestions {
 			f.Alternative = fmt.Sprintf("if %s truly has one caller, consider inlining its body there; keep it if you expect reuse or it aids readability", s.Name)

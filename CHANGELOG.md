@@ -42,6 +42,12 @@
 
 ### Fixed
 
+- **`minimal_diff_review` no longer calls a helper used several times a single-use
+  abstraction.** The call graph has one edge per calling function, so a helper
+  called six times from one test read as "one call site", with advice to inline
+  it, and the line it named was the caller's declaration. A single caller is
+  now refined to its recorded calls: several calls mean no finding, and one
+  call is reported at its own line, with the caller named.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.

@@ -418,7 +418,8 @@ func (t *MinimalDiffReview) callerCountAt(ctx context.Context, name, path, kind 
 	callers := callableNodes(res.DependedOnBy.Nodes)
 	count := len(callers)
 	if count == 1 {
-		return 1, nodeToSymbolRef(callers[0]), true
+		n, site := singleCallerSites(ctx, store, callers[0], name)
+		return n, site, true
 	}
 	return count, minchange.SymbolRef{}, true
 }
