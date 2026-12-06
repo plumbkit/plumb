@@ -183,6 +183,22 @@
 
 ### Changed
 
+- **A worktree inside a trusted project inherits its git tiers.** A
+  workspace whose own `.plumb/config.toml` does not grant a `[git]` tier now
+  takes it from the nearest trusted project config above it, or from a trusted
+  checkout of its own repository. Pinned at a worktree checked out inside a
+  trusted superproject, a push that was refused ("network operations
+  disabled") is allowed, as it already was pinned at the superproject. Only the
+  nearest config above counts, and the tier set (`allow_*` and
+  `protected_branches`) is inherited whole: a workspace whose own trusted
+  config sets any tier keeps its own set. A grant now also reaches every
+  linked worktree of the trusted repository, on any branch, and `plumb trust`
+  says so. An untrusted project config may now **narrow** `[git]`
+  (`allow_* = false`, extra `protected_branches`) but still never opens a tier.
+  `session_start` and `plumb config show` name where inherited tiers came from.
+  A project config is now read only as a regular file of at most 1 MiB
+  (PLAN-575).
+
 - Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
 - The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
 - Skill changes:

@@ -42,7 +42,7 @@ func (t *Git) policySourceNote(ctx context.Context, repo string) string {
 	if err != nil || targetRoot == wsRoot || t.deps.checkBoundary(ctx, targetRoot) != nil {
 		return ""
 	}
-	return fmt.Sprintf(". The [git] policy in force is the pinned workspace's (%s: global config plus its .plumb/config.toml); "+
+	return fmt.Sprintf(". The [git] policy in force is the pinned workspace's (%s: the global config, its .plumb/config.toml, and any [git] tiers it inherits from a trusted project above it); "+
 		"`repo` chooses where git runs (%s), not which policy applies. To use that repository's own project policy, "+
 		"pin it with session_start({workspace: %q}); add force: true if this connection already holds another explicit pin, "+
 		"and note that the workspace boundary moves with the pin", ws, targetRoot, targetRoot)

@@ -238,3 +238,42 @@ func TestTrustDisclosure_DescribesOnlyLiveCommandsKeys(t *testing.T) {
 		t.Errorf("`plumb trust --help` lists [commands] without naming require_sandbox:\n%s", trustCmd.Long)
 	}
 }
+
+// An inherited tier and an untrusted narrowing are attributed to where they
+// really came from, not to the global config (PR #740 review SF3). An
+// environment override is applied last, so it keeps the env label.
+func TestPolicySourceFor_NamesInheritedAndNarrowedGitTiers(t *testing.T) {
+	st := config.ProjectPolicyStatus{
+		Spec:        config.ProjectPolicySpec{{Key: "git.allow_push", Value: true}, {Key: "git.allow_destructive", Value: false}},
+		GitFrom:     "/repo/super",
+		GitNarrowed: []string{"git.allow_destructive"},
+	}
+	for _, c := range []struct{ key, base, want string }{
+		{"git.allow_writes", "global config", "inherited from /repo/super"},
+		{"git.allow_push", "global config", "inherited from /repo/super — project asked, UNTRUSTED"},
+		{"git.allow_destructive", "global config", "project config (narrowed; a narrowing needs no trust)"},
+		{"git.allow_writes", "env (PLUMB_GIT_ALLOW_WRITES=0)", "env (PLUMB_GIT_ALLOW_WRITES=0)"},
+		{"git.commit_trailer", "default", "default"}, // not a tier: never inherited
+	} {
+		if got := policySourceFor(st, c.key, c.base); got != c.want {
+			t.Errorf("%s from %q: source = %q, want %q", c.key, c.base, got, c.want)
+		}
+	}
+}
+
+// A [git] tier grant reaches every workspace inside the checkout and every
+// linked worktree of the repository, so `plumb trust` says so before the user
+// answers (PR #740 review SF4). A grant without a tier key says nothing.
+func TestTrustDisclosure_SaysHowFarAGitTierGrantReaches(t *testing.T) {
+	tier := config.ProjectPolicySpec{{Key: "git.allow_push", Value: true}}
+	out := captureStdout(t, func() { printTrustedPolicy("/w", tier, config.Defaults()) })
+	for _, want := range []string{"beyond this checkout", "every workspace inside", "every linked worktree"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in the disclosure:\n%s", want, out)
+		}
+	}
+	other := config.ProjectPolicySpec{{Key: "git.commit_trailer", Value: true}}
+	if out := captureStdout(t, func() { printTrustedPolicy("/w", other, config.Defaults()) }); strings.Contains(out, "beyond this checkout") {
+		t.Errorf("a grant with no tier key must not claim a reach:\n%s", out)
+	}
+}

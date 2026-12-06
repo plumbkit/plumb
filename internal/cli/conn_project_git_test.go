@@ -231,8 +231,11 @@ func TestApplyProjectConfig_UntrustedGitStaysGlobal(t *testing.T) {
 	}
 	s := projectGitSessionWithBase(t, ws, base)
 
+	// The one restriction applies: a narrowing grants nothing, so it needs no
+	// trust (PLAN-575). The grants, the trailer flip and the shortened
+	// protected-branch list do not.
 	wantBase := tools.GitPolicy{
-		AllowWrites:       true,
+		AllowWrites:       false,
 		AllowDestructive:  false,
 		AllowPush:         false,
 		ProtectedBranches: []string{"main", "release"},

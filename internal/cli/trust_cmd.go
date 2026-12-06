@@ -291,6 +291,25 @@ func printTrustedPolicy(root string, spec config.ProjectPolicySpec, base config.
 		fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 	printPolicyWarnings(spec, base)
+	printGitReach(root, spec)
+}
+
+// printGitReach says how far a [git] tier grant reaches, because it is further
+// than this checkout (config/git_inherit.go): every workspace inside it that
+// sets no tier of its own, and every linked worktree of this repository,
+// inherit its tier set. Consent to a grant has to include where it applies.
+func printGitReach(root string, spec config.ProjectPolicySpec) {
+	for _, e := range spec {
+		switch e.Key {
+		case "git.allow_writes", "git.allow_destructive", "git.allow_push", "git.protected_branches":
+			fmt.Printf("\n%s\n", tui.WarnStyle.Render("!! These [git] tiers also apply beyond this checkout:"))
+			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+				"to every workspace inside "+render.ContractPath(root)+" whose own config sets no [git] tier, nested repositories included,"))
+			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+				"and to every linked worktree of this repository, wherever it is checked out and on any branch."))
+			return
+		}
+	}
 }
 
 // printPolicyWarnings prints the warned keys as a block of their own. Only a key

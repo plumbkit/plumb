@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -152,12 +153,20 @@ func TestTrust_LinkedWorktreeWithChangedConfigIsNotTrusted(t *testing.T) {
 	if !st.NeedsTrust() {
 		t.Error("the changed worktree config is not reported as needing trust")
 	}
-	merged, err := LoadProject(Defaults(), wt)
+	merged, pst, err := LoadProjectWithPolicy(Defaults(), wt)
 	if err != nil {
 		t.Fatalf("LoadProject: %v", err)
 	}
-	if merged.Git.AllowDestructive || merged.Git.AllowPush {
+	// The branch's widening is refused: no destructive tier, and its emptied
+	// protected_branches removes nothing.
+	if merged.Git.AllowDestructive || !reflect.DeepEqual(merged.Git.ProtectedBranches, []string{"main", "master"}) {
 		t.Errorf("the changed worktree config was applied: %+v", merged.Git)
+	}
+	// Push is the main checkout's TRUSTED grant, inherited as the nearest
+	// project above the worktree (PLAN-575). It is not the branch's request:
+	// GitFrom names the checkout that granted it.
+	if !merged.Git.AllowPush || pst.GitFrom != canonRoot(main) {
+		t.Errorf("push = %v from %q; want the main checkout's grant, from %q", merged.Git.AllowPush, pst.GitFrom, main)
 	}
 	// The main checkout's own grant is untouched by the worktree's change.
 	if !policyTrusted(t, s, main) {
