@@ -233,6 +233,10 @@ succeeded since. The topology tools are answering from the last good snapshot,
 which may be missing recent changes, so an empty result is not evidence of
 absence. `topology_status` shows the last error and the last good sync.
 
+`⚠ INCOMPLETE INDEX` is the other case: the index's first full pass over the
+workspace (a fresh clone or worktree) has not finished, so answers cover only
+the files indexed so far. Call again once `topology_status` reports idle.
+
 1. **Wait first.** The indexer retries on its own with a full resync, backing off
    from 30 seconds to 30 minutes, and a successful resync clears the flag.
 2. **If it persists, restart gracefully.** Run `plumb stop`. It sends SIGTERM

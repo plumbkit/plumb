@@ -45,11 +45,13 @@
 - **Topology answers say when the index is still on its first build.** On a
   fresh worktree, `topology_affected` answered "likely affected tests: (none
   found)" for changed production files while the index held only part of the
-  tree, and nothing said the answer was partial. Every topology tool that
-  carries the stale-index notice (`topology_affected`, `topology_explore`,
-  `topology_impact` and the others) now also leads with `⚠ INCOMPLETE INDEX`
-  while the first full pass is running, so an absence is not read as fact.
-  `context_for_task` already said this in its own words and is unchanged.
+  tree, and nothing said the answer was partial. `topology_affected`,
+  `topology_explore`, `topology_impact`, `topology_search`, `topology_routes`
+  and `structural_query` now lead with `⚠ INCOMPLETE INDEX` while the first
+  full pass is running, so an absence is not read as fact. `context_for_task`
+  keeps its own wording for a pack. Its seed-resolution error now carries the
+  same notice. The LSP tools' index fallbacks still carry only the stale
+  notice.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.

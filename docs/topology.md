@@ -157,7 +157,9 @@ pipeline has four parts:
    every answer from `topology_search`, `topology_explore`, `topology_impact`,
    `topology_affected`, `topology_routes` and `structural_query` leads with a
    `⚠ STALE INDEX` notice: it is served from the last good snapshot, so an
-   absence in it is not evidence of absence. The same notice rides on the LSP
+   absence in it is not evidence of absence. While the index's first full pass
+   is still running, the same six tools lead with `⚠ INCOMPLETE INDEX` instead:
+   the answer covers only the part of the tree indexed so far. The same stale notice rides on the LSP
    tools' own fallbacks — `workspace_symbols`, `read_symbol`, `get_definition`,
    `call_hierarchy`, `file_outline`, and the index-supplemented "fill" results —
    because those answer from the same snapshot whenever the language server

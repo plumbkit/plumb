@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -203,7 +204,13 @@ func TestTopologyAffected_LabelsAnAnswerFromAFirstBuild(t *testing.T) {
 	if err != nil {
 		out = err.Error()
 	}
-	if !strings.HasPrefix(out, incompleteIndexMarker) {
+	if !strings.HasPrefix(out, "⚠ INCOMPLETE INDEX — ") {
 		t.Fatalf("an answer from a half-built index does not lead with the incomplete notice:\n%s", out)
+	}
+
+	// The error path carries it too: a "not in the index" from a half-built
+	// index is the absence answer that most needs it.
+	if err := withIndexHealthErr(store, errors.New("symbol not found in the index")); !strings.Contains(err.Error(), "⚠ INCOMPLETE INDEX") {
+		t.Errorf("an error from a half-built index lacks the incomplete notice: %v", err)
 	}
 }
