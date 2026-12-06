@@ -64,6 +64,14 @@
 
   The check runs in the daemon, so it applies to every client that declares an
   agent identity.
+- **A linked worktree caught mid-`git worktree add` is no longer reported.**
+  git writes a new worktree's admin `gitdir`, then its `.git`, then
+  `commondir`. A watcher that saw the directory arrive between the last two
+  could not verify it yet, so it reported the directory's contents. The
+  worktree's `.git` leaked as an event, which was the intermittent macOS
+  failure of `TestWatcher_GitWorktreeAddAndRemoveAreQuiet`. A `.git` met while
+  reporting an arrived directory is now judged as a `.git` event is, and a
+  worktree it identifies is not reported.
 - A `context_for_task` pack no longer claims `N listed here` for a seed's callers when the byte budget cut the related list. The census line now reads `N in the index, M found by the walk`, and the omission footer still counts what didn't fit. When the budget is tight, gap candidates (unconfirmed names) are dropped before the affected tests, not after.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.
