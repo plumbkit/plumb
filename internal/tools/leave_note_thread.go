@@ -236,3 +236,50 @@ func (t *LeaveNote) selfMatcher(ctx context.Context) func(id, name string) bool 
 		return selfName != "" && name == selfName
 	}
 }
+
+// threadPeerNamed is the identity a thread the caller is in records for the one
+// participant answering to name, or "" when there is none, or several. An
+// explicit `to` in a thread then binds to the participant the caller has been
+// talking to — wherever it is pinned now — rather than to whichever live session
+// holds that name: names are reusable, and a reply bound to the name's current
+// holder would hand the thread to a stranger.
+func (t *LeaveNote) threadPeerNamed(ctx context.Context, convID, name string) string {
+	participant, others := t.threadParticipants(ctx, convID)
+	if !participant {
+		return ""
+	}
+	id := ""
+	for _, o := range others {
+		if o.name != name {
+			continue
+		}
+		if id != "" || o.id == "" {
+			return ""
+		}
+		id = o.id
+	}
+	return id
+}
+
+// priorElsewhere is what the store a reply is NOT written to knows of its
+// thread: a conversation that began in this workspace's own collab.db — before
+// mail followed the agent, or with a "next" note — continues in the daemon-level
+// store on its first bound reply, and the reverse holds for a "next" reply. Zero
+// for a note that opens a thread, or when the other store does not exist.
+func (t *LeaveNote) priorElsewhere(ctx context.Context, target *collab.Store, in collab.NoteInput, now time.Time) collab.ThreadPrior {
+	if in.ConversationID == "" || target == nil {
+		return collab.ThreadPrior{}
+	}
+	other := t.globalIfExists()
+	if target.IsGlobal() {
+		other = t.deps.storeIfExists(ctx)
+	}
+	if other == nil || other == target {
+		return collab.ThreadPrior{}
+	}
+	prior, err := other.ThreadPrior(ctx, in, now)
+	if err != nil {
+		return collab.ThreadPrior{}
+	}
+	return prior
+}

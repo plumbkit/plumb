@@ -253,7 +253,16 @@ func (s *Store) PutNote(ctx context.Context, in NoteInput, now time.Time) (strin
 	// Membership is checked only when THREADING onto an exchange the caller named.
 	// A freshly minted conversation has no rows to be a member of, and demanding
 	// membership of one would refuse every opening note.
-	g := guardSet{threading: threading, addressee: adm.needAddressee, capped: in.MaxExchanges > 0}
+	// An author already proven a member in the other store, where the thread
+	// began, needs no membership here, where it may hold no row yet — by
+	// identity when the note's admission rests on the thread.
+	provenElsewhere := in.Prior.AuthorIdentity || (in.Prior.AuthorMember && !adm.byThread)
+	g := guardSet{
+		threading: threading && !provenElsewhere,
+		addressee: adm.needAddressee,
+		byThread:  adm.byThread,
+		capped:    in.MaxExchanges > 0,
+	}
 	conds, guardArgs := s.noteGuards(conv, in, addrID, now, g)
 	stmt := insertNote
 	if len(conds) > 0 {

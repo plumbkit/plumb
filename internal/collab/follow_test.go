@@ -159,3 +159,89 @@ func TestFollow_AThreadIsVisibleToItsParticipantsByIdentityOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestFollow_AThreadAdmissionNeedsTheAuthorByIdentity: when a bound note is
+// admitted across a project boundary only because it answers a thread, BOTH ends
+// must be in that thread by identity. A session that merely answers to a name an
+// unbound row once named must not ride that thread into another project.
+func TestFollow_AThreadAdmissionNeedsTheAuthorByIdentity(t *testing.T) {
+	repo := scopeRepo(t, t.TempDir())
+	other := scopeRepo(t, t.TempDir())
+	g := openScopeGlobal(t)
+	ctx, now := context.Background(), time.Now()
+	// alice wrote to "bob" by name only: bob was not live, so the row is unbound.
+	conv, err := g.PutNote(ctx, NoteInput{
+		AuthorSession: "alice", AuthorID: "sess-alice", Body: "to bob, by name", Addressee: "bob",
+		TTL: time.Hour, OriginWorkspace: repo, TargetWorkspace: other,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := NoteInput{
+		AuthorSession: "bob", AuthorID: "sess-whoever-is-called-bob", Body: "riding the thread", Addressee: "alice",
+		AddresseeID: "sess-alice", ConversationID: conv, TTL: time.Hour, OriginWorkspace: other, TargetWorkspace: repo,
+	}
+	if _, err := g.PutNote(ctx, reply, now); !errors.Is(err, ErrNotAParticipant) {
+		t.Fatalf("a name-only author admitted by thread across projects = %v, want ErrNotAParticipant", err)
+	}
+	// Membership proven only by name in the other store does not stand in for it.
+	local, _ := openTestStore(t)
+	localConv, err := local.PutNote(ctx, NoteInput{
+		AuthorSession: "alice", AuthorID: "sess-alice", Body: "x", Addressee: "bob", TTL: time.Hour,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := reply
+	probe.ConversationID = localConv
+	prior, err := local.ThreadPrior(ctx, probe, now)
+	if err != nil || !prior.AuthorMember || prior.AuthorIdentity {
+		t.Fatalf("ThreadPrior = %+v, err %v; want a member by name, not by identity", prior, err)
+	}
+	reply.Prior = prior
+	if _, err := g.PutNote(ctx, reply, now); !errors.Is(err, ErrNotAParticipant) {
+		t.Fatalf("a name-only prior admitted by thread across projects = %v, want ErrNotAParticipant", err)
+	}
+	reply.Prior = ThreadPrior{}
+	// Positive control: the same reply from an identity the thread records.
+	reply.AuthorID, reply.Body = "sess-alice-heir", "from a provable heir"
+	reply.AuthorInheritedIDs = []string{"sess-alice"}
+	reply.AddresseeID, reply.Addressee = "sess-alice", "alice"
+	if _, err := g.PutNote(ctx, reply, now); err != nil {
+		t.Fatalf("control: an author in the thread by identity was refused: %v", err)
+	}
+}
+
+// TestFollow_AnUnplacedBoundNoteIsAdmittedOnlyByItsThread: a bound note with no
+// target workspace — a recipient nobody could place — is never treated as same
+// project. It needs a thread its addressee is in.
+func TestFollow_AnUnplacedBoundNoteIsAdmittedOnlyByItsThread(t *testing.T) {
+	repo := scopeRepo(t, t.TempDir())
+	g := openScopeGlobal(t)
+	ctx, now := context.Background(), time.Now()
+	unplaced := NoteInput{
+		AuthorSession: "bob", AuthorID: "sess-bob", Body: "to wherever alice is", Addressee: "alice",
+		AddresseeID: "sess-alice", TTL: time.Hour, OriginWorkspace: repo,
+	}
+	if _, err := g.PutNote(ctx, unplaced, now); !errors.Is(err, ErrNotAdmitted) {
+		t.Fatalf("an unplaced bound note outside a thread = %v, want ErrNotAdmitted", err)
+	}
+	unbound := unplaced
+	unbound.AddresseeID = ""
+	if _, err := g.PutNote(ctx, unbound, now); err == nil {
+		t.Fatal("an unbound daemon-level note with no target workspace was accepted")
+	}
+	conv, err := putBound(t, g, repo, repo, "", false, now) // bob -> alice, so alice is in it
+	if err != nil {
+		t.Fatal(err)
+	}
+	unplaced.ConversationID = conv
+	if _, err := g.PutNote(ctx, unplaced, now); err != nil {
+		t.Fatalf("an unplaced reply to a participant of its thread was refused: %v", err)
+	}
+	stranger := unplaced
+	stranger.AddresseeID, stranger.Addressee = "sess-dan", "dan"
+	if _, err := g.PutNote(ctx, stranger, now); !errors.Is(err, ErrNotAdmitted) {
+		t.Fatalf("an unplaced reply to a non-participant = %v, want ErrNotAdmitted", err)
+	}
+}

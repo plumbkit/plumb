@@ -35,7 +35,7 @@ func putExpired(t *testing.T, s *collab.Store, from, to, body, conv string) stri
 // refuses the losers with its own guidance instead of erroring at them.
 func TestLeaveNote_BudgetHoldsUnderConcurrentReplies(t *testing.T) {
 	const limit, repliers = 8, 24
-	deps, local, _ := chatTestDeps(t, CollabPolicy{Mailbox: true, MaxExchanges: limit}, "alice")
+	deps, local, global := chatTestDeps(t, CollabPolicy{Mailbox: true, MaxExchanges: limit}, "alice")
 	tool := NewLeaveNote(deps)
 
 	conv := put(t, local, "bob", "alice", "opening question", "", "", "")
@@ -74,11 +74,17 @@ func TestLeaveNote_BudgetHoldsUnderConcurrentReplies(t *testing.T) {
 		t.Fatalf("%d concurrent replies errored (first: %v) — a spent budget is a refusal to the "+
 			"agent, not a tool failure", len(errs), errs[0])
 	}
+	// One thread, two stores: the opening note is in the workspace's, and the
+	// replies, bound to bob, follow him in the daemon-level one (PLAN-574).
 	n, err := local.ConversationCount(context.Background(), conv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != limit {
+	m, err := global.ConversationCount(context.Background(), conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n += m; n != limit {
 		t.Errorf("conversation holds %d messages, want exactly the %d-message cap", n, limit)
 	}
 	if sent != limit-1 {

@@ -167,6 +167,13 @@ type NoteInput struct {
 	// between two checkouts of one project needs no consent, and the store
 	// verifies that itself.
 	Consented bool
+	// Prior is what the OTHER store knows of this thread, for a conversation
+	// whose earlier notes live there: a thread opened in a workspace's own
+	// collab.db before mail followed the agent, or by a "next" note, continues
+	// in the daemon-level store on its first bound reply (PLAN-574). Filled by the
+	// caller from that store's own answer (Store.ThreadPrior); zero for a thread
+	// that lives in one store.
+	Prior ThreadPrior
 	// MaxExchanges caps how many unexpired notes the conversation may hold.
 	// PutNote enforces it as part of the insert and refuses an over-budget note
 	// with ErrConversationFull; a non-positive value means uncapped. It lives on

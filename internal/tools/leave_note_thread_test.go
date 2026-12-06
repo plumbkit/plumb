@@ -68,8 +68,9 @@ func TestLeaveNote_ReplyToANextNoteWorksAsInstructed(t *testing.T) {
 		t.Fatalf("the reply the tool itself instructed was refused:\n%s", out)
 	}
 
+	// Bound to alice by the thread's record of her identity.
 	pending, err := store.PendingNotes(context.Background(),
-		collab.Claimant{Name: "alice"}, time.Now())
+		collab.Claimant{Name: "alice", ID: "sess-alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +116,9 @@ func TestLeaveNote_InThreadReplySurvivesARename(t *testing.T) {
 		t.Errorf("the caller's former name was reported back to it as a peer:\n%s", out)
 	}
 
+	// Bound to alice by the thread's record of her identity.
 	pending, err := store.PendingNotes(context.Background(),
-		collab.Claimant{Name: "alice"}, time.Now())
+		collab.Claimant{Name: "alice", ID: "sess-alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

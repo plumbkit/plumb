@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,12 +96,17 @@ func (t *LeaveNote) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		return "workspace not yet attached — call session_start first", nil
 	}
 	var threadPeerID string
-	if args.To == "" {
+	switch {
+	case args.To == "":
 		to, peerID, refusal := t.resolveThreadAddressee(ctx, args.ConversationID)
 		if refusal != "" {
 			return refusal, nil
 		}
 		args.To, threadPeerID = to, peerID
+	case args.ConversationID != "":
+		// A reply that names its recipient binds to the identity the thread
+		// records under that name, not to whoever answers to it now.
+		threadPeerID = t.threadPeerNamed(ctx, args.ConversationID, args.To)
 	}
 	target, err := t.resolveTarget(ctx, args.To, ws, args.ConversationID, threadPeerID)
 	if err != nil {
@@ -191,11 +197,17 @@ func (t *LeaveNote) resolveTarget(ctx context.Context, to, ws, convID, threadPee
 		return t.localTarget(ctx)
 	}
 	peer, found := t.placePeer(ctx, to, convID)
+	if threadPeerID != "" && peer.ID != "" && peer.ID != threadPeerID {
+		// The name's live holder is not the participant the reply is bound to, so
+		// where it is pinned says nothing about the recipient: fall back to where
+		// the thread last heard from that name.
+		peer, found = t.placeFromThread(ctx, to, convID)
+	}
 	addresseeID := peer.ID
 	if threadPeerID != "" {
 		addresseeID = threadPeerID
 	}
-	if addresseeID != "" && !t.threadStaysLocal(ctx, convID) {
+	if addresseeID != "" {
 		target, err := t.identityTarget(peer.Workspace, ws, addresseeID, threadPeerID != "")
 		if err != nil || target.store != nil {
 			return target, err
@@ -223,30 +235,36 @@ func (t *LeaveNote) placePeer(ctx context.Context, to, convID string) (PeerSessi
 	if t.deps.ResolvePeer != nil {
 		peer, found = t.deps.ResolvePeer(to)
 	}
-	if !found && convID != "" {
+	if !found {
 		// The peer is not connected, but this thread may remember where it lives.
-		if g := t.globalIfExists(); g != nil {
-			if w, ok := g.ConversationPeerWorkspace(ctx, convID, to); ok {
-				peer.Workspace, found = w, true
-			}
-		}
+		return t.placeFromThread(ctx, to, convID)
 	}
 	return peer, found
 }
 
-// threadStaysLocal reports that a reply belongs in this workspace's own store:
-// its thread already lives there, written before mail followed the agent, and a
-// reply in the daemon-level store could not prove membership of it.
-func (t *LeaveNote) threadStaysLocal(ctx context.Context, convID string) bool {
+// placeFromThread places a peer by the workspace a thread last heard its name
+// from. It names no identity: history proves where a name was, not who holds it.
+// A thread this workspace's own store holds places every name in it HERE: the
+// store is scoped by the directory it lives in, so whoever wrote or was written
+// to there was a session of this workspace.
+func (t *LeaveNote) placeFromThread(ctx context.Context, to, convID string) (PeerSession, bool) {
 	if convID == "" {
-		return false
+		return PeerSession{}, false
 	}
-	local := t.deps.storeIfExists(ctx)
-	if local == nil {
-		return false
+	if g := t.globalIfExists(); g != nil {
+		if w, ok := g.ConversationPeerWorkspace(ctx, convID, to); ok {
+			return PeerSession{Workspace: w}, true
+		}
 	}
-	n, err := local.ConversationCount(ctx, convID)
-	return err == nil && n > 0
+	if local := t.deps.storeIfExists(ctx); local != nil {
+		rows, err := local.Conversation(ctx, convID, time.Now())
+		if err == nil && slices.ContainsFunc(rows, func(r collab.Row) bool {
+			return r.AuthorSession == to || r.Addressee == to
+		}) {
+			return PeerSession{Workspace: t.deps.workspace(ctx)}, true
+		}
+	}
+	return PeerSession{}, false
 }
 
 // identityTarget routes a BOUND note to the daemon-level store, where it is read
@@ -259,22 +277,29 @@ func (t *LeaveNote) threadStaysLocal(ctx context.Context, convID string) bool {
 // failing that only a reply to the participant this thread records may be
 // written — the store checks that the addressee really is in the thread.
 func (t *LeaveNote) identityTarget(peerWS, ws, addresseeID string, threadReply bool) (noteTarget, error) {
-	label := peerWS
-	if label == "" {
-		label = ws
+	// A recipient nobody can place — not live, and unheard-of in the thread — is
+	// in NO known project, never "this one": treating an unknown workspace as the
+	// sender's own would admit a note to anywhere without consent. Such a note is
+	// written with no label and admitted only as a reply to a participant of its
+	// thread, which the store verifies by identity.
+	placed := peerWS != ""
+	if !placed && !threadReply {
+		// A live session pinned nowhere yet: the note keeps the home it had before
+		// mail followed the agent, this workspace's own store, which it reads only
+		// by pinning here. Nothing new is reachable from anywhere else.
+		return noteTarget{addresseeID: addresseeID}, nil
 	}
-	same := sameWorkspace(label, ws)
-	sameProject := same || paths.SameProject(ws, label)
-	consented := !sameProject && t.deps.TargetAllowsCrossProject != nil && t.deps.TargetAllowsCrossProject(label)
+	same, sameProject, consented := t.admissionOf(peerWS, ws)
 	if !sameProject && !consented && !threadReply {
 		return noteTarget{}, &refusalError{notConsentedRefusal}
 	}
 	if t.deps.GlobalStore == nil {
 		// No daemon-level store is wired at all — a harness that never built one,
-		// never the daemon. Between two sessions of ONE workspace the note keeps the
-		// workspace-scoped home it had before mail followed the agent; anywhere else
-		// there is nowhere it could be read, so the send is refused.
-		if !same {
+		// never the daemon. A note to a session of this workspace, or one whose
+		// whereabouts are unknown, keeps the workspace-scoped home it had before mail
+		// followed the agent; anywhere else there is nowhere it could be read, so
+		// the send is refused.
+		if placed && !same {
 			return noteTarget{}, errors.New("leave_note: daemon-level mail store unavailable")
 		}
 		return noteTarget{addresseeID: addresseeID}, nil
@@ -287,8 +312,21 @@ func (t *LeaveNote) identityTarget(peerWS, ws, addresseeID string, threadReply b
 		store: store, identity: true, consented: consented,
 		crossProject: consented, sameProject: sameProject && !same,
 		threadReply:   !sameProject && !consented,
-		peerWorkspace: label, origin: ws, addresseeID: addresseeID,
+		peerWorkspace: peerWS, origin: ws, addresseeID: addresseeID,
 	}, nil
+}
+
+// admissionOf is what admits a bound note to a recipient pinned at peerWS ("" when
+// nobody can place it, which is never this project): one workspace, one
+// project verified on disk, or that project's own cross_project consent.
+func (t *LeaveNote) admissionOf(peerWS, ws string) (same, sameProject, consented bool) {
+	if peerWS == "" {
+		return false, false, false
+	}
+	same = sameWorkspace(peerWS, ws)
+	sameProject = same || paths.SameProject(ws, peerWS)
+	consented = !sameProject && t.deps.TargetAllowsCrossProject != nil && t.deps.TargetAllowsCrossProject(peerWS)
+	return same, sameProject, consented
 }
 
 // notConsentedRefusal explains a send refused for want of the recipient
@@ -386,6 +424,9 @@ func (t *LeaveNote) run(ctx context.Context, target noteTarget, policy CollabPol
 		TargetWorkspace:    target.peerWorkspace,
 		MaxExchanges:       limit,
 	}
+	// A thread that began in the other store continues in this one: one
+	// membership, one budget (PLAN-574).
+	in.Prior = t.priorElsewhere(ctx, target.store, in, now)
 	// The exchange budget is the backstop against two agents answering each other
 	// forever, and the store applies it as part of the insert. Counting here first
 	// and then sending would let two simultaneous replies each pass a check the
@@ -478,9 +519,12 @@ func formatNoteResult(body, to, conv string, ttl time.Duration, redacted bool, t
 			"cross_project = true and will read this.\n", target.peerWorkspace)
 	}
 	if target.threadReply {
-		fmt.Fprintf(&sb, "  thread reply:   the recipient was last pinned to %s, another project; this reply is "+
-			"admitted because it answers a participant of its own thread, and reaches it wherever it is pinned.\n",
-			target.peerWorkspace)
+		where := "somewhere no session can place"
+		if target.peerWorkspace != "" {
+			where = target.peerWorkspace + ", another project"
+		}
+		fmt.Fprintf(&sb, "  thread reply:   the recipient was last pinned %s; this reply is admitted because "+
+			"it answers a participant of its own thread, and reaches it wherever it is pinned.\n", "to "+where)
 	}
 	if target.sameProject {
 		fmt.Fprintf(&sb, "  same project:   the recipient is pinned to %s, another checkout of this "+
