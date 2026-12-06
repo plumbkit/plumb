@@ -301,7 +301,7 @@ func backgroundFailureText(err error) string {
 // gitHeadSummary returns "abc1234 (branch)" for repoRoot's HEAD, or "" on any
 // failure. Read-only and lock-free (--no-optional-locks).
 func gitHeadSummary(ctx context.Context, repoRoot string) string {
-	cmd := exec.CommandContext(ctx, "git", gitNoOptionalLocks, "rev-parse", "HEAD", "--abbrev-ref", "HEAD")
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "rev-parse", "HEAD", "--abbrev-ref", "HEAD")
 	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
