@@ -36,11 +36,13 @@ import (
 // constants, not configuration: a threshold that moves with the data it judges
 // decides nothing.
 const (
-	// MinSessionsPerArm is the least evidence the rule acts on: each arm needs this
-	// many sessions that made a successful edit (the sample the medians are over),
-	// and the hint arm this many attributable hints (the sample follow-through is
-	// over). Below it the verdict is "not enough data", whatever the figures say.
+	// MinSessionsPerArm is the least evidence the medians need: each arm needs
+	// this many sessions that made a successful edit. Below it the verdict is
+	// "not enough data", whatever the figures say.
 	MinSessionsPerArm = 20
+	// MinAttributableHints is the least evidence follow-through needs: this many
+	// emitted hints with an attributable later call to judge them by.
+	MinAttributableHints = 20
 	// FollowThroughFloorPercent is the follow-through the rule reads as use: fewer
 	// than this share of attributable emitted hints followed is "under 20%".
 	FollowThroughFloorPercent = 20
@@ -71,7 +73,8 @@ type SessionMeasure struct {
 // with no attributable call is absent.
 type MeasureSource func(sessions []string, from time.Time) (map[string]SessionMeasure, error)
 
-// ArmMeasures is one arm's outcome measures.
+// ArmMeasures is one arm's outcome measures. Measures, ArmMeasures and
+// Decision are plain values: safe to copy, never shared.
 type ArmMeasures struct {
 	// Sessions had a composed hint in this arm; Measured of them had an
 	// attributable call, and WithEdit of those made a successful edit. A session
@@ -260,24 +263,24 @@ func (u Uptake) HintFollowThrough() (followed, attributable int) {
 // Decide applies the rule to a report's measures and pooled follow-through:
 //
 //   - not enough data when either arm has fewer than MinSessionsPerArm sessions
-//     with a successful edit, or fewer than that many attributable hints were
-//     sent: whatever the figures say, the rule does not act on them;
+//     with a successful edit, or fewer than MinAttributableHints attributable
+//     hints were sent: whatever the figures say, the rule does not act on them;
 //   - otherwise drop when fewer than FollowThroughFloorPercent of attributable
 //     hints were followed AND the hint arm won fewer than MinGainedMeasures of
 //     the MeasureCount measures (Gains);
 //   - otherwise keep.
 func Decide(m Measures, followed, attributable int) Decision {
 	d := Decision{Followed: followed, Attributable: attributable, Gained: m.Gains()}
-	if m.Hint.WithEdit < MinSessionsPerArm || m.Holdout.WithEdit < MinSessionsPerArm || attributable < MinSessionsPerArm {
+	if m.Hint.WithEdit < MinSessionsPerArm || m.Holdout.WithEdit < MinSessionsPerArm || attributable < MinAttributableHints {
 		d.Verdict = VerdictInsufficient
 		d.Headline = fmt.Sprintf("not enough data (n<%d per arm)", MinSessionsPerArm)
-		d.Detail = fmt.Sprintf("sessions with a successful edit: hint %d, holdout %d; attributable hints: %d; each needs %d",
-			m.Hint.WithEdit, m.Holdout.WithEdit, attributable, MinSessionsPerArm)
+		d.Detail = fmt.Sprintf("sessions with a successful edit: hint %d, holdout %d (each needs %d); attributable hints: %d (needs %d)",
+			m.Hint.WithEdit, m.Holdout.WithEdit, MinSessionsPerArm, attributable, MinAttributableHints)
 		return d
 	}
 	// Integer arithmetic, so a follow-through of exactly the floor is not under it.
 	low := followed*100 < attributable*FollowThroughFloorPercent
-	d.Detail = fmt.Sprintf("follow-through %d of %d attributable hints (%.0f%%; floor %d%%); hint arm better on %d of %d measures (needs %d)",
+	d.Detail = fmt.Sprintf("follow-through %d of %d attributable hints (%.1f%%; floor %d%%); hint arm better on %d of %d measures (needs %d)",
 		followed, attributable, 100*float64(followed)/float64(attributable), FollowThroughFloorPercent, d.Gained, MeasureCount, MinGainedMeasures)
 	if low && d.Gained < MinGainedMeasures {
 		d.Verdict = VerdictDrop

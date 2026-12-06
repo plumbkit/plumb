@@ -437,14 +437,16 @@ mid-window, is left out and counted. Three measures:
 
 - **reads before first edit**: read-type calls (`read_file`,
   `read_multiple_files`, `read_symbol`, `search_in_files`, `find_files`,
-  `file_outline`, `workspace_search`, `topology_search`) before the session's
-  first successful edit, as a median over the sessions that made one;
+  `file_outline`, `workspace_search`, `topology_search`, `context_for_task`,
+  `find_references`, `get_definition`, `explain_symbol`, `topology_explore`)
+  before the session's first successful edit, as a median over the sessions
+  that made one. `context_for_task` counts like any read: a hint that swaps four
+  reads for one saved three;
 - **failed edits per attempt**: edit-type calls (`edit_file`, `write_file`,
   `find_replace`, `transaction_apply`, `replace_symbol_body`,
-  `insert_before_symbol`, `insert_after_symbol`, `rename_symbol`, `move_symbol`)
-  that errored,
-  over those that errored or really edited, pooled over every measured
-  session;
+  `insert_before_symbol`, `insert_after_symbol`, `rename_symbol`, `move_symbol`,
+  `safe_delete_symbol`) that errored, over those that errored or really edited,
+  pooled over every measured session;
 - **time to first edit**: the median time from the session's first call to that
   edit.
 
@@ -470,6 +472,12 @@ The verdict applies this rule mechanically, with no judgement in the output:
 The thresholds are constants in `internal/contexthints`, not configuration. The
 comparison has no significance test: it is the owner's rule, applied as written,
 so a difference of one read counts as a gain once there are 20 sessions per arm.
+Known limits, the same in both arms, so they blur a difference rather than
+favour an arm: a session's measures start at the window's start, not at its
+first hint, so an edit made before any hint counts; the failure rate is pooled
+over attempts, so a session with thousands of attempts outweighs many small
+ones; and a failed preview is an attempt while a successful one is not. Calls an
+agent makes through its client's own tools leave no row and are not counted.
 `--json` carries the same figures as `measures` and `decision`.
 
 Lifecycle hooks are the one place plumb can reach an agent between tool calls:

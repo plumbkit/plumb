@@ -28,8 +28,8 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	}
 	const s = time.Second
 
-	// plain: an unshared connection its conversation alone declared. Two reads, a
-	// context_for_task (not a read), a failed edit, then the first good edit.
+	// plain: an unshared connection its conversation alone declared. Three reads,
+	// context_for_task among them, a failed edit, then the first good edit.
 	// What follows the edit is not "before" it.
 	declare("c-plain", "plain", 0)
 	rec("c-plain", "", "read_file", `{}`, true, 5*s)
@@ -157,7 +157,7 @@ func TestSessionOutcomes(t *testing.T) {
 		want SessionOutcome
 	}{
 		{"reads before the first good edit; failed attempts counted", "plain", SessionOutcome{
-			FirstCall: at(0), FirstEdit: at(30 * s), ReadsBeforeEdit: 2, EditAttempts: 3, FailedEdits: 1,
+			FirstCall: at(0), FirstEdit: at(30 * s), ReadsBeforeEdit: 3, EditAttempts: 3, FailedEdits: 1,
 		}},
 		{"a successful preview is no edit and no attempt", "preview", SessionOutcome{
 			FirstCall: at(0), FirstEdit: at(20 * s), ReadsBeforeEdit: 2, EditAttempts: 2, FailedEdits: 1,
@@ -246,8 +246,10 @@ func TestOutcomeTools_ReturnsCopies(t *testing.T) {
 	if r2[0] == "tampered" || e2[0] == "tampered" {
 		t.Error("OutcomeTools exposed the package's own slices")
 	}
-	if slices.Contains(r2, "context_for_task") {
-		t.Error("context_for_task is the hint path, not a read")
+	// context_for_task is a read like any other: a hint that swaps four reads
+	// for one saved three, not four (PR #741 review).
+	if !slices.Contains(r2, "context_for_task") {
+		t.Error("context_for_task must count as a read")
 	}
 }
 

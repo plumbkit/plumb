@@ -239,14 +239,20 @@ func TestDecide(t *testing.T) {
 // not-enough-data branch says what it was short of.
 func TestDecide_Detail(t *testing.T) {
 	d := Decide(gainsFixture(nil), 10, 100)
-	for _, want := range []string{"follow-through 10 of 100 attributable hints (10%; floor 20%)", "better on 3 of 3 measures (needs 2)"} {
+	for _, want := range []string{"follow-through 10 of 100 attributable hints (10.0%; floor 20%)", "better on 3 of 3 measures (needs 2)"} {
 		if !strings.Contains(d.Detail, want) {
 			t.Errorf("detail lacks %q: %s", want, d.Detail)
 		}
 	}
 	d = Decide(gainsFixture(func(h, o *ArmMeasures) { h.WithEdit = 7 }), 10, 100)
-	if want := "sessions with a successful edit: hint 7, holdout 25; attributable hints: 100; each needs 20"; d.Detail != want {
+	if want := "sessions with a successful edit: hint 7, holdout 25 (each needs 20); attributable hints: 100 (needs 20)"; d.Detail != want {
 		t.Errorf("insufficient detail = %q, want %q", d.Detail, want)
+	}
+	// Just under the floor must not print as the floor itself: 39 of 200 is
+	// 19.5%, which "%.0f" rounded to "20%" beside a "drop (<20%)" verdict.
+	d = Decide(gainsFixture(func(h, o *ArmMeasures) { *h, *o = *o, *h }), 39, 200)
+	if !strings.Contains(d.Detail, "(19.5%; floor 20%)") || d.Verdict != VerdictDrop {
+		t.Errorf("39 of 200 must read 19.5%% and drop: %s (%s)", d.Detail, d.Verdict)
 	}
 }
 

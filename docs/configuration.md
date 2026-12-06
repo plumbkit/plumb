@@ -968,7 +968,7 @@ first figure means nothing without. It also compares the two arms on reads
 before a first edit, failed edits and time to a first edit, and prints whether
 the rule (drop the hint path when under 20% of hints are followed and the hint
 arm shows no gain) says to keep or drop hints, once each arm has 20 sessions
-with an edit. Leave it at 0 outside an experiment; a held-out session gets no
+with an edit and 20 emitted hints can be judged. Leave it at 0 outside an experiment; a held-out session gets no
 hints at all.
 
 ## `[rastro]` — Rastro associative-memory integration

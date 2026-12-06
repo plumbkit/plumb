@@ -28,24 +28,31 @@ import (
 )
 
 // outcomeReadTools are the read-type calls the "reads before the first edit"
-// measure counts. context_for_task is deliberately absent: it is the tool the
-// hint points at, and counting it as a read would charge the hint arm for using
-// the path the experiment is about.
+// measure counts: every call that reads code to find out what to change.
+// context_for_task counts like any other. The question is whether a hint
+// lowers the cost of getting to an edit, and a hint that swaps four reads for
+// one context_for_task saved three reads, not four. Leaving it out would score
+// that session at zero and bias the measure toward the hint arm.
 var outcomeReadTools = []string{
 	"read_file", "read_multiple_files", "read_symbol", "search_in_files",
 	"find_files", "file_outline", "workspace_search", "topology_search",
+	"context_for_task", "find_references", "get_definition", "explain_symbol",
+	"topology_explore",
 }
 
 // outcomeEditTools are the edit-type calls: every tool that changes source
 // text. The symbol tools count too, because a session whose first change was
 // an insert_after_symbol or a rename_symbol did make its first edit there.
-// rename_file and delete_file move or remove whole files and are left out.
+// rename_file and delete_file move or remove whole files and are left out;
+// run_command can change files too but says nothing about which, so it is not
+// counted either.
 // Kept here, not imported, because stats sits below internal/tools; the tools
 // package pins these names against its registry, so a rename cannot silently
 // zero a measure.
 var outcomeEditTools = []string{
 	"edit_file", "write_file", "find_replace", "transaction_apply", "replace_symbol_body",
 	"insert_before_symbol", "insert_after_symbol", "rename_symbol", "move_symbol",
+	"safe_delete_symbol",
 }
 
 // OutcomeTools returns the read-type and edit-type tool names the session
@@ -55,7 +62,7 @@ func OutcomeTools() (reads, edits []string) {
 }
 
 // SessionOutcome is what one conversation's attributable calls say about how
-// its work went. A conversation with no attributable call has no entry at all.
+// its work went. A plain value: safe to copy, never shared. A conversation with no attributable call has no entry at all.
 type SessionOutcome struct {
 	// FirstCall is the conversation's first attributable call of any tool.
 	FirstCall time.Time

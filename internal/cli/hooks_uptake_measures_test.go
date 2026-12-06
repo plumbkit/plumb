@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -221,6 +222,22 @@ func TestRenderMeasures(t *testing.T) {
 	}
 	if strings.Contains(out, "No holdout sessions") {
 		t.Errorf("a holdout arm with sessions was reported as missing:\n%s", out)
+	}
+	// The hint column comes first in every row, so a transposed table cannot
+	// pass by having each value somewhere (PR #741 review).
+	for _, r := range [][3]string{
+		{"", "hint", "holdout"},
+		{"sessions with a composed hint", "12", "10"},
+		{"measured (had an attributable call)", "11", "10"},
+		{"with a successful edit", "9", "8"},
+		{"reads before first edit (median)", "3.5", "6"},
+		{"failed edits per attempt", "10.0% (3/30)", "20.0% (5/25)"},
+		{"time to first edit (median)", "1m30s", "3m20s"},
+	} {
+		row := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(r[0]) + `\s+` + regexp.QuoteMeta(r[1]) + `\s+` + regexp.QuoteMeta(r[2]) + `\s*$`)
+		if !row.MatchString(out) {
+			t.Errorf("no row %q with hint %q then holdout %q in:\n%s", r[0], r[1], r[2], out)
+		}
 	}
 
 	empty := renderMeasures(contexthints.Measures{Hint: arm}, contexthints.Decide(contexthints.Measures{Hint: arm}, 3, 40))
