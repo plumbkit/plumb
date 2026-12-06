@@ -428,8 +428,8 @@ func (s *connSession) onAfterTool(toolName string, args json.RawMessage, output,
 	if root == "" {
 		return
 	}
-	// Score savings under the counterfactual model. Failed calls (output cleared
-	// upstream) score 0 by construction inside Score.
+	// Score savings under the counterfactual model. Failed calls score 0 even
+	// when the tool includes a bounded failure report.
 	saved := clientcaps.Score(toolName, clientName, len(output), baselineBytesFrom(output), batchSizeFor(toolName, args), !isError)
 	// Scored above from the real output, so redaction costs no savings accuracy.
 	inputJSON, outputText := statsToolData(toolName, args, output)

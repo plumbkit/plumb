@@ -8,7 +8,10 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // tasks.go is the run_task MCP tool: it executes a STORED per-language command
@@ -343,7 +346,7 @@ func (t *Tasks) Execute(ctx context.Context, raw json.RawMessage) (string, error
 			return "", err
 		}
 	}
-	return t.run(ctx, cmd, a.Env, a.Unset)
+	return t.run(ctx, cmd, a)
 }
 
 func (t *Tasks) workspace(ctx context.Context) string {
@@ -399,11 +402,9 @@ func nullEnvRefusal(raw json.RawMessage) error {
 	return nil
 }
 
-// run executes each step in sequence, stopping at the first non-zero exit, and
-// renders a compact report. set and unset are the call's per-call env changes
-// (run_task's env/unset arguments), already validated by Execute through
-// WriteDeps.TaskEnvRefusal.
-func (t *Tasks) run(ctx context.Context, cmd TaskCommand, set map[string]string, unset []string) (string, error) {
+// run executes each step in sequence and retains the bounded report on failure.
+// Execute has already validated per-call environment changes.
+func (t *Tasks) run(ctx context.Context, cmd TaskCommand, args runTaskArgs) (string, error) {
 	ws := cmd.WorkingDir
 	if ws == "" {
 		ws = t.workspace(ctx)
@@ -413,7 +414,7 @@ func (t *Tasks) run(ctx context.Context, cmd TaskCommand, set map[string]string,
 	for _, note := range cmd.Notes {
 		fmt.Fprintf(&b, "note: %s\n", note)
 	}
-	env, remove, notes := taskEnvPlan(cmd, ws, set, unset)
+	env, remove, notes := taskEnvPlan(cmd, ws, args.Env, args.Unset)
 	if len(env) > 0 {
 		fmt.Fprintf(&b, "env: %s\n", describeTaskEnv(env))
 	}
@@ -432,13 +433,43 @@ func (t *Tasks) run(ctx context.Context, cmd TaskCommand, set map[string]string,
 			return "", fmt.Errorf("run_task %s: %w%s", cmd.Slot, err, workingDirOrigin(err, cmd))
 		}
 		b.WriteString(formatStep(argv, res))
-		if res.ExitCode != 0 {
-			fmt.Fprintf(&b, "→ stopped: step %d/%d failed (exit %d)\n", i+1, len(cmd.Steps), res.ExitCode)
-			return b.String(), nil
+		if kind, reason := taskStepFailure(argv, res, args.Run); kind != "" {
+			step := fmt.Sprintf("step %d/%d %s", i+1, len(cmd.Steps), reason)
+			fmt.Fprintf(&b, "→ stopped: %s\n", step)
+			report := b.String()
+			return report, taskRunError(cmd.Slot, step, report, kind, res.ExitCode)
 		}
 	}
 	b.WriteString("→ ok\n")
-	return b.String(), nil
+	// Stats caps from the start of the report, so retain the verdict there too.
+	return "Task completed successfully.\n" + b.String(), nil
+}
+
+func taskRunError(slot, step, report string, kind toolerror.Kind, exitCode int) error {
+	class := toolerror.ClassInspectOutput
+	if kind == toolerror.KindTaskNoMatch {
+		class = toolerror.ClassFixArguments
+	}
+	options := []toolerror.Option{toolerror.WithOutput(report)}
+	if exitCode >= 0 {
+		options = append(options, toolerror.WithDetail("exit_code", strconv.Itoa(exitCode)))
+	}
+	return toolerror.Wrap(fmt.Errorf("run_task %s: %s", slot, step), kind, class, options...)
+}
+
+func taskStepFailure(argv []string, res ExecResult, filter string) (toolerror.Kind, string) {
+	switch {
+	case res.TimedOut:
+		return toolerror.KindTaskTimeout, "timed out"
+	case res.Cancelled:
+		return toolerror.KindTaskCancelled, "was cancelled"
+	case res.ExitCode != 0:
+		return toolerror.KindTaskCommandFailed, fmt.Sprintf("failed (exit %d)", res.ExitCode)
+	case res.NoGoTests && hasGoTestFilter(argv, filter):
+		return toolerror.KindTaskNoMatch, fmt.Sprintf("matched no tests for filter %q", filter)
+	default:
+		return "", ""
+	}
 }
 
 // formatStep renders one step's command line, exit status, and bounded output.

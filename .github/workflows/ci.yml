@@ -273,7 +273,9 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: make test-race
-        run: make test-race
+        # Race instrumentation on the hosted runner can exhaust the default
+        # 20-minute package deadline while tests are still progressing.
+        run: make test-race GO_TEST_TIMEOUT=25m
 
   # ── The embedded web UI is COMMITTED, not built at release time. ──
   # internal/web/assets.go embeds ui/dist, and nothing else in this pipeline

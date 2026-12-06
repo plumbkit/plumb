@@ -42,6 +42,10 @@
 
 ### Fixed
 
+- **`run_task` reports failed verification as a tool error.** A direct, filtered
+  Go test that matches nothing reports the filter and returns `task_no_match`.
+  A failing, cancelled or timed-out step keeps its command output and records
+  a classified failure in stats.
 - **Context hints no longer treat a background task's notification as a
   prompt.** Claude Code delivers a finished subagent's result, and the
   reminders it appends, as a user turn, and UserPromptSubmit hinted from the
@@ -79,6 +83,12 @@
   - plumb-refactor explains the default-on refusal to edit a file with uncommitted changes, and `dirty_ok`.
   - plumb-minimal-change no longer asks for a `plumb:`-prefixed code comment.
   - The plumb-chat hook reference lists every hook `plumb hooks install` adds.
+- **`transaction_apply` requires crash recovery by default.** The tool journals
+  every preimage before writing. Rollback preserves intervening changes and
+  reports each skipped or failed restore. Completed journals are retired before
+  cleanup, so a cleanup failure cannot undo a committed transaction on restart.
+  Transactions without an initialised workspace or beyond the snapshot limit
+  require the explicit `allow_nondurable` option.
 
 ## 0.28.0 (2026-11-19)
 

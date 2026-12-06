@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // contextFixturePack is a pack as context_for_task renders one (the format is
@@ -78,6 +80,33 @@ func contextReportFixture(t *testing.T) (*DB, time.Time) {
 	// Another workspace: never counted.
 	rec("/other", "s9", "", "context_for_task", `{"files":["a.go"]}`, contextFixturePack, true, week1)
 	return db, week1
+}
+
+func TestContextReport_RecognisesCappedTaskReceipts(t *testing.T) {
+	db := openFailuresDB(t)
+	start := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
+	padding := strings.Repeat("x", maxStoredBytes)
+	rows := []Call{
+		{Tool: "edit_file", InputJSON: `{"file_path":"a.go"}`, Success: true},
+		{Tool: "run_task", InputJSON: `{"slot":"test"}`, OutputText: padding + "\n→ stopped: step 1/1 failed (exit 1)", ErrorKind: toolerror.KindTaskCommandFailed},
+		{Tool: "run_task", InputJSON: `{"slot":"test"}`, OutputText: "Task completed successfully.\n" + padding + "\n→ ok", Success: true},
+		{Tool: "run_task", InputJSON: `{"slot":"test"}`, OutputText: padding + "\n→ stopped: legacy failure", Success: true},
+	}
+	for i, row := range rows {
+		row.Workspace, row.SessionID = "/w", "s1"
+		row.CalledAt = start.Add(time.Duration(i) * time.Second)
+		if err := db.Record(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := db.ContextReport(Filter{Workspace: "/w", Since: start.Add(-time.Second)}, start.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Total.WithoutPack
+	if got.TestRuns != 2 || got.TestFailures != 1 || got.EndedGreen != 1 {
+		t.Fatalf("got %+v, want two classified runs with one failure and a green finish", got)
+	}
 }
 
 func TestContextReport_ScoresPacksAndOutcomes(t *testing.T) {
