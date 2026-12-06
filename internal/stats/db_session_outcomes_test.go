@@ -78,6 +78,10 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	rec("c-shared", "", "edit_file", `{}`, true, 9*s) // unstamped on a shared connection: nobody's
 	declare("c-shared", "fam", -time.Minute)
 	rec("c-shared", "famous", "edit_file", `{}`, true, 3*s) // shares fam's prefix, not its family
+	// Stamped calls before the window's start are outside it, in either branch
+	// that finds them.
+	rec("c-shared", "fam", "read_file", `{}`, true, -2*time.Hour)
+	rec("c-shared", "fam/sub1", "read_file", `{}`, true, -2*time.Hour)
 
 	// slash: a conversation id with a slash in it, and its subagent.
 	rec("c-slash", "ws/conv", "file_outline", `{}`, true, 1*s)
@@ -97,6 +101,13 @@ func outcomesFixture(t *testing.T) (db *DB, t0, from time.Time) {
 	rec("c-tie", "", "edit_file", `{}`, true, 5*s)
 	rec("c-tie", "", "read_file", `{}`, true, 5*s) // recorded after the edit: not before it
 
+	// famheld: a connection a conversation shares with its own subagent and still
+	// alone holds. The subagent's stamped read counts once, as the family's stamped
+	// call, and not again as one of the connection's.
+	declare("c-famheld", "famheld", 0)
+	declare("c-famheld", "famheld/sub", 1*s)
+	rec("c-famheld", "famheld/sub", "read_file", `{}`, true, 2*s)
+	rec("c-famheld", "", "edit_file", `{}`, true, 3*s)
 	// contested: a connection two conversations declared; its unstamped calls are
 	// neither's, so neither is measured.
 	declare("c-contested", "contested-1", 0)
@@ -114,7 +125,7 @@ func sameOutcome(a, b SessionOutcome) bool {
 
 func TestSessionOutcomes(t *testing.T) {
 	db, t0, from := outcomesFixture(t)
-	convs := []string{"plain", "preview", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "contested-1", "absent"}
+	convs := []string{"plain", "preview", "truncated", "readonly", "failing", "fam", "rival", "ws/conv", "early", "tie", "famheld", "contested-1", "absent"}
 	got, err := db.SessionOutcomes(convs, from)
 	if err != nil {
 		t.Fatalf("SessionOutcomes: %v", err)
@@ -151,6 +162,9 @@ func TestSessionOutcomes(t *testing.T) {
 		}},
 		{"a tie in time orders by row id", "tie", SessionOutcome{
 			FirstCall: at(0), FirstEdit: at(5 * s), ReadsBeforeEdit: 1, EditAttempts: 1,
+		}},
+		{"a subagent's stamped call on a held connection counts once", "famheld", SessionOutcome{
+			FirstCall: at(0), FirstEdit: at(3 * s), ReadsBeforeEdit: 1, EditAttempts: 1,
 		}},
 	} {
 		if g, ok := got[c.conv]; !ok || !sameOutcome(g, c.want) {
@@ -213,15 +227,18 @@ func TestOutcomeTools_ReturnsCopies(t *testing.T) {
 	}
 }
 
+// scanOfCalls matches a plan line that reads tool_calls whole, as itself or
+// through the aliases the query gives it.
+var scanOfCalls = regexp.MustCompile(`^SCAN (tool_calls|tc|sd|sk)\b`)
+
 // Every tool_calls access in the query must be a keyed search: the window by
 // idx_tc_called_at and a connection by idx_tc_session. Two edits would each turn
 // the pass over the window into a pass over the database without changing a
 // result, so nothing else would notice: dropping INDEXED BY from `win` (the
 // planner then walks idx_tc_session whole, to get its DISTINCT for free), and
-// dropping the unary plus on `d.tool` (it then probes every session_start by
-// idx_tc_tool_dur for each connection, instead of the connection's own rows).
-var scanOfCalls = regexp.MustCompile(`^SCAN (tool_calls|tc|sd|sk)\b`)
-
+// dropping the unary plus on `sd.tool` (it then probes every session_start by
+// idx_tc_tool_dur for each connection, instead of the connection's own rows). A
+// `convs` left unmaterialised shows as the loss of its automatic index.
 func TestSessionOutcomes_QueryPlanIsKeyed(t *testing.T) {
 	db, _, from := outcomesFixture(t)
 	rows, err := db.db.Query("EXPLAIN QUERY PLAN "+sessionOutcomesSQL, `["a"]`, from.UnixMilli(), `["read_file"]`, `["edit_file"]`, `["find_replace"]`)
@@ -240,12 +257,13 @@ func TestSessionOutcomes_QueryPlanIsKeyed(t *testing.T) {
 	}
 	all := strings.Join(plan, "\n")
 	for _, d := range plan {
-		// tool_calls is read as itself and through the aliases tc, sd and sk.
 		if scanOfCalls.MatchString(d) {
 			t.Errorf("a scan of tool_calls in the plan: %q\n%s", d, all)
 		}
 	}
-	for _, want := range []string{"idx_tc_called_at (called_at>?)", "idx_tc_session (session_id=?)"} {
+	// The conversation ids are matched through an automatic index on the
+	// materialised `convs`; unmaterialised, json_each is rescanned for every call.
+	for _, want := range []string{"idx_tc_called_at (called_at>?)", "idx_tc_session (session_id=?)", "AUTOMATIC COVERING INDEX (conv=?)"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the plan never searches by %s:\n%s", want, all)
 		}
