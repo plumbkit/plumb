@@ -74,6 +74,15 @@
   caps evict other rows before any emitted hint. Over a window longer than 7
   days `plumb hooks uptake` says that its other counts cover only the last 7.
 
+### Changed
+
+- **`transaction_apply` requires crash recovery by default.** The tool journals
+  every preimage before writing. Rollback preserves intervening changes and
+  reports each skipped or failed restore. Completed journals are retired before
+  cleanup, so a cleanup failure cannot undo a committed transaction on restart.
+  Transactions without an initialised workspace or beyond the snapshot limit
+  require the explicit `allow_nondurable` option.
+
 ## 0.28.0 (2026-11-19)
 
 ### Security

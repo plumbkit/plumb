@@ -119,7 +119,8 @@ type WriteDeps struct {
 	ConcurrentWriteSkewFn func() time.Duration
 	// WorkspaceFn returns the resolved workspace root for the current session.
 	// Used by transaction_apply to locate .plumb/tx-log/ for the durable
-	// rollback log. nil or a function returning "" disables the txlog.
+	// rollback log. Without a workspace, transaction_apply requires an
+	// explicit allow_nondurable opt-out.
 	WorkspaceFn func(ctx context.Context) string
 	// TaskEnvRefusal, when non-nil, refuses a run_task call's per-call env
 	// changes (its env and unset arguments): the name shape, the loader and

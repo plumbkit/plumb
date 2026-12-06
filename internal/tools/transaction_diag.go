@@ -6,8 +6,8 @@ package tools
 // The single-file tools decide per file; a transaction is ALL-OR-NOTHING, which
 // is the whole reason to use one: a coordinated multi-file change is only
 // correct as a set. So the gate is applied to the batch — if ANY written file
-// comes back with confirmed new errors, EVERY file in the transaction is
-// restored to its pre-transaction content.
+// comes back with confirmed new errors, the transaction attempts to restore
+// each file still holding its post-write content.
 //
 // Ordering matters. The durable rollback log (txlog) is normally committed at
 // the end of the write phase; when fail_on_new_errors is set it is HELD OPEN
@@ -18,12 +18,11 @@ package tools
 import (
 	"context"
 	"fmt"
-	"log/slog"
-	"os"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/tools/txlog"
 )
@@ -107,38 +106,20 @@ func (t *TransactionApply) txPostWriteDiagnostics(ctx context.Context, a transac
 	return rep
 }
 
-// txRollbackNewErrors restores every file in the batch and returns the refusal.
-// It always returns a non-nil error: reaching it means the caller asked for the
-// transaction to be refused if it broke the build, and it did.
-//
-// The restore is VERIFIED per file: a file whose on-disk content no longer
-// matches what this transaction wrote was changed by something outside plumb
-// while the locks were held, and restoring it would discard that change — so it
-// is reported, not reverted. The durable log is then committed (which only
-// removes it), never replayed: replaying would restore unconditionally and
-// undo exactly the change the verification chose to preserve.
 func (t *TransactionApply) txRollbackNewErrors(ctx context.Context, written []txPrepared, txl *txlog.Log, rep txDiagReport) error {
-	restored, skipped := rollbackVerified(written, t.deps.historySink(ctx))
-	txl.Commit()
-	t.txNotifyRestored(ctx, written, restored)
-
+	rollback := t.txRollback(ctx, written, txl)
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "transaction_apply: refused — %d of %d written %s introduced new errors, so the whole transaction was ROLLED BACK (fail_on_new_errors).\n",
-		txFilesWithNewErrors(rep), len(written), textfmt.Plural(len(written), "file", "files"))
+	fmt.Fprintf(&sb, "transaction_apply: refused — %d of %d written %s introduced new errors, so %s (fail_on_new_errors).\n",
+		txFilesWithNewErrors(rep), len(written), textfmt.Plural(len(written), "file", "files"), rollback.headline(len(written)))
 	for _, f := range rep.files {
-		if !f.diag.delta.hasNewErrors() {
-			continue
+		if f.diag.delta.hasNewErrors() {
+			fmt.Fprintf(&sb, "  %s:\n%s", f.path, renderNewErrorList(f.diag.delta))
 		}
-		fmt.Fprintf(&sb, "  %s:\n%s", f.path, renderNewErrorList(f.diag.delta))
 	}
-	fmt.Fprintf(&sb, "restored %d %s to their pre-transaction content.\n", len(restored), textfmt.Plural(len(restored), "file", "files"))
-	if len(skipped) > 0 {
-		fmt.Fprintf(&sb, "NOT restored (changed outside plumb during this call — reverting would discard that change):\n  %s\n",
-			strings.Join(skipped, "\n  "))
-	}
-	sb.WriteString("Fix the cause and retry, or drop fail_on_new_errors to land the change anyway.")
+	sb.WriteString(rollback.text())
+	sb.WriteString("Inspect the reported file states before retrying.")
 	sb.WriteString(rep.text())
-	return &editLogicErr{withRevertNote(fmt.Errorf("%s", sb.String()), txRestoredReverted(written, restored))}
+	return &editLogicErr{withRevertNote(fmt.Errorf("%s", sb.String()), txRestoredReverted(written, rollback.restored))}
 }
 
 // txRestoredReverted lists the subset of written that rollbackVerified actually
@@ -178,38 +159,82 @@ func (t *TransactionApply) txNotifyRestored(ctx context.Context, written []txPre
 	}
 }
 
-// rollbackVerified restores each written file to its pre-transaction content,
-// but only when the file still holds exactly what this transaction wrote. It
-// returns the paths restored and the paths deliberately left alone.
-//
-// The plain rollback() used inside the write phase needs no such check: nothing
-// has been acknowledged yet and the window is microseconds. This one runs after
-// a bounded wait for a language server, so an external process has had real time
-// to write — and silently reverting someone else's change is the one outcome a
-// safety feature must not produce.
-// restored maps each restored path to the version its restore published, so the
-// trackers record that rather than re-reading the path (issue #528).
-func rollbackVerified(written []txPrepared, sink historySink) (restored map[string]fileSnapshot, skipped []string) {
-	restored = make(map[string]fileSnapshot, len(written))
+type txRollbackReport struct {
+	restored map[string]fileSnapshot
+	skipped  []string
+	failed   []string
+	journal  string
+}
+
+func (t *TransactionApply) txAbort(ctx context.Context, written []txPrepared, txl *txlog.Log, cause error) error {
+	rollback := t.txRollback(ctx, written, txl)
+	return withRevertNote(fmt.Errorf("transaction_apply: %w; %s.\n%s", cause, rollback.headline(len(written)), rollback.text()),
+		txRestoredReverted(written, rollback.restored))
+}
+
+func (t *TransactionApply) txRollback(ctx context.Context, written []txPrepared, txl *txlog.Log) txRollbackReport {
+	rep := t.rollbackVerified(ctx, written)
+	t.txNotifyRestored(ctx, written, rep.restored)
+	if len(rep.failed) != 0 {
+		if txl.Durable() {
+			rep.journal = "Recovery journal retained for another recovery attempt after a daemon restart.\n"
+		}
+		return rep
+	}
+	if err := txl.Commit(); err != nil {
+		rep.journal = fmt.Sprintf("Could not retire the recovery journal: %v\n", err)
+	}
+	return rep
+}
+
+func (r txRollbackReport) headline(total int) string {
+	switch {
+	case total == 0:
+		return "no files were written"
+	case len(r.restored) == total:
+		return "the whole transaction was ROLLED BACK"
+	default:
+		return "the transaction was partially rolled back"
+	}
+}
+
+func (r txRollbackReport) text() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "restored %d %s to their pre-transaction content.\n", len(r.restored), textfmt.Plural(len(r.restored), "file", "files"))
+	if len(r.skipped) > 0 {
+		fmt.Fprintf(&b, "NOT restored (changed or removed outside plumb):\n  %s\n", strings.Join(r.skipped, "\n  "))
+	}
+	if len(r.failed) > 0 {
+		fmt.Fprintf(&b, "NOT restored (rollback I/O failed):\n  %s\n", strings.Join(r.failed, "\n  "))
+	}
+	b.WriteString(r.journal)
+	return b.String()
+}
+
+// rollbackVerified uses the same check for write failures and diagnostic
+// failures. Plumb's per-path locks cannot serialise a save from an editor.
+func (t *TransactionApply) rollbackVerified(ctx context.Context, written []txPrepared) txRollbackReport {
+	rep := txRollbackReport{restored: make(map[string]fileSnapshot, len(written))}
 	for _, p := range written {
-		cur, err := os.ReadFile(p.path)
+		if paths.Canonical(p.target) != p.target {
+			rep.skipped = append(rep.skipped, p.path)
+			continue
+		}
+		_, matches, err := p.version.Match(p.target)
+		switch {
+		case err != nil:
+			rep.failed = append(rep.failed, fmt.Sprintf("%s: %v", p.path, err))
+			continue
+		case !matches:
+			rep.skipped = append(rep.skipped, p.path)
+			continue
+		}
+		res, err := t.write(p.target, []byte(p.before), p.perm, nil)
 		if err != nil {
-			slog.Error("transaction_apply: rollback could not read file back", "path", p.path, "err", err)
-			skipped = append(skipped, p.path)
+			rep.failed = append(rep.failed, fmt.Sprintf("%s: %v", p.path, err))
 			continue
 		}
-		if sha256OfString(string(cur)) != sha256OfString(p.after) {
-			slog.Warn("transaction_apply: rollback skipped — file changed since this transaction wrote it", "path", p.path)
-			skipped = append(skipped, p.path)
-			continue
-		}
-		res, err := safeWrite(p.path, []byte(p.before), p.perm)
-		if err != nil {
-			slog.Error("transaction_apply: rollback failed", "path", p.path, "err", err)
-			skipped = append(skipped, p.path)
-			continue
-		}
-		sink.recordHistory(history.Change{
+		t.deps.recordHistory(ctx, history.Change{
 			Op:             history.OpRevert,
 			Tool:           "transaction_apply",
 			Path:           p.path,
@@ -218,7 +243,7 @@ func rollbackVerified(written []txPrepared, sink historySink) (restored map[stri
 			RevertsOwnCall: true,
 			Reason:         "tx_rollback",
 		})
-		restored[p.path] = res.written
+		rep.restored[p.path] = res.written
 	}
-	return restored, skipped
+	return rep
 }

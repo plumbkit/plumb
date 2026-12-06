@@ -258,6 +258,10 @@ type writeResult struct {
 // perm is the file mode to use if the target does not yet exist. If the target
 // already exists, its mode is preserved and perm is ignored.
 func safeWrite(path string, data []byte, perm os.FileMode) (writeResult, error) {
+	return safeWriteStaged(path, data, perm, nil)
+}
+
+func safeWriteStaged(path string, data []byte, perm os.FileMode, beforePublish beforeFilePublish) (writeResult, error) {
 	var res writeResult
 
 	// Write THROUGH a symlinked target rather than replacing the link. The
@@ -288,7 +292,7 @@ func safeWrite(path string, data []byte, perm os.FileMode) (writeResult, error) 
 	// EXDEV and throw it all away — per write, on the very common Linux setup
 	// where /tmp is tmpfs.
 	if crossDeviceKnown(dir) {
-		return safeWriteSibling(path, data, perm, res.modTimeBeforeWrite)
+		return safeWriteSibling(path, data, perm, res.modTimeBeforeWrite, beforePublish)
 	}
 
 	// Write to a temp file in os.TempDir() first.
@@ -317,9 +321,9 @@ func safeWrite(path string, data []byte, perm os.FileMode) (writeResult, error) 
 		_ = os.Remove(tmpPath)
 		return res, fmt.Errorf("closing temp file: %w", err)
 	}
-	if res.written, err = stagedSnapshot(tmpPath, data); err != nil {
+	if res.written, err = stagedSnapshot(tmpPath, data, beforePublish); err != nil {
 		_ = os.Remove(tmpPath)
-		return res, fmt.Errorf("stat temp file: %w", err)
+		return res, fmt.Errorf("preparing temp file for publication: %w", err)
 	}
 
 	res.tempWrittenAt = time.Now()
@@ -332,7 +336,7 @@ func safeWrite(path string, data []byte, perm os.FileMode) (writeResult, error) 
 			// the doomed staging entirely.
 			rememberCrossDevice(dir)
 			_ = os.Remove(tmpPath)
-			return safeWriteSibling(path, data, perm, res.modTimeBeforeWrite)
+			return safeWriteSibling(path, data, perm, res.modTimeBeforeWrite, beforePublish)
 		}
 		_ = os.Remove(tmpPath)
 		return res, fmt.Errorf("renaming temp to target: %w", err)
@@ -350,7 +354,7 @@ func safeWrite(path string, data []byte, perm os.FileMode) (writeResult, error) 
 // the path taken whenever os.TempDir() and the target are on different
 // filesystems — e.g. /tmp on tmpfs — so it must carry the full
 // fsync-before-ack contract, not skip it.
-func safeWriteSibling(path string, data []byte, perm os.FileMode, modTimeBefore time.Time) (writeResult, error) {
+func safeWriteSibling(path string, data []byte, perm os.FileMode, modTimeBefore time.Time, beforePublish beforeFilePublish) (writeResult, error) {
 	res := writeResult{modTimeBeforeWrite: modTimeBefore}
 
 	sibling := path + ".plumb.tmp"
@@ -372,9 +376,9 @@ func safeWriteSibling(path string, data []byte, perm os.FileMode, modTimeBefore 
 		_ = os.Remove(sibling)
 		return res, fmt.Errorf("closing sibling temp file: %w", err)
 	}
-	if res.written, err = stagedSnapshot(sibling, data); err != nil {
+	if res.written, err = stagedSnapshot(sibling, data, beforePublish); err != nil {
 		_ = os.Remove(sibling)
-		return res, fmt.Errorf("stat sibling temp file: %w", err)
+		return res, fmt.Errorf("preparing sibling temp file for publication: %w", err)
 	}
 	res.tempWrittenAt = time.Now()
 

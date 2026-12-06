@@ -34,6 +34,7 @@ func callTransactionInWorkspace(t *testing.T, ws string, args map[string]any) (s
 
 func callTransaction(t *testing.T, args map[string]any) (string, error) {
 	t.Helper()
+	args["allow_nondurable"] = true
 	raw, _ := json.Marshal(args)
 	return NewTransactionApply(WriteDeps{}).Execute(context.Background(), raw)
 }
@@ -123,7 +124,7 @@ func TestTransactionCaseVariantSpellingsOfOnePathRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args := map[string]any{"operations": []map[string]any{
+	args := map[string]any{"allow_nondurable": true, "operations": []map[string]any{
 		{"file_path": lower, "edits": []map[string]any{{"old_string": "v", "new_string": "w"}}},
 		{"file_path": upper, "edits": []map[string]any{{"old_string": "v", "new_string": "x"}}},
 	}}
@@ -313,7 +314,7 @@ func TestTransaction_TxlogRolledBackOnValidationFailure(t *testing.T) {
 
 func TestTransaction_DiffGatedByShowWriteDiff(t *testing.T) {
 	run := func(showDiff bool) string {
-		dir := t.TempDir()
+		dir := transactionWorkspace(t)
 		a := filepath.Join(dir, "a.txt")
 		_ = os.WriteFile(a, []byte("hello A\n"), 0o644)
 		raw, _ := json.Marshal(map[string]any{

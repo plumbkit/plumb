@@ -401,7 +401,7 @@ func TestFindReplaceResolvesRelativePath(t *testing.T) {
 }
 
 func TestTransactionApplyResolvesRelativePaths(t *testing.T) {
-	ws := t.TempDir()
+	ws := transactionWorkspace(t)
 	if err := os.WriteFile(filepath.Join(ws, "a.txt"), []byte("one"), 0o644); err != nil {
 		t.Fatal(err)
 	}
