@@ -350,6 +350,61 @@ func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
 	}
 }
 
+// TestForcedRepin_SameRootLanguageChangeDoesNotClaim: an undeclared caller pins
+// r0, then a declared agent re-acquires r0 with a different language (no force
+// needed, the root does not move). That must not make r0 the declared agent's
+// own, or its forced moves would displace the undeclared caller uncontested.
+func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	if _, err := s.repinWorkspace(context.Background(), roots[0], "", false, false); err != nil {
+		t.Fatalf("undeclared repinWorkspace(r0): %v", err)
+	}
+	if _, err := s.repinWorkspace(declared, roots[0], "go", false, false); err != nil {
+		t.Fatalf("declared same-root language change: %v", err)
+	}
+	for _, r := range roots[1:] {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if !s.pinContested() {
+		t.Fatal("a same-root language change claimed an undeclared caller's pin, and the declared agent's moves went uncontested")
+	}
+}
+
+// TestForcedRepin_MoveOffARootsPinIsOwn: a roots-attached pin is not sticky,
+// so a declared agent moves off it without force and owns where it lands; its
+// later moves between its own roots do not contest.
+func TestForcedRepin_MoveOffARootsPinIsOwn(t *testing.T) {
+	store, ss := newOriginStore(t)
+	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	for _, r := range roots {
+		mustGitDir(t, r)
+	}
+	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
+
+	s := newPersistSession(t, store, ss, "proxyX")
+	s.attachWorkspace(context.Background(), "file://"+roots[0])
+	if _, err := s.repinWorkspace(declared, roots[1], "", false, false); err != nil {
+		t.Fatalf("declared move off the roots pin: %v", err)
+	}
+	for _, r := range []string{roots[2], roots[0], roots[1]} {
+		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
+			t.Fatalf("declared forced repin(%s): %v", r, err)
+		}
+	}
+	if s.pinContested() {
+		t.Fatal("one declared agent moving between roots it set itself was latched as contested")
+	}
+}
+
 // TestUnforcedRepin_DoesNotContest: the guard is on force, not on movement. An
 // agent that re-pins its own connection without overriding anything, however
 // often, is not contending with anyone.

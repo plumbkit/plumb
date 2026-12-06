@@ -53,9 +53,14 @@
   another agent, or an unknown party. A declared agent that takes an undeclared
   peer's pin and then moves on is therefore still contested, so the peer's next
   relative path is refused rather than landing in the other checkout.
-  Undeclared callers are treated as before. Two cases stay conservative: a
-  connection-scoped move (`scope: "connection"`) counts as undeclared, and so
-  does the first move after a restore that carried no identity. The check runs
+  A second caller declaring the pinned root, or re-acquiring it with a
+  different language, shares the pin rather than claiming it, so it is no
+  longer the first agent's own. Undeclared callers are treated as before.
+  Some cases stay conservative and still contest, as on earlier releases:
+  - a connection-scoped move (`scope: "connection"`) counts as undeclared;
+  - after a daemon restart, a restored pin has no known owner;
+  - a pin attached from client roots, then declared in place by an agent, has
+    no known owner. Moving off it to another root does establish one. The check runs
   in the daemon, so it applies to every client that declares an agent identity.
 - **`run_task` reports failed verification as a tool error.** A direct, filtered
   Go test that matches nothing reports the filter and returns `task_no_match`.

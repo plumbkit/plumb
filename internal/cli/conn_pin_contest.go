@@ -236,10 +236,12 @@ func (s *connSession) recordForcedDisplacement(v *sessionView, prev, root, by st
 	return s.pinContest.record(prev, root, by, time.Now())
 }
 
-// claimConnectionPin records who set the connection's pin after a move, for the
-// next displacement's own-pin test. Only an explicit session_start by a declared
-// agent establishes an owner; a roots notification, an anonymous call, or a
-// restore that carried no identity leaves it unknown, the safe direction.
+// claimConnectionPin records who set the connection's pin after it moved to a
+// different root, for the next displacement's own-pin test. Only an explicit
+// session_start by a declared agent that moved the pin establishes an owner; a
+// roots notification, an anonymous call, or a restore that carried no identity
+// leaves it unknown, the safe direction. A call that keeps the root (a same-root
+// declaration or a language change) only shares it, never claims it.
 func (s *connSession) claimConnectionPin(origin sessionstate.PinSource, by string) {
 	if origin != sessionstate.PinSourceSessionStart {
 		by = ""

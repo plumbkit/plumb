@@ -386,7 +386,13 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// judging.
 		by := mcp.LogicalAgentFromCtx(ctx)
 		justContested := s.recordForcedDisplacement(v, prev, root, by, force)
-		s.claimConnectionPin(origin, by)
+		if root == prev {
+			// Only the language changed: the pin stays where another caller may
+			// have set it, so this is a join, not a claim.
+			s.pinContest.share(by)
+		} else {
+			s.claimConnectionPin(origin, by)
+		}
 		s.logLanguageOverrideBreadcrumb(v, prev, root, language, langForced)
 		// The pinned LS reference (if any) for the workspace we are leaving;
 		// released at the end once the new root is acquired, so the pool can reclaim
