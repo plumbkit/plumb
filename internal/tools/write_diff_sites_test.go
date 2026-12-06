@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/tools/txlog"
 )
 
 func executeDelete(t *testing.T, deps WriteDeps, args map[string]any) string {
@@ -337,32 +339,39 @@ func TestDeleteBatchCapsShownDiffs(t *testing.T) {
 	}
 }
 
-// TestTransactionRollbackReportsOnlyWhatItRestored holds the revert summary to
-// what actually happened: rollback() carries on when a restore fails, so the
-// paths it returns — and nothing else — are what a failed call may call reverted.
+// TestTransactionRollbackReportsOnlyWhatItRestored pins the diff summary to
+// the writes the actual restore managed to publish.
 func TestTransactionRollbackReportsOnlyWhatItRestored(t *testing.T) {
-	dir := t.TempDir()
-	okPath := filepath.Join(dir, "ok.txt")
-	readonly := filepath.Join(dir, "locked")
-	if err := os.MkdirAll(readonly, 0o755); err != nil {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	badPath := filepath.Join(readonly, "bad.txt")
-	if err := os.WriteFile(badPath, []byte("current\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(readonly, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(readonly, 0o755) }) //nolint:gosec // G302: a directory needs the execute bit to be traversable in the cleanup
-
+	okPath, badPath := filepath.Join(dir, "ok.txt"), filepath.Join(dir, "bad.txt")
 	written := []txPrepared{
-		{path: okPath, before: "before\n", after: "after\n", perm: 0o644, existed: true},
-		{path: badPath, before: "before\n", after: "current\n", perm: 0o644, existed: true},
+		{path: okPath, target: okPath, before: "before\n", after: "after\n", perm: 0o644, existed: true},
+		{path: badPath, target: badPath, before: "before\n", after: "current\n", perm: 0o644, existed: true},
 	}
-	restored := rollback(written, nil)
-	if len(restored) != 1 || restored[0].path != okPath {
-		t.Fatalf("rollback reported %+v, want only the path it restored (%s)", restored, okPath)
+	for i := range written {
+		p := &written[i]
+		_, err := safeWriteStaged(p.path, []byte(p.after), p.perm, func(info os.FileInfo, staged fileSnapshot) error {
+			p.version = txlog.VersionOf(info, staged.sha)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tool := NewTransactionApply(WriteDeps{})
+	tool.write = func(path string, content []byte, perm os.FileMode, publish beforeFilePublish) (writeResult, error) {
+		if path == badPath {
+			return writeResult{}, os.ErrPermission
+		}
+		return safeWriteStaged(path, content, perm, publish)
+	}
+	result := tool.rollbackVerified(t.Context(), written)
+	restored := txRestoredReverted(written, result.restored)
+	if len(restored) != 1 || restored[0].path != okPath || len(result.failed) != 1 {
+		t.Fatalf("rollback reported %+v, want only the path it restored (%s) and one I/O failure", result, okPath)
 	}
 	if got, err := os.ReadFile(okPath); err != nil || string(got) != "before\n" {
 		t.Fatalf("the restorable path was left as %q, %v", got, err)

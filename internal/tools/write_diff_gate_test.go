@@ -143,7 +143,7 @@ func siteCases(t *testing.T) []siteCase {
 			name: "transaction_apply",
 			prepare: func(dir string) json.RawMessage {
 				p := sensitiveFile(t, dir)
-				return writeJSON(t, map[string]any{"operations": []map[string]any{{
+				return writeJSON(t, map[string]any{"allow_nondurable": true, "operations": []map[string]any{{
 					"file_path": p,
 					"edits":     []map[string]any{{"old_string": secretValue, "new_string": "ROTATED"}},
 				}}})

@@ -161,11 +161,9 @@ type Server struct {
 	OnToolRefusal func(ctx context.Context, name, logicalAgent string) error
 
 	// OnAfterTool is called synchronously after each tools/call execution.
-	// output is the tool's text result (empty when isError is true). errMsg
-	// is the error string (empty when the call succeeded). The two are kept
-	// separate so observers can record them without conflating success and
-	// failure paths — e.g. the stats DB stores errMsg in error_msg and only
-	// stores output in output_text.
+	// output is the tool's text result, or a bounded report explicitly attached
+	// to a classified error. errMsg is the error string, empty on success. The
+	// stats DB stores them in output_text and error_msg respectively.
 	//
 	// failure is the SAME classification this call put on the wire in its
 	// `_meta` envelope, not a second derivation of it — see classifyOnce. It is

@@ -32,6 +32,7 @@ type ExecResult struct {
 	Stderr    string // captured, capped
 	TimedOut  bool
 	Cancelled bool // the request context was cancelled, not a genuine non-zero exit
+	NoGoTests bool // go test reported that no package ran a test
 	// GoWorkOff is the go.work RunTaskArgv switched off for this command with
 	// GOWORK=off (git_gowork.go), or "" when the environment was left alone. A
 	// failure report names it: a command can fail BECAUSE of the switch.
@@ -130,6 +131,7 @@ func runArgv(ctx context.Context, workdir string, argv, env, unset []string, tim
 		Stderr:    capTaskOutput(stderr.String()),
 		TimedOut:  errors.Is(ctxErr, context.DeadlineExceeded),
 		Cancelled: errors.Is(ctxErr, context.Canceled),
+		NoGoTests: autoGoWork && isGoTest(argv) && goTestNoMatches(stdout.String()),
 		GoWorkOff: goWorkOff,
 	}
 	if res.TimedOut || res.Cancelled {

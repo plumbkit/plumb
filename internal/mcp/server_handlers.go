@@ -9,6 +9,8 @@ import (
 	"io"
 	"log/slog"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // toolSnapshot is an immutable copy of one registered tool's advertised
@@ -376,36 +378,9 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	// reads. See classifyOnce.
 	failure := classifyOnce(err, params.Name)
 
-	if s.OnAfterTool != nil {
-		errMsg := ""
-		afterText := text
-		if err != nil {
-			errMsg = err.Error()
-			// Tools that return an error usually return "" alongside it; clear
-			// any partial output so observers don't see stale text for failed
-			// calls.
-			afterText = ""
-		}
-		runHookSafely("OnAfterTool", func() {
-			s.OnAfterTool(ctx, params.Name, params.Arguments, afterText, errMsg, dur, err != nil, failure)
-		})
-	}
-
+	s.observeToolResult(ctx, params.Name, params.Arguments, text, err, failure, dur)
 	if err != nil {
-		slog.Warn("mcp: tool error", "tool", params.Name, "err", err)
-		// The notice leads the FAILURE too. An aliased call that errors reports a
-		// tool the caller never named ("find_files: …" from a list_directory call),
-		// which reads as plumb answering a different question; without the notice
-		// there is nothing in the response tying the two names together.
-		msg := "error: " + err.Error()
-		if aliasUsed != "" {
-			msg = toolAliasNotice(aliasUsed, params.Name) + msg
-		}
-		return okResp(req.ID, callResult{
-			Content: []content{{Type: "text", Text: msg}},
-			IsError: true,
-			Meta:    toolErrorMeta(failure),
-		})
+		return okResp(req.ID, toolFailureResult(params.Name, aliasUsed, err, failure))
 	}
 	if len(warnings) > 0 {
 		text = aliasNotice(warnings) + text
@@ -428,6 +403,40 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 		})
 	}
 	return okResp(req.ID, res)
+}
+
+func (s *Server) observeToolResult(ctx context.Context, name string, args json.RawMessage, text string, err error, failure *toolerror.Error, elapsed time.Duration) {
+	if s.OnAfterTool == nil {
+		return
+	}
+	var errMsg string
+	if err != nil {
+		errMsg = err.Error()
+		// Only an explicitly attached report is meaningful on failure.
+		text = ""
+		if failure != nil {
+			text = failure.Output
+		}
+	}
+	runHookSafely("OnAfterTool", func() {
+		s.OnAfterTool(ctx, name, args, text, errMsg, elapsed, err != nil, failure)
+	})
+}
+
+func toolFailureResult(name, alias string, err error, failure *toolerror.Error) callResult {
+	slog.Warn("mcp: tool error", "tool", name, "err", err)
+	msg := "error: " + err.Error()
+	if failure != nil && failure.Output != "" {
+		msg += "\n\n" + failure.Output
+	}
+	if alias != "" {
+		msg = toolAliasNotice(alias, name) + msg
+	}
+	return callResult{
+		Content: []content{{Type: "text", Text: msg}},
+		IsError: true,
+		Meta:    toolErrorMeta(failure),
+	}
 }
 
 // runHookSafely runs an observability/enrichment hook, recovering from a panic
