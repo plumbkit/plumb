@@ -409,9 +409,9 @@ tidy:
 # so an install that skipped this would leave the next `plumb serve` unable to
 # start a daemon. The command is idempotent and preserving — it updates the
 # recorded executable and leaves a user's directories, PATH and XDG settings
-# alone — which is the same contract Homebrew's post_install relies on. This is
-# what `go install` users do NOT get, so the docs tell them to run
-# `plumb service install` once.
+# alone. This is what `go install` and Homebrew users do NOT get (a Homebrew
+# post-install step is sandboxed away from the home), so `plumb setup` records
+# it too, and the docs and the formula's caveats say so.
 install: build
 	@install -d "$(BINDIR)"
 	@install -m 0755 $(BINARY) "$(BINDIR)/$(BINARY)"

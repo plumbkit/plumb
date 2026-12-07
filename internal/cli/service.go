@@ -22,9 +22,10 @@ import (
 // with whatever environment it had". `install` is what a package manager runs
 // after an upgrade; `set-*` is how a person changes one recorded setting without
 // editing the file by hand. `plumb setup` writes it too, through the same
-// function, because a `make install` or `go install` binary that never ran a
-// package's post_install would otherwise have no profile at all — and a canonical
-// cold start without one refuses (PLAN-518 MUST-FIX 4). Nothing else writes it.
+// function, because no package manager can: a Homebrew post-install step runs
+// sandboxed away from the user's home. Without it a fresh install would have no
+// profile at all — and a canonical cold start without one refuses (PLAN-518
+// MUST-FIX 4). Nothing else writes it.
 
 func init() {
 	serviceCmd.AddCommand(serviceInstallCmd, serviceShowCmd, serviceSetExecutableCmd, serviceSetPathCmd, serviceSetXDXCmd)
@@ -140,11 +141,11 @@ var recordServiceProfileForSetup = ensureServiceProfileForSetup
 // ensureServiceProfileForSetup records this binary in the account's launch
 // profile on the way through `plumb setup`.
 //
-// `plumb setup` is the one command every non-Homebrew install runs — `make
-// install` users, the ops reinstall loop, and `go install` (which has no
-// post_install hook at all) — so it is where a first-run profile has to come
-// from. Without it, the flip would leave those installs with the account
-// authority ON and no profile: the next cold start refuses with
+// `plumb setup` is the one command every install runs — Homebrew (whose
+// sandboxed post-install step cannot reach the user's home), `make install`
+// users, the ops reinstall loop, and `go install` (which has no hook at all) —
+// so it is where a first-run profile has to come from. Without it, the flip
+// would leave those installs with the account authority ON and no profile: the next cold start refuses with
 // `plumb service install`, which is the brick MUST-FIX 4 exists to prevent.
 //
 // It does nothing in legacy mode, where the profile is ignored entirely, so a
@@ -167,14 +168,14 @@ var serviceInstallExecutable = os.Executable
 
 // installServiceProfile writes the account's launch profile (PLAN-528) and is
 // the ONE writer of it, shared by `plumb service install`, whose remedy every
-// other error names, and by `plumb setup`, which is how a non-Homebrew install
-// comes to have one (PLAN-518 MUST-FIX 4: without it, `make install` and a
+// other error names, and by `plumb setup`, which is how any install, Homebrew's
+// included, comes to have one (PLAN-518 MUST-FIX 4: without it, `make install` and a
 // `go install` binary would brick on their next cold start, because a canonical
 // launch with no profile refuses rather than guessing which binary is THE
 // daemon).
 //
-// It is IDEMPOTENT and PRESERVING, which is what lets a package manager's
-// post_install run it on every upgrade: an existing profile keeps its
+// It is IDEMPOTENT and PRESERVING, which is what lets every `plumb setup` and
+// `make install` run it again: an existing profile keeps its
 // directories, its PATH and its XDG settings, and only the recorded executable
 // changes. verbose selects the long report `plumb service install` prints; the
 // setup path prints one line.
@@ -236,9 +237,9 @@ func installServiceProfile(verbose bool) error {
 
 // updateInstalledProfile is the upgrade path: the executable changes, a profile
 // recorded before [service.env] existed is seeded once (seedServiceEnv), and
-// every other recorded setting is left exactly as the user has it. A package's
-// post_install runs this on every upgrade, so it must be safe to run at any
-// time, repeatedly.
+// every other recorded setting is left exactly as the user has it. `plumb setup`
+// and `make install` run this on every reinstall, so it must be safe to run at
+// any time, repeatedly.
 func updateInstalledProfile(path string, existing service.Profile, exe string, verbose bool) error {
 	before := existing
 	existing.Env = seedServiceEnv(existing.Env, shellLookup)

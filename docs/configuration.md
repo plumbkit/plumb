@@ -81,9 +81,9 @@ service: the **executable** a managed launch starts, the **PATH** its language
 servers inherit, the resolved **config / data / state / log / cache**
 directories, and any XDG base directory the service has explicitly **adopted**.
 It is written by `plumb service install`, by `plumb setup` and by the `make
-install` target (and by Homebrew's `post_install`, which runs
-`plumb service install` on every upgrade), and changed only through
-`plumb service set-*`. All of them are idempotent and preserving: they update
+install` target, and changed only through `plumb service set-*`. A package
+manager cannot write it: Homebrew runs a formula's post-install step sandboxed,
+away from your home, so a Homebrew install records it at `plumb setup`. All of them are idempotent and preserving: they update
 the recorded executable and leave your directories, PATH and adopted XDG
 settings alone.
 

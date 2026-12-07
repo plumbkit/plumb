@@ -247,7 +247,7 @@ anything: it only writes the profile.
 
 | Subcommand | Effect |
 |---|---|
-| `install` | Write the profile, or update the executable in an existing one. **Starts nothing** — run from the binary that should be the service; this is what a package manager's post-install step runs. **Idempotent, and it never resets your settings**: an existing profile keeps its directories, PATH and adopted XDG overrides, and only the recorded executable changes. |
+| `install` | Write the profile, or update the executable in an existing one. **Starts nothing** — run from the binary that should be the service. `plumb setup` runs it too; a package manager cannot (Homebrew sandboxes a formula's post-install step away from your home). **Idempotent, and it never resets your settings**: an existing profile keeps its directories, PATH and adopted XDG overrides, and only the recorded executable changes. |
 | `show` | Print the profile path and its contents. |
 | `set-executable <path>` | Point the service at another installed binary (an absolute path to a runnable file). |
 | `set-path <path>` | Replace the PATH the daemon and its children inherit. |
@@ -280,9 +280,21 @@ agent (`SSH_AUTH_SOCK`, `GIT_SSH_COMMAND`) and Go module (`GOPRIVATE`,
 
 A launch with **no profile refuses**: `plumb serve` fails with the
 `plumb service install` instruction rather than guessing an executable, a PATH
-or a directory. In this version the profile is consulted only when the
-account-authority mode is enabled; until it is the default, every build
-behaves exactly as before and the profile is ignored.
+or a directory, and `plumb doctor` reports the missing profile. With
+`[daemon] account_authority = false` the profile is ignored.
+
+**Homebrew.** The profile records a version-independent path: the `bin/` shim
+where the binary reports the path it was run by (macOS), and
+`$(brew --prefix)/opt/plumb/bin/plumb` where it reports its versioned keg
+(Linux, where the running binary's path is always resolved). A profile that
+names a keg, such as `…/Cellar/plumb/0.30.0/bin/plumb`, is launched as the
+formula's *current* version (the keg the formula's `opt` link points at, and
+only one of the same formula under the same prefix), so an upgrade never
+leaves the service on the old version or, after `brew cleanup`, on none;
+`plumb doctor` flags such a profile and `plumb service install` rewrites it.
+The same mapping applies to a keg path set with `set-executable`, so pin a
+version with a binary outside the Cellar. After `brew upgrade`, `plumb restart`
+moves the running daemon to the new version.
 
 ---
 
@@ -838,7 +850,7 @@ plumb doctor [--workspace <dir>] [--json]
 Run health checks grouped by topic and report what needs attention. Exits
 non-zero if any check fails. Sections:
 
-- **Daemon** — socket reachable; running version matches this binary; exactly one `plumb daemon` for this user and it holds the launch authority (the row fails on a violation and on a census that could not read the process table, because "cannot tell" is not "fine"); and each socket path still holds the socket the daemon published for it. That last check adds a row per affected path: a path a *live* daemon published that is now missing, or that holds a file with a *different inode* (a replacement), fails — the daemon is running and no client can reach it — while two weaker states are warnings, never failures: a socket file nothing serves (the ordinary leftover of a killed daemon, which the next `plumb serve` clears), and a socket whose file is still the one the daemon bound but whose *metadata* moved (a chmod, a backup tool; the inode is unchanged, so it is not a replacement, and the daemon keeps serving).
+- **Daemon** — socket reachable; running version matches this binary; the service profile exists and its executable runs (a missing profile fails, naming `plumb setup`; a profile pinned to one Homebrew version warns); exactly one `plumb daemon` for this user and it holds the launch authority (the row fails on a violation and on a census that could not read the process table, because "cannot tell" is not "fine"); and each socket path still holds the socket the daemon published for it. That last check adds a row per affected path: a path a *live* daemon published that is now missing, or that holds a file with a *different inode* (a replacement), fails — the daemon is running and no client can reach it — while two weaker states are warnings, never failures: a socket file nothing serves (the ordinary leftover of a killed daemon, which the next `plumb serve` clears), and a socket whose file is still the one the daemon bound but whose *metadata* moved (a chmod, a backup tool; the inode is unchanged, so it is not a replacement, and the daemon keeps serving).
 - **Language Servers** — each configured LSP binary is on `PATH` (enabled
   servers that are missing fail; disabled ones are informational), plus a
   Java 21+ runtime check when `java` is configured.

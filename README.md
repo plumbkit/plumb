@@ -67,7 +67,7 @@ Plumb is a single binary — from zero to your first answer:
 
 ```sh
 # Homebrew (macOS + Linux) — recommended
-brew install plumbkit/plumb/plumb
+brew install plumbkit/plumb/plumb   # then step 2, which also registers the background daemon
 
 # or with Go
 go install github.com/plumbkit/plumb/cmd/plumb@latest
@@ -85,7 +85,10 @@ go install github.com/plumbkit/plumb/cmd/plumb@latest
 plumb setup claude-code      # also: claude-desktop, codex, gemini, cursor, …
 ```
 
-`plumb setup` writes the MCP config for you — no hand-editing JSON.
+`plumb setup` writes the MCP config for you — no hand-editing JSON — and records
+the background daemon plumb runs for your account. Every install needs it once,
+Homebrew's included: a formula's post-install step cannot reach your home. `plumb
+doctor` checks the result.
 
 **3. Open your project and try it**
 
