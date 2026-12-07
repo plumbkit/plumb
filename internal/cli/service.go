@@ -161,6 +161,10 @@ func ensureServiceProfileForSetup() error {
 	return nil
 }
 
+// serviceInstallExecutable is os.Executable, a variable so a test can install
+// from a stand-in Homebrew keg.
+var serviceInstallExecutable = os.Executable
+
 // installServiceProfile writes the account's launch profile (PLAN-528) and is
 // the ONE writer of it, shared by `plumb service install`, whose remedy every
 // other error names, and by `plumb setup`, which is how a non-Homebrew install
@@ -183,10 +187,14 @@ func installServiceProfile(verbose bool) error {
 	if err != nil {
 		return err
 	}
-	exe, err := os.Executable()
+	exe, err := serviceInstallExecutable()
 	if err != nil {
 		return fmt.Errorf("resolving executable path: %w", err)
 	}
+	// A Homebrew keg path names one version. On Linux it is what os.Executable
+	// reports even through the bin/ shim, so recording it would pin the service
+	// to a keg the next upgrade replaces and the next cleanup deletes.
+	exe, _ = service.HomebrewStable(exe)
 
 	existing, err := service.LoadFile(path)
 	switch {
