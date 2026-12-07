@@ -42,7 +42,9 @@ everything else is inherited from the layer below.
    merged view to **every** session pinned to that workspace, without a
    reconnect. Deleting the file or breaking its TOML fails closed to the global
    policy. If the OS watcher cannot start or errors, the per-session 30-second
-   mtime poll reconciles that workspace and the daemon log says so.
+   mtime poll reconciles that workspace and the daemon log says so. A project
+   config is read only as a regular file of at most 1 MiB: a FIFO, a device or an
+   oversized file is refused, and the workspace falls back to the global policy.
 4. **Environment variables** — highest precedence; useful for one-off overrides
    without editing files.
 
@@ -460,6 +462,11 @@ loads: a workspace with an unparseable config falls back to the global config,
 so an ancestor cannot lock the workspaces below it down. Grant less globally
 for that.
 
+The tiers are the pinned workspace's for every call, whatever `repo` the call
+names: `repo` chooses where git runs, not which config decides. A refusal from a
+disabled tier on a call aimed at another repository says so, and says to pin that
+repository with `session_start` to use its own policy.
+
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|
 | `allow_writes` | bool | `true` | `PLUMB_GIT_ALLOW_WRITES` | Safe-write tier: `add`, `commit`, `switch`, `merge`, `branch`/`tag` create, `stash` push/pop. |
@@ -670,6 +677,16 @@ child's exit), and cancellation kills the whole process group rather than the
 direct child alone. If a process the command started outlives git while still
 holding its output pipes, plumb stops waiting and says so — quoting git's own
 output, so you can see whether the operation completed.
+
+**Bare repositories.** Every git child plumb starts, the auxiliary read queries
+included, also runs with `safe.bareRepository=explicit`, passed as one more
+`GIT_CONFIG_COUNT` entry appended to any already set (one inherited or under
+`env` here is extended, not replaced). git then refuses a bare repository it
+would only have found by walking up from its working directory, and still opens
+one named with `--git-dir`; a repository's own config cannot turn the setting
+off. git before 2.38 ignores it. Commands a project task (`run_task`) or
+`run_command` runs are the user's own and are not changed. See
+[Threat model → A3](threat-model.md#a3--prompt-injection-steering-the-agent).
 
 Ambiguous subcommands (`checkout`, `switch`, `restore`, `branch`, `tag`,
 `stash`) are classified by their arguments and biased towards the higher tier —
@@ -894,7 +911,9 @@ Claims are always rendered distinctly from observations, secret-scrubbed
 `<workspace>/.plumb/collab.db` (WAL, auto-gitignored like `topology.db`), created
 lazily on first **send** and pruned on the daemon session-reaper tick (reads filter
 expired rows regardless). No read path ever creates the file, so a workspace whose
-agents never send anything never gets a `collab.db`. **Tier 3
+agents never send anything never gets a `collab.db`. Mail bound to a live session
+is the exception to "stored in the workspace": it is kept in the daemon-level
+store and follows that session (see the `mailbox` row below). **Tier 3
 (`knowledge_handoff`, default off)** adds
 `share_findings`: an on-demand flush of an agent's findings through the
 generated-memory pipeline (redacted, provenance-stamped, FTS-indexed, retained
@@ -2097,6 +2116,7 @@ keep their configured default when unset (on for those two, off for
   `quality.timeout_ms`, `quality.max_findings_per_file`, and `lsp_query.timeout`
   must be non-negative.
 - `quality.mode` ∈ {`background`, `sync`} (empty allowed → default).
+- `context.holdout_percent` must be between 0 and 100.
 - An enabled `[lsp.<language>]` must set `command`.
 
 ---

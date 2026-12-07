@@ -64,6 +64,14 @@ is **on**. For `[memory] generated_summaries` it is **off** — fewer files writ
 into the workspace. Getting that backwards would silently invert the protection,
 so each is stated in `oneWaySafeValue` rather than left to a convention.
 
+The `[git]` tier keys are trust-gated, but a **narrowing** needs no trust: an
+untrusted project config may set an `allow_*` switch to `false` and add names to
+`protected_branches`, because that grants nothing. It can never open a tier or
+shorten the list. A workspace that sets no tier of its own also inherits the whole
+tier set from the nearest trusted project config above it, or from a trusted
+checkout of its repository; see
+[Configuration → `[git]`](configuration.md#git--tiered-git-tool-gating).
+
 Some switches have no safe direction. `[history] enabled` is one: off leaves no
 record of what agents wrote in the repository, and on overrides a user who
 turned history off globally. It is therefore trust-gated, not one-way.
@@ -79,10 +87,11 @@ project remove the user's cap by asking for zero.
 ## What this boundary does NOT do
 
 It bounds **plumb's** capability. It does not make the workspace inert. Writing a
-file inside a workspace is still an execution primitive by other means —
-`.git/hooks/*` runs on the next commit, and a project's own `Makefile`,
-`package.json` scripts, `conftest.py` or `.envrc` may execute through tooling the
-user runs by hand. See the threat model's *Known gaps*.
+file inside a workspace is still an execution primitive by other means — a
+project's own `Makefile`, `package.json` scripts, `conftest.py` or `.envrc` may
+execute through tooling the user runs by hand, and a process outside plumb can
+still write `.git/hooks/*`, which runs on the next commit (plumb's own file tools
+refuse every write inside `.git`). See the threat model's *Known gaps*.
 
 Nor does it protect against a value the user has trusted. `plumb trust` is a real
 grant: it is bound to a content hash, so an edit afterwards stops being honoured,

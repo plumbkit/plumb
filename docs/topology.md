@@ -159,7 +159,10 @@ pipeline has four parts:
    `⚠ STALE INDEX` notice: it is served from the last good snapshot, so an
    absence in it is not evidence of absence. While the index's first full
    pass is still running, the same six tools lead with `⚠ INCOMPLETE INDEX`
-   instead: the answer covers only the part of the tree indexed so far. The
+   instead: the answer covers only the part of the tree indexed so far. That a
+   full pass has completed is recorded in the index itself, so a daemon restart
+   does not relabel a complete index; a first pass cut short by a restart or an
+   eviction is not recorded as complete, and a schema rebuild starts over. The
    same stale notice rides on the LSP tools' own fallbacks —
    `workspace_symbols`, `read_symbol`, `get_definition`, `call_hierarchy`,
    `file_outline`, and the index-supplemented "fill" results —

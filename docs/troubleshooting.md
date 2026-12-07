@@ -67,6 +67,28 @@ pass its `mtime` header back as `expected_mtime`. To disable strict mode, unset
 You hit the per-session write cap (default 120/min). Wait, raise
 `[edits] rate_limit_per_minute`, or set `PLUMB_WRITE_RATE_LIMIT=0` to disable it.
 
+## "… is inside a git administrative directory" on a write
+
+plumb's file tools (`write_file`, `edit_file`, `find_replace`,
+`transaction_apply`, `rename_file`, `copy_file`, `delete_file`, `undo_edit` and the
+symbol edits) refuse any path with a `.git` component, and any directory already
+laid out as a git directory (a bare repository, a separated gitdir), so an agent
+cannot rewrite a remote's URL or plant a hook and steer the `git` tool around its
+own policy. The refusal is by design: change repository state through the `git`
+tool, and leave anything it does not offer to a human outside plumb. This also
+makes a bare repository vendored as a test fixture (`testdata/x.git`) read-only
+to plumb. Reading `.git` is unaffected.
+
+## A `git` push or commit is refused, though another checkout allows it
+
+A disabled-tier refusal ("network operations disabled" and the like) is decided
+by the **pinned** workspace's `[git]` policy, whichever `repo` the call names. When
+the call targets another repository, the refusal says the pinned workspace's
+policy is in force; pin the target with `session_start` to use its own. A
+worktree checked out inside a trusted project, or a linked worktree of a trusted
+checkout, inherits that project's tiers; `session_start` and `plumb config show`
+name where the tiers in force came from.
+
 ## "… has uncommitted changes" on a write
 
 The target file is dirty in git and a write tool refused to clobber it. Review
@@ -187,6 +209,15 @@ The LSP position index is stale after in-session edits. Recovery options:
 2. Fall back to `find_replace` for the fully-qualified name, then fix bare-name
    references in comments manually.
 3. `plumb stop --force` to restart the daemon if re-indexing doesn't help.
+
+## `find_references` (or another LSP query) says the server never analysed the file
+
+The language server answered "no package metadata for file". It has no package for
+that file, so a retry or a `diagnostics` call will not help and the index is not
+stale. In Go the usual cause is a build constraint the server's build does not
+satisfy (`//go:build integration`, a `_windows.go` suffix). Use `search_in_files`
+or `topology_search` for that file, or add the tag to the language server's build
+flags.
 
 ## "LSP server not yet ready" / language is `none`
 

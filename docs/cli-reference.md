@@ -888,7 +888,7 @@ Inspect plumb's resolved configuration. See the
 |---|---|
 | `plumb config print` | Print the resolved configuration as TOML. |
 | `plumb config reload` | Tell the running daemon to re-read global config now (same as the fsnotify watch). |
-| `plumb config show [--workspace <dir>]` | Show the resolved configuration with **source provenance** — which layer (default, global, project, env) set each value. Includes a **Directories** section listing plumb's config, data, state, log, and runtime directories, and an **Agent-written keys** footer (`provenance=agent`). |
+| `plumb config show [--workspace <dir>]` | Show the resolved configuration with **source provenance** — which layer (default, global, project, env) set each value. A capability-granting key is labelled by what is actually in force: `project config (trusted)`, `… — project asked, UNTRUSTED` when the project's value is ignored, and for a `[git]` tier, `inherited from <dir>` when the tiers came from a trusted project above the workspace or from a trusted checkout of its repository, or `project config (narrowed; a narrowing needs no trust)` when an untrusted config tightened it. Includes a **Directories** section listing plumb's config, data, state, log, and runtime directories, and an **Agent-written keys** footer (`provenance=agent`). |
 | `plumb config unset <key> [--workspace <dir>]` | Remove a project-config key (the one-step revert for an agent-written value): drops it from `.plumb/config.toml` and the provenance sidecar, then reloads. |
 
 | Flag | Applies to | Default | Effect |
@@ -1013,11 +1013,16 @@ non-zero only on error, so "has mail" is never confused with "the check failed"
 — read the count. A workspace that has never used the mailbox has no
 `collab.db`, which is reported as no mail rather than an error.
 
-Scope: the workspace mailbox, plus notes from other checkouts of the same
-repository — a worktree or submodule of this project pinned elsewhere — which
-need no opt-in. Messages from other projects live behind the recipient's
-`[collab] cross_project` opt-in and are not reported: the probe never resolves
-the workspace's config, so it counts only what needs no consent. Notes addressed to `"next"` — `leave_note`'s default — ARE
+Scope: the workspace mailbox, plus the daemon-level store. Mail **bound** to the
+session — a note addressed to it as a live peer, or a reply in a thread it is
+in — is counted by the session's identity from either store, wherever the note
+was sent from, because it follows the session to whichever workspace it is
+pinned to and its consent was decided when it was written. Unbound notes from
+other checkouts of the same repository — a worktree or submodule of this project
+pinned elsewhere — are counted without any opt-in. Unbound messages from other
+projects live behind the recipient's `[collab] cross_project` opt-in and are not
+reported: the probe never resolves the workspace's config, so it counts only
+what needs no consent. Notes addressed to `"next"` — `leave_note`'s default — ARE
 counted, for every session except the author: the probe claims nothing, so
 there is no race to lose, and a session can never claim its own note, so waking
 it for one would fire on every turn end. (The in-session listing in
@@ -1435,6 +1440,14 @@ format) is treated as untrusted and re-confirmed once.
 its repository's grant for identical content and has no grant of its own to
 remove, so `--revoke` there says the worktree is still trusted and names the
 checkout to run `plumb trust --revoke` at.
+
+When the grant sets a `[git]` tier (`allow_writes`, `allow_destructive`,
+`allow_push` or `protected_branches`), `plumb trust` also says how far it reaches
+beyond this checkout, because consent has to include where it applies: to every
+workspace inside the checkout whose own config sets no `[git]` tier, nested
+repositories included, and to every linked worktree of the repository, wherever
+it is checked out and on any branch. See
+[Configuration → `[git]`](configuration.md#git--tiered-git-tool-gating).
 
 When it records trust, `plumb trust` **prints each command it is about to
 trust** and flags any that invoke an interpreter with inline code (`bash -c`,
