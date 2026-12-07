@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.28.1 (unreleased)
+## 0.30.0 (2026-12-07)
 
 ### Security
 
