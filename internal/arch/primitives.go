@@ -190,6 +190,7 @@ var CallRules = []CallRule{
 			"internal/tools/txlog.logDirIsTheRealTxLogDir": "fail-closed identity gate of the #248 txlog arbitrary-write fix: an unresolvable workspace or log directory must return false, never compare cleaned spellings — Canonical's degrade-to-Clean is fail-open, the opposite of what this gate owes",
 			"internal/tools/txlog.replayTarget":            "fail-closed resolution of the #248 replay destination: WAL replay must REFUSE an unresolvable target rather than replay to a Cleaned spelling the log never recorded",
 			"internal/topology.symlinkEscapesWorkspace":    "an unresolvable link target must count as ESCAPING (fail closed) — Canonical's degrade would mint an inside-looking spelling for a link whose target cannot be read",
+			"internal/service.sameFormulaKeg":              "fail-closed identity check of a Homebrew link that a LAUNCH follows: a stable path whose link does not resolve must be refused, never degraded to a Cleaned spelling that names a keg that is not there — and internal/paths imports internal/service, so Canonical is not reachable from here",
 		},
 	},
 }
