@@ -142,6 +142,21 @@ func TestHomebrewStable_RefusesANonExecutableTarget(t *testing.T) {
 	}
 }
 
+// A directory where the binary should be carries execute bits, so only the
+// regular-file check refuses it.
+func TestHomebrewStable_RefusesADirectoryTarget(t *testing.T) {
+	b := newBrewPrefix(t)
+	recorded := b.path("Cellar", "plumb", "0.30.0", "bin", "plumb")
+	if err := os.MkdirAll(b.path("Cellar", "plumb", "0.30.1", "bin", "plumb"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.link("opt/plumb", "../Cellar/plumb/0.30.1")
+
+	if got, ok := HomebrewStable(recorded); ok {
+		t.Fatalf("HomebrewStable adopted %q, which is a directory", got)
+	}
+}
+
 func TestHomebrewStable_LeavesEverythingElseAlone(t *testing.T) {
 	for _, p := range []string{
 		"/opt/homebrew/bin/plumb",
