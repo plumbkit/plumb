@@ -258,7 +258,7 @@ func runSetupTarget(t setupTarget) error {
 		return fmt.Errorf("locating %s config: %w", t.name, err)
 	}
 
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}

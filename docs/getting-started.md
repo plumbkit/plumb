@@ -64,7 +64,12 @@ plumb version
 ## 3. Connect your assistant
 
 `plumb setup <client>` registers the current binary as a stdio MCP server. It
-preserves any MCP servers you already have and backs up the config first.
+preserves any MCP servers you already have and backs up the config first. It
+also records the account's background daemon (its *service profile*), which
+every install needs once, a Homebrew install included: Homebrew runs a formula's
+post-install step sandboxed, away from your home, so the formula cannot do it.
+If you connect a client some other way, run `plumb service install` instead;
+`plumb doctor` reports a missing profile.
 
 ```sh
 plumb setup claude-desktop      # Claude Desktop

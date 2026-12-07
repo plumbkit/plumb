@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -157,7 +156,7 @@ func runHooksInstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}
@@ -208,7 +207,7 @@ func runHooksUninstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}

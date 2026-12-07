@@ -177,13 +177,17 @@ func TestSetupTargetRecordsTheServiceProfile(t *testing.T) {
 	}
 }
 
-// TestInstallPathsRecordTheServiceProfile pins the two install paths that do not
-// go through `plumb setup`: `make install` and the Homebrew formula's
-// post_install. Neither can be executed from here (the first installs to a
-// prefix, the second only exists inside a release), so their recipes are pinned
-// by text — the same way the build-tag guards are — because a recipe that
-// silently stopped recording the profile would brick the next cold start on a
-// non-Homebrew install and nothing else in the suite would notice.
+// TestInstallPathsRecordTheServiceProfile pins the install paths that do not go
+// through `plumb setup`: `make install`, which records the profile itself, and
+// the Homebrew formula, which cannot. Neither can be executed from here (the
+// first installs to a prefix, the second only exists inside a release), so their
+// recipes are pinned by text — the same way the build-tag guards are.
+//
+// The formula must NOT carry a post_install. Homebrew runs it sandboxed, with a
+// throwaway HOME on macOS and an unwritable one on Linux, so a post_install
+// that runs `plumb service install` wrote its profile nowhere on macOS and
+// failed the install on Linux. What the formula owes the user instead is the
+// instruction: its caveats name `plumb setup`, which records the profile.
 func TestInstallPathsRecordTheServiceProfile(t *testing.T) {
 	makefile, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	if err != nil {
@@ -201,15 +205,17 @@ func TestInstallPathsRecordTheServiceProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading .goreleaser.yml: %v", err)
 	}
-	post := blockAfter(string(release), "post_install: |")
-	if post == "" {
-		t.Fatal("the brews block has no post_install: Homebrew's upgrade path would leave no profile behind")
+	if strings.Contains(string(release), "post_install:") {
+		t.Error("the brews block has a post_install: Homebrew sandboxes it away from the user's home, so it cannot record the profile and fails the install on Linux")
 	}
-	if !strings.Contains(post, "service") || !strings.Contains(post, "install") {
-		t.Errorf("the post_install does not run `plumb service install`:\n%s", post)
+	caveats := blockAfter(string(release), "caveats: |")
+	if caveats == "" {
+		t.Fatal("the brews block has no caveats: a Homebrew user is never told that `plumb setup` records the daemon's profile")
 	}
-	if !strings.Contains(post, `"#{bin}/plumb"`) {
-		t.Errorf("the post_install does not invoke the installed binary:\n%s", post)
+	for _, want := range []string{"plumb setup", "plumb service install", "plumb restart"} {
+		if !strings.Contains(caveats, want) {
+			t.Errorf("the caveats do not mention `%s`:\n%s", want, caveats)
+		}
 	}
 }
 

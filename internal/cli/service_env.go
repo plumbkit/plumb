@@ -134,7 +134,7 @@ func recaptureEnv(env service.Env, lookup func(string) (string, bool)) service.E
 // recorded as an inherited symbol captured from lookup. It is PRESERVING — an
 // entry the user has (a literal, or a symbol they refreshed) is never replaced —
 // and it runs once: a name the user unset afterwards is not seeded back by the
-// next upgrade's post_install.
+// next reinstall.
 func seedServiceEnv(env service.Env, lookup func(string) (string, bool)) service.Env {
 	if env.Seeded {
 		return env

@@ -91,7 +91,7 @@ func checkDaemon() []checkResult {
 // and that the binary each one launches still exists and matches the running
 // executable.
 func checkMCPClients() []checkResult {
-	selfPath, _ := os.Executable()
+	selfPath, _ := installedPlumbBinary()
 	// allSetupClients' order is deliberate for the setup tables (the four
 	// originals first); doctor reads better alphabetically, so sort a copy and
 	// leave the shared order alone.

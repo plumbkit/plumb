@@ -69,7 +69,8 @@ func resolveLaunchSpec() (daemonLaunchSpec, error) {
 	if err != nil {
 		return daemonLaunchSpec{}, serviceProfileError(err)
 	}
-	if err := checkLaunchExecutable(p.Executable); err != nil {
+	exe := launchExecutable(p.Executable)
+	if err := checkLaunchExecutable(exe); err != nil {
 		return daemonLaunchSpec{}, err
 	}
 	u, err := account.Current()
@@ -84,7 +85,25 @@ func resolveLaunchSpec() (daemonLaunchSpec, error) {
 	if len(p.Env.Ignored) > 0 {
 		slog.Warn("serve: the service profile records variables that are never passed to the daemon", "names", p.Env.Ignored)
 	}
-	return daemonLaunchSpec{Executable: p.Executable, Env: p.LaunchEnv(u)}, nil
+	return daemonLaunchSpec{Executable: exe, Env: p.LaunchEnv(u)}, nil
+}
+
+// launchExecutable is the binary a canonical launch starts for a profile that
+// records executable. It is that path, except for a Homebrew keg path, which is
+// started as the formula's CURRENT keg instead: a profile written on Linux
+// before installs recorded the stable path names the keg it was installed from,
+// and after an upgrade that keg is the previous version (and, after a cleanup,
+// gone). The mapping reads only the recorded path and the formula's own links
+// (service.HomebrewStable), never the calling process, so the profile still
+// decides what runs.
+func launchExecutable(executable string) string {
+	stable, ok := service.HomebrewStable(executable)
+	if !ok {
+		return executable
+	}
+	slog.Info("serve: the service profile names a Homebrew keg; launching the formula's current version",
+		"recorded", executable, "launching", stable, "remedy", "plumb service install")
+	return stable
 }
 
 // serviceProfileError is the remedy for both ways the profile can let a launch

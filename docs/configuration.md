@@ -81,9 +81,9 @@ service: the **executable** a managed launch starts, the **PATH** its language
 servers inherit, the resolved **config / data / state / log / cache**
 directories, and any XDG base directory the service has explicitly **adopted**.
 It is written by `plumb service install`, by `plumb setup` and by the `make
-install` target (and by Homebrew's `post_install`, which runs
-`plumb service install` on every upgrade), and changed only through
-`plumb service set-*`. All of them are idempotent and preserving: they update
+install` target, and changed only through `plumb service set-*`. A package
+manager cannot write it: Homebrew runs a formula's post-install step sandboxed,
+away from your home, so a Homebrew install records it at `plumb setup`. All of them are idempotent and preserving: they update
 the recorded executable and leave your directories, PATH and adopted XDG
 settings alone.
 
@@ -139,9 +139,9 @@ refresh` from a shell that has the new value, then `plumb restart`.
 `plumb setup` records the profile through the same path, so the first setup
 seeds too, from the shell it runs in, and prints the names it captured. Seeding
 is preserving and happens once: an entry you have is never replaced, and
-a name you unset stays unset across upgrades. A package manager's post-install
-may run with a filtered environment (Homebrew drops most variables), so after
-`brew upgrade` run `plumb service env refresh` once from your own shell.
+a name you unset stays unset across upgrades. Upgrades do not re-capture
+anything: run `plumb service env refresh` from your own shell after a proxy or
+certificate path moves.
 
 `HOME`, `USER`, `LOGNAME` (the account's), `PATH` (`set-path`), every `XDG_*`
 (`set-xdg`), every `PLUMB_*` and `TSM_ORIG_*` decide *where* the service is, and
