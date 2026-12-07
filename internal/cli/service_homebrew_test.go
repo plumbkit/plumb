@@ -59,9 +59,9 @@ func (b fakeBrew) current(version string) string {
 
 func installFrom(t *testing.T, exe string) {
 	t.Helper()
-	old := serviceInstallExecutable
-	serviceInstallExecutable = func() (string, error) { return exe, nil }
-	t.Cleanup(func() { serviceInstallExecutable = old })
+	old := selfExecutable
+	selfExecutable = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { selfExecutable = old })
 }
 
 func loadInstalledProfile(t *testing.T) service.Profile {
@@ -148,6 +148,38 @@ func TestResolveLaunchSpec_AnOldKegStillOnDiskIsNotStarted(t *testing.T) {
 	}
 }
 
+// A client config is a record of this binary too, run later by the client. On
+// Linux it would otherwise name the keg, and the client would keep starting the
+// old `plumb serve` after an upgrade, then nothing after a cleanup.
+func TestSetupTarget_FromAHomebrewKegRecordsTheStablePathInTheClientConfig(t *testing.T) {
+	serviceInstallEnv(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home) // where CodexConfigPath resolves
+	t.Setenv("CODEX_HOME", "")
+	b := newFakeBrew(t)
+	keg := b.keg("0.30.0")
+	stable := b.current("0.30.0")
+	installFrom(t, keg)
+
+	if err := runSetupTarget(codexTarget); err != nil {
+		t.Fatalf("runSetupTarget(codex): %v", err)
+	}
+	cfgPath, err := codexTarget.pathFn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatalf("reading the codex config: %v", err)
+	}
+	if !strings.Contains(string(data), stable) || strings.Contains(string(data), keg) {
+		t.Errorf("the codex config does not record the stable %s instead of the keg %s:\n%s", stable, keg, data)
+	}
+	if got := loadInstalledProfile(t).Executable; got != stable {
+		t.Errorf("profile executable = %q, want %q", got, stable)
+	}
+}
+
 func TestCheckServiceProfile(t *testing.T) {
 	t.Run("none recorded fails and names plumb setup", func(t *testing.T) {
 		serviceInstallEnv(t)
@@ -172,6 +204,20 @@ func TestCheckServiceProfile(t *testing.T) {
 		r := onlyResult(t, checkServiceProfile())
 		if !r.ok || !r.warn || !strings.Contains(r.detail, render.ContractPath(stable)) {
 			t.Errorf("got %+v; want a warning naming the stable path %s", r, stable)
+		}
+	})
+	t.Run("an unreadable profile fails and names service install", func(t *testing.T) {
+		withCanonicalService(t)
+		path, err := service.Path()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("executable = [not toml"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := onlyResult(t, checkServiceProfile())
+		if r.ok || !strings.Contains(r.fix, "plumb service install") {
+			t.Errorf("got %+v; want a failure naming `plumb service install`", r)
 		}
 	})
 	t.Run("a missing executable fails", func(t *testing.T) {

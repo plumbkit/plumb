@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -25,7 +24,7 @@ import (
 // own rows, rather than as a pile of missing hooks whose reason the reader has
 // to guess.
 func runHooksStatus(cmd *cobra.Command) error {
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}

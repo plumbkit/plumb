@@ -127,7 +127,8 @@ brews:
       checks the result.
 
       After `brew upgrade`, run `plumb restart` to move the running daemon to the
-      new version.
+      new version. If an agent cannot start plumb after an upgrade, run
+      `plumb setup <client>` again.
     test: |
       system "#{bin}/plumb", "version"
 

@@ -162,10 +162,6 @@ func ensureServiceProfileForSetup() error {
 	return nil
 }
 
-// serviceInstallExecutable is os.Executable, a variable so a test can install
-// from a stand-in Homebrew keg.
-var serviceInstallExecutable = os.Executable
-
 // installServiceProfile writes the account's launch profile (PLAN-528) and is
 // the ONE writer of it, shared by `plumb service install`, whose remedy every
 // other error names, and by `plumb setup`, which is how any install, Homebrew's
@@ -188,14 +184,12 @@ func installServiceProfile(verbose bool) error {
 	if err != nil {
 		return err
 	}
-	exe, err := serviceInstallExecutable()
+	// The installed path, not a Homebrew keg's: a keg names one version, which
+	// the next upgrade replaces and the next cleanup deletes.
+	exe, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving executable path: %w", err)
 	}
-	// A Homebrew keg path names one version. On Linux it is what os.Executable
-	// reports even through the bin/ shim, so recording it would pin the service
-	// to a keg the next upgrade replaces and the next cleanup deletes.
-	exe, _ = service.HomebrewStable(exe)
 
 	existing, err := service.LoadFile(path)
 	switch {
@@ -406,6 +400,11 @@ func setProfileExecutable(exe string) error {
 	}
 	if err := checkLaunchExecutable(exe); err != nil {
 		return err
+	}
+	// Said here, at the moment it is chosen: a launch never starts a keg path
+	// as recorded, so this cannot pin a version.
+	if stable, ok := service.HomebrewStable(exe); ok {
+		fmt.Fprintf(os.Stderr, "plumb service: %s is a Homebrew keg, and launches start the formula's current version (%s) instead; to pin a version, copy the binary outside the Cellar\n", exe, stable)
 	}
 	return mutateProfile("executable", func(p *service.Profile, _ account.User) error {
 		p.Executable = exe

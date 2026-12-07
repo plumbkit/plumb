@@ -139,7 +139,7 @@ func runHooksUptake(out *os.File) error {
 // uptakeClients reports, per client, how many hint handlers its hooks file holds
 // and, for Codex, whether they are trusted.
 func uptakeClients() []uptakeClient {
-	plumbBin, _ := os.Executable()
+	plumbBin, _ := installedPlumbBinary()
 	targets := hooksTargets()
 	out := make([]uptakeClient, 0, len(targets))
 	for _, t := range targets {

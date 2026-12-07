@@ -12,15 +12,21 @@
   now has no post-install step. Its caveats say that `plumb setup <client>`
   records the daemon's profile (as it always has), and that `plumb restart`
   moves the daemon after `brew upgrade`.
-- **A Homebrew install on Linux no longer pins the daemon to one version.** On
-  Linux the running binary's path is always resolved, so `plumb setup` run
-  through the `bin/` shim recorded `…/Cellar/plumb/<version>/bin/plumb`. After
-  `brew upgrade` the daemon kept starting the old version, and after
-  `brew cleanup` it refused to start. `plumb service install` and `plumb setup`
-  now record `$(brew --prefix)/opt/plumb/bin/plumb` instead, and a launch whose
-  profile names a keg starts the formula's current version. That only happens
-  when the formula's own `opt` (or `bin`) link resolves into a keg of the same
-  formula under the same prefix.
+- **A Homebrew install on Linux no longer pins plumb to one version.** On Linux
+  the running binary's path is always resolved, so `plumb setup` and
+  `plumb hooks install`, run through the `bin/` shim, recorded
+  `…/Cellar/plumb/<version>/bin/plumb` in the service profile, in every MCP
+  client config and in every hook command. After `brew upgrade` the clients and
+  the daemon kept running the old version, and after `brew cleanup` they could
+  not start plumb at all. These now record
+  `$(brew --prefix)/opt/plumb/bin/plumb`, which follows each upgrade. A launch
+  whose profile names a keg starts the formula's current version instead, but
+  only when the formula's own `opt` (or `bin`) link resolves into a keg of the
+  same formula under the same prefix. **If you installed with Homebrew on Linux
+  and ran `plumb setup` before 0.30.1, run it once more** (and
+  `plumb hooks install` if you use hooks); `plumb doctor` flags a client still
+  pointing at an old keg. `plumb service set-executable` now warns that a keg
+  path cannot pin a version.
 
 ### Added
 

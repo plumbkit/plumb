@@ -142,7 +142,7 @@ func runSetupClaudeDesktop(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("locating Claude Desktop config: %w", err)
 	}
 
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}
@@ -211,7 +211,7 @@ func runSetupClaudeCode(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}

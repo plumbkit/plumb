@@ -43,7 +43,7 @@ func runSetupPicker() error {
 		return err
 	}
 
-	plumbBin, err := os.Executable()
+	plumbBin, err := installedPlumbBinary()
 	if err != nil {
 		return fmt.Errorf("resolving plumb binary path: %w", err)
 	}

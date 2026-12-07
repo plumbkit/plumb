@@ -34,9 +34,18 @@ type kegPath struct {
 // parseKegPath splits path when it lies inside a keg:
 // <prefix>/Cellar/<formula>/<version>/<rest>. The LAST Cellar element counts,
 // so a prefix that happens to contain a directory named Cellar still parses.
+//
+// A path that is not already clean is refused, not cleaned: Clean collapses
+// "dir/.." as text, before any link is followed, so a cleaned path can name a
+// different prefix from the one the kernel would reach (#264's rule).
+//
+// Only the standard layout parses, where the Cellar sits in the prefix. The
+// old Intel layout kept it under the repository (/usr/local/Homebrew/Cellar);
+// that parses with the repository as the prefix, finds no opt link there, and
+// so maps nothing, which is the behaviour before this mapping existed.
 func parseKegPath(path string) (kegPath, bool) {
 	clean := filepath.Clean(path)
-	if !filepath.IsAbs(clean) {
+	if clean != path || !filepath.IsAbs(clean) {
 		return kegPath{}, false
 	}
 	parts := strings.Split(clean, string(filepath.Separator))

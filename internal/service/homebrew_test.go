@@ -157,6 +157,57 @@ func TestHomebrewStable_RefusesADirectoryTarget(t *testing.T) {
 	}
 }
 
+// A shim must resolve to the same file below the keg, not to any executable
+// the formula ships.
+func TestHomebrewStable_RefusesAShimIntoADifferentFileOfTheKeg(t *testing.T) {
+	b := newBrewPrefix(t)
+	recorded := b.path("Cellar", "plumb", "0.30.0", "bin", "plumb")
+	other := b.path("Cellar", "plumb", "0.30.1", "libexec", "other")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // G306: a stand-in binary must be executable
+		t.Fatal(err)
+	}
+	b.link("bin/plumb", "../Cellar/plumb/0.30.1/libexec/other")
+
+	if got, ok := HomebrewStable(recorded); ok {
+		t.Fatalf("HomebrewStable adopted %q, which is another file of the keg", got)
+	}
+}
+
+// The prefix is compared resolved. A profile recorded through a linked prefix
+// (/home/linuxbrew is one on some hosts) still maps; this is what pins the
+// resolution on a host whose temp directory is not itself behind a link.
+func TestHomebrewStable_MapsThroughALinkedPrefix(t *testing.T) {
+	b := newBrewPrefix(t)
+	b.keg("plumb", "0.30.0")
+	b.link("opt/plumb", "../Cellar/plumb/0.30.0")
+	linked := filepath.Join(t.TempDir(), "brew")
+	if err := os.Symlink(b.root, linked); err != nil {
+		t.Fatal(err)
+	}
+	recorded := filepath.Join(linked, "Cellar", "plumb", "0.30.0", "bin", "plumb")
+
+	got, ok := HomebrewStable(recorded)
+	if want := filepath.Join(linked, "opt", "plumb", "bin", "plumb"); !ok || got != want {
+		t.Fatalf("HomebrewStable(%s) = %q, %v; want %q", recorded, got, ok, want)
+	}
+}
+
+// "dir/.." is refused, not cleaned: Clean would collapse it before the link
+// at dir is followed, and so name a prefix the kernel would not reach.
+func TestHomebrewStable_RefusesAnUncleanPath(t *testing.T) {
+	b := newBrewPrefix(t)
+	b.keg("plumb", "0.30.0")
+	b.link("opt/plumb", "../Cellar/plumb/0.30.0")
+	recorded := b.root + "/sub/../Cellar/plumb/0.30.0/bin/plumb"
+
+	if got, ok := HomebrewStable(recorded); ok {
+		t.Fatalf("HomebrewStable mapped the unclean %q to %q", recorded, got)
+	}
+}
+
 func TestHomebrewStable_LeavesEverythingElseAlone(t *testing.T) {
 	for _, p := range []string{
 		"/opt/homebrew/bin/plumb",
@@ -185,6 +236,8 @@ func TestParseKegPath(t *testing.T) {
 		{"/srv/Cellar/brew/Cellar/plumb/1.0/libexec/bin/plumb", "/srv/Cellar/brew", "plumb", "libexec/bin/plumb", true},
 		{"/opt/homebrew/bin/plumb", "", "", "", false},
 		{"/Cellar/plumb/1.0/bin/plumb", "", "", "", false},
+		{"relative/x/Cellar/plumb/1.0/bin/plumb", "", "", "", false},
+		{"/x/y/../Cellar/plumb/1.0/bin/plumb", "", "", "", false},
 	} {
 		got, ok := parseKegPath(c.in)
 		if ok != c.ok || (ok && (got.prefix != c.prefix || got.formula != c.formula || got.rest != c.rest)) {

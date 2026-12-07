@@ -292,6 +292,8 @@ formula's *current* version (the keg the formula's `opt` link points at, and
 only one of the same formula under the same prefix), so an upgrade never
 leaves the service on the old version or, after `brew cleanup`, on none;
 `plumb doctor` flags such a profile and `plumb service install` rewrites it.
+`plumb setup` and `plumb hooks install` record the same version-independent
+path in client configs and hook commands.
 The same mapping applies to a keg path set with `set-executable`, so pin a
 version with a binary outside the Cellar. After `brew upgrade`, `plumb restart`
 moves the running daemon to the new version.

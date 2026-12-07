@@ -139,9 +139,9 @@ refresh` from a shell that has the new value, then `plumb restart`.
 `plumb setup` records the profile through the same path, so the first setup
 seeds too, from the shell it runs in, and prints the names it captured. Seeding
 is preserving and happens once: an entry you have is never replaced, and
-a name you unset stays unset across upgrades. A package manager's post-install
-may run with a filtered environment (Homebrew drops most variables), so after
-`brew upgrade` run `plumb service env refresh` once from your own shell.
+a name you unset stays unset across upgrades. Upgrades do not re-capture
+anything: run `plumb service env refresh` from your own shell after a proxy or
+certificate path moves.
 
 `HOME`, `USER`, `LOGNAME` (the account's), `PATH` (`set-path`), every `XDG_*`
 (`set-xdg`), every `PLUMB_*` and `TSM_ORIG_*` decide *where* the service is, and
