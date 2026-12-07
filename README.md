@@ -25,7 +25,7 @@ Leaving an agent to edit a codebase for an hour is only viable if writes can't c
 
 - **Atomic I/O** — every write is staged in a temp file and renamed into place. No partial writes, ever. Symlink-aware, CRLF-tolerant.
 - **Per-path locking** — the daemon serialises concurrent writes to the same file across every session and chat window. No races.
-- **Multi-file transactions** — apply edits across dozens of files with guaranteed atomic rollback if any step fails.
+- **Multi-file transactions** — apply edits across dozens of files with a crash-recovery journal and verified rollback if any step fails; a file someone else changed meanwhile is left alone and reported, never overwritten.
 - **Crash-resilient daemon** — `plumb serve` is a reconnecting proxy. If the daemon crashes or hangs, it respawns one and replays the handshake; the agent never notices. In-flight writes are never silently re-run.
 - **Optimistic concurrency** — mtime/sha guards catch stale edits before they clobber newer changes.
 
@@ -37,7 +37,7 @@ See it run: [`docs/demos/`](docs/demos/) — `two-agents-one-file.sh` (a stale w
 One daemon serves every agent you run — which makes it the natural place for agents to *see and talk to* each other, not merely avoid each other's writes. Locks stop two agents corrupting a file; coordination stops them duplicating a task, rebasing onto a function signature a peer is mid-rewrite of, or shipping a change a peer's in-flight work is about to invalidate.
 
 - **Peer awareness** (on by default) — `workspace_sessions` names every active session and the writes it made, as the daemon recorded them. Recorded activity, not another agent's say-so: an agent about to start a task can see that a peer is already in those files. (Read-only operations never appear, and a write that failed or was refused is kept but marked `[failed — no change applied]` — so "a peer is working here" and "this landed" are distinguishable at a glance.)
-- **An agent-to-agent mailbox** (on by default, same workspace) — `leave_note` / `check_messages` give sessions a threaded channel: hand a change to the peer already rewriting those files, or ask a peer to *measure* a behaviour instead of assuming it. Messages ride on ordinary tool results, so a working agent receives them without polling.
+- **An agent-to-agent mailbox** (on by default, within one project; mail follows an agent when it moves to another worktree) — `leave_note` / `check_messages` give sessions a threaded channel: hand a change to the peer already rewriting those files, or ask a peer to *measure* a behaviour instead of assuming it. Messages ride on ordinary tool results, so a working agent receives them without polling.
 - **Advisory intents** (opt-in: `[collab] intents`) — `share_intent` declares what an agent is working on; a peer whose write touches a claimed path gets a hint at the moment of the would-be collision. Intents are deliberately labelled as unverified claims, kept distinct from the daemon-recorded activity feed, and never block anything.
 - **Durable findings** (opt-in: `[collab] knowledge_handoff`) — `share_findings` turns what an agent just learned into a searchable, secret-scrubbed project memory immediately, so the knowledge outlives the session that produced it.
 

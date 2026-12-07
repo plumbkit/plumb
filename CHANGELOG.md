@@ -42,6 +42,12 @@
 
 ### Fixed
 
+- **The reference docs and two `--help` texts describe this release.** `plumb mail
+  --help` now says mail bound to the session counts wherever it was sent from, and
+  `plumb hooks uptake --help` gives the ledger's real retention (30 days for an
+  emitted hint). `docs/` covers the `.git` write refusal, git-policy inheritance and
+  narrowing, `safe.bareRepository`, mail that follows the agent, the
+  `topology_affected` cap and the `run_task` outcome rules.
 - **An idle language server now always stays a full grace after its last call.**
   A call's end re-arms the idle teardown on a goroutine of its own. If the
   scheduler ran that late, the teardown armed by the last session's release

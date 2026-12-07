@@ -126,6 +126,22 @@ enabled), and active diagnostics. When `[collab] peer_awareness` is on and other
 sessions are active on the workspace, it also appends an "Active peers" digest
 naming them and the areas (directories/packages) they recently touched. Idempotent.
 
+The git policy section says where the tiers came from when the workspace did not
+set them itself: an `INHERITED` line names the trusted project config above it
+(or a trusted checkout of its repository) they were taken from, and a `NARROWED`
+line names what the workspace's untrusted config tightened. See
+[Configuration → `[git]`](configuration.md#git--tiered-git-tool-gating).
+
+**Brief packet.** `detail: "brief"` returns a short orientation (at most 1.5 KB)
+for a caller that only needs to re-orient: the workspace, language and branch,
+the session's own name, a one-line git policy (suffixed `(inherited from <dir>)`
+when the tiers were inherited), a `Submodules:` line naming up to three of the
+workspace's git submodules and telling the caller to pass the `git` tool a `repo`
+inside one, the diagnostics count, the active peers, the memory names, and any
+waiting mail. `detail: "full"` forces the whole packet, which lists every
+submodule. Left unset, the packet is full on first contact and brief when the
+daemon saw this `session_id` within the last 24 hours.
+
 Both file-census walks — the `Scale:` line's count and the recently-modified
 list — honour `.gitignore` / `.ignore` on top of a hardcoded floor (`.git`,
 `node_modules`, `vendor`, `dist`, `build`, `.idea`, and every dot-directory),
@@ -140,7 +156,8 @@ the caller's own stable conversation or agent id; see *Identity* below);
 `purpose` (string, optional — a human-readable tag for this session, e.g.
 `deploy-fix`; letters, digits, and `-` only, max 32 chars; surfaced in the TUI
 session list, `daemon_info`, and `workspace_sessions`. An invalid value is
-rejected with a clear error).
+rejected with a clear error); `detail` (`brief` | `full`, optional — see
+*Brief packet* above).
 
 **Identity.** On a connection that several logical agents share (Claude Code's
 subagents inherit the parent's one `plumb serve`), the daemon keys each agent's
@@ -274,8 +291,9 @@ response.
 When `[collab] intents` is on, the output also lists each active session's live
 intent (an unverified claim, distinct from the observed `recent_writes`); when
 `[collab] mailbox` is on it lists the messages addressed to the caller that are
-still unread (listed, not claimed here — reading them is `check_messages`' job).
-Neither ever creates `collab.db`.
+still unread (listed, not claimed here — reading them is `check_messages`' job),
+including mail bound to the caller in the daemon-level store, matched by identity
+whichever workspace it was sent from. Neither ever creates `collab.db`.
 
 ---
 
@@ -286,9 +304,11 @@ flag and refuses with a clear enable hint when the flag is off. Everything is
 **advisory** — nothing here ever blocks a write — **secret-scrubbed**
 (`internal/redact`) before storage and **byte-budgeted** when injected. What an
 agent *says* is a **claim**, rendered distinctly from what the daemon *observed*
-(phase-1 peer awareness). `share_intent` and same-project messages live in
+(phase-1 peer awareness). `share_intent` and workspace-local messages (`next`,
+and a message to a name nobody holds) live in
 `<workspace>/.plumb/collab.db` (WAL, auto-gitignored like `topology.db`), created
-lazily on first use: intents expire per `[collab] intent_ttl_minutes`, unread
+lazily on first use; a message bound to a live session lives in the daemon-level
+store instead (see *Mail follows the agent* under `leave_note`). Intents expire per `[collab] intent_ttl_minutes`, unread
 notes per `[collab] note_ttl_minutes` (falling back to `intent_ttl_minutes`),
 and with `[collab] keep_delivered_notes = true` a claimed note is stamped
 far-future at delivery — the transcript survives while unclaimed rows are
@@ -763,6 +783,24 @@ All hold per-path locks, write atomically (`tmpdir` → rename), notify the LSP,
 invalidate the symbol cache, consume one rate-limit slot, and accept
 `dirty_ok` (default false).
 
+**No file tool writes inside a git administrative directory.** `write_file`,
+`edit_file`, `find_replace`, `transaction_apply`, `rename_file`, `copy_file`,
+`delete_file`, `undo_edit` and the symbol-edit tools refuse any path with a
+`.git` component: the repository's `.git` directory, `.git/modules/*`, a linked
+worktree's metadata, and the `.git` pointer file of a worktree or submodule.
+Matching follows git's own path checks (case-folded, HFS-ignorable code points
+dropped, NTFS trailing dots and spaces, alternate-data-stream suffixes and the
+`git~1` short name), and a symlink whose target lies inside `.git` counts. An
+existing directory laid out as a git directory (a bare repository, a separated
+gitdir) is refused whatever it is called, so a bare repository vendored as a test
+fixture (`testdata/x.git`) is read-only to plumb. Only the part of a path below
+the root that admits the write is examined, so a worktree parked under `.git/`
+stays writable when it is pinned as its own root. `find_replace` over a
+directory skips such directories and checks every file it writes. Reading git
+metadata is unaffected. The refusal is classified `git_policy` and names the
+`git` tool as the way to change repository state; the
+[threat model](threat-model.md#a3--prompt-injection-steering-the-agent) says why.
+
 ### `write_file`
 Create or overwrite a file atomically; post-write diagnostics appended.
 `expected_mtime` / `expected_sha` (from a prior `read_file` header) reject the
@@ -953,7 +991,9 @@ for conceptual questions ("where is daemon locking handled?"); use
 `search_in_files` for exact literal/regex matches over current file contents.
 Ladder: `workspace_search` → topology/LSP → `search_in_files` → bounded
 `read_file` — the `plumb-explore` skill teaches the same ladder, with the
-signal for leaving each rung. **Inputs:** `query` (required), `corpora`
+signal for leaving each rung. The ladder is for a concept whose code you do not
+yet know; when you already know the files or symbols a task is about, skip it and
+start with [`context_for_task`](#context_for_task). **Inputs:** `query` (required), `corpora`
 (optional subset of `code`/`docs`/`memory`; default all), `limit` (default 20,
 max 100).
 
@@ -1002,6 +1042,16 @@ Given changed files/symbols, return likely affected files and tests. **Inputs:**
 `files` (array), `symbols` (array), `max_results` (default 50), `detail` (`detailed`
 default, includes individual test names for changed packages | `compact` package-only
 summary with test counts, reasons, and `run_task` targets).
+
+`max_results` caps **packages**, not test rows, and the changed package always
+sorts first, so a cap never drops the package the edit landed in. A list cut at
+the cap says so in a leading `⚠ TRUNCATED` banner naming `max_results` as the way
+to the rest. A separate cut applies to dependent discovery, whose traversal has
+its own node budget: packages reached only through the dropped part of the graph
+are not listed, the banner and a trailing note say so, and raising `max_results`
+does not recover them; narrow the change set instead. On an index still on its
+first build the answer leads with `⚠ INCOMPLETE INDEX`, so an empty result is
+not read as "nothing affected".
 
 ### `topology_routes`
 Recovers entry points from registration sites in the topology index: route →
@@ -1107,7 +1157,11 @@ the candidates are listed (at most five, as `path#Selector` ready to paste back)
 and none is chosen. A selector that matches nothing is reported as unresolved and
 nothing is invented; candidates shown under it are labelled and are never seeds.
 A file in a language the index has no extractor for is accepted as a seed and
-labelled as a coverage gap: its symbols are unknown, not absent.
+labelled as a coverage gap: its symbols are unknown, not absent. When the byte
+budget is tight, the gap candidates (unconfirmed names) are dropped before the
+affected tests: the caller census line and the `gaps` section already say that
+open calls exist, and what to run matters more than the names. Their section
+still prints ahead of the affected tests.
 
 **Bodies and edit guards.** A body is the declaration's exact lines, sliced from
 one snapshot of the file, with its `content_sha256` (the SHA-256 of exactly the
@@ -1352,6 +1406,27 @@ prepared and `rebase -i` runs its todo list unchanged. A value under
 `[git] env` wins (see
 [`configuration.md`](configuration.md#the-git-childs-environment)).
 
+Every git child plumb starts also runs with `safe.bareRepository=explicit`: the
+`git` tool and its auxiliary queries, `session_start`'s branch and log, the
+dirty-file guard, `minimal_diff_review` and `mutation_test`. git then refuses a
+bare repository it would only have found by walking up from its working
+directory, and still opens one named with `--git-dir`. The setting is passed as
+command-line-scope configuration (`GIT_CONFIG_COUNT`, appended to any entries
+already set), so a repository's own config cannot turn it off. git before 2.38
+ignores it. A command `run_task` or `run_command` runs is the user's own and is
+not changed.
+
+**Which policy applies.** The `[git]` tiers are the **pinned workspace's**: the
+global config plus that workspace's `.plumb/config.toml`, or the tiers it
+inherits (see [Configuration → `[git]`](configuration.md#git--tiered-git-tool-gating)).
+`repo` chooses where git runs, not which policy decides. When `repo` names a
+different repository inside the workspace boundary and a disabled tier refuses
+the call, the refusal says the pinned workspace's policy is in force and that the
+target's own policy applies only once that repository is pinned with
+`session_start` (add `force: true` if the connection already holds an explicit
+pin; the workspace boundary moves with the pin). A `repo` outside the boundary
+gets the plain refusal, with no path named.
+
 **Attribution:** with `[git] commit_trailer = true` (default off) every
 plumb-mediated commit is stamped with a `Plumb-Session: <session-name>`
 trailer naming the agent that made the call (on a connection shared by several
@@ -1375,7 +1450,9 @@ Informational only: it never blocks the op, never requires `confirm`, and
 index-only writes (`add`, `restore --staged`) stay silent.
 
 **Inputs:** `subcommand` (required), `args` (array), `files` (array, for `add`),
-`message` (string, for `commit`), `confirm` (bool).
+`message` (string, for `commit`), `repo` (a path inside the target repository;
+default the pinned workspace; for a submodule pass a path inside it, since run
+from the superproject git records only its pointer), `confirm` (bool).
 
 ### `git_init`
 Initialise a git repository at a path. **Inputs:** path, `init_plumb` (bool —
@@ -1407,10 +1484,22 @@ change with no accompanying test change**. Evidence is *asymmetric* — a check
 stays silent unless it can point at concrete evidence and (where defensible) a
 smaller alternative, so **silence is not proof a change is minimal**. Every
 finding is confidence-labelled: `high` = proven from the diff text; `low` =
-leans on the topology index, which is *approximate* (its call graph is
-intra-file — unlike `find_references`' exact cross-file lookup — and may be a few
-edits stale). Reviews the working-tree diff vs `base_ref`; scope it with `files`
-in a shared worktree so unrelated peer-agent edits are excluded. Degrades cleanly
+leans on the topology index, which is *approximate* (cross-file call edges are
+followed only for subjects the index admits, dynamic dispatch is not counted —
+unlike `find_references`' exact lookup — and it may be a few edits stale). The
+single-use check counts calls, not callers: a helper called several times from
+one function is no finding, and one call is reported at its own line with the
+caller named. Reviews the working-tree diff vs `base_ref`; scope it with `files`
+in a shared worktree so unrelated peer-agent edits are excluded.
+
+**Which work tree.** With `files`, the diff runs in the work tree that holds
+them, so a linked worktree or a submodule checkout under the pinned workspace is
+reviewed against its own HEAD and index with no re-pin. Files from two work trees
+in one call are refused, naming both; review each checkout in its own call. A
+deleted file, even one whose directory is gone, is reviewed from the work tree
+that held it, and a submodule directory named in `files` is reviewed by its
+contents rather than as a gitlink pointer. With no `files` it reviews the pinned
+repository. Degrades cleanly
 outside a git repository, and each response carries a *not analysed / limits*
 section listing the review's blind spots. **Inputs:** `base_ref` (default
 `HEAD`), `files` (array, optional scope), `mode` (`changed` (default) = working
@@ -1440,10 +1529,12 @@ commands always run. Pairs with `topology_affected` (which says *which* tests to
 run) — the `plumb-testing` skill walks the whole post-edit loop.
 
 A failing, timed-out or cancelled child returns an MCP tool error with the
-captured command report and an error kind. With `run` set, a direct `go test`
-command that reports no matching tests in any package returns `task_no_match`
-even if Go exits zero. A custom command can communicate failure by exiting
-nonzero.
+captured command report and an error kind, and the failure is recorded in stats
+under that kind. A run that exits zero is `ok` only if it ran something: with
+`run` set, a direct `go test` command (`go test` itself, not a `make` target
+that calls it) that reports `[no tests to run]` or `[no test files]` in every
+package returns `task_no_match`, naming the filter, even though Go exits zero.
+A custom command can communicate failure by exiting nonzero.
 
 **`env` and `unset` change the environment, never the command.** `env` sets
 variables for that call only (`{"MODE": "experiment"}`; `{workspace}` and
