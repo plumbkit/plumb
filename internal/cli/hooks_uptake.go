@@ -61,8 +61,8 @@ emitted hints were followed and the hint arm was better on fewer than 2 of those
 measures; keep it otherwise; and say there is not enough data below 20 sessions
 with an edit per arm or 20 attributable hints.
 
-Rows the ledger evicted (1000 rows / 1 MiB / 7 days per workspace) are counted, so a
-missing row is never read as a no-op.`,
+Rows the ledger evicted (1000 rows / 1 MiB per workspace; an emitted hint is kept 30
+days, every other row 7) are counted, so a missing row is never read as a no-op.`,
 	Args: cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error { return runHooksUptake(os.Stdout) },
 }

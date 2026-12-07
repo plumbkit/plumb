@@ -13,9 +13,8 @@ Create `internal/tools/<name>.go` implementing the `Tool` interface from `intern
 The `Description` is the authoritative per-tool reference clients read via `tools/list` —
 describe what the tool does and its params/quirks. **Workflow steering that spans multiple
 tools (routing prose like "prefer this over grep") belongs in a skill, not the
-description** — see the boundary rule in `private/docs/internal/skills-strategy.md`
-(plumb-ops): "Tool descriptions describe the tool. Skills describe the workflow of
-combining tools."
+description**. The boundary rule: "Tool descriptions describe the tool. Skills
+describe the workflow of combining tools."
 
 ## 2. The thin-orchestrator `Execute()` pattern
 

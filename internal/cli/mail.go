@@ -102,9 +102,10 @@ Exit status is 0 whether or not mail is waiting, and non-zero only on error, so
 "has mail" is never confused with "the check failed". Read the count.
 
 Scope: the workspace mailbox, plus notes from other checkouts of the same
-repository (its worktrees and submodules), which need no opt-in. Messages from
-other projects sit behind the recipient's [collab] cross_project opt-in (off by
-default) and are not counted. Notes addressed to "next" — the default — ARE
+repository (its worktrees and submodules), which need no opt-in, plus mail bound
+to this session's identity wherever it was sent from: mail follows the agent.
+Unbound messages from other projects sit behind the recipient's [collab]
+cross_project opt-in (off by default) and are not counted. Notes addressed to "next" — the default — ARE
 counted, for every session except the one that wrote them: the probe claims
 nothing, so there is no race to lose, and a session can never claim its own
 note, so waking it for one would fire again at every turn end until the note
