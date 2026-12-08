@@ -68,7 +68,7 @@ func gitCallTier(inputJSON string) gitTier {
 	if inputJSON == "" || json.Unmarshal([]byte(inputJSON), &a) != nil || a.Subcommand == "" {
 		return tierReject
 	}
-	c, ok := canonicalGitCall(a.Subcommand, a.Args) // `worktree add` ran as worktree + add
+	c, ok := splitRecordedGitCall(a.Subcommand, a.Args) // `worktree add` ran as worktree + add
 	if !ok {
 		return tierReject
 	}

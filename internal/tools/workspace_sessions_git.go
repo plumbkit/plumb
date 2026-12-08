@@ -46,7 +46,7 @@ func writeGitWriteEntry(sb *strings.Builder, w stats.RecentCall, who, workspace,
 // of its own. ok is false for a non-commit subcommand, a failed call, or an
 // unrecognised output shape; the caller then renders the bare line.
 func gitCommitAttribution(w stats.RecentCall) (sha, subject string, ok bool) {
-	if c, _ := canonicalGitCall(gitInputField(w.InputJSON, "subcommand"), nil); !w.Success || c.Subcommand != "commit" {
+	if c, _ := splitRecordedGitCall(gitInputField(w.InputJSON, "subcommand"), nil); !w.Success || c.Subcommand != "commit" {
 		return "", "", false
 	}
 	sha, subject, found := strings.Cut(lastNonEmptyLine(w.OutputText), " ")

@@ -23,10 +23,10 @@ func normaliseGitCall(a gitToolArgs) (gitToolArgs, string, error) {
 	return a, splitNote + switchNote, nil
 }
 
-// canonicalGitCall is a recorded call as Execute would classify it, for the
+// splitRecordedGitCall is a recorded call as Execute would classify it, for the
 // readers of call history (the peer write feed): a recorded `worktree add`
 // is a write, not a refused verb. ok is false when Execute would refuse it.
-func canonicalGitCall(sub string, args []string) (gitToolArgs, bool) {
+func splitRecordedGitCall(sub string, args []string) (gitToolArgs, bool) {
 	a, _, err := splitGitSubcommand(gitToolArgs{Subcommand: sub, Args: args})
 	return a, err == nil
 }
