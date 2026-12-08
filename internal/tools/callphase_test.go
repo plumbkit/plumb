@@ -12,8 +12,7 @@ import (
 )
 
 // edit_file times the phases it passes through, so a slow edit can say where
-// its time went. The language-server phases (lsp_notify, diag_baseline) need a
-// client and a diagnostics source and are pinned where those are wired.
+// its time went. The language-server phases are pinned in the next test.
 func TestEditFile_TimesItsPhases(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f.go")
 	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
@@ -29,11 +28,33 @@ func TestEditFile_TimesItsPhases(t *testing.T) {
 	}
 	names := rec.Names()
 	for _, want := range []string{
-		callphase.LockWait, callphase.DirtyCheck, callphase.History,
+		callphase.LockWait, callphase.DirtyCheck, callphase.Undo,
 		callphase.DiagWait, callphase.Render, callphase.Quality,
 	} {
 		if !slices.Contains(names, want) {
 			t.Errorf("phase %q not timed; timed: %v", want, names)
+		}
+	}
+}
+
+// With a language server attached, edit_file also times the diagnostics
+// snapshot before the write and the change notification after it.
+func TestEditFile_TimesTheLanguageServerPhases(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.go")
+	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, rec := callphase.With(context.Background())
+	deps := WriteDeps{Diag: &scriptedDiag{}, Client: notifyFailLSP{}, Reads: NewReadTracker()}
+	if _, err := NewEditFile(deps).Execute(ctx, mustJSON(map[string]any{
+		"file_path": path,
+		"edits":     []map[string]string{{"old_string": "hello", "new_string": "world"}},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{callphase.DiagBaseline, callphase.LSPNotify} {
+		if !slices.Contains(rec.Names(), want) {
+			t.Errorf("phase %q not timed; timed: %v", want, rec.Names())
 		}
 	}
 }

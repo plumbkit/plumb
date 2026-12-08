@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -67,5 +68,41 @@ func TestMigrateFrom24AddsPhasesColumn(t *testing.T) {
 	c.Phases = map[string]int64{"git": 12}
 	if err := db.Record(c); err != nil {
 		t.Errorf("recording into the upgraded table: %v", err)
+	}
+}
+
+// The daemon and `plumb stats health` can open a v24 database at the same
+// moment. Both see phases_json missing and both ALTER; the loser's "duplicate
+// column name" is work already done, never a failed Open.
+func TestMigrateFrom24_ConcurrentOpensAllSucceed(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	for round := range 5 {
+		db, err := Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.db.Exec(`ALTER TABLE tool_calls DROP COLUMN phases_json; PRAGMA user_version = 24`); err != nil {
+			t.Fatalf("rolling back to v24: %v", err)
+		}
+		db.Close()
+
+		errs := make(chan error, 6)
+		var wg sync.WaitGroup
+		for range 6 {
+			wg.Go(func() {
+				d, err := Open()
+				if err == nil {
+					d.Close()
+				}
+				errs <- err
+			})
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("round %d: a concurrent Open of a v24 database failed: %v", round, err)
+			}
+		}
 	}
 }

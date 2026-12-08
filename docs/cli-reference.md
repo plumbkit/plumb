@@ -1267,13 +1267,26 @@ an `agent` column when more than one agent made calls.
   thinking, and says so.
 
 A summary follows: totals, the finding counts, time by tool, and time by phase.
-The daemon times the phases of a call where they can be slow (`lock_wait`,
-`dirty_check`, `diag_baseline`, `lsp_notify`, `diag_wait`, `history`,
-`quality`, `render`, and `git` for a foreground git child), so a slow tool can
-say where its time went. Phases can overlap and not every moment of a call is
-in one, so they are listed per phase and never summed against the call; calls
-recorded before this (stats schema v25) have none. `--json` carries each call's
-`phases` and the summary's `by_phase`.
+The daemon times the phases of a call where they can be slow, so a slow tool
+can say where its time went:
+
+| Phase | What it times | Timed in |
+|---|---|---|
+| `lock_wait` | waiting for the file's per-path write lock | `edit_file` |
+| `render` | building the answer (summary and diff) | `edit_file` |
+| `dirty_check` | asking git whether the file has uncommitted changes | writes that check it |
+| `diag_baseline` | snapshotting diagnostics before a write | writes with a language server |
+| `lsp_notify` | telling the language server the file changed | writes with a language server |
+| `diag_wait` | the post-write diagnostics pass, including its wait for the server | writes with a diagnostics source |
+| `undo` | snapshotting the file for `undo_edit` | writes that record undo |
+| `quality` | the quality runner's report on the written file | writes with `[quality]` on |
+| `git` | a git child run in the foreground (not the per-repo lock wait) | `git` |
+
+Other write tools take the same lock without timing the wait yet, so a blocked
+`write_file` shows no `lock_wait`. Phases can overlap and not every moment of a
+call is in one, so they are listed per phase and never summed against the call;
+calls recorded before this (stats schema v25) have none. `--json` carries each
+call's `phases` and the summary's `by_phase`.
 
 ---
 

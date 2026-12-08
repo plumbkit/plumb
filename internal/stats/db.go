@@ -201,6 +201,17 @@ func migrate(db *sql.DB, currentVersion int) error {
 			}
 		}
 		if _, err := db.Exec(m.sql); err != nil {
+			// SQLite has no ADD COLUMN IF NOT EXISTS, so the check above and this
+			// ALTER are two steps another process opening the same stats.db (the
+			// daemon and `plumb stats health`) can slip between: the loser gets
+			// "duplicate column name" for work that is in fact done, and without
+			// this its Open fails and the daemon drops stats for its whole life.
+			// Re-check rather than matching the driver's text, as collab does.
+			if m.addColumn != "" {
+				if done, cErr := columnStepDone(db, m); cErr == nil && done {
+					continue
+				}
+			}
 			return fmt.Errorf("stats: migration v%d→v%d: %w", m.from, m.to, err)
 		}
 	}

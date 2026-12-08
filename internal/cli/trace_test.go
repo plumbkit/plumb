@@ -154,6 +154,27 @@ func TestTrace_JSONCarriesCallsFindingsAndNoArguments(t *testing.T) {
 	if strings.Contains(out.String(), "file_path") {
 		t.Error("the JSON carries call arguments; they can hold file content and stay out of the trace")
 	}
+	// The documented keys are a contract for scripts: pin them by name, not
+	// through the Go types that would follow a renamed tag.
+	var raw struct {
+		Calls   []map[string]json.RawMessage `json:"calls"`
+		Summary map[string]json.RawMessage   `json:"summary"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw.Summary["by_phase"]; !ok {
+		t.Error(`summary lacks "by_phase"`)
+	}
+	timed := false
+	for _, c := range raw.Calls {
+		if _, ok := c["phases"]; ok {
+			timed = true
+		}
+	}
+	if !timed {
+		t.Error(`no call carries "phases", though the seeded edit_file was timed`)
+	}
 }
 
 func TestTrace_UnknownSessionSaysHowToNameOne(t *testing.T) {

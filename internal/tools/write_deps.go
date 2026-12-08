@@ -345,7 +345,7 @@ func (d WriteDeps) notifyTopology(path string) {
 // nil-safe (no-op when no UndoStore resolves). The UndoStore is resolved per
 // logical agent (PLAN-286), so one agent's snapshot never overwrites another's.
 func (d WriteDeps) recordUndo(ctx context.Context, path, before, after string, existedBefore bool, tool string) {
-	defer callphase.Begin(ctx, callphase.History)()
+	defer callphase.Begin(ctx, callphase.Undo)()
 	u := d.undo(ctx)
 	if u == nil {
 		return
