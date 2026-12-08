@@ -94,6 +94,7 @@ func allToolSchemas() map[string]json.RawMessage {
 		(*Diagnostics)(nil).Name():          (*Diagnostics)(nil).InputSchema(),
 		(*EditFile)(nil).Name():             (*EditFile)(nil).InputSchema(),
 		(*ExplainSymbol)(nil).Name():        (*ExplainSymbol)(nil).InputSchema(),
+		(*LSPQuery)(nil).Name():             (*LSPQuery)(nil).InputSchema(),
 		(*FileDiff)(nil).Name():             (*FileDiff)(nil).InputSchema(),
 		(*FileOutline)(nil).Name():          (*FileOutline)(nil).InputSchema(),
 		(*FileStatus)(nil).Name():           (*FileStatus)(nil).InputSchema(),

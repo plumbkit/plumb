@@ -1,6 +1,6 @@
 # Tools — MCP API Reference
 
-Plumb exposes **61** structured tools to AI assistants. Every write tool is
+Plumb exposes **62** structured tools to AI assistants. Every write tool is
 concurrency-safe, atomic, and notifies the language server via
 `workspace/didChangeWatchedFiles`.
 
@@ -540,6 +540,18 @@ either `line` + `character` or `symbol_name`. Hidden from `tools/list` by defaul
 ### `type_hierarchy`
 Supertypes and subtypes of a class or interface. **Inputs:** `uri` (required),
 and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default; `[tools] profile = "all"` lists it, and a call by name runs it either way.
+
+### `lsp_query`
+One listed schema for the four default-hidden navigation tools (PLAN-582).
+**Inputs:** `op` (required: `definition` → `get_definition`, `hover` →
+`explain_symbol`, `calls` → `call_hierarchy`, `types` → `type_hierarchy`),
+`uri` (required), either `line` + `character` or `symbol_name`, and for `calls`
+/ `types` an optional `direction` (`incoming`/`outgoing` or
+`supertypes`/`subtypes`; `both` by default). It checks the op and that the
+direction fits it, then hands every other argument unchanged to the registered
+tool a call by name would reach, so the answers are identical. It exists for
+clients that build their tool set only from `tools/list` (Claude Code, Kimi
+Code), which cannot otherwise reach the hidden four.
 
 ### `diagnostics`
 LSP errors, warnings, and hints. **Inputs:** `uris` (array of `file://` URIs —

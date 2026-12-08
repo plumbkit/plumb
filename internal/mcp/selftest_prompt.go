@@ -24,7 +24,7 @@ var (
 	selftestLSPQuery = []string{
 		"workspace_symbols", "get_definition", "explain_symbol",
 		"file_outline", "find_references", "call_hierarchy",
-		"type_hierarchy", "diagnostics",
+		"type_hierarchy", "lsp_query", "diagnostics",
 	}
 
 	selftestReads = []string{
@@ -217,6 +217,8 @@ func selftestTierA() []string {
 		"  get_definition, explain_symbol, call_hierarchy and type_hierarchy are not listed unless",
 		"  `[tools] profile = \"all\"`: if your client cannot call an unlisted tool, SKIP them",
 		"  with reason \"hidden by default\".",
+		"  lsp_query is listed and reaches all four: call it with op definition, hover, calls",
+		"  and types against the same symbol and check each answer matches the named tool's.",
 		"- **Reads:** " + toolList(selftestReads) + ". Read a known existing file; confirm",
 		"  `read_file` emits the `# plumb-read mtime=…` header.",
 		"- **Git (read-only):** " + toolList(selftestGitRead) + " with `status`, then `log`",

@@ -49,6 +49,20 @@
 
 ### Added
 
+- **`lsp_query` reaches the four hidden navigation tools from one listed
+  schema.** `get_definition`, `explain_symbol`, `call_hierarchy` and
+  `type_hierarchy` stopped being listed in 0.31.0, which left clients that
+  build their tool set only from `tools/list` (Claude Code, Kimi Code) unable to
+  call them, including `call_hierarchy`, the only cross-file caller answer for
+  languages the topology call graph does not resolve. `lsp_query {op:
+  definition | hover | calls | types}` is listed under the default profile and
+  hands its other arguments unchanged to the same registered tool a call by
+  name reaches, so the answers are identical. Its name, description and schema
+  take 1,022 bytes against 3,094 for the four. To keep the full catalogue under
+  its 82,000-byte budget, the `include_doc_comment` description that
+  `insert_before_symbol`, `replace_symbol_body` and `safe_delete_symbol`
+  repeated, each describing all three, now states only its own tool's
+  behaviour.
 - **A slow call says where its time went.** The daemon now times the phases of
   a call that can be slow: `edit_file`'s wait for the file's write lock and
   its rendering, and for writes generally the git dirty-check, the language

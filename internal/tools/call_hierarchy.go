@@ -33,7 +33,7 @@ var callHierarchySchema = json.RawMessage(`{
     },
     "symbol_name": {
       "type": "string",
-      "description": "Preferred over line/character: a plain name or Type.Method, resolved against the file's symbols."
+      "description": "Preferred over line/character: a plain name or Type.Method."
     },
     "direction": {
       "type": "string",
@@ -92,7 +92,7 @@ func (t *CallHierarchy) WithContested(fn ContestedFn) *CallHierarchy {
 func (t *CallHierarchy) Name() string                 { return "call_hierarchy" }
 func (t *CallHierarchy) InputSchema() json.RawMessage { return callHierarchySchema }
 func (t *CallHierarchy) Description() string {
-	return "Callers (incoming) and callees (outgoing) of a symbol. Prefer uri + symbol_name; a raw position is the fallback and snaps to the enclosing symbol. Without LSP call-hierarchy support (e.g. zls) it falls back to the topology call graph, marked source=topology (approximate)."
+	return "Callers (incoming) and callees (outgoing) of a symbol. Prefer uri + symbol_name; a raw position is the fallback and snaps to the enclosing symbol. Without LSP call-hierarchy support (e.g. zls) it falls back to the topology call graph, marked source=topology."
 }
 
 type callHierarchyArgs struct {

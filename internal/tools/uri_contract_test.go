@@ -29,6 +29,11 @@ var uriSchemaProp = regexp.MustCompile(`"uri"\s*:\s*\{`)
 // executeLSPQuery( also satisfies the contract for those three. call_hierarchy
 // left that skeleton in PLAN-403 (it needs two contexts, not one) and calls
 // toFileURIAnchored directly again.
+//
+// lsp_query (PLAN-582) is a router: it hands uri unchanged to one of those four
+// tools through LSPQueryTarget, and normalising it first would break the
+// workspace-relative form their toFileURIAnchored accepts. Routing through
+// LSPQueryTarget therefore satisfies the contract too.
 func TestURITools_NormalisePlainPaths(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -49,7 +54,7 @@ func TestURITools_NormalisePlainPaths(t *testing.T) {
 			continue
 		}
 		if !strings.Contains(string(src), "toFileURI(") && !strings.Contains(string(src), "toFileURIAnchored(") &&
-			!strings.Contains(string(src), "executeLSPQuery(") {
+			!strings.Contains(string(src), "executeLSPQuery(") && !strings.Contains(string(src), "LSPQueryTarget") {
 			t.Errorf("%s declares a \"uri\" schema property but never calls toFileURI/toFileURIAnchored — "+
 				"a plain absolute path would reach the LSP unnormalised. Normalise it at parse time.", name)
 		}

@@ -32,7 +32,7 @@ var explainSymbolSchema = json.RawMessage(`{
     },
     "symbol_name": {
       "type": "string",
-      "description": "Preferred over line/character: a plain name or Type.Method, resolved against the file's symbols."
+      "description": "Preferred over line/character: a plain name or Type.Method."
     }
   },
   "required": ["uri"],
@@ -80,7 +80,7 @@ func (t *ExplainSymbol) WithContested(fn ContestedFn) *ExplainSymbol {
 func (t *ExplainSymbol) Name() string                 { return "explain_symbol" }
 func (t *ExplainSymbol) InputSchema() json.RawMessage { return explainSymbolSchema }
 func (t *ExplainSymbol) Description() string {
-	return "Hover docs and type info (signature, doc comment) for a symbol, without navigating to it. Prefer uri + symbol_name; a raw position is the fallback and snaps to the enclosing symbol. For the definition's location use get_definition."
+	return "Hover docs and type info (signature, doc comment) for a symbol, without navigating to it. Prefer uri + symbol_name; a raw position is the fallback and snaps to the enclosing symbol."
 }
 
 type explainSymbolArgs struct {

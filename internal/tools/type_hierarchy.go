@@ -29,7 +29,7 @@ var typeHierarchySchema = json.RawMessage(`{
     },
     "symbol_name": {
       "type": "string",
-      "description": "Preferred over line/character: a plain name or Type.Method, resolved against the file's symbols."
+      "description": "Preferred over line/character: a plain name or Type.Method."
     },
     "direction": {
       "type": "string",

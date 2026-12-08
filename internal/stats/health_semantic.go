@@ -61,6 +61,7 @@ var SemanticTools = map[string]bool{
 	"find_references":      true,
 	"call_hierarchy":       true,
 	"type_hierarchy":       true,
+	"lsp_query":            true, // routes to the four navigation tools above (PLAN-582)
 	"diagnostics":          true,
 	"rename_symbol":        true,
 	"replace_symbol_body":  true,

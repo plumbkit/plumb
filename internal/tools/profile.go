@@ -303,7 +303,7 @@ func ProfileNote(profile string, hidden int, reason string) string {
 	}
 	if profile == "full" && hidden > 0 {
 		return fmt.Sprintf("Tool profile: full — %d rarely used tools not listed "+
-			"(set [tools] profile = \"all\" to list them) (reason: %s).\n\n", hidden, reason)
+			"(lsp_query reaches them; set [tools] profile = \"all\" to list them) (reason: %s).\n\n", hidden, reason)
 	}
 	return fmt.Sprintf("Tool profile: %s (reason: %s).\n\n", profile, reason)
 }
