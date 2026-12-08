@@ -34,6 +34,15 @@ func statFileIdentity(path string) (fileIdentity, error) {
 // arrived, while a bottle's extracted binary keeps its build-time mtime. A
 // change after the daemon started means the file there is not the one it
 // runs. Anything that cannot be read says "unknown", never "unchanged".
+//
+// Known limits (review of PLAN-601):
+//   - started is daemonStartedAt, taken after config load and lock setup, not
+//     at exec: an install landing in that startup window reads "unchanged".
+//   - Anything else that changes the inode (chmod, a new hard link, touch)
+//     also moves the change time and reads as REPLACED.
+//   - On Linux os.Executable is the resolved /proc/self/exe path, so a
+//     repointed link that leaves the old target in place is not seen; on
+//     darwin it is the invoked path, and the link is followed.
 func binaryOnDiskRowFor(exe func() (string, error), stat func(string) (fileIdentity, error), started time.Time) string {
 	path, err := exe()
 	if err != nil {
