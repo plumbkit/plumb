@@ -23,6 +23,7 @@ import (
 	"slices"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // postWritePuller is the mode-and-pull surface the post-write path needs from
@@ -105,7 +106,7 @@ func (d WriteDeps) pullDifferentialResult(ctx context.Context, uri, before, cont
 		pre = baseline.editedPre
 	}
 	lo, hi, touched := changedLineRange(before, content)
-	freshNew, likelyStale := diffFileDiagnostics(pre, pulled, lo, hi, touched)
+	freshNew, likelyStale := diffFileDiagnostics(pre, pulled, lo, hi, touched, goMissingImport(paths.URIToPath(uri), content))
 	errs, warns, stale := splitDifferential(freshNew, likelyStale, lineCount(content))
 	text := renderDifferential(errs, warns, stale)
 	crossText, breaks, crossScope := d.pullCrossFileDiagnostics(ctx, uri, baseline)

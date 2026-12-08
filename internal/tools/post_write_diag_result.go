@@ -15,6 +15,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // postWriteDiagOpts is what the calling write tool knows that the diagnostics
@@ -143,7 +144,7 @@ func (d WriteDeps) freshDiagResult(ctx context.Context, uri, before, content str
 		pre = baseline.editedPre
 	}
 	lo, hi, touched := changedLineRange(before, content)
-	freshNew, likelyStale := diffFileDiagnostics(pre, diags, lo, hi, touched)
+	freshNew, likelyStale := diffFileDiagnostics(pre, diags, lo, hi, touched, goMissingImport(paths.URIToPath(uri), content))
 	errs, warns, stale := splitDifferential(freshNew, likelyStale, lineCount(content))
 
 	out := renderDifferential(errs, warns, stale)

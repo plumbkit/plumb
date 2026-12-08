@@ -154,7 +154,7 @@ func TestDiffFileDiagnostics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fresh, stale := diffFileDiagnostics(tt.pre, tt.post, tt.lo, tt.hi, tt.touched)
+			fresh, stale := diffFileDiagnostics(tt.pre, tt.post, tt.lo, tt.hi, tt.touched, nil)
 			if tt.wantDroppedAll {
 				if len(fresh) != 0 || len(stale) != 0 {
 					t.Fatalf("expected everything dropped, got fresh=%v stale=%v", msgsOf(fresh), msgsOf(stale))
@@ -191,7 +191,7 @@ func TestDiffFileDiagnostics_EqualCountSwapNotHidden(t *testing.T) {
 	pre := []protocol.Diagnostic{mkDiag(protocol.SevError, msg, 5)}
 	post := []protocol.Diagnostic{mkDiag(protocol.SevError, msg, 40)}
 
-	fresh, stale := diffFileDiagnostics(pre, post, 4, 6, true)
+	fresh, stale := diffFileDiagnostics(pre, post, 4, 6, true, nil)
 	if !hasMsg(fresh, msg) {
 		t.Fatalf("the new %q at an untouched line must be reported new, got fresh=%v stale=%v", msg, msgsOf(fresh), msgsOf(stale))
 	}
