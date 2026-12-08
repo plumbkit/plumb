@@ -147,13 +147,10 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if err := a.validate(); err != nil {
+	a, switchNote, err := normaliseGitCall(a)
+	if err != nil {
 		return "", err
 	}
-	// Accept `git switch -c/-C` by rewriting to --create/--force-create before the
-	// global-flag denylist (which otherwise refuses the colliding -c/-C).
-	newArgs, switchNote := normaliseSwitchCreate(a.Subcommand, a.Args)
-	a.Args = newArgs
 	tier, err := classifyGitCall(a)
 	if err != nil {
 		// Every refusal here is about the call's own shape; a site that is a
