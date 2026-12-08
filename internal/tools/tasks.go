@@ -35,7 +35,27 @@ import (
 // config.ValidTaskSlotName so the two cannot drift.
 var taskSlotName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// targetPattern bounds the {target} token to a single shell-safe argument.
+// maxTaskTargets bounds how many space-separated words run_task's target may
+// carry: enough for a hand-picked package list, not a way to smuggle an argv.
+const maxTaskTargets = 32
+
+// validateTaskTargets accepts run_task's target: up to maxTaskTargets words
+// separated by spaces, each one shell-safe. Several packages are the common
+// case (`go test ./a/ ./b/`); refusing them sent agents to a native shell.
+func validateTaskTargets(target string) error {
+	words := strings.Fields(target)
+	if len(words) > maxTaskTargets {
+		return fmt.Errorf("run_task: target has %d words; at most %d", len(words), maxTaskTargets)
+	}
+	for _, w := range words {
+		if !targetPattern.MatchString(w) {
+			return fmt.Errorf("run_task: target word %q is not a shell-safe argument ([A-Za-z0-9._/:@-]); separate several with spaces", w)
+		}
+	}
+	return nil
+}
+
+// targetPattern bounds one {target} word to a shell-safe argument.
 var targetPattern = regexp.MustCompile(`^[A-Za-z0-9._/:@-]+$`)
 
 // runPattern bounds the {run} test-name filter (#538). The value is one argv
@@ -228,7 +248,7 @@ var runTaskSchema = json.RawMessage(`{
     },
     "target": {
       "type": "string",
-      "description": "Value for the {target} placeholder: one shell-safe argument; refused if the command has no {target}."
+      "description": "{target} value: shell-safe arguments, space-separated; refused if the command has no {target}."
     },
     "run": {
       "type": "string",
@@ -284,8 +304,8 @@ func (a runTaskArgs) validate() error {
 			"(lowercase letter first, then letters, digits, _ or -, max 32 characters); "+
 			"the built-ins are build, lint, test, e2e, verify", a.Slot)
 	}
-	if a.Target != "" && !targetPattern.MatchString(a.Target) {
-		return fmt.Errorf("run_task: target %q is not a single shell-safe argument ([A-Za-z0-9._/:@-])", a.Target)
+	if err := validateTaskTargets(a.Target); err != nil {
+		return err
 	}
 	if err := validateRunFilter("run_task: run", a.Run); err != nil {
 		return err

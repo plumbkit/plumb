@@ -1,0 +1,19 @@
+#!/bin/sh
+# Installed as .git/hooks/pre-commit by `make install-hooks`.
+#
+# It runs the CHECKED-OUT tree's scripts/pre-commit rather than a copy of it.
+# The hooks directory is shared by every worktree of the repository, so a
+# copy is one snapshot for all of them: a fix to scripts/pre-commit reached no
+# commit until someone re-ran `make install-hooks`, and a copy installed weeks
+# earlier kept failing commits the fixed script would have passed (PLAN-604).
+# Each worktree now runs the hook its own branch carries — the one CI on that
+# branch agrees with.
+#
+# Through sh, not by its own mode: git tracks scripts/pre-commit as 100644,
+# and the old install made only its copy executable.
+top="$(git rev-parse --show-toplevel)" || exit 1
+if [ ! -f "$top/scripts/pre-commit" ]; then
+	echo "pre-commit: $top/scripts/pre-commit is missing; run 'make install-hooks' from a current checkout." >&2
+	exit 1
+fi
+exec /bin/sh "$top/scripts/pre-commit" "$@"

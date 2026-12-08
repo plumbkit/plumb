@@ -1534,7 +1534,8 @@ Run a stored per-language `[tasks.<lang>]` command — no shell, bounded output
 `working_dir` when `[tasks.<lang>] working_dir` sets one. **Inputs:** `slot`
 (`build`/`lint`/`test`/`e2e`/`verify`;
 `verify` runs build then test), `target` (optional, fills a `{target}` placeholder;
-one shell-safe argument — it is one positional, in practice a package), `run`
+one or more shell-safe arguments separated by spaces, each its own positional,
+in practice packages: `"./a/ ./b/"`), `run`
 (optional test-name filter for a `{run}`
 placeholder — `go test -run`, `pytest -k`, cargo's libtest filter — e.g.
 `TestA|TestB`), `verbose` (optional, fills a `{verbose:<flag>}` placeholder, e.g.

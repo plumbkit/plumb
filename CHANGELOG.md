@@ -168,6 +168,27 @@
   `REPLACED at … — run plumb restart` when the file was replaced after the
   start, `gone from …` when the file is missing, and `unknown` when it cannot
   read the file. The config row is now labelled `config restart needed`.
+- **Four things that pushed agents from plumb to native tools.** `run_task`'s
+  `target` now takes several shell-safe words separated by spaces, each passed
+  as its own argument, so `target="./a/ ./b/"` runs two packages instead of
+  being refused (at most 32 words). Task commands no longer inherit the
+  daemon's own launch variables (`PLUMB_ACCOUNT_AUTHORITY` and the two lock
+  descriptors): a `go test ./internal/cli/` run through `run_task` failed about
+  ten tests that passed from a shell. A per-call or configured `env` may still
+  set them. The pre-commit hook now uses a golangci-lint in `$GOBIN` or
+  `$GOPATH/bin` that matches the CI pin when the one on `PATH` does not, so a
+  commit through the `git` tool, whose `PATH` is the daemon's, no longer fails
+  on findings a newer linter reports in files the commit never touched.
+  `make install-hooks` now installs a shim that runs the checked-out tree's
+  `scripts/pre-commit` instead of a copy, because the hooks directory is shared
+  by every worktree and a stale copy kept running long after the script was
+  fixed; run it once more to switch. And a
+  write refused because its path is in a temporary directory (a client's
+  session scratchpad) no longer calls that path "a different project" and
+  sends the agent to re-pin there; it says to keep scratch files inside the
+  project or have the user grant the directory with `[workspace] extra_roots`
+  or `plumb serve --allow-dir`. A workspace that is itself in a temporary
+  directory keeps the ordinary refusal for its neighbours.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

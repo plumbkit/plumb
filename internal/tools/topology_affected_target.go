@@ -96,7 +96,7 @@ func testTarget(scope TestScope, dir string) (string, bool) {
 	default:
 		return "", false
 	}
-	// run_task bounds a target to one shell-safe argument, and that validator
+	// run_task bounds each target word to a shell-safe argument, and that validator
 	// lives in this very package. A directory containing a space or a "+" —
 	// ordinary in the Python and JavaScript trees topology indexes — would
 	// otherwise produce a target refused by the tool this row just told the

@@ -506,6 +506,6 @@ hooks: install-hooks
 install-hooks:
 	@hooks="$$(git rev-parse --git-path hooks)"; \
 	mkdir -p "$$hooks"; \
-	cp scripts/pre-commit "$$hooks/pre-commit"; \
+	cp scripts/pre-commit-shim "$$hooks/pre-commit"; \
 	chmod +x "$$hooks/pre-commit"; \
 	echo "Pre-commit hook installed at $$hooks/pre-commit. Run 'make verify' before every push — and 'make verify-full-container' when the change touches integration-tagged code."

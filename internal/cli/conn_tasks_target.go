@@ -268,7 +268,11 @@ func substituteTarget(argv []string, target string) ([]string, error) {
 		if value == "" {
 			continue // an empty default means "omit this argument"
 		}
-		out = append(out, value)
+		// One argument per word: run_task's target may name several packages
+		// ("./a/ ./b/", each word validated shell-safe by run_task), and they must
+		// reach the command as separate argv elements, never as one with a space
+		// in it. A single word, run_command's only form, is unchanged.
+		out = append(out, strings.Fields(value)...)
 	}
 	if target != "" && !found {
 		return nil, errNoTargetPlaceholder
