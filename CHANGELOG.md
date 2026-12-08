@@ -79,6 +79,13 @@
 
 ### Fixed
 
+- **`daemon_info` says why one daemon is a violation.** A single daemon that does
+  not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
+  run `plumb stop`", which contradicts itself and gives no reason before telling
+  the reader to stop every daemon of the account. The row now carries the
+  census's reason (which pid, which lock). Unit tests that build a real session
+  no longer census the machine they run on, where the developer's own daemon
+  looked exactly like that violation.
 - **Two processes upgrading the stats database at once no longer cost the daemon
   its stats.** Adding a column is a check then an `ALTER`, and the daemon and
   `plumb stats health` could both see the column missing; the loser's

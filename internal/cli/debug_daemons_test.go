@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -156,6 +158,17 @@ func TestDaemonCensusRowFor(t *testing.T) {
 			daemons.Verdict{State: daemons.StateViolation, Confirmed: 3, Remedy: "run `plumb stop`"},
 			"3 (expected 1) — VIOLATION: run `plumb stop`",
 		},
+		{
+			// One daemon that does not hold the authority: the count alone reads
+			// as a contradiction, so the row must carry the reason.
+			"one daemon without the authority",
+			daemons.Verdict{
+				State: daemons.StateViolation, Confirmed: 1,
+				Detail: "plumb daemon 42 does not hold the launch authority `a.lock`",
+				Remedy: "run `plumb stop`",
+			},
+			"1 (expected 1) — VIOLATION: plumb daemon 42 does not hold the launch authority `a.lock`. run `plumb stop`",
+		},
 		{"unknown", daemons.Verdict{State: daemons.StateUnknown, Detail: "cannot tell"}, "unknown (expected 1) — cannot tell"},
 	}
 	for _, tt := range tests {
@@ -164,6 +177,25 @@ func TestDaemonCensusRowFor(t *testing.T) {
 				t.Errorf("daemonCensusRowFor = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestTestSessionDoesNotCensusTheHost: daemon_info on a session built for a
+// test reports the injected row, never the census of the machine running the
+// test — whose live daemon would otherwise read as a violation with a remedy
+// that stops it.
+func TestTestSessionDoesNotCensusTheHost(t *testing.T) {
+	_, srv := buildTestConnSession(t)
+	info, ok := srv.Lookup("daemon_info")
+	if !ok {
+		t.Fatal("daemon_info is not registered")
+	}
+	out, err := info.Execute(context.Background(), json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("daemon_info: %v", err)
+	}
+	if !strings.Contains(out, "daemons for this user: "+testCensusRow) {
+		t.Errorf("daemon_info does not show the injected census row:\n%s", out)
 	}
 }
 
