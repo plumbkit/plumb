@@ -27,7 +27,7 @@ func printCLIDiagnostic(w io.Writer, d cliDiagnostic) {
 	if f, ok := w.(*os.File); ok {
 		out = f
 	}
-	fmt.Fprint(w, renderCLIDiagnostic(d, terminalWidth(out)))
+	fmt.Fprint(colourOut(w), renderCLIDiagnostic(d, terminalWidth(out)))
 }
 
 func renderCLIDiagnostic(d cliDiagnostic, width int) string {
