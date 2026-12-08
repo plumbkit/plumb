@@ -117,6 +117,7 @@ var CoCallRules = []CoCallRule{{
 		"internal/cli.wakeLock.release":            "daemon/CLI bookkeeping, not an agent file write",
 		"internal/cli.workspacePool.pruneStateDir": "daemon/CLI bookkeeping, not an agent file write",
 		"internal/cli.writeIdentityProbe":          "daemon/CLI bookkeeping, not an agent file write",
+		"internal/cli.writeLaneState":              "the lane hook's per-agent nudge/deny state under the user cache dir: hook bookkeeping, never an agent file write",
 		"internal/cli.writeWakeStamp":              "daemon/CLI bookkeeping, not an agent file write",
 
 		// User-run CLI setup/init/skill management commands (not an agent's tool call).
