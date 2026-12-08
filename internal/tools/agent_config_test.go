@@ -32,6 +32,29 @@ func TestAgentConfig_DescribeAlwaysWorks(t *testing.T) {
 	}
 }
 
+// op defaults to the read-only describe, so a bare call looks around instead of
+// failing on a missing verb (PLAN-580). An unknown op is still refused.
+func TestAgentConfig_OpDefaultsToDescribe(t *testing.T) {
+	tool := NewAgentConfig(describeDeps(true))
+	bare, err := agentExec(t, tool, `{}`)
+	if err != nil {
+		t.Fatalf("bare call: %v", err)
+	}
+	want, _ := agentExec(t, tool, `{"op":"describe"}`)
+	if bare != want {
+		t.Errorf("bare call answered differently from op=describe:\n%s\nvs\n%s", bare, want)
+	}
+	if _, err := agentExec(t, tool, `{"op":"show"}`); err == nil {
+		t.Error("an unknown op was accepted")
+	}
+}
+
+func TestToolFeedback_DescriptionStatesTheFieldLimit(t *testing.T) {
+	if d := NewToolFeedback().Description(); !strings.Contains(d, fmt.Sprintf("at most %d bytes", toolFeedbackMaxBytes)) {
+		t.Errorf("description does not state the %d-byte field limit: %s", toolFeedbackMaxBytes, d)
+	}
+}
+
 func TestAgentConfig_SetRefusedWhenDisabled(t *testing.T) {
 	tool := NewAgentConfig(describeDeps(false))
 	if _, err := agentExec(t, tool, `{"op":"set","set":{"log_level":"warn"}}`); err == nil {

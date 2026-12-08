@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -41,7 +42,8 @@ func (*ToolFeedback) InputSchema() json.RawMessage { return toolFeedbackSchema }
 func (*ToolFeedback) Description() string {
 	return "Tell plumb's maintainers, in a sentence, what a plumb answer lacked (missing) or carried needlessly (noise), " +
 		"e.g. after context_for_task. Kept with plumb's local call record; `plumb stats --context` lists the notes. " +
-		"Read-only; no network. Never include secrets or source."
+		"Read-only; no network. Never include secrets or source. Each of missing, noise and note is at most " +
+		strconv.Itoa(toolFeedbackMaxBytes) + " bytes."
 }
 
 type toolFeedbackArgs struct {

@@ -1728,7 +1728,8 @@ apply to part of the pattern only (see `{run}` in
 
 ### `agent_config`
 Read and (when the user enabled `[agent_config_writes]`) write a small allowlist
-of config keys on the user's behalf. **Inputs:** `op` (`describe`/`set`), `set`
+of config keys on the user's behalf. **Inputs:** `op` (`describe`, the default,
+or `set`), `set`
 (map of dotted key → value for `op=set`), `scope` (`project` only). Writable:
 the `[tasks.<lang>]` slots + `log_level`, `ui.theme`, `ui.path_style`,
 `topology.exclude_patterns`. Guardrails (git tiers, roots, strict mode, API

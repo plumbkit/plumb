@@ -26,6 +26,9 @@
   Besides re-pinning, it now says that to read a single file in another project
   you can use your client's own file-read tool, since plumb's tools stay inside
   the pinned project.
+- **`agent_config` defaults to `op: describe`.** A call without `op` now lists
+  the writable keys instead of failing; `set` still has to be asked for.
+  `tool_feedback`'s description now states its 500-byte limit per field.
 
 ## 0.30.1 (2026-12-07)
 
