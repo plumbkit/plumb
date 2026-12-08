@@ -167,7 +167,7 @@ func TestDaemonCensusRowFor(t *testing.T) {
 				Detail: "plumb daemon 42 does not hold the launch authority `a.lock`",
 				Remedy: "run `plumb stop`",
 			},
-			"1 (expected 1) — VIOLATION: plumb daemon 42 does not hold the launch authority `a.lock`. run `plumb stop`",
+			"1 (expected 1) — VIOLATION: plumb daemon 42 does not hold the launch authority `a.lock` — run `plumb stop`",
 		},
 		{"unknown", daemons.Verdict{State: daemons.StateUnknown, Detail: "cannot tell"}, "unknown (expected 1) — cannot tell"},
 	}

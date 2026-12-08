@@ -127,6 +127,7 @@ func TestContextForTask_RealRegistration_TwoAgentsTwoRootsShareNoIndexAndNoMemor
 	t.Cleanup(pool.StopAll)
 	s := newConnSession(context.Background(), detectTestPool(), pool, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
+	s.daemonCensus = func() string { return testCensusRow }
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	s.registerAllTools(srv, time.Now())
 	tool, ok := srv.Lookup("context_for_task")

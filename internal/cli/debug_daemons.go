@@ -191,7 +191,7 @@ func daemonCensusRowFor(v daemons.Verdict) string {
 		if v.Detail == "" {
 			return fmt.Sprintf("%d (expected 1) — VIOLATION: %s", v.Confirmed, v.Remedy)
 		}
-		return fmt.Sprintf("%d (expected 1) — VIOLATION: %s. %s", v.Confirmed, v.Detail, v.Remedy)
+		return fmt.Sprintf("%d (expected 1) — VIOLATION: %s — %s", v.Confirmed, v.Detail, v.Remedy)
 	default:
 		return "unknown (expected 1) — " + v.Detail
 	}
