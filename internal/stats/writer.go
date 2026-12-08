@@ -27,6 +27,14 @@ type writerCommand struct {
 	rename   *renameCommand
 	episodic *Episodic
 	purge    *string // a namespace to purge (PLAN-520)
+	use      *subsystemUse
+}
+
+// subsystemUse is one counted use of a non-tool subsystem (subsystem_uses.go).
+type subsystemUse struct {
+	subsystem Subsystem
+	at        time.Time
+	version   string
 }
 
 type renameCommand struct {
@@ -133,6 +141,19 @@ func (w *Writer) PurgeNamespace(ns string) {
 	}
 }
 
+// RecordSubsystemUse enqueues one use of subsystem s, stamped now with the
+// running plumb version. Non-blocking: a full buffer drops it (counted).
+func (w *Writer) RecordSubsystemUse(s Subsystem, version string) {
+	if w == nil || w.closed.Load() {
+		return
+	}
+	select {
+	case w.ch <- writerCommand{use: &subsystemUse{subsystem: s, at: time.Now(), version: version}}:
+	default:
+		w.dropped.Add(1)
+	}
+}
+
 // Dropped reports the cumulative number of commands dropped because the buffer
 // was full. Exposed for tests and diagnostics.
 func (w *Writer) Dropped() int64 {
@@ -170,6 +191,10 @@ func (w *Writer) applyOther(cmd writerCommand) {
 	case cmd.purge != nil:
 		if _, err := w.db.PurgeNamespace(*cmd.purge); err != nil {
 			slog.Warn("stats: purge namespace failed", "namespace", *cmd.purge, "err", err)
+		}
+	case cmd.use != nil:
+		if err := w.db.recordSubsystemUse(cmd.use.subsystem, cmd.use.at, cmd.use.version); err != nil {
+			slog.Warn("stats: record subsystem use failed", "subsystem", cmd.use.subsystem, "err", err)
 		}
 	}
 }

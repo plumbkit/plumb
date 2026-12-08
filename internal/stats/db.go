@@ -83,6 +83,8 @@ CREATE INDEX IF NOT EXISTS idx_tc_tool_dur ON tool_calls(tool, duration_ms);
 CREATE INDEX IF NOT EXISTS idx_em_ws ON episodic_memories(workspace, generated_at);
 
 ` + healthDailyDDL + `
+
+` + subsystemUsesDDL + `
 `
 
 // migration describes a single forward schema step. For ADD COLUMN migrations,
@@ -163,6 +165,12 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// see their own namespace only, and a namespace's purge deletes its rows.
 	{from: 21, to: 22, addColumn: "namespace", sql: `ALTER TABLE tool_calls ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
 	{from: 22, to: 23, addColumn: "namespace", table: "episodic_memories", sql: `ALTER TABLE episodic_memories ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
+	// v24 adds the subsystem_uses table (PLAN-580): a count of TUI, web UI and
+	// quality-runner use. Additive only; shares subsystemUsesDDL with the
+	// baseline. Open runs the baseline (CREATE ... IF NOT EXISTS) before
+	// migrating, so the table exists either way: this step records the version
+	// it arrived in, as v18's does, and no test can tell it from a no-op.
+	{from: 23, to: 24, sql: subsystemUsesDDL},
 }
 
 // ErrReadOnlySchemaUpgradeRequired marks a stats database that is too old for
@@ -284,7 +292,8 @@ func DBPathFor() string {
 //	21 — idx_tc_call
 //	22 — tool_calls.namespace (PLAN-520)
 //	23 — episodic_memories.namespace (PLAN-520)
-const SchemaVersion = 23
+//	24 — added subsystem_uses table (PLAN-580)
+const SchemaVersion = 24
 
 // Open opens (or creates) the stats database at the conventional global path.
 func Open() (*DB, error) {

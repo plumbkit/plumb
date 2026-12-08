@@ -1113,7 +1113,13 @@ Aliases: **`plumb status`**.
 
 Show tool-call statistics for a workspace: a per-tool summary (calls, average
 and P95 latency, input/output bytes, errors, token-efficiency estimate) and a list
-of the most recent calls.
+of the most recent calls. Under the summary, one line counts how often the parts
+of plumb that are not MCP tools were used, across every project: the terminal
+dashboard (`tui`, one per launch), the web UI (`web`, one per successful
+`plumb web`) and the quality runner (`quality`, one per session that starts it).
+Those rows hold a name, a time and the plumb version, nothing else, in
+`stats.db`'s `subsystem_uses` table; the dashboard's launch is counted only when
+a daemon is running.
 
 | Flag | Default | Effect |
 |---|---|---|

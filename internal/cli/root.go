@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/stats"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -21,6 +22,8 @@ var rootCmd = &cobra.Command{
 	SilenceErrors: true,
 	RunE: func(_ *cobra.Command, _ []string) error {
 		tui.Version = Version
+		// Counted in the background so the dashboard never waits on it (PLAN-580).
+		go noteSubsystemUse(daemonCtrlSocketPath(), stats.SubsystemTUI)
 		return tui.Run(daemonLogPath(), daemonCtrlSocketPath())
 	},
 }

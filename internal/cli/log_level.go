@@ -19,6 +19,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/stats"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -128,6 +129,9 @@ type ctrlHandlers struct {
 	webStart         func(int) (string, error)    // web-start [port] → URL
 	webStatus        func() string                // web-status
 	webStop          func() error                 // web-stop
+	// subsystemUse records one use of a non-tool subsystem:
+	// subsystem-use <name> (subsystem_use.go, PLAN-580).
+	subsystemUse func(stats.Subsystem) error
 	// conversationCleared records that a Claude Code conversation was started by
 	// /clear: conversation-cleared <new session id> (conn_clear_markers.go).
 	conversationCleared func(string)
@@ -175,23 +179,7 @@ func handleCtrlConn(conn net.Conn, configLevel, logFormat string, h ctrlHandlers
 	}
 	line := strings.TrimSpace(scanner.Text())
 
-	if handleDebugCommand(conn, line, h) {
-		return
-	}
-
-	if handleWebCommand(conn, line, h) {
-		return
-	}
-
-	if handleLSPCommand(conn, line, h) {
-		return
-	}
-
-	if handleHookCommand(conn, line, h) {
-		return
-	}
-
-	if handleNamespaceCommand(conn, line, h) {
+	if handleGroupedCommand(conn, line, h) {
 		return
 	}
 
@@ -243,6 +231,18 @@ func handleCtrlConn(conn net.Conn, configLevel, logFormat string, h ctrlHandlers
 
 	slog.Info("daemon: log level changed via control socket", "level", level)
 	fmt.Fprintf(conn, "ok\n")
+}
+
+// handleGroupedCommand tries each family of control commands that has its own
+// dispatcher, in order, and reports whether one of them answered line. It keeps
+// handleCtrlConn under the complexity cap as families are added.
+func handleGroupedCommand(conn net.Conn, line string, h ctrlHandlers) bool {
+	return handleDebugCommand(conn, line, h) ||
+		handleWebCommand(conn, line, h) ||
+		handleLSPCommand(conn, line, h) ||
+		handleHookCommand(conn, line, h) ||
+		handleNamespaceCommand(conn, line, h) ||
+		handleSubsystemUseCommand(conn, line, h)
 }
 
 // handleHookCommand dispatches the commands lifecycle hooks send: the mailbox

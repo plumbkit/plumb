@@ -30,6 +30,18 @@
   the writable keys instead of failing; `set` still has to be asked for.
   `tool_feedback`'s description now states its 500-byte limit per field.
 
+### Added
+
+- **`plumb stats` counts the terminal dashboard, the web UI and the quality
+  runner.** These had no telemetry, so nothing could say whether they are used.
+  Each launch of the dashboard, each successful `plumb web` and each session
+  that starts the quality runner now adds one row (a name, a time and the plumb
+  version; no workspace, session or content) to a new `subsystem_uses` table,
+  and `plumb stats` prints the counts under the tool table. The stats schema
+  moves to v24; an older database is migrated when the daemon opens it.
+  `minimal_diff_review`, the only way into `minchange`, is already counted as a
+  tool call.
+
 ### Fixed
 
 - **`topology_impact` `path_to` no longer loses its answer on a wide service.**
