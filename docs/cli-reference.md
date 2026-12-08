@@ -1228,7 +1228,8 @@ an approximate token count (bytes ÷ 4, for comparing calls, never a bill), the
 failure kind, and the first line of each answer. `plumb stats` answers questions
 about many sessions at once; this answers "what did *this* session's calls cost,
 and where did the time go?". Without `--session` it traces the session with the
-most recent call in the workspace.
+most recent call in the workspace (in the default namespace: name a namespaced
+session with `--session`).
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -1236,21 +1237,30 @@ most recent call in the workspace.
 | `--agent` | all | Only this logical agent's calls, on a connection several agents share. |
 | `--workspace <dir>` | current dir | The workspace whose latest session to trace when `--session` is not given. |
 | `--since <age>` | all | Only calls newer than this age: `90m`, `24h`, `7d`. |
-| `--limit <n>` | `200` | The newest N calls; `0` for all. |
+| `--limit <n>` | `200` | The newest N calls; `0` for all. When calls are left out the header says how many, and a finding that needs an older call is missed. |
 | `--large <KB>` | `8` | Flag an answer of at least this many KB. |
 | `--gap <duration>` | `1m` | Flag a pause of at least this long between calls. |
 | `--json` | `false` | Print the session, calls, findings and summary as JSON. Call arguments are never included. |
 
-It points out four patterns, each marked on its row and listed under the table:
+It points out four patterns, each marked on its row and listed under the table.
+Reread, retry and gap are judged per logical agent, so on a connection several
+agents share one agent's read never makes another's a re-read; the table gains
+an `agent` column when more than one agent made calls.
 
-- **reread:** `read_file` returned lines an earlier `read_file` in the session
-  had already returned, with no write to that file in between.
-- **retry:** the same tool was called again within three calls of failing, with
-  no write in between. A failure whose remedy is `inspect_output` (a test or
-  build that `run_task` ran and that failed) is not counted: fixing the code and
-  running it again is the work, not a wasted call.
+- **reread:** `read_file` returned lines an earlier `read_file` by the same
+  agent had already returned, with nothing written through plumb in between
+  that could have changed them. A write that names its files (`edit_file`,
+  `rename_file`, ...) clears what was read of those files; a command, a task, a
+  mutating `git` call or a cross-file refactor clears everything. Writes made
+  outside plumb are not seen.
+- **retry:** the same agent called the same tool again within three of its calls
+  of that tool failing, with nothing written in between. A failure whose remedy
+  is `inspect_output` (a test or build that `run_task` ran and that failed) is
+  not counted: fixing the code and running it again is the work, not a wasted
+  call.
 - **large_output:** one answer of at least `--large` KB.
-- **gap:** no plumb call for at least `--gap`. The trace cannot tell whether the
+- **gap:** an agent made no plumb call for at least `--gap`, measured from the
+  end of one call to the start of its next. The trace cannot tell whether the
   agent was using its client's own tools, waiting on background work, or
   thinking, and says so.
 

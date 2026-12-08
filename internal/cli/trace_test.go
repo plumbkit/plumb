@@ -74,12 +74,53 @@ func TestTrace_ReportFindsEachPattern(t *testing.T) {
 		"Trace of session keen-walrus (33d6163c): 5 calls",
 		"FAIL invalid_arguments",
 		"ok [reread]",
-		"a.go lines 5-9 was already read at #1, with no write since",
+		"a.go lines 5-9 was already read at #1, with nothing written since",
 		"Findings: gap 1 · large_output 1 · reread 1 · retry 1",
 		"run_task",
 	} {
 		if !strings.Contains(text.String(), s) {
 			t.Errorf("text output lacks %q:\n%s", s, text.String())
+		}
+	}
+}
+
+// --limit keeps the newest calls, and the header says how many it left out.
+func TestTrace_LimitSaysWhatItLeftOut(t *testing.T) {
+	db := seedTraceDB(t)
+	rep, err := buildTraceReport(db, traceQuery{session: "keen-walrus", limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Calls) != 2 || rep.TotalCalls != 5 {
+		t.Fatalf("%d of %d calls, want 2 of 5", len(rep.Calls), rep.TotalCalls)
+	}
+	var text bytes.Buffer
+	writeTraceText(&text, rep)
+	if !strings.Contains(text.String(), "the newest 2 of 5 calls (--limit 0 for all") {
+		t.Errorf("header does not disclose the cut:\n%s", text.String())
+	}
+}
+
+// The write sets come from the gate's state-changing list: a tool that writes
+// only the paths it names, one that can write anywhere, and one that writes no
+// workspace file each land in their own place.
+func TestTrace_WriteToolsSplitTheStateChangingList(t *testing.T) {
+	path, broad := traceWriteTools()
+	for _, c := range []struct {
+		tool        string
+		path, broad bool
+	}{
+		{"edit_file", true, false},
+		{"rename_file", true, false},
+		{"run_task", false, true},
+		{"git", false, true},
+		{"find_replace", false, true},
+		{"move_symbol", false, true},
+		{"check_messages", false, false},
+		{"read_file", false, false},
+	} {
+		if path[c.tool] != c.path || broad[c.tool] != c.broad {
+			t.Errorf("%s: path %v broad %v, want %v %v", c.tool, path[c.tool], broad[c.tool], c.path, c.broad)
 		}
 	}
 }
@@ -127,13 +168,21 @@ func TestTrace_UnknownSessionSaysHowToNameOne(t *testing.T) {
 // escape sequence in it is shown, never sent to the terminal, and a tab in it
 // cannot shift the table's columns.
 func TestTrace_TextNeutralisesControlCharacters(t *testing.T) {
+	// Every recorded string carries an escape, so dropping any one sanitiser
+	// fails the test: the session name and the --agent value, each call's
+	// agent, tool, failure kind and summary, each finding's tool and detail,
+	// and the by-tool names.
 	rep := traceReport{
 		Session: stats.TraceSession{ID: "33d6163c55a0-7ca28118", Name: "keen\x1b]52;c;cGF3bg==\x07walrus"},
+		Agent:   "ag\x1b[1mx",
 		Calls: []stats.TraceCall{{
-			Seq: 1, Tool: "read_file", Success: true,
+			Seq: 1, Tool: "read_file\x1b[0m", LogicalAgent: "a\x1b[2m", Success: true,
 			Summary: "\x1b[2J\x1b]8;;http://evil\x1b\\click\tcol",
+		}, {
+			Seq: 2, Tool: "git", LogicalAgent: "b", ErrorKind: "kind\x1b[3m",
 		}},
-		Findings: []stats.TraceFinding{{Kind: stats.FindingReread, Seq: 1, Tool: "read_file", Detail: "x\x1b[31my"}},
+		Findings: []stats.TraceFinding{{Kind: stats.FindingReread, Seq: 1, Tool: "read\x1b[4m", Detail: "x\x1b[31my"}},
+		Summary:  stats.TraceSummary{ByTool: []stats.TraceToolTotal{{Tool: "by\x1b[5mtool", Calls: 1}}},
 	}
 	var out bytes.Buffer
 	writeTraceText(&out, rep)

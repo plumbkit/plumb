@@ -6,6 +6,7 @@ package cli
 // otherwise get only through raw sqlite.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,9 +42,9 @@ var traceCmd = &cobra.Command{
 	Short: "Show one session's tool calls in order, what each cost, and the patterns worth fixing",
 	Long: `Show one session's tool calls in order: tool, duration, bytes in and out, an
 approximate token count, the failure kind, and the first line of each answer.
-It points out reads of lines already read with no write since, retries after a
-failure, large answers, and gaps with no plumb call (native tools, a
-background wait, or thinking).
+It points out reads of lines already read with nothing written since, retries
+after a failure, large answers, and gaps with no plumb call (native tools, a
+background wait, or thinking), each judged per agent.
 
 Without --session it traces the session with the most recent call in the
 workspace.`,
@@ -65,11 +66,14 @@ func init() {
 
 // traceReport is everything `plumb trace` prints, and its --json shape.
 type traceReport struct {
-	Session  stats.TraceSession   `json:"session"`
-	Agent    string               `json:"agent,omitempty"`
-	Calls    []stats.TraceCall    `json:"calls"`
-	Findings []stats.TraceFinding `json:"findings"`
-	Summary  stats.TraceSummary   `json:"summary"`
+	Session stats.TraceSession `json:"session"`
+	Agent   string             `json:"agent,omitempty"`
+	// TotalCalls is how many calls matched before --limit kept the newest;
+	// when it exceeds len(Calls), findings that need an older call are missed.
+	TotalCalls int                  `json:"total_calls"`
+	Calls      []stats.TraceCall    `json:"calls"`
+	Findings   []stats.TraceFinding `json:"findings"`
+	Summary    stats.TraceSummary   `json:"summary"`
 }
 
 // traceQuery is the resolved input to buildTraceReport.
@@ -149,17 +153,50 @@ func buildTraceReport(db *stats.DB, q traceQuery) (traceReport, error) {
 	if err != nil {
 		return traceReport{}, err
 	}
-	if q.opts.WriteTools == nil {
-		q.opts.WriteTools = map[string]bool{}
-		for _, t := range tools.WriteToolNames() {
-			q.opts.WriteTools[t] = true
-		}
+	total, err := db.CountTraceCalls(stats.TraceSelector{SessionID: sess.ID, Agent: q.agent, Since: q.since})
+	if err != nil {
+		return traceReport{}, err
+	}
+	if q.opts.PathWriteTools == nil && q.opts.BroadWriteTools == nil {
+		q.opts.PathWriteTools, q.opts.BroadWriteTools = traceWriteTools()
 	}
 	findings := stats.DetectTraceFindings(calls, q.opts)
 	return traceReport{
-		Session: sess, Agent: q.agent, Calls: calls, Findings: findings,
+		Session: sess, Agent: q.agent, TotalCalls: total, Calls: calls, Findings: findings,
 		Summary: stats.SummariseTrace(calls, findings),
 	}, nil
+}
+
+// tracePathWrites change only the files their arguments name.
+var tracePathWrites = map[string]bool{
+	"write_file": true, "edit_file": true, "delete_file": true, "rename_file": true, "copy_file": true,
+	"transaction_apply": true, "replace_symbol_body": true, "insert_before_symbol": true,
+	"insert_after_symbol": true,
+}
+
+// traceNonFileState are state-changing tools that never touch workspace files:
+// memories, the collab store, the session registry and configuration.
+var traceNonFileState = map[string]bool{
+	"write_memory": true, "delete_memory": true, "share_findings": true, "rename_session": true,
+	"agent_config": true, "share_intent": true, "leave_note": true, "check_messages": true,
+}
+
+// traceWriteTools splits the shared-connection gate's state-changing list
+// (tools.StateChangingToolNames, which a parity test keeps complete) into the
+// writes the reread detector can scope to named paths and the ones it cannot.
+// A tool new to that list lands in the broad set: it clears every read, which
+// can hide a re-read but never invents one.
+func traceWriteTools() (path, broad map[string]bool) {
+	path, broad = map[string]bool{}, map[string]bool{}
+	for _, t := range tools.StateChangingToolNames() {
+		switch {
+		case tracePathWrites[t]:
+			path[t] = true
+		case !traceNonFileState[t]:
+			broad[t] = true
+		}
+	}
+	return path, broad
 }
 
 func writeTraceJSON(w io.Writer, rep traceReport) error {
@@ -187,17 +224,40 @@ func writeTraceText(w io.Writer, rep traceReport) {
 	if rep.Agent != "" {
 		name += ", agent " + safe(rep.Agent)
 	}
-	fmt.Fprintf(w, "Trace of session %s: %d calls\n\n", name, len(rep.Calls))
+	if rep.TotalCalls > len(rep.Calls) {
+		fmt.Fprintf(w, "Trace of session %s: the newest %d of %d calls (--limit 0 for all; a finding that needs an older call is missed)\n\n",
+			name, len(rep.Calls), rep.TotalCalls)
+	} else {
+		fmt.Fprintf(w, "Trace of session %s: %d calls\n\n", name, len(rep.Calls))
+	}
 	if len(rep.Calls) == 0 {
 		return
 	}
+	writeTraceTable(w, rep)
+	writeTraceFindings(w, rep.Findings)
+	writeTraceSummary(w, rep.Summary)
+}
+
+// writeTraceTable prints one row a call. The agent column appears only when
+// more than one agent made calls in the session.
+func writeTraceTable(w io.Writer, rep traceReport) {
+	safe := textfmt.TerminalSafeLine
+	agents := map[string]bool{}
+	for _, c := range rep.Calls {
+		agents[c.LogicalAgent] = true
+	}
+	showAgent := len(agents) > 1
 
 	marks := map[int][]string{}
 	for _, f := range rep.Findings {
 		marks[f.Seq] = append(marks[f.Seq], string(f.Kind))
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "#\ttime\ttool\tms\tin\tout\t~tok\tresult\t")
+	agentHead := ""
+	if showAgent {
+		agentHead = "agent\t"
+	}
+	fmt.Fprintln(tw, "#\ttime\t"+agentHead+"tool\tms\tin\tout\t~tok\tresult\t")
 	for _, c := range rep.Calls {
 		result := "ok"
 		if !c.Success {
@@ -206,19 +266,26 @@ func writeTraceText(w io.Writer, rep traceReport) {
 		if m := marks[c.Seq]; len(m) > 0 {
 			result += " [" + strings.Join(m, ",") + "]"
 		}
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%d\t%s\t%s\t%d\t%s\t%s\n", c.Seq, c.CalledAt.Local().Format("15:04:05"), safe(c.Tool),
+		agentCol := ""
+		if showAgent {
+			agentCol = safe(cmp.Or(c.LogicalAgent, "-")) + "\t"
+		}
+		fmt.Fprintf(tw, "%d\t%s\t%s%s\t%d\t%s\t%s\t%d\t%s\t%s\n", c.Seq, c.CalledAt.Local().Format("15:04:05"), agentCol, safe(c.Tool),
 			c.DurationMs, textfmt.HumanBytesCompact(c.InputBytes), textfmt.HumanBytesCompact(c.OutputBytes),
 			stats.ApproxTokens(c.InputBytes+c.OutputBytes), result, safe(c.Summary))
 	}
 	_ = tw.Flush()
+}
 
-	if len(rep.Findings) > 0 {
-		fmt.Fprintf(w, "\nFindings (%d)\n", len(rep.Findings))
-		for _, f := range rep.Findings {
-			fmt.Fprintf(w, "  #%-4d %-13s %s: %s\n", f.Seq, f.Kind, safe(f.Tool), safe(f.Detail))
-		}
+func writeTraceFindings(w io.Writer, findings []stats.TraceFinding) {
+	if len(findings) == 0 {
+		return
 	}
-	writeTraceSummary(w, rep.Summary)
+	safe := textfmt.TerminalSafeLine
+	fmt.Fprintf(w, "\nFindings (%d)\n", len(findings))
+	for _, f := range findings {
+		fmt.Fprintf(w, "  #%-4d %-13s %s: %s\n", f.Seq, f.Kind, safe(f.Tool), safe(f.Detail))
+	}
 }
 
 func writeTraceSummary(w io.Writer, s stats.TraceSummary) {

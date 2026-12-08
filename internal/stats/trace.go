@@ -63,13 +63,15 @@ type TraceSession struct {
 	LastCall time.Time `json:"last_call"`
 }
 
-// LatestSession returns the session with the most recent call in workspace.
+// LatestSession returns the default namespace's session with the most recent
+// call in workspace. A namespaced session (PLAN-520) is traced only when named,
+// the same rule every other unfiltered stats view follows (db_query.go).
 func (d *DB) LatestSession(workspace string) (TraceSession, error) {
 	if d == nil {
 		return TraceSession{}, ErrNoSession
 	}
 	return d.oneSession(`SELECT session_id, session_name, MAX(called_at) FROM tool_calls
-		WHERE workspace = ? GROUP BY session_id ORDER BY MAX(called_at) DESC LIMIT 1`, workspace)
+		WHERE workspace = ? AND namespace = '' GROUP BY session_id ORDER BY MAX(called_at) DESC LIMIT 1`, workspace)
 }
 
 // ResolveSession finds a session by its full id, by an id prefix of at least
@@ -113,25 +115,18 @@ func (d *DB) TraceCalls(sel TraceSelector) ([]TraceCall, error) {
 	if d == nil || sel.SessionID == "" {
 		return nil, nil
 	}
-	where := "session_id = ? AND called_at >= ?"
-	args := []any{sel.SessionID, sel.Since.UnixMilli()}
-	if sel.Since.IsZero() {
-		args[1] = int64(0)
-	}
-	if sel.Agent != "" {
-		where += " AND logical_agent = ?"
-		args = append(args, sel.Agent)
-	}
+	args := sel.args()
 	limit := sel.Limit
 	if limit <= 0 {
 		limit = -1 // SQLite: no limit
 	}
 	args = append(args, limit)
-	rows, err := d.db.Query(`SELECT * FROM (
-		SELECT call_id, tool, logical_agent, workspace, called_at, duration_ms, input_bytes, output_bytes,
+	rows, err := d.db.Query(`SELECT call_id, tool, logical_agent, workspace, called_at, duration_ms, input_bytes,
+		       output_bytes, success, error_kind, remediation_class, error_msg, input_json, output_text FROM (
+		SELECT id, call_id, tool, logical_agent, workspace, called_at, duration_ms, input_bytes, output_bytes,
 		       success, error_kind, remediation_class, error_msg, input_json, output_text
-		FROM tool_calls WHERE `+where+` ORDER BY called_at DESC, id DESC LIMIT ?
-	) ORDER BY called_at, call_id`, args...)
+		FROM tool_calls WHERE `+traceWhere+` ORDER BY called_at DESC, id DESC LIMIT ?
+	) ORDER BY called_at, id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("stats: trace calls: %w", err)
 	}
@@ -146,6 +141,31 @@ func (d *DB) TraceCalls(sel TraceSelector) ([]TraceCall, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// CountTraceCalls is how many calls sel selects before its Limit, so a trace
+// cut to the newest N can say how many it left out.
+func (d *DB) CountTraceCalls(sel TraceSelector) (int, error) {
+	if d == nil || sel.SessionID == "" {
+		return 0, nil
+	}
+	var n int
+	if err := d.db.QueryRow(`SELECT COUNT(*) FROM tool_calls WHERE `+traceWhere, sel.args()...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("stats: count trace calls: %w", err)
+	}
+	return n, nil
+}
+
+// traceWhere is the selector's filter: fixed SQL, every value a parameter (an
+// empty agent matches every agent).
+const traceWhere = `session_id = ? AND called_at >= ? AND (? = '' OR logical_agent = ?)`
+
+func (sel TraceSelector) args() []any {
+	since := sel.Since.UnixMilli()
+	if sel.Since.IsZero() {
+		since = 0
+	}
+	return []any{sel.SessionID, since, sel.Agent, sel.Agent}
 }
 
 func scanTraceCall(rows *sql.Rows) (TraceCall, error) {
@@ -197,7 +217,7 @@ type TraceSummary struct {
 // SummariseTrace totals calls and counts findings by kind. ByTool is sorted by
 // time spent, most first (then by name).
 func SummariseTrace(calls []TraceCall, findings []TraceFinding) TraceSummary {
-	s := TraceSummary{Calls: len(calls), Findings: map[TraceFindingKind]int{}}
+	s := TraceSummary{Calls: len(calls), ByTool: []TraceToolTotal{}, Findings: map[TraceFindingKind]int{}}
 	byTool := map[string]*TraceToolTotal{}
 	for _, c := range calls {
 		t := byTool[c.Tool]

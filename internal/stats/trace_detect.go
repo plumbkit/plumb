@@ -3,26 +3,35 @@ package stats
 // trace_detect.go — the patterns `plumb trace` points out in one session's
 // calls (PLAN-579 §2). Each is a cost an agent can act on:
 //
-//   - reread: read_file asked again for lines an earlier read_file in the same
-//     session already returned, with no write to that file in between.
-//   - retry: the same tool called again within a few calls of failing, with no
-//     write in between (the round trip a clearer first answer might have
-//     saved). A failure whose remedy is inspect_output is not counted: there
-//     the tool worked and the command it ran failed, and fixing the code and
-//     running it again is the work, not a wasted call.
+//   - reread: read_file asked again for lines an earlier read_file by the same
+//     agent already returned, with nothing written by plumb in between that
+//     could have changed them.
+//   - retry: the same tool called again by the same agent within a few calls of
+//     failing, with nothing written in between (the round trip a clearer first
+//     answer might have saved). A failure whose remedy is inspect_output is not
+//     counted: there the tool worked and the command it ran failed, and fixing
+//     the code and running it again is the work, not a wasted call.
 //   - large_output: a single answer over a size threshold.
-//   - gap: no plumb call for a while (native tools, a background wait, or
-//     thinking; the trace cannot tell which, and says so).
+//   - gap: an agent made no plumb call for a while (native tools, a background
+//     wait, or thinking; the trace cannot tell which, and says so).
+//
+// Reread, retry and gap are judged per logical agent: on a connection several
+// agents share, one agent's read does not make another's a re-read.
+//
+// TIME. A recorded call's CalledAt is when it FINISHED (the daemon stamps the
+// row after the tool returns), so a call started at CalledAt - DurationMs.
 //
 // The detectors read only TraceCall, so they are pure and testable without a
-// database. Which tools write is the caller's to say (TraceOptions.WriteTools):
-// that list lives in internal/tools, a layer above this one.
+// database. Which tools write is the caller's to say (TraceOptions): those
+// lists live in internal/tools, a layer above this one.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,7 +54,7 @@ type TraceFinding struct {
 	Kind TraceFindingKind `json:"kind"`
 	Seq  int              `json:"seq"`
 	// Related is the earlier call the finding refers back to (the first read,
-	// the failed call); 0 when there is none.
+	// the failed call, the call before the pause); 0 when there is none.
 	Related int    `json:"related,omitempty"`
 	Tool    string `json:"tool"`
 	Detail  string `json:"detail"`
@@ -55,12 +64,17 @@ type TraceFinding struct {
 type TraceOptions struct {
 	LargeOutputBytes int
 	Gap              time.Duration
-	// RetryWindow is how many following calls may separate a failure from its
-	// same-tool retry.
+	// RetryWindow is how many of the same agent's following calls may separate
+	// a failure from its same-tool retry.
 	RetryWindow int
-	// WriteTools are the tools that change files; a write to a path clears what
-	// the session has read of it.
-	WriteTools map[string]bool
+	// PathWriteTools change only the files their arguments name; such a write
+	// clears what was read of those paths.
+	PathWriteTools map[string]bool
+	// BroadWriteTools can change files their arguments do not name (a command,
+	// a task, a repository operation, a rename across files); such a call
+	// clears everything read. A git call whose subcommand only reads is the one
+	// exception.
+	BroadWriteTools map[string]bool
 }
 
 const (
@@ -82,27 +96,64 @@ func (o TraceOptions) withDefaults() TraceOptions {
 	return o
 }
 
+// writes reports whether c can change files: a path write, or a broad one.
+func (o TraceOptions) writes(c TraceCall) bool {
+	return o.PathWriteTools[c.Tool] || (o.BroadWriteTools[c.Tool] && !readOnlyGit(c))
+}
+
 // DetectTraceFindings returns every finding in calls, ordered by Seq.
 func DetectTraceFindings(calls []TraceCall, opt TraceOptions) []TraceFinding {
 	opt = opt.withDefaults()
 	var out []TraceFinding
-	reads := newReadLedger()
-	var prev *TraceCall
-	for i, c := range calls {
-		if prev != nil {
-			out = append(out, gapFinding(*prev, c, opt.Gap)...)
-		}
-		prev = &calls[i]
-		out = append(out, retryFinding(calls, i, opt)...)
+	for _, c := range calls {
 		if c.OutputBytes >= opt.LargeOutputBytes {
 			out = append(out, TraceFinding{
 				Kind: FindingLargeOutput, Seq: c.Seq, Tool: c.Tool,
 				Detail: fmt.Sprintf("%s of output (~%d tokens)", textfmt.HumanBytes(c.OutputBytes), ApproxTokens(c.OutputBytes)),
 			})
 		}
+	}
+	for _, agentCalls := range byAgent(calls) {
+		out = append(out, detectForAgent(agentCalls, opt)...)
+	}
+	slices.SortStableFunc(out, func(a, b TraceFinding) int { return cmp.Compare(a.Seq, b.Seq) })
+	return out
+}
+
+// byAgent splits calls by logical agent, keeping each agent's calls in order.
+func byAgent(calls []TraceCall) [][]TraceCall {
+	idx := map[string]int{}
+	var groups [][]TraceCall
+	for _, c := range calls {
+		i, ok := idx[c.LogicalAgent]
+		if !ok {
+			i = len(groups)
+			idx[c.LogicalAgent] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], c)
+	}
+	return groups
+}
+
+// detectForAgent runs the per-agent detectors over one agent's calls.
+func detectForAgent(calls []TraceCall, opt TraceOptions) []TraceFinding {
+	var out []TraceFinding
+	reads := newReadLedger()
+	for i, c := range calls {
+		if i > 0 {
+			out = append(out, gapFinding(calls[i-1], c, opt.Gap)...)
+		}
+		out = append(out, retryFinding(calls, i, opt)...)
 		switch {
-		case opt.WriteTools[c.Tool]:
-			reads.forget(inputPaths(c.InputJSON))
+		case opt.PathWriteTools[c.Tool]:
+			paths := inputPaths(c.InputJSON)
+			if len(paths) == 0 {
+				reads.reset() // the arguments were cut or unreadable: assume anything changed
+			}
+			reads.forget(paths)
+		case opt.writes(c):
+			reads.reset()
 		case c.Tool == "read_file" && c.Success:
 			if f, ok := reads.read(c); ok {
 				out = append(out, f)
@@ -116,8 +167,13 @@ func DetectTraceFindings(calls []TraceCall, opt TraceOptions) []TraceFinding {
 // It is an estimate for comparing calls, never a bill.
 func ApproxTokens(n int) int { return (n + 3) / 4 }
 
+// started is when c began: its row is stamped when it finished.
+func started(c TraceCall) time.Time {
+	return c.CalledAt.Add(-time.Duration(c.DurationMs) * time.Millisecond)
+}
+
 func gapFinding(prev, c TraceCall, threshold time.Duration) []TraceFinding {
-	idle := c.CalledAt.Sub(prev.CalledAt.Add(time.Duration(prev.DurationMs) * time.Millisecond))
+	idle := started(c).Sub(prev.CalledAt)
 	if idle < threshold {
 		return nil
 	}
@@ -129,14 +185,14 @@ func gapFinding(prev, c TraceCall, threshold time.Duration) []TraceFinding {
 }
 
 // retryFinding reports calls[i] as a retry when a call to the same tool failed
-// within the window before it, with no write between the two.
+// within the window before it, with nothing written between the two.
 func retryFinding(calls []TraceCall, i int, opt TraceOptions) []TraceFinding {
 	c := calls[i]
 	for j := i - 1; j >= 0 && j >= i-opt.RetryWindow; j-- {
-		if opt.WriteTools[calls[j].Tool] && calls[j].Tool != c.Tool {
-			return nil // something was changed in between: a fix and a rerun
-		}
 		if calls[j].Tool != c.Tool {
+			if opt.writes(calls[j]) {
+				return nil // something was changed in between: a fix and a rerun
+			}
 			continue
 		}
 		if calls[j].Success || calls[j].Remediation == string(toolerror.ClassInspectOutput) {
@@ -158,17 +214,35 @@ func retryFinding(calls []TraceCall, i int, opt TraceOptions) []TraceFinding {
 	return nil
 }
 
+// gitReadSubcommands are the git subcommands that change nothing on disk.
+var gitReadSubcommands = map[string]bool{
+	"status": true, "log": true, "diff": true, "show": true, "blame": true, "shortlog": true,
+	"ls-files": true, "grep": true, "check-ignore": true, "check-attr": true, "cherry": true, "merge-tree": true,
+}
+
+func readOnlyGit(c TraceCall) bool {
+	if c.Tool != "git" {
+		return false
+	}
+	var a struct {
+		Subcommand string `json:"subcommand"`
+	}
+	return json.Unmarshal([]byte(c.InputJSON), &a) == nil && gitReadSubcommands[a.Subcommand]
+}
+
 // lineRange is an inclusive span of 1-based lines.
 type lineRange struct {
 	start, end int
 	seq        int
 }
 
-// readLedger remembers, per path, the line ranges the session has been given
+// readLedger remembers, per path, the line ranges the agent has been given
 // since that path was last written.
 type readLedger struct{ byPath map[string][]lineRange }
 
 func newReadLedger() *readLedger { return &readLedger{byPath: map[string][]lineRange{}} }
+
+func (l *readLedger) reset() { clear(l.byPath) }
 
 // read records c and reports it when an earlier range already covered it.
 func (l *readLedger) read(c TraceCall) (TraceFinding, bool) {
@@ -196,7 +270,7 @@ func (l *readLedger) read(c TraceCall) (TraceFinding, bool) {
 			l.byPath[path] = append(l.byPath[path], r)
 			return TraceFinding{
 				Kind: FindingReread, Seq: c.Seq, Related: prev.seq, Tool: c.Tool,
-				Detail: fmt.Sprintf("%s %s was already read at #%d, with no write since",
+				Detail: fmt.Sprintf("%s %s was already read at #%d, with nothing written since",
 					filepath.Base(path), r, prev.seq),
 			}, true
 		}
@@ -220,8 +294,9 @@ func (r lineRange) String() string {
 // a write clears an absolute read.
 func (l *readLedger) forget(written []string) {
 	for _, w := range written {
+		w = filepath.Clean(w)
 		for p := range l.byPath {
-			if samePath(p, filepath.Clean(w)) {
+			if samePath(p, w) {
 				delete(l.byPath, p)
 			}
 		}
@@ -229,8 +304,8 @@ func (l *readLedger) forget(written []string) {
 }
 
 // inputPaths collects every string in a call's arguments held under a key that
-// names a path (file_path, path, new_path, uri, ...), at any depth: a
-// transaction_apply carries its paths inside operations[].
+// names a path (file_path, path, from, to, uri, source_uri, ...), at any depth:
+// a transaction_apply carries its paths inside operations[].
 func inputPaths(inputJSON string) []string {
 	var v any
 	if json.Unmarshal([]byte(inputJSON), &v) != nil {
@@ -249,11 +324,17 @@ func inputPaths(inputJSON string) []string {
 				walk(key, child)
 			}
 		case string:
-			if k := strings.ToLower(key); strings.Contains(k, "path") || k == "uri" || k == "source" || k == "destination" {
+			if pathKey(key) {
 				out = append(out, strings.TrimPrefix(t, "file://"))
 			}
 		}
 	}
 	walk("", v)
 	return out
+}
+
+func pathKey(key string) bool {
+	k := strings.ToLower(key)
+	return strings.Contains(k, "path") || strings.Contains(k, "uri") ||
+		k == "from" || k == "to" || k == "source" || k == "destination"
 }

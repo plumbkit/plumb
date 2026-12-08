@@ -39,10 +39,11 @@
   database held every call, but an agent could see its own only through raw
   sqlite. `plumb trace` lists a session's calls in order, with duration, bytes,
   an approximate token count, the failure kind and the first line of each
-  answer. It points out reads of lines already read with no write since,
-  retries after a failure, large answers and long pauses between calls, and
-  ends with totals and time by tool. `--json` prints the same without call
-  arguments. Without `--session` it traces the workspace's most recent session.
+  answer. It points out reads of lines already read with nothing written since,
+  retries after a failure, large answers and long pauses between calls, each
+  judged per agent, and ends with totals and time by tool. `--json` prints the
+  same without call arguments. Without `--session` it traces the workspace's
+  most recent session.
 
 - **`plumb stats` counts the terminal dashboard, the web UI and the quality
   runner.** These had no telemetry, so nothing could say whether they are used.
