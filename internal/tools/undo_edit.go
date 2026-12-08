@@ -66,7 +66,7 @@ func parseUndoEditArgs(raw json.RawMessage) (undoEditArgs, error) {
 		return undoEditArgs{}, fmt.Errorf("undo_edit: invalid arguments: %w", err)
 	}
 	if in.Path == "" {
-		return undoEditArgs{}, errors.New("undo_edit: file_path is required")
+		return undoEditArgs{}, badArgument(errors.New("undo_edit: file_path is required"))
 	}
 	return undoEditArgs{Path: in.Path, Force: in.Force}, nil
 }
@@ -92,11 +92,11 @@ func (t *UndoEdit) Execute(ctx context.Context, raw json.RawMessage) (string, er
 
 	undo := t.deps.undo(ctx)
 	if undo == nil {
-		return "", fmt.Errorf("undo_edit: nothing to undo for %q — plumb has recorded no revertible write to it this session", path)
+		return "", badArgument(fmt.Errorf("undo_edit: nothing to undo for %q — plumb has recorded no revertible write to it this session", path))
 	}
 	snap, ok := undo.Peek(path)
 	if !ok {
-		return "", fmt.Errorf("undo_edit: nothing to undo for %q — plumb has recorded no revertible write to it this session", path)
+		return "", badArgument(fmt.Errorf("undo_edit: nothing to undo for %q — plumb has recorded no revertible write to it this session", path))
 	}
 	if err := t.checkUndoSafe(path, snap, a.Force); err != nil {
 		return "", err

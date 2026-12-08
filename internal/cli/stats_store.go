@@ -79,6 +79,17 @@ func (s *statsStore) RecordEpisodic(e stats.Episodic) {
 	}
 }
 
+// RecordSubsystemUse enqueues one use of a non-tool subsystem (PLAN-580),
+// stamped with the running version.
+func (s *statsStore) RecordSubsystemUse(sub stats.Subsystem) {
+	if s == nil {
+		return
+	}
+	if w := s.ensureWriter(); w != nil {
+		w.RecordSubsystemUse(sub, Version)
+	}
+}
+
 // PurgeNamespace deletes a namespace's tool-call rows and summaries (PLAN-520)
 // through the writer, behind the inserts already queued.
 func (s *statsStore) PurgeNamespace(ns string) {

@@ -59,7 +59,8 @@ var agentConfigSchema = json.RawMessage(`{
     "op": {
       "type": "string",
       "enum": ["describe", "set"],
-      "description": "describe: list the keys you may write (always available). set: write a batch (only with [agent_config_writes] enabled)."
+      "default": "describe",
+      "description": "describe (default): list the keys you may write (always available). set: write a batch (only with [agent_config_writes] enabled)."
     },
     "set": {
       "type": "object",
@@ -71,7 +72,6 @@ var agentConfigSchema = json.RawMessage(`{
       "description": "Only \"project\" (the workspace's .plumb/config.toml)."
     }
   },
-  "required": ["op"],
   "additionalProperties": false
 }`)
 
@@ -92,13 +92,21 @@ func (t *AgentConfig) Execute(ctx context.Context, raw json.RawMessage) (string,
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return "", fmt.Errorf("agent_config: invalid arguments: %w", err)
 	}
+	// op defaults to describe, but a call carrying set or scope meant to write:
+	// answering it with the describe text would report success for a write that
+	// never happened.
+	if a.Op == "" && (len(a.Set) > 0 || a.Scope != "") {
+		return "", badArgument(errors.New(`agent_config: set and scope need op: "set"; without op the call only describes`))
+	}
 	switch a.Op {
-	case "describe":
+	case "describe", "":
+		// The read-only op is the default: an agent that calls agent_config to
+		// look around should not have to know the verb first.
 		return t.describe(), nil
 	case "set":
 		return t.set(ctx, a)
 	default:
-		return "", fmt.Errorf("agent_config: op must be \"describe\" or \"set\"; got %q", a.Op)
+		return "", badArgument(fmt.Errorf("agent_config: op must be \"describe\" or \"set\"; got %q", a.Op))
 	}
 }
 

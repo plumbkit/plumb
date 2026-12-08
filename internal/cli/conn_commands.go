@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -51,14 +52,20 @@ func (s *connSession) commandResolver(ctx context.Context, name, target string) 
 				"For an ordinary build/lint/test, prefer run_task and its [tasks.<lang>] slots — those ship with defaults " +
 				"and agent_config can set them when the user has enabled [agent_config_writes]")
 		}
-		return tools.ResolvedCommand{}, fmt.Errorf("run_command: unknown command %q; available: %s", name, strings.Join(avail, ", "))
+		return tools.ResolvedCommand{}, toolerror.Wrap(
+			fmt.Errorf("run_command: unknown command %q; available: %s", name, strings.Join(avail, ", ")),
+			toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
 	}
 	fromProject := v.projectCommands
 	if fromProject && !v.execTrusted {
-		return tools.ResolvedCommand{}, fmt.Errorf(
+		return tools.ResolvedCommand{}, toolerror.New(toolerror.KindUntrustedConfig, fmt.Errorf(
 			"run_command: %q comes from this project's .plumb/config.toml and is not trusted for its current content. "+
 				"review it, then run `plumb trust` in %s to allow this project's commands "+
-				"(a grant is bound to the exact content approved, so editing them requires re-running it)", name, ws)
+				"(a grant is bound to the exact content approved, so editing them requires re-running it)", name, ws),
+			toolerror.Remediation{
+				Class:  toolerror.ClassEnablePolicy,
+				Reason: "A person must review this project's commands and run `plumb trust` in it; an agent cannot lift the gate.",
+			})
 	}
 	argv, err := substituteTarget(cmd.Exec, target)
 	if err != nil {

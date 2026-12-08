@@ -469,6 +469,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 		handlers.enableLSP = pool.enableLanguageCtrl
 		handlers.xcodeStatus = pool.xcodeStatusJSON
 		handlers.webStart, handlers.webStatus, handlers.webStop = webServer.Start, webServer.Status, webServer.Stop
+		handlers = withSubsystemUse(handlers, statsStore)
 		handlers.contextHint = contextHint
 		go serveControlSocket(ctrlGuard, configLevel, cfg.LogFormat, handlers)
 	}

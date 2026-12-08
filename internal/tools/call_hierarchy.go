@@ -352,6 +352,16 @@ func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q cal
 	if !ok {
 		return "", false
 	}
+	if centre.Kind == topology.KindType || centre.Kind == topology.KindClass {
+		// A type has no call hierarchy in any language server, so the server's
+		// empty answer here is about the symbol, not the server. Reconstructing
+		// "callers" of a type would list its uses under the wrong heading.
+		return fmt.Sprintf("%s (%s) at %s:%d is a type, not a function or method, so it has no call hierarchy. "+
+			"For the types it implements, embeds or is implemented by, use type_hierarchy; "+
+			"for every place it is used, use find_references; "+
+			"for the callers of one of its methods, run call_hierarchy on that method.\n",
+			centre.Name, string(centre.Kind), centre.Path, centre.StartLine), true
+	}
 	includeDerived := store.DerivedCallsAdmittedFor(ctx, centre.ID)
 	var sb strings.Builder
 	// The stale-index clause matters MOST here: this answer is a relationship list,

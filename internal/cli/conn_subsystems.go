@@ -184,6 +184,7 @@ func (s *connSession) startQualityRunner(v *sessionView, workspace string) {
 	})
 	r.Start()
 	v.qualityRunner = r
+	s.statsStore.RecordSubsystemUse(stats.SubsystemQuality)
 }
 
 // buildAnalysers constructs the Analyser list from the configured names, in

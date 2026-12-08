@@ -80,7 +80,7 @@ type runCommandArgs struct {
 
 func (a runCommandArgs) validate() error {
 	if strings.TrimSpace(a.Name) == "" {
-		return errors.New("run_command: name is required (the name of a [[command]] allow-list entry)")
+		return badArgument(errors.New("run_command: name is required (the name of a [[command]] allow-list entry)"))
 	}
 	if a.Target != "" && !targetPattern.MatchString(a.Target) {
 		return fmt.Errorf("run_command: target %q is not a single shell-safe argument ([A-Za-z0-9._/:@-])", a.Target)
@@ -94,7 +94,7 @@ func (t *RunCommand) Execute(ctx context.Context, raw json.RawMessage) (string, 
 		return "", fmt.Errorf("run_command: invalid arguments: %w", err)
 	}
 	if err := a.validate(); err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	if t.resolve == nil {
 		return "", errors.New("run_command: command execution is not available for this session")

@@ -213,7 +213,7 @@ func (a editFileArgs) validateMode() error {
 		return nil
 	}
 	if len(a.Edits) == 0 {
-		return errors.New("edit_file: at least one edit is required (or pass start_anchor/end_anchor)")
+		return badArgument(errors.New("edit_file: at least one edit is required (or pass start_anchor/end_anchor)"))
 	}
 	return nil
 }
@@ -224,7 +224,7 @@ func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	}
 	a, err := parseEditFileArgs(raw)
 	if err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 
 	path, err := t.deps.resolvePath(ctx, a.Path)
@@ -309,7 +309,7 @@ func parseEditFileArgs(raw json.RawMessage) (editFileArgs, error) {
 		}
 	}
 	if a.Path == "" {
-		return a, errors.New("edit_file: file_path is required")
+		return a, badArgument(errors.New("edit_file: file_path is required"))
 	}
 	if err := a.validateMode(); err != nil {
 		return a, err

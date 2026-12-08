@@ -188,7 +188,7 @@ func formatFunctionHeader(sb *strings.Builder, res *topology.FunctionReachabilit
 	if scopeNote != "" {
 		fmt.Fprintf(sb, "call graph scope: %s\n", scopeNote)
 	}
-	fmt.Fprintf(sb, "roots (%d): %s%s\n", len(rootParts), strings.Join(rootParts, ", "), rootNote)
+	fmt.Fprintf(sb, "roots (%d): %s%s\n", len(rootParts), joinBoundedRoots(rootParts), rootNote)
 	if status.CallSites == 0 {
 		sb.WriteString("call graph census: no recorded call sites are published yet; unresolved and dynamic calls are not followed\n\n")
 		return

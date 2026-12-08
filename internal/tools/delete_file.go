@@ -138,7 +138,7 @@ func deleteRequestedPaths(a deleteFileArgs) ([]string, error) {
 	case a.Path != "":
 		return []string{a.Path}, nil
 	case len(a.Paths) == 0:
-		return nil, errors.New("delete_file: file_path (or paths) is required")
+		return nil, badArgument(errors.New("delete_file: file_path (or paths) is required"))
 	case len(a.Paths) > maxDeletePaths:
 		return nil, fmt.Errorf("delete_file: too many paths (%d); maximum is %d", len(a.Paths), maxDeletePaths)
 	}

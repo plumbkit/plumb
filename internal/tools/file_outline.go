@@ -149,7 +149,7 @@ func parseFileOutlineArgs(raw json.RawMessage) (fileOutlineArgs, error) {
 		return a, fmt.Errorf("file_outline: invalid arguments: %w", err)
 	}
 	if a.URI == "" {
-		return a, errors.New("file_outline: uri is required")
+		return a, badArgument(errors.New("file_outline: uri is required"))
 	}
 	return a, nil
 }
@@ -342,7 +342,7 @@ func readSourceLines(path string) ([]string, error) {
 		return nil, err
 	}
 	if info.IsDir() {
-		return nil, fmt.Errorf("%q is a directory — use find_files to browse directories", path)
+		return nil, badArgument(fmt.Errorf("%q is a directory — use find_files to browse directories", path))
 	}
 	if info.Size() > outlineMaxBytes {
 		return nil, fmt.Errorf("file too large for an outline (%d bytes > %d)", info.Size(), outlineMaxBytes)

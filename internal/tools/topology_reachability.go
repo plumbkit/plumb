@@ -208,7 +208,21 @@ func formatRootList(roots []string, candidateDirs map[string]bool) string {
 			parts[i] = r
 		}
 	}
-	return strings.Join(parts, ", ")
+	return joinBoundedRoots(parts)
+}
+
+// joinBoundedRoots joins at most reachabilitySampleLimit roots and states how
+// many it left out. The roots line is the header, so it sits ABOVE the answer:
+// left unbounded (defaulted roots seed up to reachabilityRouteCandidateLimit
+// route candidates), it alone outgrew reachabilityMaxBytes and
+// capReachabilityBytes then cut the path_to answer the caller asked for. The
+// header still states the full count, "roots (N)".
+func joinBoundedRoots(parts []string) string {
+	if len(parts) <= reachabilitySampleLimit {
+		return strings.Join(parts, ", ")
+	}
+	return strings.Join(parts[:reachabilitySampleLimit], ", ") +
+		fmt.Sprintf(", [+%d more]", len(parts)-reachabilitySampleLimit)
 }
 
 func writeReachabilityHeader(sb *strings.Builder, g *topology.PackageGraph, roots []string, candidateDirs map[string]bool, rootNote string) {

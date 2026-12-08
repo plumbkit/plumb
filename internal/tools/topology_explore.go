@@ -132,7 +132,7 @@ func parseTopologyExploreArgs(raw json.RawMessage) (topologyExploreArgs, error) 
 
 func (a *topologyExploreArgs) validate() error {
 	if a.Name == "" {
-		return errors.New("topology_explore: name is required")
+		return badArgument(errors.New("topology_explore: name is required"))
 	}
 	return nil
 }
@@ -146,7 +146,7 @@ func (t *TopologyExplore) run(ctx context.Context, store *topology.Store, a topo
 		return nil, nil, err
 	}
 	if len(cands) == 0 {
-		return nil, nil, fmt.Errorf("topology: symbol %q not found in index", a.Name)
+		return nil, nil, badArgument(fmt.Errorf("topology: symbol %q not found in index", a.Name))
 	}
 	opts := topology.ExploreOpts{
 		Depth:         a.Depth,

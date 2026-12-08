@@ -165,7 +165,7 @@ type readSymbolArgs struct {
 func (t *ReadSymbol) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	a, err := parseReadSymbolArgs(raw)
 	if err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	fpath, uri, err := resolveReadSymbolPaths(ctx, a.Path, t.ws, t.contested)
 	if err != nil {
@@ -240,10 +240,10 @@ func parseReadSymbolArgs(raw json.RawMessage) (readSymbolArgs, error) {
 		a.Path = a.URI // uri is an alias for path
 	}
 	if a.Path == "" {
-		return a, errors.New("read_symbol: path (or uri) is required")
+		return a, badArgument(errors.New("read_symbol: path (or uri) is required"))
 	}
 	if a.Name == "" {
-		return a, errors.New("read_symbol: name is required")
+		return a, badArgument(errors.New("read_symbol: name is required"))
 	}
 	return a, nil
 }

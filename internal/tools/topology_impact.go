@@ -130,7 +130,7 @@ func (t *TopologyImpact) Execute(ctx context.Context, raw json.RawMessage) (stri
 		return "", err
 	}
 	if err := a.validate(); err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	store := t.storeFn()
 	if store == nil {
@@ -200,7 +200,7 @@ func (a *topologyImpactArgs) validate() error {
 		return errors.New(`topology_impact: roots/path_to/layers require mode="reachability" — they are ignored otherwise`)
 	}
 	if a.Name == "" {
-		return errors.New("topology_impact: name is required")
+		return badArgument(errors.New("topology_impact: name is required"))
 	}
 	return nil
 }
@@ -214,7 +214,7 @@ func (t *TopologyImpact) run(ctx context.Context, store *topology.Store, a topol
 		return nil, nil, err
 	}
 	if len(cands) == 0 {
-		return nil, nil, fmt.Errorf("topology: symbol %q not found in index", a.Name)
+		return nil, nil, badArgument(fmt.Errorf("topology: symbol %q not found in index", a.Name))
 	}
 	opts := topology.ImpactOpts{
 		Depth:     a.Depth,

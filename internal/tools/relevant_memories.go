@@ -57,7 +57,7 @@ func (t *relevantMemoriesTool) Execute(ctx context.Context, args json.RawMessage
 		return "", fmt.Errorf("invalid args: %w", err)
 	}
 	if a.Path == "" {
-		return "", errors.New("`path` is required")
+		return "", badArgument(errors.New("`path` is required"))
 	}
 	ws := resolveWorkspace(ctx, a.Workspace, t.ws)
 	if ws == "" {

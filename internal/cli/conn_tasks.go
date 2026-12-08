@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -185,9 +186,11 @@ func taskStepsOrRefusal(ws string, tc config.TasksConfig, lang, slot string, sc 
 	steps, err := buildScopedTaskSteps(tc, lang, slot, sc)
 	switch {
 	case errors.Is(err, errNoTargetPlaceholder):
-		return nil, targetPlaceholderRefusal(ws, tc, lang, slot)
+		return nil, toolerror.Wrap(targetPlaceholderRefusal(ws, tc, lang, slot),
+			toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
 	case errors.Is(err, errNoRunPlaceholder):
-		return nil, runPlaceholderRefusal(ws, tc, lang, slot)
+		return nil, toolerror.Wrap(runPlaceholderRefusal(ws, tc, lang, slot),
+			toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
 	}
 	return steps, err
 }

@@ -3,9 +3,12 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 func agentExec(t *testing.T, tool *AgentConfig, args string) (string, error) {
@@ -29,6 +32,53 @@ func TestAgentConfig_DescribeAlwaysWorks(t *testing.T) {
 	}
 	if !strings.Contains(out, "disabled") || !strings.Contains(out, "log_level") {
 		t.Errorf("describe output: %s", out)
+	}
+}
+
+// op defaults to the read-only describe, so a bare call looks around instead of
+// failing on a missing verb (PLAN-580). An unknown op is still refused.
+func TestAgentConfig_OpDefaultsToDescribe(t *testing.T) {
+	tool := NewAgentConfig(describeDeps(true))
+	bare, err := agentExec(t, tool, `{}`)
+	if err != nil {
+		t.Fatalf("bare call: %v", err)
+	}
+	want, _ := agentExec(t, tool, `{"op":"describe"}`)
+	if bare != want {
+		t.Errorf("bare call answered differently from op=describe:\n%s\nvs\n%s", bare, want)
+	}
+	if _, err := agentExec(t, tool, `{"op":"show"}`); err == nil {
+		t.Error("an unknown op was accepted")
+	}
+	// A call that carries a write without op must fail, never answer with the
+	// describe text as though the write succeeded.
+	for _, raw := range []string{`{"set":{"log_level":"warn"}}`, `{"scope":"project"}`} {
+		_, err := agentExec(t, tool, raw)
+		if err == nil {
+			t.Errorf("%s without op succeeded", raw)
+			continue
+		}
+		if k := toolerror.KindOf(err); k != toolerror.KindInvalidArguments {
+			t.Errorf("%s without op: kind %q, want invalid_arguments", raw, k)
+		}
+	}
+}
+
+// ioFailure overrides editLogicErr's own invalid_arguments class: a read that
+// failed is not the caller's argument.
+func TestIOFailure_OverridesTheEditClass(t *testing.T) {
+	err := ioFailure(&editLogicErr{errors.New("transaction_apply: op[0]: read: input/output error")})
+	if k := toolerror.KindOf(err); k != toolerror.KindInternal {
+		t.Errorf("kind %q, want internal", k)
+	}
+	if ioFailure(nil) != nil {
+		t.Error("ioFailure(nil) is not nil")
+	}
+}
+
+func TestToolFeedback_DescriptionStatesTheFieldLimit(t *testing.T) {
+	if d := NewToolFeedback().Description(); !strings.Contains(d, fmt.Sprintf("at most %d bytes", toolFeedbackMaxBytes)) {
+		t.Errorf("description does not state the %d-byte field limit: %s", toolFeedbackMaxBytes, d)
 	}
 }
 

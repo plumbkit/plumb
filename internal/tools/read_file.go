@@ -252,7 +252,7 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		return "", fmt.Errorf("read_file: invalid arguments: %w", err)
 	}
 	if a.Path == "" {
-		return "", errors.New("read_file: file_path is required")
+		return "", badArgument(errors.New("read_file: file_path is required"))
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -272,7 +272,7 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		return "", fmt.Errorf("read_file: %w", err)
 	}
 	if info.IsDir() {
-		return "", fmt.Errorf("read_file: %q is a directory — use find_files to browse directories", fpath)
+		return "", badArgument(fmt.Errorf("read_file: %q is a directory — use find_files to browse directories", fpath))
 	}
 	mtime := info.ModTime()
 	concurrentNote := t.concurrentEditNote(ctx, fpath, mtime)

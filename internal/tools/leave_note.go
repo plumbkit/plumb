@@ -66,7 +66,7 @@ func parseLeaveNoteArgs(raw json.RawMessage) (leaveNoteArgs, error) {
 		return a, fmt.Errorf("leave_note: %w", err)
 	}
 	if strings.TrimSpace(a.Body) == "" {
-		return a, errors.New("leave_note: body is required")
+		return a, badArgument(errors.New("leave_note: body is required"))
 	}
 	a.To = strings.TrimSpace(a.To)
 	a.ConversationID = strings.TrimSpace(a.ConversationID)

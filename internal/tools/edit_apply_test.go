@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 func TestOffsetForPosition(t *testing.T) {
@@ -214,6 +215,10 @@ func TestApplyWorkspaceEdit_RefusesTwoSpellingsOfOneFile(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "same file under two paths") {
 		t.Errorf("error does not name the defect: %v", err)
+	}
+	// The language server's edit, not the caller's arguments.
+	if k := toolerror.KindOf(err); k != toolerror.KindInternal {
+		t.Errorf("duplicate-file refusal classified as %q, want internal", k)
 	}
 	// The point of refusing: no byte lands, rather than one edit landing and the
 	// other being silently dropped.

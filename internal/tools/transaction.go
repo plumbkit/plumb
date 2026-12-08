@@ -387,7 +387,7 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 	if op.ExpectedSha != "" {
 		current, err := fileSHA256(path)
 		if err != nil {
-			return txPrepared{}, &editLogicErr{fmt.Errorf("transaction_apply: op[%d]: computing sha256 of %q: %w", i, path, err)}
+			return txPrepared{}, ioFailure(&editLogicErr{fmt.Errorf("transaction_apply: op[%d]: computing sha256 of %q: %w", i, path, err)})
 		}
 		if current != op.ExpectedSha {
 			return txPrepared{}, staleRead(&editLogicErr{fmt.Errorf(
@@ -400,7 +400,7 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return txPrepared{}, &editLogicErr{fmt.Errorf("transaction_apply: op[%d]: read %q: %w", i, path, err)}
+		return txPrepared{}, ioFailure(&editLogicErr{fmt.Errorf("transaction_apply: op[%d]: read %q: %w", i, path, err)})
 	}
 	before := string(data)
 	content := before

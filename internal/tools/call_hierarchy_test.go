@@ -122,6 +122,53 @@ func TestCallHierarchy_TopologyFallback(t *testing.T) {
 	}
 }
 
+// A type has no call hierarchy in any language, so the answer must say so and
+// point to the tools that do answer for a type, instead of blaming the server
+// ("this language server provides no call hierarchy") and listing the type's
+// uses as callers (PLAN-580).
+func TestCallHierarchy_OnATypeSaysSoAndPointsElsewhere(t *testing.T) {
+	ws := t.TempDir()
+	path := filepath.Join(ws, "demo.go")
+	src := "package demo\n\ntype Widget struct{ n int }\n\nfunc Use() Widget { return Widget{} }\n"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := topology.Open(ws, config.TopologyConfig{MaxFileSizeBytes: 512 * 1024}, []topology.Extractor{goext.New()})
+	if err != nil {
+		t.Fatalf("topology.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	uri := "file://" + path
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if nodes, _ := store.SymbolsInFile(context.Background(), uri); len(nodes) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("topology did not index demo.go within 5s")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	tool := tools.NewCallHierarchy(&mockLSP{}, 0).
+		WithTopologyFallback(func() *topology.Store { return store })
+	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 2, "character": 5, "direction": "both"})
+	out, err := tool.Execute(context.Background(), args)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	for _, want := range []string{"Widget", "is a type", "type_hierarchy", "find_references"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("answer lacks %q:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"language server provides no call hierarchy", "Callers (incoming)"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("answer still carries %q:\n%s", unwanted, out)
+		}
+	}
+}
+
 func TestCallHierarchy_TopologyFallback_IncludesAdmittedCrossFileCaller(t *testing.T) {
 	store, uri := newCrossFileCallGraphStore(t)
 	tool := tools.NewCallHierarchy(&mockLSP{}, 0).

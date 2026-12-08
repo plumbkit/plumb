@@ -121,7 +121,7 @@ func (t *FindReferences) Execute(ctx context.Context, raw json.RawMessage) (stri
 		return "", fmt.Errorf("find_references: invalid arguments: %w", err)
 	}
 	if a.URI == "" {
-		return "", errors.New("find_references: uri is required")
+		return "", badArgument(errors.New("find_references: uri is required"))
 	}
 	var rerr error
 	a.URI, rerr = toFileURIAnchored(ctx, a.URI, t.ws, t.contested)

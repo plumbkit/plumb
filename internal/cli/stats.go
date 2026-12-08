@@ -176,6 +176,9 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	fmt.Println(summaryTable)
+	if line, err := subsystemUsesLine(db, filter.Since, view.sinceSuffix()); err == nil {
+		fmt.Println(tui.MutedStyle.Render(line))
+	}
 
 	// Recent calls
 	recent, err := db.Recent(statsFlagLimit, filter)

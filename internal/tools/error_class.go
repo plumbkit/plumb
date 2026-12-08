@@ -45,8 +45,30 @@ func staleOverride(err error) error {
 // badArgument classifies a value the caller supplied that plumb cannot use — a
 // malformed timestamp, a parameter the tool does not declare. Distinct from
 // staleRead: nothing changed under the caller, the call itself is wrong.
+//
+// An err that already carries a classification is returned unchanged, so a
+// caller can wrap a whole parse/validate step without overwriting a more
+// specific claim one of its sites made (toolerror.Classify finds the OUTERMOST
+// *Error first, so an unconditional wrap here would win). A nil err stays nil.
 func badArgument(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := toolerror.Classify(err); ok {
+		return err
+	}
 	return toolerror.Wrap(err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
+}
+
+// ioFailure marks a read or hash of a file that failed for a reason outside the
+// call: an internal failure nothing the caller passes will fix. It overrides
+// editLogicErr's own invalid_arguments class (an explicit *toolerror.Error
+// wins over a Classed type). Nil-safe.
+func ioFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return toolerror.Wrap(err, toolerror.KindInternal, toolerror.ClassNone)
 }
 
 // lspTimedOut classifies a language server that did not answer within the

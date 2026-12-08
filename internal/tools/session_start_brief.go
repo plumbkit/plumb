@@ -51,7 +51,7 @@ func resolveDetail(raw json.RawMessage, autoBrief bool) (string, error) {
 	case "brief", "full":
 		return a.Detail, nil
 	default:
-		return "", fmt.Errorf("session_start: detail must be %q or %q, got %q", "brief", "full", a.Detail)
+		return "", badArgument(fmt.Errorf("session_start: detail must be %q or %q, got %q", "brief", "full", a.Detail))
 	}
 }
 

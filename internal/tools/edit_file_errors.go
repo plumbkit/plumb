@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/textfmt"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // notFoundError builds the "old_string not found" error. It tiers its message on
@@ -79,6 +80,10 @@ func (t *EditFile) notFoundError(ctx context.Context, i int, path, sent, searche
 	// hint is only suppressed alongside a rendered withheld block.
 	if !withheld || diff == "" {
 		b.WriteString(rangeModeHint(content, searched))
+	}
+	if !recorded.IsZero() && !recorded.Equal(preReadMtime) {
+		// The snippet may well have been right: the file moved under the caller.
+		return staleRead(errors.New(b.String()))
 	}
 	return errors.New(b.String())
 }
@@ -197,6 +202,14 @@ type editLogicErr struct{ err error }
 
 func (e *editLogicErr) Error() string { return e.err.Error() }
 func (e *editLogicErr) Unwrap() error { return e.err }
+
+// ToolErrorClass makes every edit-logic error a classified failure
+// (toolerror.Classed): the call as written cannot succeed, so the caller fixes
+// its arguments. A site with a more specific claim wraps its own *toolerror.Error
+// — staleRead, dirtyWrite, rateLimitError — and that wins.
+func (e *editLogicErr) ToolErrorClass() (toolerror.Kind, toolerror.RemediationClass) {
+	return toolerror.KindInvalidArguments, toolerror.ClassFixArguments
+}
 
 // isEditLogicError reports whether err is an edit logic error that should not
 // be retried.

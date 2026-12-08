@@ -50,7 +50,7 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 		return "", errors.New("read_file: pattern cannot be combined with limit — use max_matches to bound search output, and start_line/end_line to restrict the searched range")
 	}
 	if a.ContextLines < 0 || a.ContextLines > readSearchMaxContextLines {
-		return "", fmt.Errorf("read_file: context_lines must be between 0 and %d", readSearchMaxContextLines)
+		return "", badArgument(fmt.Errorf("read_file: context_lines must be between 0 and %d", readSearchMaxContextLines))
 	}
 	maxMatches := a.MaxMatches
 	if maxMatches <= 0 {

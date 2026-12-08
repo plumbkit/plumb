@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/xcodebsp"
 )
 
@@ -93,8 +94,19 @@ func TestExecTrust_CoarseGrantDoesNotEnableProjectCommands(t *testing.T) {
 	}
 	s := execTrustSession(t, ws)
 
-	if _, err := s.commandResolver(context.Background(), "pwn", ""); err == nil {
-		t.Error("run_command resolved a project [[command]] on a coarse trusted-by-authorship grant alone")
+	_, err := s.commandResolver(context.Background(), "pwn", "")
+	if err == nil {
+		t.Fatal("run_command resolved a project [[command]] on a coarse trusted-by-authorship grant alone")
+	}
+	// The refusal is recorded and sent as untrusted_config, whose remedy a person
+	// must carry out, so a client does not read it as something to retry.
+	te, ok := toolerror.Classify(err)
+	if !ok || te.Kind != toolerror.KindUntrustedConfig || te.Retryable() {
+		t.Errorf("trust-gate refusal classified as %+v, want untrusted_config, not retryable", te)
+	}
+	_, err = s.commandResolver(context.Background(), "no-such-command", "")
+	if te, ok := toolerror.Classify(err); !ok || te.Kind != toolerror.KindInvalidArguments {
+		t.Errorf("unknown command classified as %+v, want invalid_arguments", te)
 	}
 }
 

@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.31.0 (unreleased)
+
+### Changed
+
+- **Most tool failures now say what kind of failure they are.** Over 40% of
+  failures in November 2026 reached the agent, and `plumb stats --failures`,
+  with no `kind` at all. The commonest now carry one: `edit_file` and
+  `transaction_apply` refusals (an `old_string` or anchor that is missing or
+  ambiguous) are `invalid_arguments`, or `unread_or_stale` when the file
+  changed since the caller's read; a path the caller named that does not
+  exist, from any tool, is `invalid_arguments` (a configured command whose
+  binary or working directory is missing is not); so is every tool's "is
+  required" / "must be between" argument refusal; `run_task` and `git` on a contested connection are
+  `workspace_boundary`; `git rm` is `git_policy`. A new kind,
+  `untrusted_config`, marks `run_command` refusing a project command that has
+  not been approved with `plumb trust`; only a person can lift it, so it is not
+  retryable. Messages are unchanged. A test now fails when an argument refusal
+  is built without a classification.
+- **`call_hierarchy` on a type says it is a type.** It used to answer "this
+  language server provides no call hierarchy" and list the type's uses as
+  callers. It now says a type has no call hierarchy, and points to
+  `type_hierarchy`, `find_references`, or `call_hierarchy` on one of its
+  methods.
+- **The workspace-boundary refusal names the way to read one file elsewhere.**
+  Besides re-pinning, it now says that to read a single file in another project
+  you can use your client's own file-read tool, since plumb's tools stay inside
+  the pinned project.
+- **`agent_config` defaults to `op: describe`.** A call without `op` now lists
+  the writable keys instead of failing; `set` still has to be asked for, and a
+  call carrying `set` or `scope` without `op` is refused rather than answered
+  with the description.
+  `tool_feedback`'s description now states its 500-byte limit per field.
+
+### Added
+
+- **`plumb stats` counts the terminal dashboard, the web UI and the quality
+  runner.** These had no telemetry, so nothing could say whether they are used.
+  Each launch of the dashboard, each successful `plumb web` and each session
+  that starts the quality runner now adds one row (a name, a time and the plumb
+  version; no workspace, session or content) to a new `subsystem_uses` table,
+  and `plumb stats` prints the counts under the tool table. The stats schema
+  moves to v24; an older database is migrated when the daemon opens it.
+  `minimal_diff_review`, the only way into `minchange`, is already counted as a
+  tool call.
+
+### Fixed
+
+- **`topology_impact` `path_to` no longer loses its answer on a wide service.**
+  With defaulted roots (every `main` plus up to 50 route handlers), the header
+  listed every root on one line, and that line alone could exceed the
+  response's byte cap, so the cut fell before the path the caller asked for.
+  Both reachability headers now list ten roots and say how many more there are
+  (`roots (50): …, [+40 more]`).
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed

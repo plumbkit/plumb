@@ -68,7 +68,7 @@ func (t *readMemoryTool) Execute(ctx context.Context, args json.RawMessage) (str
 		return "", fmt.Errorf("invalid args: %w", err)
 	}
 	if a.Name == "" {
-		return "", errors.New("`name` is required")
+		return "", badArgument(errors.New("`name` is required"))
 	}
 	ws := resolveWorkspace(ctx, a.Workspace, t.ws)
 	if ws == "" {

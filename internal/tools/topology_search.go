@@ -138,7 +138,7 @@ func parseTopologySearchArgs(raw json.RawMessage) (topologySearchArgs, error) {
 
 func (a *topologySearchArgs) validate() error {
 	if a.Query == "" {
-		return errors.New("topology_search: query is required")
+		return badArgument(errors.New("topology_search: query is required"))
 	}
 	return nil
 }
