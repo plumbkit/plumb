@@ -131,7 +131,7 @@ type gitToolArgs struct {
 
 func (a gitToolArgs) validate() error {
 	if strings.TrimSpace(a.Subcommand) == "" {
-		return errors.New("git: subcommand is required")
+		return badArgument(errors.New("git: subcommand is required"))
 	}
 	if a.Amend && a.Subcommand != "commit" {
 		return fmt.Errorf("git: amend folds changes into HEAD, so it applies to commit, not %q", a.Subcommand)
@@ -156,7 +156,9 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 	a.Args = newArgs
 	tier, err := classifyGitCall(a)
 	if err != nil {
-		return "", err
+		// Every refusal here is about the call's own shape; a site that is a
+		// policy refusal (subcommand rm) classifies itself and keeps that.
+		return "", badArgument(err)
 	}
 	tier = t.refineTier(ctx, a, tier) // git_ref_reset.go: creating a NEW ref is a write
 	// The output window (git_window.go) slices what a READ command printed.
@@ -397,7 +399,7 @@ func (t *Git) resolveAddArgv(ctx context.Context, a gitToolArgs, argv []string) 
 func (t *Git) defaultRepo(ctx context.Context, repo string) (string, error) {
 	if repo == "" {
 		if t.deps.Contested != nil && t.deps.Contested() {
-			return "", errors.New(gitContestedNoRepo)
+			return "", classifyContestedRelative(errors.New(gitContestedNoRepo))
 		}
 		if t.deps.WorkspaceFn == nil {
 			return "", nil

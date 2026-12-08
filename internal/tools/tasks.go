@@ -313,13 +313,16 @@ func (t *Tasks) Execute(ctx context.Context, raw json.RawMessage) (string, error
 		return "", err
 	}
 	if err := a.validate(); err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	if err := t.validateCallEnv(a); err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	if t.deps.Contested != nil && t.deps.Contested() {
-		return "", errors.New(runTaskContested)
+		return "", toolerror.New(toolerror.KindWorkspaceBoundary, errors.New(runTaskContested), toolerror.Remediation{
+			Class:  toolerror.ClassEnablePolicy,
+			Reason: "Several agents share this connection without identities, so no argument can name the project; " + PerCallIdentityRemedyShort + ", then retry.",
+		})
 	}
 	if t.resolve == nil {
 		return "", errors.New("run_task: task commands are not available for this session")

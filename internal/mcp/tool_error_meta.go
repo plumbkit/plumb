@@ -18,6 +18,8 @@ package mcp
 // observer, so what the client is told and what plumb records cannot diverge.
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 
 	"github.com/plumbkit/plumb/internal/toolerror"
@@ -51,12 +53,31 @@ import (
 func classifyOnce(err error, op string) *toolerror.Error {
 	te, ok := toolerror.Classify(err)
 	if !ok {
+		te, ok = classifyFallback(err)
+	}
+	if !ok {
 		return nil
 	}
 	if te.Op == "" && op != "" {
 		te = te.WithOp(op)
 	}
 	return te
+}
+
+// classifyFallback classifies the one unwrapped failure every path-taking tool
+// shares: the path the caller named does not exist (fs.ErrNotExist anywhere in
+// the chain — read_file, file_outline, find_files and search_in_files all wrap
+// the stat error with %w). It runs only when no call site made a claim, so a
+// site that knows better still wins. The fix is the argument: check the path.
+//
+// Before this, such failures were one of the largest unclassified buckets in
+// the stats table (PLAN-580).
+func classifyFallback(err error) (*toolerror.Error, bool) {
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return nil, false
+	}
+	return toolerror.Wrap(err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments,
+		toolerror.WithReason("No file or directory exists at that path; check it (find_files lists what does exist), then retry.")), true
 }
 
 // toolErrorMeta renders the `_meta` map for a failed tool result from the

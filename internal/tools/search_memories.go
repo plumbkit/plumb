@@ -67,7 +67,7 @@ func parseSearchMemoriesArgs(args json.RawMessage) (searchMemoriesArgs, error) {
 		return a, fmt.Errorf("invalid args: %w", err)
 	}
 	if a.Pattern == "" {
-		return a, errors.New("`pattern` is required")
+		return a, badArgument(errors.New("`pattern` is required"))
 	}
 	a.Mode = strings.ToLower(strings.TrimSpace(a.Mode))
 	return a, nil

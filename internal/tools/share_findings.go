@@ -103,7 +103,7 @@ func parseShareFindingsArgs(raw json.RawMessage) (shareFindingsArgs, error) {
 		return a, fmt.Errorf("share_findings: %w", err)
 	}
 	if strings.TrimSpace(a.Summary) == "" {
-		return a, errors.New("share_findings: summary is required")
+		return a, badArgument(errors.New("share_findings: summary is required"))
 	}
 	return a, nil
 }

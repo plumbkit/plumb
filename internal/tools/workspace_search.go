@@ -82,7 +82,7 @@ func parseWorkspaceSearchArgs(raw json.RawMessage) (workspaceSearchArgs, error) 
 
 func (a *workspaceSearchArgs) validate() error {
 	if strings.TrimSpace(a.Query) == "" {
-		return errors.New("workspace_search: query is required")
+		return badArgument(errors.New("workspace_search: query is required"))
 	}
 	for _, c := range a.Corpora {
 		if c != "code" && c != "docs" && c != "memory" {

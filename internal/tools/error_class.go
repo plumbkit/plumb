@@ -45,7 +45,18 @@ func staleOverride(err error) error {
 // badArgument classifies a value the caller supplied that plumb cannot use — a
 // malformed timestamp, a parameter the tool does not declare. Distinct from
 // staleRead: nothing changed under the caller, the call itself is wrong.
+//
+// An err that already carries a classification is returned unchanged, so a
+// caller can wrap a whole parse/validate step without overwriting a more
+// specific claim one of its sites made (toolerror.Classify finds the OUTERMOST
+// *Error first, so an unconditional wrap here would win). A nil err stays nil.
 func badArgument(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := toolerror.Classify(err); ok {
+		return err
+	}
 	return toolerror.Wrap(err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
 }
 

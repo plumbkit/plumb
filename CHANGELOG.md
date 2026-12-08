@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.31.0 (unreleased)
+
+### Changed
+
+- **Most tool failures now say what kind of failure they are.** Over 40% of
+  failures in November 2026 reached the agent, and `plumb stats --failures`,
+  with no `kind` at all. The commonest now carry one: `edit_file` and
+  `transaction_apply` refusals (an `old_string` or anchor that is missing or
+  ambiguous) are `invalid_arguments`, or `unread_or_stale` when the file
+  changed since the caller's read; a path that does not exist, from any tool, is
+  `invalid_arguments`; so is every tool's "is required" / "must be between"
+  argument refusal; `run_task` and `git` on a contested connection are
+  `workspace_boundary`; `git rm` is `git_policy`. A new kind,
+  `untrusted_config`, marks `run_command` refusing a project command that has
+  not been approved with `plumb trust`; only a person can lift it, so it is not
+  retryable. Messages are unchanged. A test now fails when an argument refusal
+  is built without a classification.
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed

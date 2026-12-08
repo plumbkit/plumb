@@ -75,7 +75,7 @@ type gitInitArgs struct {
 
 func (a gitInitArgs) validate() error {
 	if strings.TrimSpace(a.Path) == "" {
-		return errors.New("git_init: path is required")
+		return badArgument(errors.New("git_init: path is required"))
 	}
 	return nil
 }

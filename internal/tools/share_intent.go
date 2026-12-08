@@ -66,7 +66,7 @@ func parseShareIntentArgs(raw json.RawMessage) (shareIntentArgs, error) {
 		return a, fmt.Errorf("share_intent: %w", err)
 	}
 	if strings.TrimSpace(a.Body) == "" {
-		return a, errors.New("share_intent: body is required")
+		return a, badArgument(errors.New("share_intent: body is required"))
 	}
 	return a, nil
 }

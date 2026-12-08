@@ -29,7 +29,7 @@ func buildGitArgv(a gitToolArgs, trailer string) ([]string, error) {
 		// commit still requires its own message.
 		message := strings.TrimSpace(a.Message)
 		if message == "" && !a.Amend {
-			return nil, errors.New("git commit: message is required")
+			return nil, badArgument(errors.New("git commit: message is required"))
 		}
 		argv := []string{"commit"}
 		if a.Amend {
@@ -53,7 +53,7 @@ func buildGitArgv(a gitToolArgs, trailer string) ([]string, error) {
 		return argv, nil
 	case "add":
 		if len(a.Files) == 0 {
-			return nil, errors.New("git add: at least one path is required (use the files parameter)")
+			return nil, badArgument(errors.New("git add: at least one path is required (use the files parameter)"))
 		}
 		return append([]string{"add", "-A", "--"}, a.Files...), nil
 	default:

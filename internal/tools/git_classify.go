@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // gitTier classifies a git invocation by blast radius. Higher tiers require
@@ -144,7 +146,8 @@ func classifyGitCall(a gitToolArgs) (gitTier, error) {
 		return tier, fmt.Errorf("git stash: sub-command %q is not permitted; use list, show, push, pop, apply, drop, or clear", a.Args[0])
 	}
 	if a.Subcommand == "rm" {
-		return tier, errors.New("git: subcommand \"rm\" is not permitted; to remove a tracked file, use delete_file to remove it from disk, then stage the deletion with git add")
+		return tier, toolerror.Wrap(errors.New("git: subcommand \"rm\" is not permitted; to remove a tracked file, use delete_file to remove it from disk, then stage the deletion with git add"),
+			toolerror.KindGitPolicy, toolerror.ClassNone, toolerror.WithTool("delete_file"))
 	}
 	if a.Subcommand == "worktree" {
 		return tier, errors.New("git worktree: name a sub-verb — list (read); add, remove, lock, unlock (write); move, prune, repair (destructive)")

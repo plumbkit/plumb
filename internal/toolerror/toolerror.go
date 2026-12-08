@@ -128,6 +128,11 @@ const (
 	KindTaskCommandFailed Kind = "task_command_failed"
 	KindTaskNoMatch       Kind = "task_no_match"
 	KindTaskTimeout       Kind = "task_timeout"
+	// KindUntrustedConfig is the exec trust gate: a command or task shaped by a
+	// project's .plumb/config.toml that nobody has approved for its current
+	// content. Only a human running `plumb trust` lifts it, so its remedy is
+	// ClassEnablePolicy and it is not retryable by the agent alone.
+	KindUntrustedConfig Kind = "untrusted_config"
 	// KindInternal is an unclassified fault. It is the answer KindOf gives for
 	// any non-nil error that carries no classification, so it is never a claim
 	// about the failure — only an admission that nothing more specific is known.
@@ -155,6 +160,7 @@ var allKinds = []Kind{
 	KindTaskNoMatch,
 	KindTaskTimeout,
 	KindUnreadOrStale,
+	KindUntrustedConfig,
 	KindWorkspaceBoundary,
 }
 
@@ -410,12 +416,32 @@ func Wrap(cause error, kind Kind, class RemediationClass, opts ...Option) *Error
 	return New(kind, cause, Remediation{Class: class}, opts...)
 }
 
+// Classed is implemented by an error TYPE whose every instance belongs to one
+// class, so the classification can live on the type instead of on each of its
+// construction sites. A package with dozens of sites that build the same kind of
+// refusal (edit_file's edit-logic errors) declares it once, and a new site cannot
+// ship unclassified by forgetting a wrapper.
+//
+// An explicit *Error anywhere in the chain still wins: it is the more specific
+// claim (a stale read inside an edit-logic error says re_read, not fix_arguments).
+type Classed interface {
+	error
+	ToolErrorClass() (Kind, RemediationClass)
+}
+
 // Classify reports the classification carried by err, if any. It is
 // errors.As-based, so it finds an *Error anywhere in the chain — including
-// beneath a wrapper a caller added afterwards.
+// beneath a wrapper a caller added afterwards. With no *Error in the chain, a
+// Classed error supplies its type's class instead; the returned *Error then wraps
+// err itself, so its text is still err's text verbatim.
 func Classify(err error) (*Error, bool) {
 	if e, ok := errors.AsType[*Error](err); ok {
 		return e, true
+	}
+	if c, ok := errors.AsType[Classed](err); ok {
+		if kind, class := c.ToolErrorClass(); kind.Valid() && class.Valid() {
+			return Wrap(err, kind, class), true
+		}
 	}
 	return nil, false
 }

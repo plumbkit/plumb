@@ -46,7 +46,7 @@ func (a mutationTestArgs) withDefaults() mutationTestArgs {
 
 func (a mutationTestArgs) validate() error {
 	if len(a.Mutants) == 0 {
-		return errors.New("mutation_test: mutants is required (at least one {file_path, old_string, new_string})")
+		return badArgument(errors.New("mutation_test: mutants is required (at least one {file_path, old_string, new_string})"))
 	}
 	if len(a.Mutants) > maxMutants {
 		return fmt.Errorf("mutation_test: %d mutants exceeds the limit of %d — each costs a full compile+test cycle", len(a.Mutants), maxMutants)
@@ -64,7 +64,7 @@ func (a mutationTestArgs) validate() error {
 		return err
 	}
 	if a.TimeoutSecs < 0 || a.TimeoutSecs > maxMutationStepSeconds {
-		return fmt.Errorf("mutation_test: timeout_seconds must be between 1 and %d; got %d", maxMutationStepSeconds, a.TimeoutSecs)
+		return badArgument(fmt.Errorf("mutation_test: timeout_seconds must be between 1 and %d; got %d", maxMutationStepSeconds, a.TimeoutSecs))
 	}
 	return validateMutantSpecs(a.Mutants)
 }
@@ -73,9 +73,9 @@ func validateMutantSpecs(specs []mutantSpec) error {
 	for i, m := range specs {
 		switch {
 		case strings.TrimSpace(m.Path) == "":
-			return fmt.Errorf("mutation_test: mutant %d: file_path is required", i+1)
+			return badArgument(fmt.Errorf("mutation_test: mutant %d: file_path is required", i+1))
 		case m.Old == "":
-			return fmt.Errorf("mutation_test: mutant %d: old_string is required (the exact text to mutate)", i+1)
+			return badArgument(fmt.Errorf("mutation_test: mutant %d: old_string is required (the exact text to mutate)", i+1))
 		case m.Old == m.New:
 			return fmt.Errorf("mutation_test: mutant %d: new_string equals old_string — that mutates nothing and would report a meaningless survival", i+1)
 		}

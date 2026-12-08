@@ -166,7 +166,7 @@ type searchFileMatch struct {
 func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	a, err := parseSearchInFilesArgs(raw)
 	if err != nil {
-		return "", err
+		return "", badArgument(err)
 	}
 	applySearchDefaults(&a)
 
@@ -225,8 +225,8 @@ func parseSearchInFilesArgs(raw json.RawMessage) (searchInFilesArgs, error) {
 	// the ceiling was enforced by whichever MCP client validated the schema and
 	// not by plumb. Enforce it here too, the way read_file's search mode does.
 	if a.ContextLines > searchMaxContextLines {
-		return a, fmt.Errorf("search_in_files: context_lines must be between 0 and %d (got %d)",
-			searchMaxContextLines, a.ContextLines)
+		return a, badArgument(fmt.Errorf("search_in_files: context_lines must be between 0 and %d (got %d)",
+			searchMaxContextLines, a.ContextLines))
 	}
 	// Brace alternation used to be refused here because filepath.Match has none;
 	// doubleStarMatchFile now expands it, so "**/*.{go,md}" works. A malformed or
