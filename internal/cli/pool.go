@@ -115,6 +115,11 @@ type workspacePool struct {
 	// (tests) keep the production timing unless they opt in.
 	startGrace time.Duration
 
+	// afterHibernateAttempt, when set, runs after each of hibernateForRestart's
+	// attempts and before it reads the result: a test's way into the window a
+	// call's end once raced (PLAN-606). Always nil in production.
+	afterHibernateAttempt func()
+
 	// baseCtx is the supervisor lifetime context — the daemon root context, not
 	// any single connection or tool-call context. Language servers are shared
 	// across all sessions, so tying one to a caller's context would let that
