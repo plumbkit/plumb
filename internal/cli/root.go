@@ -132,7 +132,7 @@ func init() {
 		}
 	})
 
-	rootCmd.AddCommand(serveCmd, daemonCmd, serviceCmd, stopCmd, restartCmd, initCmd, setupCmd, skillsCmd, hooksCmd, versionCmd, configCmd, sessionsCmd, namespaceCmd, mailCmd, statsCmd, diagnosticsCmd, doctorCmd, logLevelCmd, enableLSPCmd, debugCmd, webCmd, historyCmd)
+	rootCmd.AddCommand(serveCmd, daemonCmd, serviceCmd, stopCmd, restartCmd, initCmd, setupCmd, skillsCmd, hooksCmd, versionCmd, configCmd, sessionsCmd, namespaceCmd, mailCmd, statsCmd, traceCmd, diagnosticsCmd, doctorCmd, logLevelCmd, enableLSPCmd, debugCmd, webCmd, historyCmd)
 	rootCmd.AddCommand(trustCmd)
 	rootCmd.AddCommand(taskCmds...)
 }
