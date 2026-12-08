@@ -48,4 +48,10 @@ func TestWorkspaceBoundaryError_TempDirectoryIsNotAProject(t *testing.T) {
 	if strings.Contains(msg, "temporary directory") || !strings.Contains(msg, "call session_start") {
 		t.Errorf("a sibling project of a temp-dir workspace got the scratch advice:\n%s", msg)
 	}
+
+	// A TMPDIR of "/" must not make every path temporary.
+	tempDirRoots = func() []string { return []string{"/"} }
+	if got := tempDirOf("/Users/x/project/f.go"); got != "" {
+		t.Errorf("with a root of /, tempDirOf = %q, want none", got)
+	}
 }

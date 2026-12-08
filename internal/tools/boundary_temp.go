@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // tempDirRoots are the system temporary directories a refused path is checked
@@ -15,29 +17,37 @@ import (
 var tempDirRoots = func() []string { return []string{os.TempDir(), "/tmp", "/var/tmp"} }
 
 // tempDirOf returns the temporary directory that contains path, or "" when it
-// is under none. Each root is tried as written and with its symlinks resolved,
-// because a refused path may arrive in either spelling.
+// is under none. Path and root are compared as written and both canonical
+// (paths.Canonical), because a refused path may arrive in either spelling and
+// /tmp is a symlink on macOS.
 //
 // Concurrency: safe for concurrent use; it reads only the filesystem.
 func tempDirOf(path string) string {
 	if path == "" {
 		return ""
 	}
+	canonPath := paths.Canonical(path)
 	for _, root := range tempDirRoots() {
 		if root == "" {
 			continue
 		}
-		forms := []string{filepath.Clean(root)}
-		if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != forms[0] {
-			forms = append(forms, resolved)
+		if r := filepath.Clean(root); under(path, r) {
+			return r
 		}
-		for _, r := range forms {
-			if path == r || strings.HasPrefix(path, r+string(filepath.Separator)) {
-				return r
-			}
+		if r := paths.Canonical(root); under(canonPath, r) {
+			return r
 		}
 	}
 	return ""
+}
+
+// under reports whether p is root or inside it. A root of "/" would make every
+// path temporary, so it never matches.
+func under(p, root string) bool {
+	if root == "" || root == string(filepath.Separator) {
+		return false
+	}
+	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
 }
 
 // tempBoundaryMessage is the refusal for a path under a temporary directory.
