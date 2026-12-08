@@ -151,10 +151,13 @@ func (e WorkspaceBoundaryError) Error() string {
 	}
 	msg := fmt.Sprintf(
 		"workspace boundary violation: this connection is pinned to %s; %s is in a different project. "+
+			// The file-read hint comes first so the re-pin remedy stays the message's
+			// last sentence: the dashboard's Alerts widget elides the middle of a
+			// long alert and keeps its tail (tui.capAlertLines).
+			"To read one file there, use your client's own file-read tool; plumb's tools stay inside the pinned project. "+
 			"To work there, call session_start with workspace set to that project's root — it will re-pin this connection "+
 			"(%s). "+
-			"Do not browse other projects on disk; if you only need to read one file there, "+
-			"read it with your client's own file-read tool instead of re-pinning, since plumb's tools stay inside the pinned project.",
+			"Do not browse other projects on disk.",
 		e.Workspace, e.Path, e.repinAdvice(),
 	)
 	if prov := e.Provenance.String(); prov != "" {
