@@ -4,8 +4,8 @@ package stats
 // calls (PLAN-579 §2). Each is a cost an agent can act on:
 //
 //   - reread: read_file asked again for lines an earlier read_file by the same
-//     agent already returned, with nothing written by plumb in between that
-//     could have changed them.
+//     agent already returned, with nothing written by plumb in between (by any
+//     agent) that could have changed them.
 //   - retry: the same tool called again by the same agent within a few calls of
 //     failing, with nothing written in between (the round trip a clearer first
 //     answer might have saved). A failure whose remedy is inspect_output is not
@@ -16,7 +16,8 @@ package stats
 //     wait, or thinking; the trace cannot tell which, and says so).
 //
 // Reread, retry and gap are judged per logical agent: on a connection several
-// agents share, one agent's read does not make another's a re-read.
+// agents share, one agent's read does not make another's a re-read. A write
+// is the exception: whoever makes it, it can change what every agent read.
 //
 // TIME. A recorded call's CalledAt is when it FINISHED (the daemon stamps the
 // row after the tool returns), so a call started at CalledAt - DurationMs.
@@ -113,8 +114,14 @@ func DetectTraceFindings(calls []TraceCall, opt TraceOptions) []TraceFinding {
 			})
 		}
 	}
+	out = append(out, detectRereads(calls, opt)...)
 	for _, agentCalls := range byAgent(calls) {
-		out = append(out, detectForAgent(agentCalls, opt)...)
+		for i, c := range agentCalls {
+			if i > 0 {
+				out = append(out, gapFinding(agentCalls[i-1], c, opt.Gap)...)
+			}
+			out = append(out, retryFinding(agentCalls, i, opt)...)
+		}
 	}
 	slices.SortStableFunc(out, func(a, b TraceFinding) int { return cmp.Compare(a.Seq, b.Seq) })
 	return out
@@ -136,26 +143,32 @@ func byAgent(calls []TraceCall) [][]TraceCall {
 	return groups
 }
 
-// detectForAgent runs the per-agent detectors over one agent's calls.
-func detectForAgent(calls []TraceCall, opt TraceOptions) []TraceFinding {
+// detectRereads keeps one read ledger per agent, and lets a write by any agent
+// clear every ledger: a subagent's edit changes the file its parent read.
+func detectRereads(calls []TraceCall, opt TraceOptions) []TraceFinding {
 	var out []TraceFinding
-	reads := newReadLedger()
-	for i, c := range calls {
-		if i > 0 {
-			out = append(out, gapFinding(calls[i-1], c, opt.Gap)...)
-		}
-		out = append(out, retryFinding(calls, i, opt)...)
+	ledgers := map[string]*readLedger{}
+	for _, c := range calls {
 		switch {
 		case opt.PathWriteTools[c.Tool]:
 			paths := inputPaths(c.InputJSON)
-			if len(paths) == 0 {
-				reads.reset() // the arguments were cut or unreadable: assume anything changed
+			for _, l := range ledgers {
+				if len(paths) == 0 {
+					l.reset() // the arguments were cut or unreadable: assume anything changed
+				}
+				l.forget(paths)
 			}
-			reads.forget(paths)
 		case opt.writes(c):
-			reads.reset()
+			for _, l := range ledgers {
+				l.reset()
+			}
 		case c.Tool == "read_file" && c.Success:
-			if f, ok := reads.read(c); ok {
+			l := ledgers[c.LogicalAgent]
+			if l == nil {
+				l = newReadLedger()
+				ledgers[c.LogicalAgent] = l
+			}
+			if f, ok := l.read(c); ok {
 				out = append(out, f)
 			}
 		}
@@ -179,7 +192,7 @@ func gapFinding(prev, c TraceCall, threshold time.Duration) []TraceFinding {
 	}
 	return []TraceFinding{{
 		Kind: FindingGap, Seq: c.Seq, Related: prev.Seq, Tool: c.Tool,
-		Detail: fmt.Sprintf("no plumb call for %s before this one (native tools, a background wait, or thinking)",
+		Detail: fmt.Sprintf("this agent made no plumb call for %s before this one (native tools, a background wait, or thinking)",
 			idle.Round(time.Second)),
 	}}
 }

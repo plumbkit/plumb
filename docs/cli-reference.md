@@ -1249,10 +1249,12 @@ an `agent` column when more than one agent made calls.
 
 - **reread:** `read_file` returned lines an earlier `read_file` by the same
   agent had already returned, with nothing written through plumb in between
-  that could have changed them. A write that names its files (`edit_file`,
-  `rename_file`, ...) clears what was read of those files; a command, a task, a
-  mutating `git` call or a cross-file refactor clears everything. Writes made
-  outside plumb are not seen.
+  that could have changed them. A write by any agent counts, so a subagent's
+  edit clears what its parent read. A write that names its files (`edit_file`,
+  `rename_file`, ...) clears what was read of those files; any `run_task` or
+  `run_command`, a mutating `git` call or a cross-file refactor clears
+  everything, since it could have changed any file. Writes made outside plumb
+  are not seen.
 - **retry:** the same agent called the same tool again within three of its calls
   of that tool failing, with nothing written in between. A failure whose remedy
   is `inspect_output` (a test or build that `run_task` ran and that failed) is

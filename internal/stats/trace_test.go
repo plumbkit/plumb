@@ -158,6 +158,21 @@ func TestDetect_JudgedPerAgent(t *testing.T) {
 		by(tc(7, 100.5, "grep", `{}`, true), "a"),                         // a was idle 98 s
 	}
 	got := DetectTraceFindings(calls, traceWrites)
+	// But a write by any agent clears every agent's reads: a subagent's edit or
+	// task changes the file its parent read, and the parent's check after it is
+	// no re-read.
+	for _, w := range []TraceCall{
+		by(tc(2, 1, "edit_file", `{"file_path":"/w/a.go"}`, true), "sub-1"),
+		by(tc(2, 1, "run_task", `{"slot":"lint"}`, true), "sub-1"),
+	} {
+		parent := []TraceCall{
+			by(tc(1, 0, "read_file", `{"file_path":"/w/a.go"}`, true), ""), w,
+			by(tc(3, 2, "read_file", `{"file_path":"/w/a.go"}`, true), ""),
+		}
+		if r := findingsOf(DetectTraceFindings(parent, traceWrites), FindingReread); len(r) != 0 {
+			t.Errorf("after another agent's %s: rereads = %+v, want none", w.Tool, r)
+		}
+	}
 	if r := findingsOf(got, FindingReread); len(r) != 1 || r[0].Seq != 6 || r[0].Related != 5 {
 		t.Errorf("rereads = %+v, want only b's #6 (of #5)", r)
 	}

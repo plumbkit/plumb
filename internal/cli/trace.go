@@ -149,11 +149,13 @@ func buildTraceReport(db *stats.DB, q traceQuery) (traceReport, error) {
 	if err != nil {
 		return traceReport{}, err
 	}
-	calls, err := db.TraceCalls(stats.TraceSelector{SessionID: sess.ID, Agent: q.agent, Since: q.since, Limit: q.limit})
+	// Counted first: a call recorded between the two queries then shows up as
+	// one more row, never as a cut that --limit 0 did not make.
+	total, err := db.CountTraceCalls(stats.TraceSelector{SessionID: sess.ID, Agent: q.agent, Since: q.since})
 	if err != nil {
 		return traceReport{}, err
 	}
-	total, err := db.CountTraceCalls(stats.TraceSelector{SessionID: sess.ID, Agent: q.agent, Since: q.since})
+	calls, err := db.TraceCalls(stats.TraceSelector{SessionID: sess.ID, Agent: q.agent, Since: q.since, Limit: q.limit})
 	if err != nil {
 		return traceReport{}, err
 	}
