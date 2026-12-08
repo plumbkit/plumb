@@ -39,18 +39,22 @@ type symbolEditArgs struct {
 }
 
 // docCommentSchemaFragment is the JSON schema snippet for the include_doc_comment
-// flag, shared by insert_before_symbol, replace_symbol_body and
-// safe_delete_symbol. move_symbol accepts the same flag — and defaults it to
+// flag, shared by insert_before_symbol and replace_symbol_body;
+// safe_delete_symbol has its own, safeDeleteDocCommentSchemaFragment. move_symbol accepts the same flag — and defaults it to
 // TRUE — but hand-writes its own description, so a change here does not reach
 // it. Always prefixed with a comma — call sites already terminate the previous
 // property without a trailing comma.
 //
-// Only the first two climb above a wrapper: they hold a topologyStoreFn and go
+// Only these two climb above a wrapper: they hold a topologyStoreFn and go
 // through docCommentStartPreferTopology, whereas SafeDeleteSymbol has no
 // topology fallback and line-scans with docCommentStart, which stops at the
 // first non-comment line — a decorator or an export keyword — and so can never
 // extend past the declaration.
-const docCommentSchemaFragment = `,"include_doc_comment":{"type":"boolean","default":false,"description":"Also cover the contiguous comment lines (//, #, /*, *) directly above the declaration. On a wrapped declaration (ES export, Python @decorator) with a comment above the wrapper, insert_before_symbol and replace_symbol_body extend past the wrapper, so replacement content must repeat the export or decorator; safe_delete_symbol never extends past the declaration."}`
+const docCommentSchemaFragment = `,"include_doc_comment":{"type":"boolean","default":false,"description":"Also cover the contiguous comment lines (//, #, /*, *) directly above the declaration. With the comment above a wrapper (ES export, Python @decorator), the range extends past the wrapper, so new content must repeat it."}`
+
+// safeDeleteDocCommentSchemaFragment is docCommentSchemaFragment for
+// safe_delete_symbol, whose line scan stops at a wrapper (see above).
+const safeDeleteDocCommentSchemaFragment = `,"include_doc_comment":{"type":"boolean","default":false,"description":"Also delete the contiguous comment lines (//, #, /*, *) directly above the declaration; the scan stops at a wrapper (ES export, Python @decorator)."}`
 
 // docCommentStart walks upward from symStart to find the first line of any
 // contiguous comment block flush against the symbol. Returns symStart if no

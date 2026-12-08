@@ -60,6 +60,7 @@ var knownToolGuarding = map[string]string{
 	"NewFindReferences":     "proxy",
 	"NewCallHierarchy":      "proxy",
 	"NewTypeHierarchy":      "proxy",
+	"NewLSPQuery":           "proxy", // routes to the four navigation tools above (PLAN-582)
 	"NewInsertBeforeSymbol": "proxy",
 	"NewInsertAfterSymbol":  "proxy",
 	"NewReplaceSymbolBody":  "proxy",

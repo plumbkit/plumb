@@ -59,6 +59,7 @@ func nonLeanToolSet() []describable {
 		NewExplainSymbol(nil, nil, 0, 0),
 		NewCallHierarchy(nil, 0),
 		NewTypeHierarchy(nil, 0),
+		NewLSPQuery(nil, nil, nil, nil),
 		NewMinimalDiffReview(nil),
 		NewReadMultipleFiles(nil),
 		NewFileStatus(nil),
@@ -394,7 +395,7 @@ func TestProfileNote_FullReasonAndUnwired(t *testing.T) {
 	}
 	// full with the default-hidden tools left out says how many and how to list them.
 	got := ProfileNote("full", 4, "schema-discovery-only-client")
-	for _, want := range []string{"full — 4 rarely used tools not listed", `profile = "all"`, "reason: schema-discovery-only-client"} {
+	for _, want := range []string{"full — 4 rarely used tools not listed", "lsp_query reaches them", `profile = "all"`, "reason: schema-discovery-only-client"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("ProfileNote(full, 4, reason) = %q, want %q", got, want)
 		}

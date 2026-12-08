@@ -72,7 +72,7 @@ var readTools = map[string]bool{
 var searchTools = map[string]bool{
 	"search_in_files": true, "workspace_search": true, "topology_search": true, "find_files": true,
 	"workspace_symbols": true, "find_references": true, "get_definition": true, "topology_explore": true,
-	"structural_query": true, "call_hierarchy": true,
+	"structural_query": true, "call_hierarchy": true, "lsp_query": true,
 }
 
 // outputTools are the tools whose recorded output the report reads; the query

@@ -1154,7 +1154,7 @@ excluded so an authoritative empty answer is never supplanted.
 Governs which tools are *advertised* in `tools/list` — a hidden tool stays
 callable by name via `tools/call` (hidden ≠ unregistered); this only trims the
 advertised set so a client with its own native filesystem tools isn't billed for
-the non-lean remainder (40 tools today). Project-overridable.
+the non-lean remainder (41 tools today). Project-overridable.
 
 A *schema-discovery-only* client cannot use this knob at all — it can only
 invoke what `tools/list` advertised, so hiding a tool removes the capability
@@ -1247,8 +1247,9 @@ they were almost never called — `get_definition` not once — while
 answered the same questions, so their schemas were context every session paid
 for and did not use. They stay registered: a `tools/call` by name still runs
 them. A client that builds its tool set only from `tools/list` (Claude Code,
-Kimi Code) cannot reach them until you set `profile = "all"`, globally or for
-that client in `client_profiles`. A project config may widen the profile but
+Kimi Code) reaches them through `lsp_query`, which is listed, or lists them
+when you set `profile = "all"`, globally or for that client in
+`client_profiles`. A project config may widen the profile but
 never narrow it: it may set `all` over anything, and `full` over `auto` or
 `lean`, but not `full` over a global `all`.
 

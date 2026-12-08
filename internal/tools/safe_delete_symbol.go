@@ -73,7 +73,7 @@ func (*SafeDeleteSymbol) Description() string {
 
 func (*SafeDeleteSymbol) InputSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` + symbolEditCommonSchema +
-		docCommentSchemaFragment +
+		safeDeleteDocCommentSchemaFragment +
 		`},"required":["uri","name_path"],"additionalProperties":false}`)
 }
 

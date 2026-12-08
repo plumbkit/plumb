@@ -166,7 +166,7 @@ Run `plumb` with no arguments for a live dashboard — see what your agent is do
 
 ## Core capabilities
 
-Plumb exposes **61 tools**. The ones you'll use constantly:
+Plumb exposes **62 tools**. The ones you'll use constantly:
 
 `session_start` · `workspace_symbols` · `read_symbol` · `find_references` · `rename_symbol` · `edit_file` · `transaction_apply` · `diagnostics`
 
