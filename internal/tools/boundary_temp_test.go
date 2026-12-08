@@ -79,6 +79,17 @@ func TestWorkspaceBoundaryError_TempDirectoryIsNotAProject(t *testing.T) {
 		t.Errorf("a displaced project in temp got the scratch advice:\n%s", msg)
 	}
 
+	// An unforced re-pin away from a temp directory displaced nothing: a later
+	// scratch write there still gets the scratch advice (found in review).
+	moved := WorkspaceBoundaryError{
+		Workspace:  "/w",
+		Path:       scratch,
+		Provenance: PinProvenance{Previous: link},
+	}
+	if moved.scratchRoot() == "" {
+		t.Errorf("an unforced earlier pin on the temp dir suppressed the scratch advice: %s", moved.Error())
+	}
+
 	// A write refused under a read-only root keeps that refusal's own advice
 	// and classification even when the root sits in a temp directory.
 	ro := WorkspaceBoundaryError{Workspace: "/w", Path: scratch, ReadOnlyRoot: link}

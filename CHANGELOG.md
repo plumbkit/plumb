@@ -188,7 +188,8 @@
   `mutation_test` keep their single-argument rule.
 - **Commands plumb runs no longer inherit the daemon's launch variables.**
   `PLUMB_ACCOUNT_AUTHORITY` and the lock hand-over variables are removed from
-  the environment of `run_task`, `mutation_test` and `run_command` children: a
+  the environment of every command plumb runs (`run_task`, `mutation_test`,
+  `run_command`, the Xcode build-server pool): a
   `go test ./internal/cli/` run through `run_task` failed about ten tests that
   passed from a shell. A task's configured or per-call `env` may still set one.
 - **Committing through the `git` tool no longer trips over a newer linter.**

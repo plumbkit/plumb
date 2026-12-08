@@ -69,7 +69,10 @@ func (e WorkspaceBoundaryError) scratchRoot() string {
 	if tmp == "" || tempDirOf(e.Workspace) != "" {
 		return ""
 	}
-	if e.Provenance.Previous != "" && PathWithinWorkspace(e.Provenance.Previous, e.Path) {
+	// Forced only, as DisplacementNotice reads it: an agent's own re-pin away
+	// from a temp directory (a first attach on /tmp from a cwd hint) displaced
+	// nothing, and its scratch writes still want the scratch advice.
+	if p := e.Provenance; p.Forced && p.Previous != "" && PathWithinWorkspace(p.Previous, e.Path) {
 		return ""
 	}
 	return tmp
