@@ -63,6 +63,31 @@ func TestAdapter_Initialize(t *testing.T) {
 	}
 }
 
+// gopls holds diagnostics for packages with no open file until diagnosticsDelay
+// (1s by default) has passed since the last change, and plumb's writes reach it
+// as didChangeWatchedFiles. The default must therefore ask for no delay on the
+// wire, or no default edit's post-write window can see its own diagnostics
+// (PLAN-587).
+func TestAdapter_InitializeAsksForNoDiagnosticsDelay(t *testing.T) {
+	ad, mock := newMockAdapter(t)
+	if _, err := ad.Initialize(context.Background(), gopls.DefaultInitParams("file:///project")); err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	calls := mock.Calls()
+	if len(calls) != 1 {
+		t.Fatalf("unexpected calls: %v", calls)
+	}
+	var sent struct {
+		InitializationOptions map[string]any `json:"initializationOptions"`
+	}
+	if err := json.Unmarshal(calls[0].Params, &sent); err != nil {
+		t.Fatalf("decode initialize params: %v", err)
+	}
+	if got := sent.InitializationOptions["diagnosticsDelay"]; got != "0s" {
+		t.Fatalf("initializationOptions.diagnosticsDelay = %v, want \"0s\" (sent %s)", got, calls[0].Params)
+	}
+}
+
 func TestAdapter_Initialized(t *testing.T) {
 	ad, mock := newMockAdapter(t)
 	ctx := context.Background()

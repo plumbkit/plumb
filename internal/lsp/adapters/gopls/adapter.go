@@ -22,7 +22,18 @@ type goplsOptions struct {
 	// when the resolved [lsp.go] diagnostics mode is "pull" via
 	// EnablePullDiagnostics.
 	PullDiagnostics bool `json:"pullDiagnostics,omitempty"`
+	// DiagnosticsDelay is how long gopls waits after the latest change before it
+	// computes its diagnostics. plumb's writes reach gopls as
+	// didChangeWatchedFiles, not through the open-document lifecycle, and under
+	// gopls's 1s default the post-write wait for an edit on internal/cli was
+	// 1.4-1.7s, which no default edit's 300ms window could meet. With "0s" and
+	// nothing else changed, the same edits got a fresh pass in 0.22-0.40s
+	// (PLAN-587).
+	DiagnosticsDelay string `json:"diagnosticsDelay,omitempty"`
 }
+
+// goplsDiagnosticsDelay is the default DiagnosticsDelay; see that field.
+const goplsDiagnosticsDelay = "0s"
 
 // Adapter implements lsp.Client for gopls.
 //
@@ -96,7 +107,8 @@ func DefaultInitParams(rootURI string) protocol.InitializeParams {
 				"unusedresult": true,
 				"unusedparams": true,
 			},
-			StaticCheck: false,
+			StaticCheck:      false,
+			DiagnosticsDelay: goplsDiagnosticsDelay,
 		},
 	}
 }
