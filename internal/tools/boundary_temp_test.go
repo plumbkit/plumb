@@ -79,6 +79,13 @@ func TestWorkspaceBoundaryError_TempDirectoryIsNotAProject(t *testing.T) {
 		t.Errorf("a displaced project in temp got the scratch advice:\n%s", msg)
 	}
 
+	// A write refused under a read-only root keeps that refusal's own advice
+	// and classification even when the root sits in a temp directory.
+	ro := WorkspaceBoundaryError{Workspace: "/w", Path: scratch, ReadOnlyRoot: link}
+	if ro.scratchRoot() != "" || strings.Contains(ro.Error(), "temporary directory") {
+		t.Errorf("a read-only-root refusal was treated as scratch space: %s", ro.Error())
+	}
+
 	// A TMPDIR of "/" must not make every path temporary.
 	tempDirRoots = func() []string { return []string{"/"} }
 	if got := tempDirOf("/Users/x/project/f.go"); got != "" {
