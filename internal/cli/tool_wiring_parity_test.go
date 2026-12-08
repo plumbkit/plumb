@@ -41,10 +41,17 @@ func buildTestConnSession(t *testing.T) (*connSession, *mcp.Server) {
 	pool := detectTestPool()
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
+	// Never census the host: with XDG_DATA_HOME in a temp dir, the developer's
+	// live daemon looks like one that lost the launch authority, and the row's
+	// remedy is to stop every daemon of the account (PLAN-583).
+	s.daemonCensus = func() string { return testCensusRow }
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	s.registerAllTools(srv, time.Now())
 	return s, srv
 }
+
+// testCensusRow is the daemon-count row a test session reports.
+const testCensusRow = "not counted (test session)"
 
 // TestToolWiringParity is the registration-parity guard (PLAN-361, worth-it
 // W1-7): every read-recording tool (read_file, read_symbol,

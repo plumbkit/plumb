@@ -291,6 +291,12 @@ type connSession struct {
 	// connection's attach never reverts a live transaction another connection
 	// started this run.
 	daemonStartedAt time.Time
+	// daemonCensus renders daemon_info's daemon-count row. nil means the real
+	// census (daemonCensusRow). A test that builds a real session sets it, so the
+	// row never describes the developer's own live daemon — whose remedy line
+	// tells the reader to stop every daemon of the account (PLAN-583). Set
+	// before registerAllTools; never written after.
+	daemonCensus func() string
 
 	// sessID is the plumb session ID this connection is registered under. It is
 	// mutable: onSessionID may ADOPT the stable ID the serve proxy replayed

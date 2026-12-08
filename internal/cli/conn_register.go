@@ -222,7 +222,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithPinProvenanceFor(s.pinProvenanceFor).
-		WithDaemonCensus(daemonCensusRow).
+		WithDaemonCensus(s.censusRow).
 		WithLSPPool(s.lspPoolSummary).
 		WithProtocol(s.protocolStatus))
 	srv.Register(tools.NewRenameSession(s.renameSession))

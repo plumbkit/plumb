@@ -168,6 +168,15 @@ func (m *censusMemo) get(now time.Time, compute func() string) string {
 	return m.row
 }
 
+// censusRow is the daemon-count row this session's daemon_info shows: the
+// injected daemonCensus when a test set one, the real census otherwise.
+func (s *connSession) censusRow() string {
+	if s.daemonCensus != nil {
+		return s.daemonCensus()
+	}
+	return daemonCensusRow()
+}
+
 // daemonCensusRowFor is the pure half of daemonCensusRow.
 func daemonCensusRowFor(v daemons.Verdict) string {
 	switch v.State {
@@ -176,7 +185,13 @@ func daemonCensusRowFor(v daemons.Verdict) string {
 	case daemons.StateNone:
 		return "0 (expected 1 while a client is connected)"
 	case daemons.StateViolation:
-		return fmt.Sprintf("%d (expected 1) — VIOLATION: %s", v.Confirmed, v.Remedy)
+		// Detail is the reason. Without it, one daemon that does not hold the
+		// launch authority read as "1 (expected 1) — VIOLATION", which
+		// contradicts itself and hands the reader `plumb stop` with no why.
+		if v.Detail == "" {
+			return fmt.Sprintf("%d (expected 1) — VIOLATION: %s", v.Confirmed, v.Remedy)
+		}
+		return fmt.Sprintf("%d (expected 1) — VIOLATION: %s — %s", v.Confirmed, v.Detail, v.Remedy)
 	default:
 		return "unknown (expected 1) — " + v.Detail
 	}

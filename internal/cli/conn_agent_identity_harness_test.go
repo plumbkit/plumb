@@ -78,6 +78,7 @@ func (w *identityWorld) conn(proxy string) *identityConn {
 	w.t.Cleanup(s.close)
 	s.collabPool = w.pool
 	s.registry = w.registry
+	s.daemonCensus = func() string { return testCensusRow }
 	if proxy != "" {
 		s.onProxySession(proxy)
 	}
