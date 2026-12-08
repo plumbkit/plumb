@@ -65,6 +65,21 @@
   `replace_symbol_body` and `safe_delete_symbol` repeated, each describing all
   three, now states only its own tool's behaviour. An empty or null
   `direction` counts as absent, as it does for the tools themselves.
+- **An opt-in lane guard keeps Claude Code agents on plumb's tools.**
+  `plumb hooks install claude-code --lane` adds a PreToolUse hook that steers a
+  native call plumb covers (a file read, an edit or write inside the project, a
+  grep or find, a scoped `go test` / `go build`, a read-only git command) to
+  the plumb tool that does it. An agent's first such call is allowed with a
+  note naming the plumb call; later ones are refused with that call as the
+  reason, and an identical retry goes through, so plumb being unable to serve
+  a call costs one retry. Over 30 days of transcripts, main sessions did 49%
+  of plumb-covered work natively and subagents 41%, and the share rose from
+  about a third early in a session to about 60% late, after the skills and the
+  session brief had been read: guidance at the start did not hold.
+  Unclassified commands, paths outside the project and any failure of the
+  hook's own allow the call. `PLUMB_LANE_HOOK=off` disables it and
+  `plumb hooks uninstall --only lane` removes it, leaving the identity stamp
+  that shares its event.
 - **A slow call says where its time went.** The daemon now times the phases of
   a call that can be slow: `edit_file`'s wait for the file's write lock and
   its rendering, and for writes generally the git dirty-check, the language

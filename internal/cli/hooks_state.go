@@ -31,7 +31,7 @@ func hookStatesAt(path string, entries []hookEntry, ours ownershipTest) ([]hookS
 
 	out := make([]hookState, 0, len(entries))
 	for _, e := range entries {
-		found := findHookHandler(hooks, e.event, ours)
+		found := findHookHandler(hooks, e.event, e.ownedBy(ours))
 		switch {
 		case found == nil:
 			out = append(out, hookState{entry: e, state: hookStateMissing})

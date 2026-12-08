@@ -110,12 +110,17 @@ var hooksUninstallOnly string
 // that passes it keeps working.
 var hooksInstallNoContext, hooksInstallContext bool
 
+// hooksInstallLane adds the opt-in lane guard (Claude Code only).
+var hooksInstallLane bool
+
 func init() {
 	hooksUninstallCmd.Flags().StringVar(&hooksUninstallOnly, "only", "",
-		"remove only this group of plumb's handlers: context")
+		"remove only this group of plumb's handlers: context or lane")
 	hooksInstallCmd.Flags().BoolVar(&hooksInstallNoContext, "no-context", false,
 		"leave out the advisory context-hint handlers (already-installed ones stay; `plumb hooks uninstall --only context` removes them)")
 	hooksInstallCmd.Flags().BoolVar(&hooksInstallContext, "context", false, "the context-hint handlers are now installed by default")
+	hooksInstallCmd.Flags().BoolVar(&hooksInstallLane, "lane", false,
+		"also install the lane guard (Claude Code only): nudge, then refuse, a native call plumb covers (`plumb hooks uninstall --only lane` removes it)")
 	_ = hooksInstallCmd.Flags().MarkDeprecated("context", "the context-hint handlers are installed by default; use --no-context to leave them out")
 	hooksCmd.AddCommand(hooksInstallCmd, hooksUninstallCmd, hooksRunCodexCmd, hooksRunClaudeCmd, hooksRunQwenCmd, hooksRunOmpCmd)
 }
@@ -183,6 +188,9 @@ func runHooksInstall(args []string) error {
 		// upgrade needs the `/hooks` reminder most precisely when plumb writes
 		// nothing — the same call `plumb setup` makes about its own per-client note.
 		report.note(t.notes...)
+		if hooksInstallLane {
+			report.note(laneInstallNote(t))
+		}
 	}
 	report.render(skips, nil)
 	return nil
@@ -191,7 +199,7 @@ func runHooksInstall(args []string) error {
 // installPlan is the plan `plumb hooks install` writes: every handler, the
 // context-hint ones included unless --no-context was given.
 func installPlan(t hooksTarget, plumbBin string) (path string, entries []hookEntry, before []hookState, err error) {
-	return hookPlan(t, plumbBin, !hooksInstallNoContext)
+	return hookPlanWith(t, plumbBin, !hooksInstallNoContext, hooksInstallLane)
 }
 
 // runHooksUninstall removes plumb's hooks. It is deliberately ungated on
@@ -214,6 +222,11 @@ func runHooksUninstall(args []string) error {
 
 	report := newHookReport()
 	for _, t := range targets {
+		if only.name == "lane" && t.laneEntries == nil {
+			// No lane guard here, and an event-scoped remover (omp's source file)
+			// would otherwise take the client's own PreToolUse handler.
+			continue
+		}
 		path, _, before, err := hookPlan(t, plumbBin, false)
 		if err != nil {
 			report.clientError(t, err)
@@ -226,7 +239,7 @@ func runHooksUninstall(args []string) error {
 			continue
 		}
 		report.group(t, path, before, uninstallAction)
-		if only.events != nil {
+		if only.name == "context" {
 			report.note(fmt.Sprintf("%s: the SessionStart hook stays (it also links the session); "+
 				"set [context] hints = false or PLUMB_CONTEXT_HINTS=off to silence its hint.", t.name))
 		}
@@ -250,29 +263,54 @@ func runHooksUninstall(args []string) error {
 // for them or when any of them is already installed: present ones are kept
 // fresh and reported, absent ones are neither written nor listed as missing.
 func hookPlan(t hooksTarget, plumbBin string, withContext bool) (path string, entries []hookEntry, before []hookState, err error) {
+	return hookPlanWith(t, plumbBin, withContext, false)
+}
+
+// hookPlanWith is hookPlan with the opt-in lane guard: part of the plan when
+// withLane asks for it or when it is already installed, by the same rule as the
+// context hints.
+func hookPlanWith(t hooksTarget, plumbBin string, withContext, withLane bool) (path string, entries []hookEntry, before []hookState, err error) {
 	path, err = t.pathFn()
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("locating %s hooks config: %w", t.name, err)
 	}
 	entries = t.entries(plumbBin)
-	if t.contextEntries != nil {
-		ctx := t.contextEntries(plumbBin)
-		if !withContext {
-			states, err := t.statesAt(path, ctx, plumbBin)
-			if err != nil {
-				return "", nil, nil, err
-			}
-			withContext = slices.ContainsFunc(states, func(s hookState) bool { return s.state != hookStateMissing })
+	for _, opt := range []struct {
+		gen  func(string) []hookEntry
+		want bool
+	}{{t.contextEntries, withContext}, {t.laneEntries, withLane}} {
+		extra, err := optionalHookEntries(t, path, plumbBin, opt.gen, opt.want)
+		if err != nil {
+			return "", nil, nil, err
 		}
-		if withContext {
-			entries = append(entries, ctx...)
-		}
+		entries = append(entries, extra...)
 	}
 	before, err = t.statesAt(path, entries, plumbBin)
 	if err != nil {
 		return "", nil, nil, err
 	}
 	return path, entries, before, nil
+}
+
+// optionalHookEntries returns an opt-in group's entries when it is wanted or
+// already installed (present ones are kept fresh and reported; absent ones are
+// neither written nor listed as missing), and nothing otherwise.
+func optionalHookEntries(t hooksTarget, path, plumbBin string, gen func(string) []hookEntry, want bool) ([]hookEntry, error) {
+	if gen == nil {
+		return nil, nil
+	}
+	group := gen(plumbBin)
+	if !want {
+		states, err := t.statesAt(path, group, plumbBin)
+		if err != nil {
+			return nil, err
+		}
+		want = slices.ContainsFunc(states, func(s hookState) bool { return s.state != hookStateMissing })
+	}
+	if !want {
+		return nil, nil
+	}
+	return group, nil
 }
 
 func installedCount(states []hookState) int {

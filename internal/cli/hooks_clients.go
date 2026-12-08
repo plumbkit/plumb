@@ -58,6 +58,11 @@ type hookEntry struct {
 	label   string
 	matcher string
 	handler map[string]any
+	// owner, when set, replaces the target's ownership test for this entry. The
+	// lane guard needs it: it shares PreToolUse with the identity stamp, and
+	// upsertHook treats a second plumb handler on an event as a duplicate to
+	// delete, so each must recognise only its own handler (hooks_lane_install.go).
+	owner ownershipTest
 }
 
 // newHookGroup renders the group plumb writes for an entry: bare when the
@@ -87,7 +92,10 @@ type hooksTarget struct {
 	// contextEntries are the context-hint handlers: written by `install` unless
 	// --no-context, kept fresh while present. nil when the client has none.
 	contextEntries func(plumbBin string) []hookEntry
-	ours           ownershipTest
+	// laneEntries are the opt-in lane guard (`install --lane`), kept fresh
+	// while present. nil when the client has none.
+	laneEntries func(plumbBin string) []hookEntry
+	ours        ownershipTest
 	// source, when set, replaces the shared JSON container below: the client
 	// loads its hooks as one plumb-owned source file, generated whole from the
 	// events installed (omp's extension module, hooks_omp.go). ours is unused
@@ -118,7 +126,7 @@ func (t hooksTarget) removeAt(path string, scope uninstallScope, plumbBin string
 	if t.source != nil {
 		return removeHookSource(t, path, scope.events, plumbBin)
 	}
-	return removeHooksAt(path, scope.ownership(t.ours))
+	return removeHooksAt(path, scope.ownership(t.allOwned()))
 }
 
 // hooksTargets is the display order for every command that walks clients. It is
@@ -135,6 +143,7 @@ var claudeCodeHooksTarget = hooksTarget{
 	pathFn:         claudeSettingsPath,
 	entries:        claudeHookEntries,
 	contextEntries: claudeContextHookEntries,
+	laneEntries:    claudeLaneHookEntries,
 	ours:           claudeHookOwned,
 	notes: []string{
 		"Claude Code — settings.json hot-reloads, so sessions already running pick these up without a restart.",
@@ -272,7 +281,8 @@ func plumbShapedGroup(event string, group map[string]any) bool {
 		return true
 	case 2:
 		matcher, _ := group["matcher"].(string)
-		return matcher != "" && matcher == plumbWrittenMatcher(event)
+		return matcher != "" && (matcher == plumbWrittenMatcher(event) ||
+			event == laneHookEvent && matcher == laneHookMatcher)
 	}
 	return false
 }
@@ -403,6 +413,7 @@ func installHooksAt(path string, entries []hookEntry, ours ownershipTest) (bool,
 // rather than overwritten — a shape plumb cannot have written is a shape plumb
 // must not silently redefine.
 func upsertHook(hooks map[string]any, e hookEntry, ours ownershipTest) (bool, error) {
+	ours = e.ownedBy(ours)
 	existing, ok := hooks[e.event]
 	if !ok {
 		hooks[e.event] = []any{newHookGroup(e)}
