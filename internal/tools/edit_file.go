@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/plumbkit/plumb/internal/callphase"
 )
 
 // edit_file is split across files by concern: the all-or-nothing apply path
@@ -236,7 +238,9 @@ func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	}
 
 	// Per-path lock: serialise all concurrent writes to this path.
+	endLockWait := callphase.Begin(ctx, callphase.LockWait)
 	unlock := lockPath(path)
+	endLockWait()
 	defer unlock()
 
 	if err := t.editFilePreconditions(ctx, path, a); err != nil {

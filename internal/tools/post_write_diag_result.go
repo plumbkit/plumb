@@ -13,6 +13,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
 
@@ -58,6 +59,7 @@ type postWriteDiagResult struct {
 // no diagnostics source at all, a failed post-write notification, and a wait
 // that expired (or was disabled).
 func (d WriteDeps) postWriteDiagnostics(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline) postWriteDiagResult {
+	defer callphase.Begin(ctx, callphase.DiagWait)()
 	if d.Diag == nil {
 		// No language server for this file (or none attached). Historically this
 		// printed nothing, and silence elsewhere in the block means "clean" — so

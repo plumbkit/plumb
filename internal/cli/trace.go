@@ -315,6 +315,27 @@ func writeTraceSummary(w io.Writer, s stats.TraceSummary) {
 		}
 		fmt.Fprintln(w)
 	}
+	writeTracePhases(w, s.ByPhase)
+}
+
+// writeTracePhases prints where each tool's time went, for the phases plumb
+// times (lock wait, git children, diagnostics, rendering, ...). Phases can
+// overlap, so they are shown per phase and never summed against the call.
+func writeTracePhases(w io.Writer, phases []stats.TracePhaseTotal) {
+	if len(phases) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Time by phase (phases may overlap; they need not add up to the call):")
+	for i, p := range phases {
+		if i == 8 {
+			fmt.Fprintf(w, "  ... and %d more\n", len(phases)-i)
+			break
+		}
+		total := time.Duration(p.TotalMs) * time.Millisecond
+		fmt.Fprintf(w, "  %-22s %-14s %4d calls  %9s  (%s each)\n", textfmt.TerminalSafeLine(p.Tool),
+			textfmt.TerminalSafeLine(p.Phase), p.Calls, total.Round(time.Millisecond),
+			(total / time.Duration(p.Calls)).Round(time.Millisecond))
+	}
 }
 
 // kindOrUnclassified names a failure's kind, or says it has none.

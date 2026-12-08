@@ -35,6 +35,14 @@
 
 ### Added
 
+- **A slow call says where its time went.** The daemon now times the phases of
+  a call that can be slow: waiting for a file's write lock, the git
+  dirty-check, the language server's diagnostics before and after a write, the
+  change notification, history, the quality report, rendering the answer, and
+  a foreground git child. It records them with the call (stats schema v25, a
+  `phases_json` column), and `plumb trace` prints time by tool and phase, with
+  each call's phases in `--json`.
+
 - **`plumb trace` shows one session's calls and what they cost.** The stats
   database held every call, but an agent could see its own only through raw
   sqlite. `plumb trace` lists a session's calls in order, with duration, bytes,

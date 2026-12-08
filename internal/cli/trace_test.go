@@ -30,6 +30,8 @@ func seedTraceDB(t *testing.T) *stats.DB {
 		}
 		if !ok {
 			c.ErrorMsg, c.ErrorKind, c.RemediationClass = "edit_file: old_string not found", toolerror.Kind(kind), toolerror.ClassFixArguments
+		} else if tool == "edit_file" {
+			c.Phases = map[string]int64{"diag_wait": 290, "lock_wait": 1}
 		}
 		if err := w.Record(c); err != nil {
 			t.Fatal(err)
@@ -76,6 +78,8 @@ func TestTrace_ReportFindsEachPattern(t *testing.T) {
 		"ok [reread]",
 		"a.go lines 5-9 was already read at #1, with nothing written since",
 		"Findings: gap 1 · large_output 1 · reread 1 · retry 1",
+		"Time by phase (phases may overlap",
+		"diag_wait",
 		"run_task",
 	} {
 		if !strings.Contains(text.String(), s) {

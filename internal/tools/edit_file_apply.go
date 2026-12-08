@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/textdiff"
@@ -82,6 +83,7 @@ func (t *EditFile) editFileApply(ctx context.Context, path string, a editFileArg
 // and changedAtSameMtime could not second-guess it (the recorded read is at
 // plumb's mtime), so the next write went over a change it never saw (#528).
 func (t *EditFile) formatEditFileSuccess(ctx context.Context, path string, attempt int, edits []strEdit, before, content string, notes []string, diag postWriteDiagResult, written fileSnapshot) string {
+	defer callphase.Begin(ctx, callphase.Render)()
 	noun := "edit"
 	if len(edits) > 1 {
 		noun = "edits"

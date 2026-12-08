@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/clientcaps"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
@@ -402,7 +403,7 @@ func statsToolData(toolName string, args json.RawMessage, output string) (string
 // writer, and stamping every row with the conversation id would add a column
 // of noise that says nothing. A row therefore means what it says forever:
 // blank = "one agent held this connection", set = "one of several".
-func (s *connSession) onAfterTool(toolName string, args json.RawMessage, output, errMsg string, dur time.Duration, isError bool, failure *toolerror.Error, logicalAgent string, callID string) {
+func (s *connSession) onAfterTool(toolName string, args json.RawMessage, output, errMsg string, dur time.Duration, isError bool, failure *toolerror.Error, logicalAgent string, callID string, phases map[string]int64) {
 	session.Touch(s.sessionID())
 	s.touchAgentRoster(logicalAgent)
 	s.touchNamespace()
@@ -441,6 +442,7 @@ func (s *connSession) onAfterTool(toolName string, args json.RawMessage, output,
 		Tool:                toolName,
 		CalledAt:            time.Now(),
 		DurationMs:          dur.Milliseconds(),
+		Phases:              phases,
 		InputBytes:          len(args),
 		OutputBytes:         len(output),
 		Success:             !isError,
@@ -473,7 +475,8 @@ func (s *connSession) onAfterTool(toolName string, args json.RawMessage, output,
 // row is attributed only when the call itself also carried an identity.
 func (s *connSession) afterToolFromCtx(ctx context.Context, toolName string, args json.RawMessage, output, errMsg string, dur time.Duration, isError bool, failure *toolerror.Error) {
 	s.declareSessionStartCaller(ctx, toolName, isError)
-	s.onAfterTool(toolName, args, output, errMsg, dur, isError, failure, mcp.LogicalAgentFromCtx(ctx), mcp.CallIDFromCtx(ctx))
+	s.onAfterTool(toolName, args, output, errMsg, dur, isError, failure, mcp.LogicalAgentFromCtx(ctx), mcp.CallIDFromCtx(ctx),
+		callphase.From(ctx).Millis())
 }
 
 // attributedAgent is the logical-agent id worth recording for this call: the

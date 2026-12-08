@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/cache"
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/paths"
@@ -275,6 +276,7 @@ func (d WriteDeps) capturePreWriteBaseline(ctx context.Context, uri string) *dia
 	if d.Diag == nil {
 		return nil
 	}
+	defer callphase.Begin(ctx, callphase.DiagBaseline)()
 	var b *diagBaseline
 	if d.crossFileEnabled() {
 		b = newDiagBaseline(ctx, d.Diag) // nil when the source cannot serve a whole-workspace snapshot
@@ -325,6 +327,7 @@ func (d WriteDeps) reportQuality(ctx context.Context, path string) string {
 	if d.QualityReport == nil {
 		return ""
 	}
+	defer callphase.Begin(ctx, callphase.Quality)()
 	return d.QualityReport(ctx, path)
 }
 
@@ -342,6 +345,7 @@ func (d WriteDeps) notifyTopology(path string) {
 // nil-safe (no-op when no UndoStore resolves). The UndoStore is resolved per
 // logical agent (PLAN-286), so one agent's snapshot never overwrites another's.
 func (d WriteDeps) recordUndo(ctx context.Context, path, before, after string, existedBefore bool, tool string) {
+	defer callphase.Begin(ctx, callphase.History)()
 	u := d.undo(ctx)
 	if u == nil {
 		return
@@ -427,6 +431,7 @@ func writeDepsOrZero(deps *WriteDeps) *WriteDeps {
 // on both trackers. Both trackers resolve per logical agent (PLAN-286), so a
 // write is recorded against the calling agent's own read/write state.
 func (d WriteDeps) recordWritten(ctx context.Context, path string, v fileSnapshot) {
+	defer callphase.Begin(ctx, callphase.History)()
 	if w := d.writes(ctx); w != nil {
 		w.recordAt(path, v.mtime)
 	}

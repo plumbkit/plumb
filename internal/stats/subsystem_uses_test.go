@@ -91,8 +91,8 @@ func TestMigrateFrom23AddsSubsystemUses(t *testing.T) {
 	if err := db.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != SchemaVersion || SchemaVersion != 24 {
-		t.Fatalf("user_version = %d (SchemaVersion %d), want 24", v, SchemaVersion)
+	if v != SchemaVersion {
+		t.Fatalf("user_version = %d, want the current %d", v, SchemaVersion)
 	}
 	if err := db.recordSubsystemUse(SubsystemTUI, time.Now(), "t"); err != nil {
 		t.Fatalf("subsystem_uses missing after the upgrade: %v", err)

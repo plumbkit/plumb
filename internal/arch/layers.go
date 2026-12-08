@@ -95,6 +95,7 @@ var Layers = map[string]Layer{
 	"internal/tokenise":             LayerFoundation,
 	"internal/textfmt":              LayerFoundation, // stdlib-only text primitives, no lipgloss
 	"internal/toolerror":            LayerFoundation, // stdlib-only structured tool-error contract
+	"internal/callphase":            LayerFoundation, // per-call phase timing carried in a context
 	"internal/redact":               LayerFoundation,
 	"internal/separateenv":          LayerFoundation, // where a test suite may start its own plumb daemon
 	"internal/theme":                LayerFoundation, // UI-agnostic hex palettes, no lipgloss

@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
     call_id               TEXT    NOT NULL DEFAULT '',
-    namespace             TEXT    NOT NULL DEFAULT ''
+    namespace             TEXT    NOT NULL DEFAULT '',
+    phases_json           TEXT    NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tc_tool      ON tool_calls(tool);
 CREATE INDEX IF NOT EXISTS idx_tc_called_at ON tool_calls(called_at);
@@ -171,6 +172,9 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// migrating, so the table exists either way: this step records the version
 	// it arrived in, as v18's does, and no test can tell it from a no-op.
 	{from: 23, to: 24, sql: subsystemUsesDDL},
+	// v25 records where a call's time went (PLAN-579 §2b): a JSON object of
+	// phase name to milliseconds, '' when nothing was timed.
+	{from: 24, to: 25, addColumn: "phases_json", sql: `ALTER TABLE tool_calls ADD COLUMN phases_json TEXT NOT NULL DEFAULT ''`},
 }
 
 // ErrReadOnlySchemaUpgradeRequired marks a stats database that is too old for
@@ -293,7 +297,8 @@ func DBPathFor() string {
 //	22 — tool_calls.namespace (PLAN-520)
 //	23 — episodic_memories.namespace (PLAN-520)
 //	24 — added subsystem_uses table (PLAN-580)
-const SchemaVersion = 24
+//	25 — added phases_json column (per-call phase timing, PLAN-579)
+const SchemaVersion = 25
 
 // Open opens (or creates) the stats database at the conventional global path.
 func Open() (*DB, error) {

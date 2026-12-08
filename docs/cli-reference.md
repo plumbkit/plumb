@@ -1266,7 +1266,14 @@ an `agent` column when more than one agent made calls.
   agent was using its client's own tools, waiting on background work, or
   thinking, and says so.
 
-A summary follows: totals, the finding counts, and time by tool.
+A summary follows: totals, the finding counts, time by tool, and time by phase.
+The daemon times the phases of a call where they can be slow (`lock_wait`,
+`dirty_check`, `diag_baseline`, `lsp_notify`, `diag_wait`, `history`,
+`quality`, `render`, and `git` for a foreground git child), so a slow tool can
+say where its time went. Phases can overlap and not every moment of a call is
+in one, so they are listed per phase and never summed against the call; calls
+recorded before this (stats schema v25) have none. `--json` carries each call's
+`phases` and the summary's `by_phase`.
 
 ---
 

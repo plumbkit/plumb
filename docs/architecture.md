@@ -582,7 +582,7 @@ CREATE TABLE tool_calls (
     session_name TEXT    NOT NULL DEFAULT '',  -- session.Info.Name
     workspace    TEXT    NOT NULL DEFAULT '',  -- absolute project root
     tool         TEXT    NOT NULL,              -- e.g. "workspace_symbols"
-    called_at    INTEGER NOT NULL,              -- Unix milliseconds
+    called_at    INTEGER NOT NULL,              -- Unix milliseconds, stamped when the call FINISHED
     duration_ms  INTEGER NOT NULL DEFAULT 0,    -- wall-clock execution time
     input_bytes  INTEGER NOT NULL DEFAULT 0,    -- raw JSON arg length
     output_bytes INTEGER NOT NULL DEFAULT 0,    -- text response length
@@ -601,7 +601,9 @@ CREATE TABLE tool_calls (
     error_retryable       INTEGER NOT NULL DEFAULT 0,
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
-    call_id               TEXT    NOT NULL DEFAULT ''
+    call_id               TEXT    NOT NULL DEFAULT '',
+    namespace             TEXT    NOT NULL DEFAULT '', -- PLAN-520; '' is the default namespace
+    phases_json           TEXT    NOT NULL DEFAULT ''  -- v25: {"phase": ms} from internal/callphase; '' when nothing was timed
 );
 CREATE INDEX idx_tc_tool      ON tool_calls(tool);
 CREATE INDEX idx_tc_called_at ON tool_calls(called_at);
