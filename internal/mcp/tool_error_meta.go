@@ -72,8 +72,17 @@ func classifyOnce(err error, op string) *toolerror.Error {
 //
 // Before this, such failures were one of the largest unclassified buckets in
 // the stats table (PLAN-580).
+//
+// A process that could not start is NOT the caller's path: os/exec reports a
+// missing binary as a *fs.PathError with Op "fork/exec" and a missing working
+// directory with Op "chdir", both wrapping fs.ErrNotExist. Those come from a
+// configured command (a [tasks] or [commands] entry), so they stay unclassified
+// rather than telling the agent to fix an argument it never passed.
 func classifyFallback(err error) (*toolerror.Error, bool) {
 	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return nil, false
+	}
+	if pe, ok := errors.AsType[*fs.PathError](err); ok && (pe.Op == "fork/exec" || pe.Op == "chdir") {
 		return nil, false
 	}
 	return toolerror.Wrap(err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments,

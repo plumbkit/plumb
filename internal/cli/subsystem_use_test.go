@@ -35,12 +35,9 @@ func TestSubsystemUse_OneRowPerInvocation(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := newStatsStore()
 	webErr := error(nil)
-	handlers := ctrlHandlers{
-		subsystemUse: recordSubsystemUseFn(store),
-		webStart: countedWebStart(func(int) (string, error) {
-			return "http://127.0.0.1:1", webErr
-		}, store),
-	}
+	handlers := withSubsystemUse(ctrlHandlers{
+		webStart: func(int) (string, error) { return "http://127.0.0.1:1", webErr },
+	}, store)
 	sock := filepath.Join(shortTempDir(t, "su"), "c.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {

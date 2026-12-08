@@ -60,6 +60,17 @@ func badArgument(err error) error {
 	return toolerror.Wrap(err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments)
 }
 
+// ioFailure marks a read or hash of a file that failed for a reason outside the
+// call: an internal failure nothing the caller passes will fix. It overrides
+// editLogicErr's own invalid_arguments class (an explicit *toolerror.Error
+// wins over a Classed type). Nil-safe.
+func ioFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return toolerror.Wrap(err, toolerror.KindInternal, toolerror.ClassNone)
+}
+
 // lspTimedOut classifies a language server that did not answer within the
 // operation's deadline. Retryable: a server that is indexing answers the same
 // question once it is done.

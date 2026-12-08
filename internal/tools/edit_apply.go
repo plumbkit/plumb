@@ -11,6 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // applyWorkspaceEdit applies a LSP WorkspaceEdit to disk. Handles both the
@@ -190,10 +191,12 @@ func workspaceEditTargets(we *protocol.WorkspaceEdit) ([]workspaceEditTarget, er
 		if targets[idx].path == p {
 			named = fmt.Sprintf("twice (%q)", p)
 		}
-		return nil, &editLogicErr{fmt.Errorf(
+		// Explicitly classified: editLogicErr alone would call this the caller's
+		// arguments, but it is the language server's answer.
+		return nil, toolerror.Wrap(&editLogicErr{fmt.Errorf(
 			"workspace edit names the same file %s, so one set of edits would silently overwrite the other or the same edit would be applied twice — plumb cannot apply that atomically. This is a property of what the language server sent, so retrying will not change it: apply the edits to that file with edit_file instead",
 			named,
-		)}
+		)}, toolerror.KindInternal, toolerror.ClassNone)
 	}
 	// NOT redundant with the sorted URIs in workspaceEditEntries: that sorts the
 	// Changes map only, and DocumentChanges entries follow it in the order the

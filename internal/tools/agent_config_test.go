@@ -3,9 +3,12 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 func agentExec(t *testing.T, tool *AgentConfig, args string) (string, error) {
@@ -46,6 +49,30 @@ func TestAgentConfig_OpDefaultsToDescribe(t *testing.T) {
 	}
 	if _, err := agentExec(t, tool, `{"op":"show"}`); err == nil {
 		t.Error("an unknown op was accepted")
+	}
+	// A call that carries a write without op must fail, never answer with the
+	// describe text as though the write succeeded.
+	for _, raw := range []string{`{"set":{"log_level":"warn"}}`, `{"scope":"project"}`} {
+		_, err := agentExec(t, tool, raw)
+		if err == nil {
+			t.Errorf("%s without op succeeded", raw)
+			continue
+		}
+		if k := toolerror.KindOf(err); k != toolerror.KindInvalidArguments {
+			t.Errorf("%s without op: kind %q, want invalid_arguments", raw, k)
+		}
+	}
+}
+
+// ioFailure overrides editLogicErr's own invalid_arguments class: a read that
+// failed is not the caller's argument.
+func TestIOFailure_OverridesTheEditClass(t *testing.T) {
+	err := ioFailure(&editLogicErr{errors.New("transaction_apply: op[0]: read: input/output error")})
+	if k := toolerror.KindOf(err); k != toolerror.KindInternal {
+		t.Errorf("kind %q, want internal", k)
+	}
+	if ioFailure(nil) != nil {
+		t.Error("ioFailure(nil) is not nil")
 	}
 }
 

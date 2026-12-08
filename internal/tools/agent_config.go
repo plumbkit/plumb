@@ -92,6 +92,12 @@ func (t *AgentConfig) Execute(ctx context.Context, raw json.RawMessage) (string,
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return "", fmt.Errorf("agent_config: invalid arguments: %w", err)
 	}
+	// op defaults to describe, but a call carrying set or scope meant to write:
+	// answering it with the describe text would report success for a write that
+	// never happened.
+	if a.Op == "" && (len(a.Set) > 0 || a.Scope != "") {
+		return "", badArgument(errors.New(`agent_config: set and scope need op: "set"; without op the call only describes`))
+	}
 	switch a.Op {
 	case "describe", "":
 		// The read-only op is the default: an agent that calls agent_config to

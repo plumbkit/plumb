@@ -55,6 +55,18 @@ func recordSubsystemUseFn(store *statsStore) func(stats.Subsystem) error {
 	}
 }
 
+// withSubsystemUse wires usage counting into the daemon's control handlers:
+// the subsystem-use command and a counted web start. The daemon calls it after
+// setting webStart, and the tests call it too, so the wiring under test is the
+// wiring that ships.
+func withSubsystemUse(h ctrlHandlers, store *statsStore) ctrlHandlers {
+	if h.webStart != nil {
+		h.webStart = countedWebStart(h.webStart, store)
+	}
+	h.subsystemUse = recordSubsystemUseFn(store)
+	return h
+}
+
 // countedWebStart counts each successful `plumb web` start, including one that
 // finds the server already running: that is still someone opening the web UI.
 func countedWebStart(start func(int) (string, error), store *statsStore) func(int) (string, error) {

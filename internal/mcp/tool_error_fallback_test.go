@@ -3,7 +3,9 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -44,5 +46,24 @@ func TestClassifyOnce_FallbackNeverOverridesOrGuesses(t *testing.T) {
 	}
 	if te := classifyOnce(nil, "read_file"); te != nil {
 		t.Errorf("nil error classified as %s", te.Kind)
+	}
+}
+
+// A configured command that could not start (its binary or working directory
+// is missing) also wraps fs.ErrNotExist, but the caller passed neither path, so
+// the fallback must not blame its arguments.
+func TestClassifyOnce_ExecStartFailureIsNotTheCallersPath(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent")
+	binErr := exec.Command(missing).Run()
+	dirCmd := exec.Command(os.Args[0], "-test.run=^$")
+	dirCmd.Dir = missing
+	dirErr := dirCmd.Run()
+	for name, err := range map[string]error{"missing binary": binErr, "missing working dir": dirErr} {
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s: control failed, the error does not wrap fs.ErrNotExist: %v", name, err)
+		}
+		if te := classifyOnce(fmt.Errorf("run_task: run %q: %w", missing, err), "run_task"); te != nil {
+			t.Errorf("%s classified as %s/%s", name, te.Kind, te.Remediation.Class)
+		}
 	}
 }

@@ -9,9 +9,10 @@
   with no `kind` at all. The commonest now carry one: `edit_file` and
   `transaction_apply` refusals (an `old_string` or anchor that is missing or
   ambiguous) are `invalid_arguments`, or `unread_or_stale` when the file
-  changed since the caller's read; a path that does not exist, from any tool, is
-  `invalid_arguments`; so is every tool's "is required" / "must be between"
-  argument refusal; `run_task` and `git` on a contested connection are
+  changed since the caller's read; a path the caller named that does not
+  exist, from any tool, is `invalid_arguments` (a configured command whose
+  binary or working directory is missing is not); so is every tool's "is
+  required" / "must be between" argument refusal; `run_task` and `git` on a contested connection are
   `workspace_boundary`; `git rm` is `git_policy`. A new kind,
   `untrusted_config`, marks `run_command` refusing a project command that has
   not been approved with `plumb trust`; only a person can lift it, so it is not
@@ -27,7 +28,9 @@
   you can use your client's own file-read tool, since plumb's tools stay inside
   the pinned project.
 - **`agent_config` defaults to `op: describe`.** A call without `op` now lists
-  the writable keys instead of failing; `set` still has to be asked for.
+  the writable keys instead of failing; `set` still has to be asked for, and a
+  call carrying `set` or `scope` without `op` is refused rather than answered
+  with the description.
   `tool_feedback`'s description now states its 500-byte limit per field.
 
 ### Added
