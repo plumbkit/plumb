@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,8 @@ func TestClassifyLane_CoversOnlyWhatPlumbDoes(t *testing.T) {
 		{"grep -rn with a dir", "Bash", map[string]any{"command": `grep -rn "foo bar" sub`}, `search_in_files {pattern: "foo bar", path: "` + in("sub") + `"}`},
 		{"grep with --include", "Bash", map[string]any{"command": "grep -rn foo --include='*.go' ."}, `glob: "*.go"`},
 		{"find -name", "Bash", map[string]any{"command": "find sub -name '*.go' -type f"}, `find_files {path: "` + in("sub") + `", pattern: "*.go"}`},
-		{"go test one package", "Bash", map[string]any{"command": "GOWORK=off go test -run TestX -count=1 ./internal/cli/"}, `run_task {slot: "test", run: "TestX", target: "./internal/cli/"}`},
+		{"go test one package", "Bash", map[string]any{"command": "go test -run TestX ./internal/cli/"}, `run_task {slot: "test", run: "TestX", target: "./internal/cli/"}`},
+		{"go build ./... takes no target", "Bash", map[string]any{"command": "go build ./..."}, `run_task {slot: "build"}`},
 		{"cd then git log", "Bash", map[string]any{"command": "cd sub && git log --oneline -3"}, `git {subcommand: "log", args: ["--oneline","-3"], repo: "` + in("sub") + `"}`},
 		{"git -C status", "Bash", map[string]any{"command": "git -C sub status --short"}, `subcommand: "status"`},
 	}
@@ -91,6 +93,20 @@ func TestClassifyLane_CoversOnlyWhatPlumbDoes(t *testing.T) {
 		{"gh", "Bash", map[string]any{"command": "gh pr list"}},
 		{"ls", "Bash", map[string]any{"command": "ls sub"}},
 		{"unknown tool", "WebFetch", map[string]any{"url": "https://example.com"}},
+		// Found in review: each would be hinted at a call that refuses or
+		// does something else.
+		{"go build one package (build has no target)", "Bash", map[string]any{"command": "go build ./cmd/plumb"}},
+		{"go test -count (run_task cannot pass it)", "Bash", map[string]any{"command": "go test -count=1 ./a/"}},
+		{"env assignment before go", "Bash", map[string]any{"command": "GOOS=linux go build ./..."}},
+		{"env assignment before git", "Bash", map[string]any{"command": "GIT_DIR=/x git log"}},
+		{"git log --output (git tool refuses)", "Bash", map[string]any{"command": "git log --output=/tmp/x"}},
+		{"git diff --no-index (git tool refuses)", "Bash", map[string]any{"command": "git diff --no-index a.go sub/b.go"}},
+		{"grep -w", "Bash", map[string]any{"command": "grep -w foo a.go"}},
+		{"grep -l", "Bash", map[string]any{"command": "grep -l foo a.go"}},
+		{"rg -rn is replace-with-n, not recursion", "Bash", map[string]any{"command": "rg -rn foo sub"}},
+		{"Grep with context", "Grep", map[string]any{"pattern": "x", "-A": float64(3)}},
+		{"Grep multiline", "Grep", map[string]any{"pattern": "x", "multiline": true}},
+		{"Grep output_mode", "Grep", map[string]any{"pattern": "x", "output_mode": "count"}},
 	}
 	for _, tc := range notCovered {
 		t.Run("not covered/"+tc.name, func(t *testing.T) {
@@ -174,6 +190,37 @@ func TestLaneHook_NudgeThenDenyWithRetryEscape(t *testing.T) {
 	}
 }
 
+// Two refused calls retried in turn (or in parallel) each get through on
+// their one retry: the refusals are remembered as a set, not one slot that
+// the other call overwrote (found in review: A,B,A,B was denied forever).
+func TestLaneHook_InterleavedRetriesEachGetThrough(t *testing.T) {
+	s := laneProject(t)
+	dir := t.TempDir()
+	noEnv := func(string) string { return "" }
+	step := func(input string) string {
+		return laneOutcome(t, laneHookDecision(laneInput(s, "Bash", input), noEnv, dir))
+	}
+	a, b := `{"command":"cat a.go"}`, `{"command":"grep -rn foo ."}`
+	for i, w := range []struct{ input, outcome string }{
+		{a, "nudge"}, {a, "deny"}, {b, "deny"}, {a, "allow"}, {b, "allow"},
+	} {
+		if got := step(w.input); got != w.outcome {
+			t.Fatalf("step %d (%s) = %s, want %s", i, w.input, got, w.outcome)
+		}
+	}
+
+	// The set is bounded: the oldest refusal falls out first.
+	for i := range laneDeniedKeep + 1 {
+		step(fmt.Sprintf(`{"command":"cat f%d.go"}`, i))
+	}
+	if got := step(`{"command":"cat f0.go"}`); got != "deny" {
+		t.Fatalf("the oldest of %d refusals was still remembered: %s", laneDeniedKeep+1, got)
+	}
+	if got := step(fmt.Sprintf(`{"command":"cat f%d.go"}`, laneDeniedKeep)); got != "allow" {
+		t.Fatalf("the newest refusal was forgotten: %s", got)
+	}
+}
+
 func TestLaneHook_FailsOpen(t *testing.T) {
 	s := laneProject(t)
 	dir := t.TempDir()
@@ -218,4 +265,21 @@ func TestRunLaneHook_WritesOneJSONDocumentOrNothing(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
 		t.Fatalf("stdout is not one JSON document: %q", out.String())
 	}
+}
+
+// panicWriter panics on every write: a stand-in for any bug inside the hook.
+type panicWriter struct{}
+
+func (panicWriter) Write([]byte) (int, error) { panic("boom") }
+
+// A panic inside the hook is swallowed, so it fails open instead of exiting 2,
+// which Claude Code would read as a block (found in review).
+func TestRunLaneHook_PanicFailsOpen(t *testing.T) {
+	s := laneProject(t)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("the hook let a panic out: %v", r)
+		}
+	}()
+	runLaneHook(laneInput(s, "Bash", `{"command":"cat a.go"}`), func(string) string { return "" }, t.TempDir(), panicWriter{})
 }

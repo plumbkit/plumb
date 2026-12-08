@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // laneMapping names a covered native call and the plumb call that does its job.
@@ -109,6 +111,9 @@ func classifyLane(toolName string, input map[string]any, s laneScope) (laneMappi
 		}
 		return laneMapping{"Write", laneCall("write_file", "file_path", p, "content", "…")}, true
 	case "Grep", "Glob":
+		if toolName == "Grep" && laneGrepUnmapped(input) {
+			return laneMapping{}, false
+		}
 		return laneSearchTool(toolName, str("pattern"), str("path"), str("glob"), s)
 	case "Bash":
 		return classifyLaneBash(str("command"), s)
@@ -129,6 +134,18 @@ func laneReadTool(input map[string]any, path string, s laneScope) (laneMapping, 
 		args = append(args, "limit", int(lim))
 	}
 	return laneMapping{"Read", laneCall("read_file", args...)}, true
+}
+
+// laneGrepUnmapped reports whether a Grep call uses a parameter the
+// search_in_files hint would drop: multiline matching, asymmetric or any
+// context, a file type, or a non-default output mode (found in review).
+func laneGrepUnmapped(input map[string]any) bool {
+	for _, k := range []string{"multiline", "-A", "-B", "-C", "context", "type", "output_mode"} {
+		if _, ok := input[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func laneSearchTool(toolName, pattern, path, glob string, s laneScope) (laneMapping, bool) {
@@ -156,6 +173,10 @@ type laneBashCommand struct {
 	words []string
 	dir   string
 	s     laneScope
+	// env is true when NAME=value assignments preceded the command: they are
+	// stripped from words, but GOOS=… go build or GIT_DIR=… git log runs
+	// something no plumb call reproduces.
+	env bool
 }
 
 func (c laneBashCommand) paths(ps []string) ([]string, bool) {
@@ -188,13 +209,14 @@ func parseLaneBash(line string, s laneScope) (laneBashCommand, bool) {
 		}
 		dir, words = d, words[3:]
 	}
+	env := false
 	for len(words) > 0 && laneIsAssignment(words[0]) {
-		words = words[1:]
+		words, env = words[1:], true
 	}
 	if len(words) == 0 || slices.Contains(words, "&&") {
 		return laneBashCommand{}, false
 	}
-	return laneBashCommand{words: words, dir: dir, s: s}, true
+	return laneBashCommand{words: words, dir: dir, s: s, env: env}, true
 }
 
 // classifyLaneBash covers ONE simple command whose every path is inside the
@@ -214,9 +236,13 @@ func classifyLaneBash(line string, s laneScope) (laneMapping, bool) {
 		return laneGrepCommand(words, dir, paths)
 	case "find":
 		return laneFindCommand(words, paths)
-	case "go":
-		return laneGoCommand(words, dir, s)
-	case "git":
+	case "go", "git":
+		if c.env { // the assignments change what runs; run_task and git take none
+			return laneMapping{}, false
+		}
+		if words[0] == "go" {
+			return laneGoCommand(words, dir, s)
+		}
 		return laneGitCommand(words, dir, s)
 	}
 	return laneMapping{}, false
@@ -278,10 +304,11 @@ func laneSedCommand(words []string, paths func([]string) ([]string, bool)) (lane
 }
 
 // laneGrepFlags are the flags whose meaning search_in_files reproduces; any
-// other flag leaves the command uncovered.
+// other flag leaves the command uncovered. Not -w (whole word) or -l (names
+// only): search_in_files has neither (found in review).
 var laneGrepFlags = map[string]bool{
-	"-r": true, "-R": true, "-n": true, "-i": true, "-l": true, "-w": true, "-F": true,
-	"-E": true, "-s": true, "-H": true, "-rn": true, "-rni": true, "-rl": true, "-ri": true, "-nr": true,
+	"-r": true, "-R": true, "-n": true, "-i": true, "-F": true,
+	"-E": true, "-s": true, "-H": true, "-rn": true, "-rni": true, "-ri": true, "-nr": true,
 }
 
 func laneGrepCommand(words []string, dir string, paths func([]string) ([]string, bool)) (laneMapping, bool) {
@@ -292,7 +319,8 @@ func laneGrepCommand(words []string, dir string, paths func([]string) ([]string,
 		case strings.HasPrefix(w, "--include="):
 			glob = strings.TrimPrefix(w, "--include=")
 		case strings.HasPrefix(w, "-"):
-			if !laneGrepFlags[w] {
+			// rg's -r is --replace, not recursion.
+			if !laneGrepFlags[w] || (words[0] == "rg" && strings.HasPrefix(w, "-r")) {
 				return laneMapping{}, false
 			}
 		case pattern == "":
@@ -347,8 +375,11 @@ func laneFindCommand(words []string, paths func([]string) ([]string, bool)) (lan
 	return laneMapping{"Bash find", laneCall("find_files", args...)}, true
 }
 
-// laneGoCommand covers `go test|build [-v] [-run X] [-count=N] [PKG]` with at
-// most one package: run_task's target takes one argument.
+// laneGoCommand covers `go test [-v] [-run X] [PKG]` with at most one package
+// (run_task's target takes one argument) and a bare `go build` or
+// `go build ./...`: only the test slot has a {target}, so a build of one
+// package has no run_task equivalent (found in review). -count is not
+// covered: run_task has no way to pass it, and dropping it changes what runs.
 func laneGoCommand(words []string, dir string, s laneScope) (laneMapping, bool) {
 	if len(words) < 2 || (words[1] != "test" && words[1] != "build") {
 		return laneMapping{}, false
@@ -363,23 +394,38 @@ func laneGoCommand(words []string, dir string, s laneScope) (laneMapping, bool) 
 		case w == "-run" && words[1] == "test" && i+1 < len(words):
 			args = append(args, "run", words[i+1])
 			i++
-		case strings.HasPrefix(w, "-count="):
 		case strings.HasPrefix(w, "-"):
 			return laneMapping{}, false
 		default:
 			pkgs = append(pkgs, w)
 		}
 	}
-	if len(pkgs) > 1 {
+	target, ok := laneGoTarget(words[1], pkgs)
+	if !ok {
 		return laneMapping{}, false
 	}
-	if len(pkgs) == 1 {
-		args = append(args, "target", pkgs[0])
+	if target != "" {
+		args = append(args, "target", target)
 	}
 	if dir != s.root {
 		args = append(args, "path", dir)
 	}
 	return laneMapping{"Bash go " + words[1], laneCall("run_task", args...)}, true
+}
+
+// laneGoTarget is run_task's target for a go test or build of pkgs, or false
+// when run_task cannot express it: more than one package, or a build of one
+// package (only the test slot has a {target}; a build runs the whole module).
+func laneGoTarget(verb string, pkgs []string) (string, bool) {
+	switch {
+	case len(pkgs) > 1:
+		return "", false
+	case len(pkgs) == 0:
+		return "", true
+	case verb == "build":
+		return "", pkgs[0] == "./..."
+	}
+	return pkgs[0], true
 }
 
 // laneGitReadOnly are the read-tier subcommands the git tool always runs.
@@ -394,7 +440,7 @@ func laneGitCommand(words []string, dir string, s laneScope) (laneMapping, bool)
 		}
 		dir, rest = d, rest[2:]
 	}
-	if len(rest) == 0 || !laneGitReadOnly[rest[0]] {
+	if len(rest) == 0 || !laneGitReadOnly[rest[0]] || !tools.GitReadArgsAllowed(rest[0], rest[1:]) {
 		return laneMapping{}, false
 	}
 	args := []any{"subcommand", rest[0]}

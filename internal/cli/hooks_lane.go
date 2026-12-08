@@ -24,6 +24,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -65,9 +66,18 @@ func init() {
 // calls can race and lose an update; the worst outcome is one extra nudge or
 // one refusal that a retry clears, so no lock is taken.
 type laneState struct {
-	Nudged bool   `json:"nudged"`
-	Denied string `json:"denied,omitempty"` // fingerprint of the last refused call
+	Nudged bool `json:"nudged"`
+	// Denied holds the fingerprints of the most recent refused calls, oldest
+	// first, at most laneDeniedKeep. A set, not one slot: with a single slot
+	// any covered call between a refusal and its retry overwrote it, so
+	// alternating or parallel retries were refused again and again (found in
+	// review).
+	Denied []string `json:"denied_recent,omitempty"`
 }
+
+// laneDeniedKeep bounds laneState.Denied: enough for a burst of parallel
+// calls, small enough that the file stays a few hundred bytes.
+const laneDeniedKeep = 16
 
 // laneStateDir is where the hook keeps per-agent state, or "" when the cache
 // directory cannot be found (the hook then only nudges, never refuses).
@@ -81,7 +91,12 @@ func laneStateDir() string {
 
 // runLaneHook writes the hook's answer for one PreToolUse call to stdout, or
 // nothing at all.
+//
+// A panic anywhere in it is swallowed: a Go panic exits 2, which Claude Code
+// reads as a block, so an unseen bug would refuse every covered call instead
+// of failing open (found in review).
 func runLaneHook(input claudeHookInput, env func(string) string, stateDir string, stdout io.Writer) {
+	defer func() { _ = recover() }()
 	out := laneHookDecision(input, env, stateDir)
 	if out != nil {
 		_ = json.NewEncoder(stdout).Encode(out)
@@ -117,14 +132,17 @@ func laneHookDecision(input claudeHookInput, env func(string) string, stateDir s
 		st.Nudged = true
 		writeLaneState(stateDir, path, st)
 		return laneNudge(m)
-	case st.Denied == call:
+	case slices.Contains(st.Denied, call):
 		// Retried unchanged after a refusal: the agent judged plumb cannot do
 		// this one. Let it through and forget the refusal.
-		st.Denied = ""
+		st.Denied = slices.DeleteFunc(st.Denied, func(d string) bool { return d == call })
 		writeLaneState(stateDir, path, st)
 		return nil
 	default:
-		st.Denied = call
+		st.Denied = append(st.Denied, call)
+		if n := len(st.Denied); n > laneDeniedKeep {
+			st.Denied = st.Denied[n-laneDeniedKeep:]
+		}
 		writeLaneState(stateDir, path, st)
 		return laneDeny(m, input.ToolName == "Bash")
 	}

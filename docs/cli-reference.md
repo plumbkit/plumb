@@ -413,11 +413,14 @@ plumb hooks uptake [--since 168h] [--json]       # are context hints configured,
 **Lane guard.** `install --lane` (Claude Code only) adds a second PreToolUse
 group, matched to `Bash|Read|Grep|Glob|Edit|MultiEdit|Write`, that steers a
 native call plumb covers back to plumb: a file read, an edit or write inside the
-project, a grep or find, a scoped `go test` / `go build`, a read-only git
-command. An agent's first such call is allowed with a note naming the
-plumb call; a later one is refused with that call in the reason, and an
-identical retry of the refused call goes through, so a call plumb cannot
-really serve costs one retry, never a dead end. A command carrying a
+project, a grep or find, a scoped `go test` or a whole-module `go build`, a
+read-only git command the git tool accepts. A call it would hint at a plumb
+call that refuses or drops part of it (an env assignment before `go` or `git`,
+`-count`, `grep -w`/`-l`, a Grep with context or multiline) is left alone. An
+agent's first such call is allowed with a note naming the plumb call; a later
+one is refused with that call in the reason, and an identical retry of any of
+its last 16 refused calls goes through, interleaved or in parallel, so a call
+plumb cannot really serve costs one retry, never a dead end. A command carrying a
 `plumb-lane:` comment marker is exempt. Anything it cannot classify, a path
 outside the project, or any failure of its own allows the call. It runs
 entirely in the hook process (no daemon round trip) and keeps one small state
