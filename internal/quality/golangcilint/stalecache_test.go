@@ -474,17 +474,25 @@ func TestAnalyse_TotalFailureYieldsNoFindings(t *testing.T) {
 	}
 }
 
-// dropTypecheck keeps every other linter's findings, in order (PLAN-599).
+// dropTypecheck drops only the sibling-phantom "undefined: X" typecheck
+// shape and keeps every other finding, real compile errors included, in order
+// (PLAN-599).
 func TestDropTypecheck(t *testing.T) {
 	in := []quality.Finding{
 		{Code: "typecheck", Message: "undefined: connSession"},
 		{Code: "govet", Message: "printf"},
+		{Code: "typecheck", Message: "declared and not used: x"},
 		{Code: "typecheck", Message: "undefined: x"},
-		{Code: "errcheck", Message: "unchecked"},
+		{Code: "errcheck", Message: "undefined: not a typecheck finding"},
 	}
 	got := dropTypecheck(in)
-	if len(got) != 2 || got[0].Code != "govet" || got[1].Code != "errcheck" {
-		t.Fatalf("dropTypecheck = %+v, want govet then errcheck", got)
+	codes := make([]string, 0, len(got))
+	for _, f := range got {
+		codes = append(codes, f.Code+"/"+f.Message)
+	}
+	want := []string{"govet/printf", "typecheck/declared and not used: x", "errcheck/undefined: not a typecheck finding"}
+	if !slices.Equal(codes, want) {
+		t.Fatalf("dropTypecheck = %q, want %q", codes, want)
 	}
 	if dropTypecheck(nil) != nil {
 		t.Error("nil in, non-nil out")

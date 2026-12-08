@@ -147,22 +147,30 @@ func (a *Analyser) Analyse(ctx context.Context, files []string) ([]quality.Findi
 // under.
 const typecheckLinter = "typecheck"
 
-// dropTypecheck removes golangci-lint's typecheck findings. Analyse names the
-// written files, not their package, and golangci-lint then type-checks those
-// files alone, so every identifier declared in a sibling file reads as
-// "undefined". Measured on internal/cli/conn_chat.go (PLAN-599): 2 phantom
-// "undefined: connSession" findings on every run, printed under a CLEAN
-// authoritative diagnostics pass in the same write result. For such a file
-// golangci-lint stops at the failed type check, so the phantoms were all it
-// printed; dropping them leaves that file unlinted rather than wrongly linted.
+// dropTypecheck removes golangci-lint's "undefined: X" typecheck findings.
+// Analyse names the written files, not their package, and golangci-lint then
+// type-checks those files alone, so every identifier declared in a sibling
+// file reads as "undefined". Measured on internal/cli/conn_chat.go
+// (PLAN-599): 2 phantom "undefined: connSession" findings on every run,
+// printed under a CLEAN authoritative diagnostics pass in the same write
+// result. For such a file golangci-lint stops at the failed type check, so
+// the phantoms were all it printed; dropping them leaves that file unlinted
+// rather than wrongly linted.
+//
+// Only that shape goes. Every other typecheck finding (an unused variable, a
+// type mismatch) is a real compile error whatever the siblings declare, and
+// it stays: a write with no Go language server attached has nothing else to
+// report it (found in review). A genuinely undefined name is the one real
+// error dropped with the phantoms; the diagnostics pass, with the whole
+// package in view, still reports it when a server is attached.
 //
 // Linting the package instead was measured too: 17-18 s right after an edit
 // against the 2 s analyser budget, so every finding would be lost to the
-// timeout. Compile errors are the diagnostics pass's job, and it reports them
-// with the whole package in view; what golangci-lint adds is its linters,
-// which stay for every file that type-checks alone.
+// timeout.
 func dropTypecheck(findings []quality.Finding) []quality.Finding {
-	return slices.DeleteFunc(findings, func(f quality.Finding) bool { return f.Code == typecheckLinter })
+	return slices.DeleteFunc(findings, func(f quality.Finding) bool {
+		return f.Code == typecheckLinter && strings.HasPrefix(f.Message, "undefined: ")
+	})
 }
 
 // runLinter performs one golangci-lint run, returning its stdout, a bounded

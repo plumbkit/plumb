@@ -143,12 +143,14 @@
   names.** The post-write golangci-lint pass lints the written file, and
   golangci-lint then type-checks that file alone, so a name declared in
   another file of the package read as undefined. Those findings printed under
-  a clean diagnostics pass in the same result. golangci-lint's `typecheck`
-  findings are now dropped; compile errors come from the diagnostics pass,
-  which sees the whole package. Linting the package instead took 17-18 s
-  after an edit, far past the 2 s budget. A file that needs a sibling to type-check
-  therefore gets no golangci-lint findings, where before it got only the
-  phantoms.
+  a clean diagnostics pass in the same result. golangci-lint's
+  `typecheck: undefined: X` findings are now dropped. Every other `typecheck`
+  finding (a type mismatch, an unused variable) is still reported, since a
+  write with no Go language server attached has nothing else to report it; a
+  genuinely undefined name is left to the diagnostics pass, which sees the
+  whole package. Linting the package instead took 17-18 s after an edit, far
+  past the 2 s budget. A file that needs a sibling to type-check therefore
+  gets no golangci-lint findings, where before it got only the phantoms.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

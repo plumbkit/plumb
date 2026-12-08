@@ -275,6 +275,22 @@ func TestIntegration_SiblingFileIsNotUndefined(t *testing.T) {
 	if !govet {
 		t.Errorf("the real printf finding did not arrive: %+v", findings)
 	}
+
+	// A real compile error is not a phantom: it stays, because a write with
+	// no Go language server attached has nothing else to report it.
+	d := filepath.Join(dir, "d.go")
+	writeFile(t, d, "package lintcheck\n\n// Broken assigns a string to an int.\nfunc Broken() int { var n int = \"x\"; return n }\n")
+	findings, err = golangcilint.New("").Analyse(context.Background(), []string{d})
+	if err != nil {
+		t.Fatalf("Analyse: %v", err)
+	}
+	var typecheck bool
+	for _, f := range findings {
+		typecheck = typecheck || f.Code == "typecheck"
+	}
+	if !typecheck {
+		t.Errorf("a real compile error was dropped: %+v", findings)
+	}
 }
 
 func fileExists(p string) bool {
