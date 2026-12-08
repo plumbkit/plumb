@@ -95,6 +95,15 @@
 
 ### Fixed
 
+- **`plumb --help` and CLI errors print plain text into a pipe.** Lip Gloss
+  renders 24-bit escapes whatever the destination, so
+  `plumb --help | grep restart` handed an agent's shell
+  `\x1b[1;38;2;…m  restart  \x1b[m`, and a refused `plumb restart` arrived
+  the same way. Help, the error diagnostic and the logo now go through a
+  writer that strips every escape when the output is not a terminal and drops
+  colour under `NO_COLOR` (`CLICOLOR_FORCE` keeps it). The logo banner is no
+  longer printed into a pipe at all: there it was five lines of box drawing
+  on every command a script or an agent ran.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

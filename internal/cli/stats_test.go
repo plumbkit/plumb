@@ -60,6 +60,11 @@ func TestRunStats_NoStatsPrintsLogo(t *testing.T) {
 	// deterministically observes the banner regardless of earlier tests in the
 	// package having already printed it.
 	logoPrinted = false
+	// captureStdout reads through a pipe, which gets no banner (PLAN-602);
+	// TTY_FORCE makes it count as the terminal this path prints to; TERM
+	// because colorprofile counts a terminal without one as dumb.
+	t.Setenv("TTY_FORCE", "1")
+	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	// Use os.TempDir() so the workspace is outside the plumb workspace tree.
 	ws, err := os.MkdirTemp(os.TempDir(), "plumb-test-ws-*")

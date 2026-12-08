@@ -73,62 +73,65 @@ func init() {
 		// The help path skips PersistentPreRun, so the theme and the logo
 		// banner need applying here too.
 		applyConfiguredTheme()
-		PrintLogo()
+		// Help is what an agent reads through a pipe most: no banner there, and
+		// no escapes (colour_out.go).
+		printLogoIfNeeded(cmd.OutOrStdout())
+		out := colourOut(cmd.OutOrStdout())
 
 		// Print Usage
 		if cmd.UseLine() != "" {
-			fmt.Println(tui.ItemStyle.Render("Usage:"))
-			fmt.Println("  " + cmd.UseLine())
+			fmt.Fprintln(out, tui.ItemStyle.Render("Usage:"))
+			fmt.Fprintln(out, "  "+cmd.UseLine())
 			if cmd.HasAvailableSubCommands() {
-				fmt.Println("  " + cmd.CommandPath() + " [command]")
+				fmt.Fprintln(out, "  "+cmd.CommandPath()+" [command]")
 			}
-			fmt.Println()
+			fmt.Fprintln(out)
 		}
 
 		// Print Aliases
 		if len(cmd.Aliases) > 0 {
-			fmt.Println(tui.ItemStyle.Render("Aliases:"))
-			fmt.Println("  " + cmd.NameAndAliases())
-			fmt.Println()
+			fmt.Fprintln(out, tui.ItemStyle.Render("Aliases:"))
+			fmt.Fprintln(out, "  "+cmd.NameAndAliases())
+			fmt.Fprintln(out)
 		}
 
 		// Print Available Commands
 		if cmd.HasAvailableSubCommands() {
-			fmt.Println(tui.ItemStyle.Render("Available Commands:"))
+			fmt.Fprintln(out, tui.ItemStyle.Render("Available Commands:"))
 			nameWidth := availableCommandNameWidth(cmd)
 			for _, c := range cmd.Commands() {
 				if c.IsAvailableCommand() {
 					name := fmt.Sprintf("  %-*s", nameWidth, c.Name())
-					fmt.Printf("%s %s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
+					fmt.Fprintf(out, "%s %s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
 				}
 			}
-			fmt.Println()
+			fmt.Fprintln(out)
 		}
 
 		// Print local non-persistent flags under "Flags:"
 		if cmd.LocalNonPersistentFlags().HasAvailableFlags() {
-			fmt.Println(tui.ItemStyle.Render("Flags:"))
-			fmt.Println(tui.MutedStyle.Render(strings.TrimRight(cmd.LocalNonPersistentFlags().FlagUsages(), "\n")))
-			fmt.Println()
+			fmt.Fprintln(out, tui.ItemStyle.Render("Flags:"))
+			fmt.Fprintln(out, tui.MutedStyle.Render(strings.TrimRight(cmd.LocalNonPersistentFlags().FlagUsages(), "\n")))
+			fmt.Fprintln(out)
 		}
 
 		// Print persistent flags under "Global Flags:". For the root command
 		// these are its own persistent flags; for subcommands they are inherited.
 		if !cmd.HasParent() {
 			if cmd.PersistentFlags().HasAvailableFlags() {
-				fmt.Println(tui.ItemStyle.Render("Global Flags:"))
-				fmt.Println(tui.MutedStyle.Render(strings.TrimRight(cmd.PersistentFlags().FlagUsages(), "\n")))
-				fmt.Println()
+				fmt.Fprintln(out, tui.ItemStyle.Render("Global Flags:"))
+				fmt.Fprintln(out, tui.MutedStyle.Render(strings.TrimRight(cmd.PersistentFlags().FlagUsages(), "\n")))
+				fmt.Fprintln(out)
 			}
 		} else if cmd.HasAvailableInheritedFlags() {
-			fmt.Println(tui.ItemStyle.Render("Global Flags:"))
-			fmt.Println(tui.MutedStyle.Render(strings.TrimRight(cmd.InheritedFlags().FlagUsages(), "\n")))
-			fmt.Println()
+			fmt.Fprintln(out, tui.ItemStyle.Render("Global Flags:"))
+			fmt.Fprintln(out, tui.MutedStyle.Render(strings.TrimRight(cmd.InheritedFlags().FlagUsages(), "\n")))
+			fmt.Fprintln(out)
 		}
 
 		// Print Footer
 		if cmd.HasAvailableSubCommands() {
-			fmt.Println(tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
+			fmt.Fprintln(out, tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
 		}
 	})
 

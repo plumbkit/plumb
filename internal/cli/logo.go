@@ -53,12 +53,20 @@ func printLogo(w io.Writer) {
 	logoPrinted = true
 	tui.RebuildStyles()
 	logoStyle := lipgloss.NewStyle().Foreground(tui.ActiveTheme.Accent)
-	fmt.Fprintln(w, logoStyle.Render(logoText))
-	fmt.Fprintln(w)
+	out := colourOut(w)
+	fmt.Fprintln(out, logoStyle.Render(logoText))
+	fmt.Fprintln(out)
 }
 
+// printLogoIfNeeded prints the banner once per process, and never into a
+// pipe: there it is five lines of box drawing on every command an agent's
+// shell or a script runs, read by nobody (PLAN-602).
 func printLogoIfNeeded(w io.Writer) {
 	if logoPrinted {
+		return
+	}
+	if isPipedFile(w) {
+		logoPrinted = true
 		return
 	}
 	printLogo(w)
