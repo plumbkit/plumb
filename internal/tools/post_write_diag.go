@@ -210,6 +210,16 @@ func isReindexLagClass(msg string) bool {
 	}
 }
 
+// isMissingImport reports whether msg is gopls's `undefined: X` for a package X
+// the file uses without importing.
+func isMissingImport(msg string, missingImport func(string) bool) bool {
+	if missingImport == nil {
+		return false
+	}
+	name, ok := strings.CutPrefix(msg, "undefined: ")
+	return ok && missingImport(strings.TrimSpace(name))
+}
+
 func lineWithin(line, lo, hi int) bool { return line >= lo && line <= hi }
 
 // changedLineRange reports the 0-based inclusive span of lines in after that
@@ -320,8 +330,12 @@ func matchCarriedOver(pre, post []protocol.Diagnostic, touchedLo, touchedHi int,
 // from a carried-over error and treated as one. The bias is toward SHOWING a
 // borderline diagnostic rather than hiding a real new one.
 //
+// missingImport (nil-safe) reports whether an undefined name is a package the
+// new content uses without importing it: that is a broken build, never lag, so
+// it stays fresh (see goMissingImport).
+//
 // Only error and warning severities are considered, matching the rendered set.
-func diffFileDiagnostics(pre, post []protocol.Diagnostic, touchedLo, touchedHi int, touchedOK bool) (fresh, likelyStale []protocol.Diagnostic) {
+func diffFileDiagnostics(pre, post []protocol.Diagnostic, touchedLo, touchedHi int, touchedOK bool, missingImport func(string) bool) (fresh, likelyStale []protocol.Diagnostic) {
 	_, dropped := matchCarriedOver(pre, post, touchedLo, touchedHi, touchedOK)
 	for i := range post {
 		if dropped[i] || !isRenderedSeverity(post[i].Severity) {
@@ -329,7 +343,8 @@ func diffFileDiagnostics(pre, post []protocol.Diagnostic, touchedLo, touchedHi i
 		}
 		d := post[i]
 		if d.Severity == protocol.SevError && isReindexLagClass(d.Message) &&
-			touchedOK && lineWithin(int(d.Range.Start.Line), touchedLo, touchedHi) {
+			touchedOK && lineWithin(int(d.Range.Start.Line), touchedLo, touchedHi) &&
+			!isMissingImport(d.Message, missingImport) {
 			likelyStale = append(likelyStale, d)
 			continue
 		}

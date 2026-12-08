@@ -84,6 +84,13 @@
   run `plumb stop`", which contradicts itself and gives no reason before telling
   the reader to stop every daemon of the account. The row now carries the
   census's reason (which pid, which lock).
+- **A missing import is reported as a new error after an edit, not as "stale?".**
+  The post-write diagnostics filed a new `undefined: X` on an edited line as
+  probable re-index lag, kept it out of `new_errors`, and so `fail_on_new_errors`
+  never rolled it back. When `X` is a package the file uses (`X.`) but does not
+  import (a common standard-library package, or one another file in the same
+  directory imports), no re-indexing will clear it: it is now a fresh error. An
+  undefined local name keeps the old label.
 - **Two processes upgrading the stats database at once no longer cost the daemon
   its stats.** Adding a column is a check then an `ALTER`, and the daemon and
   `plumb stats health` could both see the column missing; the loser's
