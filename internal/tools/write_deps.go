@@ -431,7 +431,6 @@ func writeDepsOrZero(deps *WriteDeps) *WriteDeps {
 // on both trackers. Both trackers resolve per logical agent (PLAN-286), so a
 // write is recorded against the calling agent's own read/write state.
 func (d WriteDeps) recordWritten(ctx context.Context, path string, v fileSnapshot) {
-	defer callphase.Begin(ctx, callphase.History)()
 	if w := d.writes(ctx); w != nil {
 		w.recordAt(path, v.mtime)
 	}

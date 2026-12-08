@@ -36,7 +36,7 @@ const (
 	DiagBaseline = "diag_baseline" // snapshotting diagnostics before a write
 	LSPNotify    = "lsp_notify"    // telling the language server a file changed
 	DiagWait     = "diag_wait"     // waiting for post-write diagnostics
-	History      = "history"       // recording the write for undo and read tracking
+	History      = "history"       // snapshotting the file for undo_edit
 	Quality      = "quality"       // the quality runner's report on a written file
 	Render       = "render"        // building the answer (diff, summary)
 	GitChild     = "git"           // a git child process run in the foreground
