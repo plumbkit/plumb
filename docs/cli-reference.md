@@ -35,6 +35,7 @@ language `none`.
 | [`plumb mail`](#plumb-mail) | Report whether a session has unread agent-to-agent messages |
 | [`plumb history`](#plumb-history) | Review the diffs of every file write plumb made |
 | [`plumb stats`](#plumb-stats) | Show tool-call statistics (alias: `status`) |
+| [`plumb trace`](#plumb-trace) | One session's tool calls in order, what each cost, and the patterns worth fixing |
 | [`plumb diagnostics`](#plumb-diagnostics) | Print LSP diagnostics (alias: `diag`, `diags`) |
 | [`plumb log-level`](#plumb-log-level) | Change the running daemon's log level |
 | [`plumb enable-lsp`](#plumb-enable-lsp) | Enable a language server in the running daemon without a restart |
@@ -1212,6 +1213,48 @@ buckets and failed calls the table is leaving out.
 > Statistics are global to the daemon (`stats.db`) but filtered to the requested
 > workspace. `plumb status` is identical to `plumb stats` — it does **not**
 > launch the TUI dashboard (run bare `plumb` for that).
+
+---
+
+## `plumb trace`
+
+```
+plumb trace [--session <id|prefix|name>] [--agent <id>] [--workspace <dir>]
+            [--since <age>] [--limit <n>] [--large <KB>] [--gap <duration>] [--json]
+```
+
+Show one session's tool calls in order: time, tool, duration, bytes in and out,
+an approximate token count (bytes ÷ 4, for comparing calls, never a bill), the
+failure kind, and the first line of each answer. `plumb stats` answers questions
+about many sessions at once; this answers "what did *this* session's calls cost,
+and where did the time go?". Without `--session` it traces the session with the
+most recent call in the workspace.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--session` | latest in the workspace | A session id, an id prefix of at least 8 characters, or a session name. |
+| `--agent` | all | Only this logical agent's calls, on a connection several agents share. |
+| `--workspace <dir>` | current dir | The workspace whose latest session to trace when `--session` is not given. |
+| `--since <age>` | all | Only calls newer than this age: `90m`, `24h`, `7d`. |
+| `--limit <n>` | `200` | The newest N calls; `0` for all. |
+| `--large <KB>` | `8` | Flag an answer of at least this many KB. |
+| `--gap <duration>` | `1m` | Flag a pause of at least this long between calls. |
+| `--json` | `false` | Print the session, calls, findings and summary as JSON. Call arguments are never included. |
+
+It points out four patterns, each marked on its row and listed under the table:
+
+- **reread:** `read_file` returned lines an earlier `read_file` in the session
+  had already returned, with no write to that file in between.
+- **retry:** the same tool was called again within three calls of failing, with
+  no write in between. A failure whose remedy is `inspect_output` (a test or
+  build that `run_task` ran and that failed) is not counted: fixing the code and
+  running it again is the work, not a wasted call.
+- **large_output:** one answer of at least `--large` KB.
+- **gap:** no plumb call for at least `--gap`. The trace cannot tell whether the
+  agent was using its client's own tools, waiting on background work, or
+  thinking, and says so.
+
+A summary follows: totals, the finding counts, and time by tool.
 
 ---
 
