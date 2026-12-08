@@ -17,6 +17,15 @@
   not been approved with `plumb trust`; only a person can lift it, so it is not
   retryable. Messages are unchanged. A test now fails when an argument refusal
   is built without a classification.
+- **`call_hierarchy` on a type says it is a type.** It used to answer "this
+  language server provides no call hierarchy" and list the type's uses as
+  callers. It now says a type has no call hierarchy, and points to
+  `type_hierarchy`, `find_references`, or `call_hierarchy` on one of its
+  methods.
+- **The workspace-boundary refusal names the way to read one file elsewhere.**
+  Besides re-pinning, it now says that to read a single file in another project
+  you can use your client's own file-read tool, since plumb's tools stay inside
+  the pinned project.
 
 ## 0.30.1 (2026-12-07)
 
