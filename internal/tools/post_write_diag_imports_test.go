@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 const missingImportBefore = "package p\n\nimport \"fmt\"\n\nfunc f() { fmt.Println() }\n"
@@ -43,6 +45,16 @@ func TestGoMissingImport(t *testing.T) {
 		if got := pred(name); got != want {
 			t.Errorf("missing import %q = %v, want %v", name, got, want)
 		}
+	}
+
+	if err := os.Symlink(filepath.Join(dir, "sibling.go"), filepath.Join(dir, "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "sibling.go"), filepath.Join(t.TempDir(), "only_link.go")); err != nil {
+		t.Fatal(err)
+	}
+	if goMissingImport(edited, content) == nil {
+		t.Fatal("predicate lost after adding a symlinked sibling")
 	}
 
 	if goMissingImport("edited.ts", content) != nil {
@@ -120,4 +132,51 @@ func assertNewErrorsAre(t *testing.T, r postWriteDiagResult, want string) {
 	if len(r.delta.NewErrors) != 1 || r.delta.NewErrors[0].Message != want {
 		t.Fatalf("new_errors = %+v, want exactly %q\n%s", r.delta.NewErrors, want, r.text)
 	}
+}
+
+// TestSiblingImportNames_ReadsOnlyRegularFiles: a symlink (which could point out
+// of the workspace) or a FIFO named *.go is never opened — opening a FIFO with no
+// writer would block the write tool.
+func TestSiblingImportNames_ReadsOnlyRegularFiles(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "o.go"), []byte("package q\n\nimport \"github.com/x/secretpkg\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(outside, "o.go"), filepath.Join(dir, "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.go"), 0o600); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	done := make(chan map[string]bool, 1)
+	go func() { done <- siblingImportNames(filepath.Join(dir, "edited.go")) }()
+	select {
+	case got := <-done:
+		if got["secretpkg"] {
+			t.Errorf("a symlinked sibling was read: %v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("siblingImportNames blocked on a FIFO named *.go")
+	}
+}
+
+// TestPostWriteDiagnostics_SiblingImportWiring drives the push path with a real
+// file URI, so the call site's URI-to-path conversion reaches the sibling check:
+// `paths` is no std name, only a sibling import makes it a missing one.
+func TestPostWriteDiagnostics_SiblingImportWiring(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sibling.go"), []byte("package p\n\nimport \"github.com/x/internal/paths\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	edited := paths.PathToURI(filepath.Join(dir, "edited.go"))
+	f := &fakeCrossDiag{all: map[string][]protocol.Diagnostic{edited: {}}, times: map[string]time.Time{}}
+	d := WriteDeps{Diag: f}
+	baseline := d.capturePreWriteBaseline(context.Background(), edited)
+	f.all[edited] = []protocol.Diagnostic{errAt("undefined: paths", 4), errAt("undefined: helper", 4)}
+
+	after := "package p\n\nimport \"fmt\"\n\nfunc f() { fmt.Println(); _ = paths.X; helper() }\n"
+	r := d.postWriteDiagnostics(context.Background(), edited, missingImportBefore, after,
+		postWriteDiagOpts{awaitFresh: true, structured: true}, baseline)
+	assertNewErrorsAre(t, r, "undefined: paths")
 }

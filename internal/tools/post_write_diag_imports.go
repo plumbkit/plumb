@@ -3,6 +3,7 @@ package tools
 import (
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -98,9 +99,15 @@ func isMajorVersionElem(elem string) bool {
 	return err == nil && n[0] != '+' && n[0] != '-'
 }
 
+// siblingHeadBytes bounds how much of each sibling file is read: imports sit at
+// the top, and an import block cut short only fails to parse, which skips it.
+const siblingHeadBytes = 64 << 10
+
 // siblingImportNames is the set of package names the other Go files in path's
-// directory import. Unreadable files are skipped: a missing name only keeps the
-// old label.
+// directory import. Only regular files are read (DirEntry.Type does not follow
+// symlinks, so a link out of the workspace, a FIFO or a device named *.go is
+// never opened), and only their first siblingHeadBytes. Unreadable files are
+// skipped: a missing name only keeps the old label.
 func siblingImportNames(path string) map[string]bool {
 	out := map[string]bool{}
 	dir := filepath.Dir(path)
@@ -110,14 +117,14 @@ func siblingImportNames(path string) map[string]bool {
 	}
 	for _, e := range entries {
 		n := e.Name()
-		if e.IsDir() || !strings.HasSuffix(n, ".go") || filepath.Join(dir, n) == path {
+		if !e.Type().IsRegular() || !strings.HasSuffix(n, ".go") || filepath.Join(dir, n) == path {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, n))
-		if err != nil {
+		head, ok := readHead(filepath.Join(dir, n), siblingHeadBytes)
+		if !ok {
 			continue
 		}
-		if names, ok := importedNames(string(b)); ok {
+		if names, ok := importedNames(head); ok {
 			for k := range names {
 				out[k] = true
 			}
@@ -143,4 +150,18 @@ func isStdPackageName(name string) bool {
 		return true
 	}
 	return false
+}
+
+// readHead returns at most limit bytes from the start of the file at path.
+func readHead(path string, limit int64) (string, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
 }
