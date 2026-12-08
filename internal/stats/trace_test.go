@@ -128,15 +128,17 @@ func TestDetect_RereadAcrossBroadAndRenamedWrites(t *testing.T) {
 		tc(5, 4, "read_file", `{"file_path":"/w/a.go"}`, true), // reread of #3: status changed nothing
 		tc(6, 5, "git", `{"subcommand":"checkout","args":["--","."]}`, true),
 		tc(7, 6, "read_file", `{"file_path":"/w/a.go"}`, true),
-		tc(8, 7, "rename_file", `{"from":"a.go","to":"b.go"}`, true),
-		tc(9, 8, "read_file", `{"file_path":"/w/a.go"}`, true),
-		tc(10, 9, "read_file", `{"file_path":"/w/c.go"}`, true),
-		tc(11, 10, "write_file", `{"file_path":"/w/x.go","content":"cut sh`, true), // capped input: no path known
-		tc(12, 11, "read_file", `{"file_path":"/w/c.go"}`, true),
+		tc(8, 6.5, "read_file", `{"file_path":"/w/d.go"}`, true),
+		tc(9, 7, "rename_file", `{"from":"a.go","to":"b.go"}`, true), // clears a.go, not d.go
+		tc(10, 8, "read_file", `{"file_path":"/w/a.go"}`, true),
+		tc(11, 8.5, "read_file", `{"file_path":"/w/d.go"}`, true), // reread of #8
+		tc(12, 9, "read_file", `{"file_path":"/w/c.go"}`, true),
+		tc(13, 10, "write_file", `{"file_path":"/w/x.go","content":"cut sh`, true), // capped input: no path known
+		tc(14, 11, "read_file", `{"file_path":"/w/c.go"}`, true),
 	}
 	got := findingsOf(DetectTraceFindings(calls, traceWrites), FindingReread)
-	if len(got) != 1 || got[0].Seq != 5 || got[0].Related != 3 {
-		t.Fatalf("rereads = %+v, want only #5 (of #3)", got)
+	if len(got) != 2 || got[0].Seq != 5 || got[0].Related != 3 || got[1].Seq != 11 || got[1].Related != 8 {
+		t.Fatalf("rereads = %+v, want #5 (of #3) and #11 (of #8)", got)
 	}
 }
 
