@@ -860,7 +860,7 @@ func TestValidate_ToolsProfile_InvalidRejected(t *testing.T) {
 }
 
 func TestValidate_ToolsProfile_ValuesAllowed(t *testing.T) {
-	for _, p := range []string{"", "auto", "lean", "full"} {
+	for _, p := range []string{"", "auto", "lean", "full", "all"} {
 		cfg := defaults
 		cfg.Tools.Profile = p
 		if err := validate(cfg); err != nil {
