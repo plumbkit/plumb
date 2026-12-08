@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
@@ -353,6 +354,9 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	// One id per call, minted before every hook so OnBeforeTool, the tool and
 	// OnAfterTool all see the same value — it links history rows to the stats row.
 	ctx = WithCallID(ctx, NewCallID())
+	// Where the call's time goes: code on its path times phases into this, and
+	// OnAfterTool records the totals (internal/callphase, PLAN-579).
+	ctx, _ = callphase.With(ctx)
 	// Progress is reported against the client's progressToken until this call
 	// returns; the deferred close runs before dispatchMessage writes the
 	// response, so no notification can follow it (progress.go).

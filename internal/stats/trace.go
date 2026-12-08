@@ -10,6 +10,7 @@ package stats
 import (
 	"cmp"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -39,6 +40,10 @@ type TraceCall struct {
 	// InputJSON is the call's arguments as recorded, for the detectors. It is
 	// not rendered: arguments can be long and can carry file content.
 	InputJSON string `json:"-"`
+	// Phases is where the call's time went, milliseconds by phase name
+	// (internal/callphase); empty for calls recorded before v25 or with nothing
+	// timed. Phases may overlap, so they need not sum to DurationMs.
+	Phases map[string]int64 `json:"phases,omitempty"`
 }
 
 // traceSummaryChars caps TraceCall.Summary.
@@ -122,9 +127,9 @@ func (d *DB) TraceCalls(sel TraceSelector) ([]TraceCall, error) {
 	}
 	args = append(args, limit)
 	rows, err := d.db.Query(`SELECT call_id, tool, logical_agent, workspace, called_at, duration_ms, input_bytes,
-		       output_bytes, success, error_kind, remediation_class, error_msg, input_json, output_text FROM (
+		       output_bytes, success, error_kind, remediation_class, error_msg, input_json, output_text, phases_json FROM (
 		SELECT id, call_id, tool, logical_agent, workspace, called_at, duration_ms, input_bytes, output_bytes,
-		       success, error_kind, remediation_class, error_msg, input_json, output_text
+		       success, error_kind, remediation_class, error_msg, input_json, output_text, phases_json
 		FROM tool_calls WHERE `+traceWhere+` ORDER BY called_at DESC, id DESC LIMIT ?
 	) ORDER BY called_at, id`, args...)
 	if err != nil {
@@ -173,17 +178,21 @@ func scanTraceCall(rows *sql.Rows) (TraceCall, error) {
 		c                       TraceCall
 		callID, agent, kind, rc sql.NullString
 		errMsg, output, input   sql.NullString
+		phases                  sql.NullString
 		calledM                 int64
 		success                 int
 	)
 	if err := rows.Scan(&callID, &c.Tool, &agent, &c.Workspace, &calledM, &c.DurationMs, &c.InputBytes,
-		&c.OutputBytes, &success, &kind, &rc, &errMsg, &input, &output); err != nil {
+		&c.OutputBytes, &success, &kind, &rc, &errMsg, &input, &output, &phases); err != nil {
 		return TraceCall{}, fmt.Errorf("stats: trace calls: %w", err)
 	}
 	c.CallID, c.LogicalAgent, c.InputJSON = callID.String, agent.String, input.String
 	c.ErrorKind, c.Remediation = kind.String, rc.String
 	c.CalledAt = time.UnixMilli(calledM)
 	c.Success = success != 0
+	if phases.String != "" {
+		_ = json.Unmarshal([]byte(phases.String), &c.Phases) // a malformed value just goes unshown
+	}
 	if c.Success {
 		c.Summary = firstLine(output.String, traceSummaryChars)
 	} else {
@@ -201,23 +210,34 @@ type TraceToolTotal struct {
 	OutputBytes int    `json:"output_bytes"`
 }
 
+// TracePhaseTotal is one tool's time in one phase across a trace.
+type TracePhaseTotal struct {
+	Tool    string `json:"tool"`
+	Phase   string `json:"phase"`
+	Calls   int    `json:"calls"` // calls of Tool that recorded this phase
+	TotalMs int64  `json:"total_ms"`
+}
+
 // TraceSummary totals a trace: what it cost, where the time went, and how many
 // of each finding it holds.
 type TraceSummary struct {
-	Calls        int                      `json:"calls"`
-	Failed       int                      `json:"failed"`
-	DurationMs   int64                    `json:"duration_ms"`
-	InputBytes   int                      `json:"input_bytes"`
-	OutputBytes  int                      `json:"output_bytes"`
-	ApproxTokens int                      `json:"approx_tokens"`
-	ByTool       []TraceToolTotal         `json:"by_tool"`
-	Findings     map[TraceFindingKind]int `json:"findings"`
+	Calls        int              `json:"calls"`
+	Failed       int              `json:"failed"`
+	DurationMs   int64            `json:"duration_ms"`
+	InputBytes   int              `json:"input_bytes"`
+	OutputBytes  int              `json:"output_bytes"`
+	ApproxTokens int              `json:"approx_tokens"`
+	ByTool       []TraceToolTotal `json:"by_tool"`
+	// ByPhase is time by tool and phase, most first: where slow calls of each
+	// tool spent their time.
+	ByPhase  []TracePhaseTotal        `json:"by_phase"`
+	Findings map[TraceFindingKind]int `json:"findings"`
 }
 
 // SummariseTrace totals calls and counts findings by kind. ByTool is sorted by
 // time spent, most first (then by name).
 func SummariseTrace(calls []TraceCall, findings []TraceFinding) TraceSummary {
-	s := TraceSummary{Calls: len(calls), ByTool: []TraceToolTotal{}, Findings: map[TraceFindingKind]int{}}
+	s := TraceSummary{Calls: len(calls), ByTool: []TraceToolTotal{}, ByPhase: phaseTotals(calls), Findings: map[TraceFindingKind]int{}}
 	byTool := map[string]*TraceToolTotal{}
 	for _, c := range calls {
 		t := byTool[c.Tool]
@@ -267,4 +287,31 @@ func firstLine(s string, limit int) string {
 		return line
 	}
 	return ""
+}
+
+// phaseTotals sums each tool's phases across calls, most time first (then by
+// tool and phase, so equal totals print in a stable order).
+func phaseTotals(calls []TraceCall) []TracePhaseTotal {
+	type key struct{ tool, phase string }
+	totals := map[key]*TracePhaseTotal{}
+	for _, c := range calls {
+		for phase, ms := range c.Phases {
+			k := key{c.Tool, phase}
+			t := totals[k]
+			if t == nil {
+				t = &TracePhaseTotal{Tool: c.Tool, Phase: phase}
+				totals[k] = t
+			}
+			t.Calls++
+			t.TotalMs += ms
+		}
+	}
+	out := make([]TracePhaseTotal, 0, len(totals))
+	for _, t := range totals {
+		out = append(out, *t)
+	}
+	slices.SortFunc(out, func(a, b TracePhaseTotal) int {
+		return cmp.Or(cmp.Compare(b.TotalMs, a.TotalMs), cmp.Compare(a.Tool, b.Tool), cmp.Compare(a.Phase, b.Phase))
+	})
+	return out
 }

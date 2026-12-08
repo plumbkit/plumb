@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/cache"
+	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
@@ -550,6 +551,7 @@ func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
 	if d.writes(ctx).Wrote(path) {
 		return false
 	}
+	defer callphase.Begin(ctx, callphase.DirtyCheck)()
 	return pathIsDirty(ctx, path)
 }
 
@@ -563,6 +565,7 @@ func dirtyBlocksMove(ctx context.Context, d WriteDeps, path string) bool {
 	if d.writes(ctx).Wrote(path) {
 		return false
 	}
+	defer callphase.Begin(ctx, callphase.DirtyCheck)()
 	return pathIsDirtyIgnoringUntracked(ctx, path)
 }
 
@@ -580,6 +583,7 @@ func notifyLSP(ctx context.Context, client lsp.Client, path string, changeType p
 	if client == nil {
 		return nil
 	}
+	defer callphase.Begin(ctx, callphase.LSPNotify)()
 	return client.DidChangeWatchedFiles(ctx, protocol.DidChangeWatchedFilesParams{
 		Changes: []protocol.FileEvent{{
 			URI:  protocol.FileURI(path),

@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,6 +54,11 @@ type Call struct {
 	// CallID is the tools/call id; joins history.changes.call_id; '' predates linking.
 	CallID string
 
+	// Phases is where the call's time went, in milliseconds by phase name
+	// (internal/callphase); nil when nothing was timed. Phases may overlap, so
+	// they need not sum to DurationMs.
+	Phases map[string]int64
+
 	// Failure classification, mirroring the `_meta` envelope the same call put on
 	// the wire. Both are stamped from ONE classification made at the MCP dispatch
 	// boundary, so the recorded row and the client's copy can never disagree.
@@ -85,8 +91,8 @@ func capString(s string) string {
 
 // insertCallSQL inserts one tool_calls row. Shared by Record and RecordBatch.
 const insertCallSQL = `INSERT INTO tool_calls
-	 (session_id, session_name, workspace, tool, called_at, duration_ms, input_bytes, output_bytes, success, error_msg, input_json, output_text, client_name, client_version, tokens_saved, savings_model_version, capability_tokens, efficiency_tokens, purpose, error_kind, error_retryable, remediation_class, logical_agent, call_id, namespace)
-	 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	 (session_id, session_name, workspace, tool, called_at, duration_ms, input_bytes, output_bytes, success, error_msg, input_json, output_text, client_name, client_version, tokens_saved, savings_model_version, capability_tokens, efficiency_tokens, purpose, error_kind, error_retryable, remediation_class, logical_agent, call_id, namespace, phases_json)
+	 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // validateCall reports the required-field error for c, or nil when storable.
 // These three are the row's identity: without them it cannot be attributed to a
@@ -191,7 +197,21 @@ func callArgs(c Call) []any {
 		c.LogicalAgent,
 		c.CallID,
 		c.Namespace,
+		phasesJSON(c.Phases),
 	}
+}
+
+// phasesJSON encodes a call's phase timings; ” when there are none.
+// encoding/json writes map keys sorted, so equal timings store equal text.
+func phasesJSON(p map[string]int64) string {
+	if len(p) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // Record inserts a call. Stats are best-effort, but the caller gets the

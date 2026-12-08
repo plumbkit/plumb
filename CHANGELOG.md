@@ -35,6 +35,14 @@
 
 ### Added
 
+- **A slow call says where its time went.** The daemon now times the phases of
+  a call that can be slow: `edit_file`'s wait for the file's write lock and
+  its rendering, and for writes generally the git dirty-check, the language
+  server's diagnostics before and after the write, the change notification,
+  the undo snapshot and the quality report, plus a foreground git child. It records them with the call (stats schema v25, a
+  `phases_json` column), and `plumb trace` prints time by tool and phase, with
+  each call's phases in `--json`.
+
 - **`plumb trace` shows one session's calls and what they cost.** The stats
   database held every call, but an agent could see its own only through raw
   sqlite. `plumb trace` lists a session's calls in order, with duration, bytes,
@@ -56,6 +64,13 @@
   tool call.
 
 ### Fixed
+
+- **Two processes upgrading the stats database at once no longer cost the daemon
+  its stats.** Adding a column is a check then an `ALTER`, and the daemon and
+  `plumb stats health` could both see the column missing; the loser's
+  "duplicate column name" failed its open, and a daemon that lost dropped every
+  call's statistics until it restarted. A failed `ALTER` now re-checks the
+  column, as `collab.db` already did.
 
 - **`topology_impact` `path_to` no longer loses its answer on a wide service.**
   With defaulted roots (every `main` plus up to 50 route handlers), the header

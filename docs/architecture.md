@@ -32,7 +32,7 @@ knows nothing about tools or the CLI; tools know nothing about the TUI.
 | `internal/quality` | Offline post-write code analysers against changed files; findings appended to write responses. `registry.go` is the closed set of names `[quality] analysers` accepts and which of them have adapters; `golangcilint` and `ruff` are the two that do |
 | `internal/cache` | Sharded TTL cache + LSP invalidator |
 | `internal/session` | Per-connection session registry with client identity tracking |
-| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 16); also holds the `episodic_memories` table for idle-session summaries |
+| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 25); also holds the `episodic_memories` table for idle-session summaries |
 | `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`) |
 | `internal/topology` | SQLite/FTS5 semantic graph; background indexer; Go AST + pure-Go tree-sitter (gotreesitter — most languages incl. TypeScript/TSX/JSX) + canonical-grammar WASM via wazero for Swift (`extractors/{golang,treesitter,wasmts}`); search + BFS explore/impact/affected/routes |
 | `internal/render` | Shared, pure CLI/TUI presentation helpers (leaf-level: stdlib + rendering libs only) |
@@ -534,7 +534,7 @@ conversation, so global state lives in one file keyed by `workspace` and
 
 | Database | Scope | Location (Linux / macOS) | Tables | Lifecycle |
 |---|---|---|---|---|
-| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 21) |
+| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 25) |
 | `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1) |
 | `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
 | `memory.db` | **Per project** | `<workspace>/.plumb/` | `memory_files`, `memory_records`, `memory_fts` | Rebuildable index over the markdown memories |
@@ -582,7 +582,7 @@ CREATE TABLE tool_calls (
     session_name TEXT    NOT NULL DEFAULT '',  -- session.Info.Name
     workspace    TEXT    NOT NULL DEFAULT '',  -- absolute project root
     tool         TEXT    NOT NULL,              -- e.g. "workspace_symbols"
-    called_at    INTEGER NOT NULL,              -- Unix milliseconds
+    called_at    INTEGER NOT NULL,              -- Unix milliseconds, stamped when the call FINISHED
     duration_ms  INTEGER NOT NULL DEFAULT 0,    -- wall-clock execution time
     input_bytes  INTEGER NOT NULL DEFAULT 0,    -- raw JSON arg length
     output_bytes INTEGER NOT NULL DEFAULT 0,    -- text response length
@@ -601,7 +601,9 @@ CREATE TABLE tool_calls (
     error_retryable       INTEGER NOT NULL DEFAULT 0,
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
-    call_id               TEXT    NOT NULL DEFAULT ''
+    call_id               TEXT    NOT NULL DEFAULT '',
+    namespace             TEXT    NOT NULL DEFAULT '', -- PLAN-520; '' is the default namespace
+    phases_json           TEXT    NOT NULL DEFAULT ''  -- v25: {"phase": ms} from internal/callphase; '' when nothing was timed
 );
 CREATE INDEX idx_tc_tool      ON tool_calls(tool);
 CREATE INDEX idx_tc_called_at ON tool_calls(called_at);
@@ -656,12 +658,14 @@ workspace, session, timing, and I/O sizes. The workspace and session fields are
 required row attributes because the single stats database contains all projects
 served by the single daemon.
 
-Schema versioning is driven by `PRAGMA user_version` (currently 21). `stats.Open()`
+Schema versioning is driven by `PRAGMA user_version` (currently 25). `stats.Open()`
 (the daemon — the single writer) applies forward migrations (`ALTER TABLE ADD
 COLUMN`) when the on-disk version is older, then stamps the current version, so
 existing history is preserved across upgrades. `OpenReadOnly()` (TUI, `plumb
 stats`) does not migrate; it reports a schema-upgrade-required notice until the
-daemon migrates the file.
+daemon migrates the file. Two openers can race an `ADD COLUMN` step (the daemon
+and `plumb stats health`); the loser re-checks the column after its `ALTER`
+fails, so a step another process finished is not an error.
 
 ### Topology database (`topology.db`)
 

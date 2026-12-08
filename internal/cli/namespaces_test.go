@@ -430,7 +430,7 @@ func TestOnAfterTool_RenewsTheNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock.advance(30 * time.Minute)
-	s.onAfterTool("read_file", nil, "", "", 0, false, nil, "", "")
+	s.onAfterTool("read_file", nil, "", "", 0, false, nil, "", "", nil)
 	got, _ := ss.NamespaceByID(ns.ID)
 	if want := clock.now().Add(time.Hour); !got.ExpiresAt.Equal(want) {
 		t.Fatalf("expiry after a call = %v, want %v", got.ExpiresAt, want)

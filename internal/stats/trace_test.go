@@ -2,6 +2,7 @@ package stats
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,6 +203,28 @@ func TestSummariseTrace(t *testing.T) {
 	}
 }
 
+// Phases total by tool and phase, most time first.
+func TestSummariseTrace_TimeByPhase(t *testing.T) {
+	calls := []TraceCall{
+		{Tool: "edit_file", Phases: map[string]int64{"diag_wait": 300, "lock_wait": 2}},
+		{Tool: "edit_file", Phases: map[string]int64{"diag_wait": 290}},
+		{Tool: "git", Phases: map[string]int64{"git": 40}},
+		{Tool: "read_file"},
+	}
+	got := SummariseTrace(calls, nil).ByPhase
+	want := []TracePhaseTotal{
+		{Tool: "edit_file", Phase: "diag_wait", Calls: 2, TotalMs: 590},
+		{Tool: "git", Phase: "git", Calls: 1, TotalMs: 40},
+		{Tool: "edit_file", Phase: "lock_wait", Calls: 1, TotalMs: 2},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("by phase = %+v, want %+v", got, want)
+	}
+	if SummariseTrace(nil, nil).ByPhase == nil {
+		t.Error("by_phase must be an empty list, not null, for a trace with no phases")
+	}
+}
+
 func TestTraceCalls_SessionLookupOrderLimitAndAgent(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	db, err := Open()
@@ -215,6 +238,9 @@ func TestTraceCalls_SessionLookupOrderLimitAndAgent(t *testing.T) {
 		c := Call{
 			SessionID: session, SessionName: name, Workspace: ws, Tool: tool, LogicalAgent: agent,
 			CalledAt: base.Add(at), Success: true, OutputText: out, InputJSON: `{}`,
+		}
+		if tool == "edit_file" {
+			c.Phases = map[string]int64{"diag_wait": 290}
 		}
 		if strings.HasPrefix(session, "nsnsnsns") {
 			c.Namespace = "eval"
@@ -261,7 +287,7 @@ func TestTraceCalls_SessionLookupOrderLimitAndAgent(t *testing.T) {
 		t.Errorf("since = %+v, want only run_task (the calls before it are older)", recent)
 	}
 	agent, _ := db.TraceCalls(TraceSelector{SessionID: "aaaaaaaa-1111", Agent: "agent-b"})
-	if len(agent) != 1 || agent[0].Tool != "edit_file" {
-		t.Errorf("agent filter = %+v, want only agent-b's edit_file", agent)
+	if len(agent) != 1 || agent[0].Tool != "edit_file" || agent[0].Phases["diag_wait"] != 290 {
+		t.Errorf("agent filter = %+v, want only agent-b's edit_file, with its phases read back", agent)
 	}
 }

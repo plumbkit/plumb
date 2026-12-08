@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/callphase"
 )
 
 // git_childrun.go holds gitChildRun, one git child from start to reported
@@ -51,6 +53,7 @@ func (r *gitChildRun) mutating() bool { return r.tier == tierWrite || r.tier == 
 // visible parameter (it is always the tool's own classified argv), and is
 // stored on r for the failure report.
 func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
+	defer callphase.Begin(r.ctx, callphase.GitChild)()
 	r.argv = argv
 	cmd := exec.CommandContext(r.execCtx, "git", argv...)
 	cmd.Dir = r.repoRoot

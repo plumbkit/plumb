@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
     call_id               TEXT    NOT NULL DEFAULT '',
-    namespace             TEXT    NOT NULL DEFAULT ''
+    namespace             TEXT    NOT NULL DEFAULT '',
+    phases_json           TEXT    NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tc_tool      ON tool_calls(tool);
 CREATE INDEX IF NOT EXISTS idx_tc_called_at ON tool_calls(called_at);
@@ -171,6 +172,9 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// migrating, so the table exists either way: this step records the version
 	// it arrived in, as v18's does, and no test can tell it from a no-op.
 	{from: 23, to: 24, sql: subsystemUsesDDL},
+	// v25 records where a call's time went (PLAN-579 §2b): a JSON object of
+	// phase name to milliseconds, '' when nothing was timed.
+	{from: 24, to: 25, addColumn: "phases_json", sql: `ALTER TABLE tool_calls ADD COLUMN phases_json TEXT NOT NULL DEFAULT ''`},
 }
 
 // ErrReadOnlySchemaUpgradeRequired marks a stats database that is too old for
@@ -197,6 +201,17 @@ func migrate(db *sql.DB, currentVersion int) error {
 			}
 		}
 		if _, err := db.Exec(m.sql); err != nil {
+			// SQLite has no ADD COLUMN IF NOT EXISTS, so the check above and this
+			// ALTER are two steps another process opening the same stats.db (the
+			// daemon and `plumb stats health`) can slip between: the loser gets
+			// "duplicate column name" for work that is in fact done, and without
+			// this its Open fails and the daemon drops stats for its whole life.
+			// Re-check rather than matching the driver's text, as collab does.
+			if m.addColumn != "" {
+				if done, cErr := columnStepDone(db, m); cErr == nil && done {
+					continue
+				}
+			}
 			return fmt.Errorf("stats: migration v%d→v%d: %w", m.from, m.to, err)
 		}
 	}
@@ -293,7 +308,8 @@ func DBPathFor() string {
 //	22 — tool_calls.namespace (PLAN-520)
 //	23 — episodic_memories.namespace (PLAN-520)
 //	24 — added subsystem_uses table (PLAN-580)
-const SchemaVersion = 24
+//	25 — added phases_json column (per-call phase timing, PLAN-579)
+const SchemaVersion = 25
 
 // Open opens (or creates) the stats database at the conventional global path.
 func Open() (*DB, error) {
