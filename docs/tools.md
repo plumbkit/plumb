@@ -504,11 +504,11 @@ redirect to, and the result carries a notice pointing at `workspace_symbols`.
 
 ### `get_definition`
 Source location where a symbol is defined. **Inputs:** `uri` (required), and
-either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default; `[tools] profile = "all"` lists it, and a call by name runs it either way.
+either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `explain_symbol`
 Hover documentation and type information for a symbol. **Inputs:** `uri`
-(required), and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default; `[tools] profile = "all"` lists it, and a call by name runs it either way.
+(required), and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `file_outline`
 A token-cheap skeleton of a file: every function, type, method, class, and
@@ -535,11 +535,11 @@ All usages of a symbol across the workspace, each with its source line.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), and
-either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default; `[tools] profile = "all"` lists it, and a call by name runs it either way.
+either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `type_hierarchy`
 Supertypes and subtypes of a class or interface. **Inputs:** `uri` (required),
-and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default; `[tools] profile = "all"` lists it, and a call by name runs it either way.
+and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `lsp_query`
 One listed schema for the four default-hidden navigation tools (PLAN-582).

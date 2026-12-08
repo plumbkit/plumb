@@ -11,8 +11,9 @@
   only by one review's probe, while `read_symbol` and `find_references` answered
   the same questions; their schemas cost every session context for nothing.
   The tools stay registered and a call by name still runs them. A client that
-  reads its tools only from `tools/list` (Claude Code, Kimi Code) needs
-  `[tools] profile = "all"`, globally or per client, to reach them.
+  reads its tools only from `tools/list` (Claude Code, Kimi Code) reaches them
+  through `lsp_query`, or lists them with `[tools] profile = "all"`, globally
+  or per client.
   `get_definition` also leaves the lean and always-loaded sets, so
   `plumb setup --lean` allowlists drop it, and `session_start` now points at
   `read_symbol` / `find_references` and reports how many tools the `full`
@@ -58,11 +59,12 @@
   definition | hover | calls | types}` is listed under the default profile and
   hands its other arguments unchanged to the same registered tool a call by
   name reaches, so the answers are identical. Its name, description and schema
-  take 1,022 bytes against 3,094 for the four. To keep the full catalogue under
-  its 82,000-byte budget, the `include_doc_comment` description that
-  `insert_before_symbol`, `replace_symbol_body` and `safe_delete_symbol`
-  repeated, each describing all three, now states only its own tool's
-  behaviour.
+  take about a third of the four's bytes. To keep the full catalogue under its
+  82,000-byte budget, the four lost a few redundant clauses, and the
+  `include_doc_comment` description that `insert_before_symbol`,
+  `replace_symbol_body` and `safe_delete_symbol` repeated, each describing all
+  three, now states only its own tool's behaviour. An empty or null
+  `direction` counts as absent, as it does for the tools themselves.
 - **A slow call says where its time went.** The daemon now times the phases of
   a call that can be slow: `edit_file`'s wait for the file's write lock and
   its rendering, and for writes generally the git dirty-check, the language

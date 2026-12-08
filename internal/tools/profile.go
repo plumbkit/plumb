@@ -55,10 +55,11 @@ var LeanTools = map[string]bool{
 }
 
 // DefaultHiddenTools are left out of tools/list under every profile but "all"
-// (PLAN-581). They stay registered and a tools/call by name still runs them,
-// but a client that builds its tool set only from tools/list (Claude Code,
-// Kimi Code: clientcaps SchemaDiscoveryOnly) cannot reach them until
-// [tools] profile = "all" advertises them again.
+// (PLAN-581). They stay registered, a tools/call by name still runs them, and
+// lsp_query (PLAN-582), which is listed, routes to all four, so a client that
+// builds its tool set only from tools/list (Claude Code, Kimi Code: clientcaps
+// SchemaDiscoveryOnly) still reaches them; [tools] profile = "all" lists them
+// by name again.
 //
 // Why these four: across 144 working sessions from 2026-11-01 to 2026-12-08,
 // get_definition had no calls at all and the other three were called only by

@@ -37,7 +37,7 @@ var outcomeReadTools = []string{
 	"read_file", "read_multiple_files", "read_symbol", "search_in_files",
 	"find_files", "file_outline", "workspace_search", "topology_search",
 	"context_for_task", "find_references", "get_definition", "explain_symbol",
-	"topology_explore",
+	"lsp_query", "topology_explore",
 }
 
 // outcomeEditTools are the edit-type calls: every tool that changes source

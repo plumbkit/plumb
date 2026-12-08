@@ -47,7 +47,7 @@ LSP gives exact, type-aware answers:
 - **`workspace_symbols`** — workspace-wide name search.
 - **`find_references`** — all call sites with source lines.
 
-`get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` exist but are not advertised by default (`[tools] profile = "all"` lists them).
+`get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are not advertised by default: reach them through `lsp_query` (`op`: `definition`, `hover`, `calls` or `types`), or list them with `[tools] profile = "all"`.
 
 Drop down when what you are after is not a symbol at all — a literal string, a config key, a log message — or when the answer has to be exhaustive.
 

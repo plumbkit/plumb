@@ -1247,8 +1247,9 @@ they were almost never called — `get_definition` not once — while
 answered the same questions, so their schemas were context every session paid
 for and did not use. They stay registered: a `tools/call` by name still runs
 them. A client that builds its tool set only from `tools/list` (Claude Code,
-Kimi Code) cannot reach them until you set `profile = "all"`, globally or for
-that client in `client_profiles`. A project config may widen the profile but
+Kimi Code) reaches them through `lsp_query`, which is listed, or lists them
+when you set `profile = "all"`, globally or for that client in
+`client_profiles`. A project config may widen the profile but
 never narrow it: it may set `all` over anything, and `full` over `auto` or
 `lean`, but not `full` over a global `all`.
 

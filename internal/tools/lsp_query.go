@@ -106,6 +106,9 @@ func (t *LSPQuery) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	if target == nil {
 		return "", fmt.Errorf("lsp_query: op %q has no tool registered on this connection", op)
 	}
+	if absentLSPQueryDirection(args["direction"]) {
+		delete(args, "direction")
+	}
 	if err := checkLSPQueryDirection(op, args["direction"], directions); err != nil {
 		return "", badArgument(err)
 	}
@@ -142,10 +145,19 @@ func (t *LSPQuery) route(op string) (target LSPQueryTarget, directions []string,
 	}
 }
 
+// absentLSPQueryDirection reports a direction the targets treat as not given:
+// missing, null or "". Execute drops it, so definition and hover do not refuse
+// it and calls and types fall back to both, as they do when called by name.
+func absentLSPQueryDirection(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s == "" || s == "null" || s == `""`
+}
+
 // checkLSPQueryDirection refuses a direction the op's tool would not accept.
 // The schema's enum is the union over all ops, so "supertypes" with op:"calls"
-// passes the schema; refusing here names the valid set instead of letting the
-// target tool reject a value the caller cannot see the reason for.
+// passes the schema, and the targets do not check it themselves:
+// type_hierarchy given "incoming" answers with no sections, which reads as an
+// empty result. Refusing here names the valid set instead.
 func checkLSPQueryDirection(op string, raw json.RawMessage, valid []string) error {
 	if raw == nil {
 		return nil

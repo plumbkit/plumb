@@ -45,6 +45,10 @@ func TestLSPQuery_RoutesEachOpWithArgumentsUnchanged(t *testing.T) {
 		{"hover", `{"op":"hover","uri":"a.go","line":3,"character":7}`, map[string]any{"uri": "a.go", "line": float64(3), "character": float64(7)}},
 		{"calls", `{"op":"calls","uri":"a.go","symbol_name":"Foo","direction":"incoming"}`, map[string]any{"uri": "a.go", "symbol_name": "Foo", "direction": "incoming"}},
 		{"types", `{"op":"types","uri":"a.go","symbol_name":"T","direction":"subtypes"}`, map[string]any{"uri": "a.go", "symbol_name": "T", "direction": "subtypes"}},
+		// An empty or null direction is what the tools themselves treat as not
+		// given: it is dropped, not refused, and not forwarded.
+		{"definition", `{"op":"definition","uri":"a.go","symbol_name":"Foo","direction":""}`, map[string]any{"uri": "a.go", "symbol_name": "Foo"}},
+		{"calls", `{"op":"calls","uri":"a.go","symbol_name":"Foo","direction":null}`, map[string]any{"uri": "a.go", "symbol_name": "Foo"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.op, func(t *testing.T) {
