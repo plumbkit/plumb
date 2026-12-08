@@ -4,6 +4,20 @@
 
 ### Changed
 
+- **Four rarely used navigation tools are no longer listed by default.**
+  `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
+  left out of `tools/list` under every profile except a new one, `all`. Across
+  144 working sessions `get_definition` was never called and the other three
+  only by one review's probe, while `read_symbol` and `find_references` answered
+  the same questions; their schemas cost every session context for nothing.
+  The tools stay registered and a call by name still runs them. A client that
+  reads its tools only from `tools/list` (Claude Code, Kimi Code) needs
+  `[tools] profile = "all"`, globally or per client, to reach them.
+  `get_definition` also leaves the lean and always-loaded sets, so
+  `plumb setup --lean` allowlists drop it, and `session_start` now points at
+  `read_symbol` / `find_references` and reports how many tools the `full`
+  profile leaves out. A project config may set `all`, but may not set `full`
+  over a global `all`: a project can widen the listed tools, never narrow them.
 - **Most tool failures now say what kind of failure they are.** Over 40% of
   failures in November 2026 reached the agent, and `plumb stats --failures`,
   with no `kind` at all. The commonest now carry one: `edit_file` and

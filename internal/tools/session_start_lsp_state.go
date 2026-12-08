@@ -82,7 +82,7 @@ func (t *SessionStart) writeLSPNotStarted(sb *strings.Builder, ws string) bool {
 		return false
 	}
 	fmt.Fprintf(sb, "The %s language server for this workspace has not started yet — the first call that needs it "+
-		"starts it (`workspace_symbols`, `get_definition`, `find_references`, `diagnostics`). "+
+		"starts it (`workspace_symbols`, `find_references`, `diagnostics`). "+
 		"`context_for_task` and `file_outline` answer now.\n\n", labelForLSPKey(lang))
 	return true
 }

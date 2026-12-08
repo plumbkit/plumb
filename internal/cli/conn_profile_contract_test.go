@@ -6,7 +6,8 @@ package cli
 // (profile, reason) pair, every bootstrap tool must stay visible regardless of
 // profile, and the visible set must be exactly LeanTools ∪ BootstrapTools under
 // lean (today == LeanTools, since bootstrap ⊆ lean — see TestBootstrapToolsAreLean
-// in internal/tools/profile_test.go) or admit everything under full.
+// in internal/tools/profile_test.go) or admit everything but the
+// default-hidden tools under full (conn_hidden_tools_test.go covers those).
 //
 // This file only asserts behaviour already proven correct by conn_profile_test.go
 // (TestResolveToolProfile, TestAutoProfileFor, TestToolVisible_*) — it is a
@@ -24,7 +25,7 @@ import (
 // that are NOT in tools.LeanTools. Checking these stay hidden under lean (and
 // visible under full) is what proves the admitted set is exactly LeanTools —
 // not merely a superset of it.
-var nonLeanSample = []string{"copy_file", "find_files", "file_diff", "call_hierarchy", "workspace_search"}
+var nonLeanSample = []string{"copy_file", "find_files", "file_diff", "read_multiple_files", "workspace_search"}
 
 func init() {
 	// Guard the fixture: if one of these is ever promoted into LeanTools, the
@@ -53,7 +54,8 @@ func assertLeanExact(t *testing.T, s *connSession) {
 }
 
 // assertFullAdmitsEverything asserts s admits both the lean set and the
-// non-lean sample — the full profile hides nothing.
+// non-lean sample — full hides only the default-hidden tools, none of which
+// are in either.
 func assertFullAdmitsEverything(t *testing.T, s *connSession) {
 	t.Helper()
 	for name := range tools.LeanTools {

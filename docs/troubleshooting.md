@@ -254,7 +254,7 @@ have reviewed.
 
 Configuration alone does not provide compiler flags. If doctor reports warming or
 unproven semantics, build the selected scheme once in Xcode; Plumb will not do so
-automatically. `session_start`, `workspace_symbols`, `get_definition`, and
+automatically. `session_start`, `workspace_symbols`, `get_definition` (listed under `[tools] profile = "all"`), and
 `find_references` repeat lifecycle-aware guidance when applicable.
 
 ## `topology_status` shows `FAILING`, or answers carry `⚠ STALE INDEX`

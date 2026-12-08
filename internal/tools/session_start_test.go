@@ -252,7 +252,7 @@ func TestSessionStart_RecommendedFirstStep(t *testing.T) {
 		if strings.Contains(out, "No language server is attached") {
 			t.Errorf("claims no language server is attached while one is serving html\n%s", out)
 		}
-		for _, want := range []string{"html", "get_definition", "find_references"} {
+		for _, want := range []string{"html", "find_references", "diagnostics"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("want %q in the recommended step\n%s", want, out)
 			}

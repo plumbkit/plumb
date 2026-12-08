@@ -196,7 +196,7 @@ func (c callerNote) censusText() string {
 		}
 		rest := ""
 		if c.Indexed > c.Resolved {
-			rest = "; call_hierarchy lists the rest"
+			rest = "; find_references lists the rest"
 		}
 		return fmt.Sprintf("callers of %s: complete (every recorded call of %s resolves): %s%s", c.Selector, c.Name, here, rest)
 	}

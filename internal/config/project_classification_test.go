@@ -198,6 +198,10 @@ func TestOneWayToolsProfile_ProjectMayOnlyWiden(t *testing.T) {
 		{"project may widen to full", "auto", "full", "full"},
 		{"project cannot launder lean through auto", "full", "auto", "full"},
 		{"unset project value keeps global", "lean", "lean", "lean"},
+		{"project may widen full to all", "full", "all", "all"},
+		{"project may widen lean to all", "lean", "all", "all"},
+		{"project cannot narrow all to full", "all", "full", "all"},
+		{"project cannot narrow all to lean", "all", "lean", "all"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

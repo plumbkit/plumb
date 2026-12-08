@@ -172,7 +172,7 @@ func (t *daemonInfo) WithConfigStatus(fn func() ConfigStatus) *daemonInfo {
 }
 
 // WithToolProfile wires an accessor returning the connection's resolved tool
-// profile ("lean"/"full"), the number of tools hidden from tools/list under
+// profile ("lean"/"full"/"all"), the number of tools hidden from tools/list under
 // it, and the stable kebab-case resolution reason (see resolveToolProfile).
 // Nil-safe: when unset, daemon_info omits the tool profile line entirely.
 // Returns the receiver for chaining.
@@ -376,12 +376,12 @@ func (t *daemonInfo) configStatusRows() string {
 	)
 }
 
-// profileRow renders the tool-profile row, including how many tools the lean
-// profile hides.
+// profileRow renders the tool-profile row, including how many tools the
+// profile leaves out of tools/list.
 func (t *daemonInfo) profileRow() string {
 	profile, hidden, reason := t.toolProfile()
 	out := fmt.Sprintf("\nTool profile: %s (reason: %s)", profile, reason)
-	if profile == "lean" {
+	if hidden > 0 {
 		out += fmt.Sprintf(", %d tools hidden", hidden)
 	}
 	return out

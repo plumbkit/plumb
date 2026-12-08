@@ -79,7 +79,7 @@ func TestGenericGuidance_RestoresTheRoutingTheDRYPassRemoved(t *testing.T) {
 	// is the client that exercises the full ladder this test is about.
 	out := genericGuidance("cursor", "full", true)
 	for _, want := range []string{
-		"workspace_search", "search_in_files", "get_definition", "find_references",
+		"workspace_search", "search_in_files", "read_symbol", "find_references",
 		"topology_affected", "read_file", "edit_file", "expected_mtime",
 		"rename_symbol", "diagnostics", "run_task",
 	} {
@@ -131,7 +131,7 @@ func TestGenericGuidance_TopologyOffDropsTheMap(t *testing.T) {
 	}
 	// The non-index routing must survive the topology-off branch — that is the
 	// half the DRY pass removed, and it does not depend on the index.
-	for _, want := range []string{"workspace_search", "get_definition", "expected_mtime", "run_task"} {
+	for _, want := range []string{"workspace_search", "read_symbol", "expected_mtime", "run_task"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("topology-off block dropped %q:\n%s", want, out)
 		}
@@ -183,13 +183,13 @@ func TestGenericGuidance_AllowlistClientNamesLeanToolsOnly(t *testing.T) {
 // to be told where to start.
 func TestGenericGuidance_AllowlistClientStillGetsRouting(t *testing.T) {
 	withMap := genericGuidance("codex", "full", true)
-	for _, want := range []string{"topology_search", "topology_affected", "get_definition", "find_references"} {
+	for _, want := range []string{"topology_search", "topology_affected", "read_symbol", "find_references"} {
 		if !strings.Contains(withMap, want) {
 			t.Errorf("topology-on guidance dropped %q:\n%s", want, withMap)
 		}
 	}
 	noMap := genericGuidance("codex", "full", false)
-	for _, want := range []string{"workspace_symbols", "get_definition", "expected_mtime", "run_task"} {
+	for _, want := range []string{"workspace_symbols", "read_symbol", "expected_mtime", "run_task"} {
 		if !strings.Contains(noMap, want) {
 			t.Errorf("topology-off guidance dropped %q:\n%s", want, noMap)
 		}

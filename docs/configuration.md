@@ -1154,7 +1154,7 @@ excluded so an authoritative empty answer is never supplanted.
 Governs which tools are *advertised* in `tools/list` — a hidden tool stays
 callable by name via `tools/call` (hidden ≠ unregistered); this only trims the
 advertised set so a client with its own native filesystem tools isn't billed for
-the non-lean remainder (39 tools today). Project-overridable.
+the non-lean remainder (40 tools today). Project-overridable.
 
 A *schema-discovery-only* client cannot use this knob at all — it can only
 invoke what `tools/list` advertised, so hiding a tool removes the capability
@@ -1236,8 +1236,21 @@ advertised regardless of the resolved profile.
 
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|
-| `profile` | string | `"auto"` | `PLUMB_TOOLS_PROFILE` | `auto` (capability-gated — lean only for a client with a verified deferred-discovery capability, full otherwise; see above) \| `lean` (non-bootstrap commodity tools hidden) \| `full` (every tool advertised). |
-| `client_profiles` | map | `{}` | — | Per-client override, keyed by a case-insensitive `clientInfo.name` prefix (e.g. `"claude-code"`); each value is `auto`\|`lean`\|`full`. An empty or absent entry falls through to `profile`. |
+| `profile` | string | `"auto"` | `PLUMB_TOOLS_PROFILE` | `auto` (capability-gated — lean only for a client with a verified deferred-discovery capability, full otherwise; see above) \| `lean` (non-bootstrap commodity tools hidden) \| `full` (every tool but the four hidden by default, below) \| `all` (every tool advertised). |
+| `client_profiles` | map | `{}` | — | Per-client override, keyed by a case-insensitive `clientInfo.name` prefix (e.g. `"claude-code"`); each value is `auto`\|`lean`\|`full`\|`all`. An empty or absent entry falls through to `profile`. |
+
+**Tools hidden by default.** `get_definition`, `explain_symbol`,
+`call_hierarchy` and `type_hierarchy` are left out of `tools/list` under every
+profile but `all` (`tools.DefaultHiddenTools`). Across 144 working sessions
+they were almost never called — `get_definition` not once — while
+`read_symbol` (a symbol's body by name) and `find_references` (every call site)
+answered the same questions, so their schemas were context every session paid
+for and did not use. They stay registered: a `tools/call` by name still runs
+them. A client that builds its tool set only from `tools/list` (Claude Code,
+Kimi Code) cannot reach them until you set `profile = "all"`, globally or for
+that client in `client_profiles`. A project config may widen the profile but
+never narrow it: it may set `all` over anything, and `full` over `auto` or
+`lean`, but not `full` over a global `all`.
 
 **The lean set and the mutation-lane rule.** The lean set
 (`internal/tools/profile.go` `LeanTools`, the single source of truth) keeps
@@ -1251,7 +1264,7 @@ too because the edit lane needs their mtime/sha headers. `run_task` is lean for
 the same reason: its only "native equivalent" is a raw shell `go test`/
 `zig build`, so hiding it just routes a recognised CLI client to the shell-build
 anti-pattern the profile exists to avoid. Under the lean profile `session_start`
-prints a one-line note with the hidden count and how to restore `full`.
+prints a one-line note with the hidden count and how to list every tool (`all`).
 
 **Mid-session profile changes.** The server advertises the `tools.listChanged`
 capability and emits a `notifications/tools/list_changed` whenever a config
@@ -1270,7 +1283,7 @@ advertising them with `_meta["anthropic/alwaysLoad"] = true` in `tools/list`
 (`MetaAlwaysLoadKey`, `internal/mcp/server.go`; emitted in `handleToolsList`
 when `Server.AlwaysLoad` accepts the name, wired in `conn_register.go` to
 `tools.IsPinned`). The pinned set is `tools.PinnedTools` — an explicit,
-curated 20-tool list (`internal/tools/profile.go`), independent of the
+curated 19-tool list (`internal/tools/profile.go`), independent of the
 `[tools]` profile's lean/bootstrap/mailbox sets. It answers a different
 question than those sets: not "what does a lean client keep advertised" but
 "what must never be deferred behind a `ToolSearch` round-trip", which is why

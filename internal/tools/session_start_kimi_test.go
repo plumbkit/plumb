@@ -88,7 +88,7 @@ func TestKimiCodeGuidance_NamesTheToolsItSteersTo(t *testing.T) {
 	citedTools := []string{
 		"read_file", "edit_file", "write_file", "undo_edit", "transaction_apply",
 		"topology_affected", "topology_search", "file_outline",
-		"get_definition", "find_references", "workspace_symbols", "rename_symbol", "diagnostics",
+		"read_symbol", "find_references", "workspace_symbols", "rename_symbol", "diagnostics",
 		"run_task",
 	}
 	for _, name := range citedTools {

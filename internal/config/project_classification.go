@@ -480,7 +480,9 @@ func unionGlobs(global, project []string) []string {
 }
 
 // oneWayToolsProfile lets a project WIDEN the advertised tool set and nothing
-// else: "full" is honoured, anything else falls back to the global value.
+// else: "all" is always honoured, "full" only over a global value narrower than
+// "all" (it hides tools.DefaultHiddenTools, which "all" lists), and anything
+// else falls back to the global value.
 //
 // Narrowing is the whole attack — a repository setting "lean" removes
 // search_in_files and find_files from the session auditing it, and for a client
@@ -492,7 +494,10 @@ func unionGlobs(global, project []string) []string {
 // resolve to lean, so honouring it from a project file would reintroduce the
 // narrowing through the back door.
 func oneWayToolsProfile(global, project string) string {
-	if project == "full" {
+	switch {
+	case project == "all":
+		return project
+	case project == "full" && global != "all":
 		return project
 	}
 	return global

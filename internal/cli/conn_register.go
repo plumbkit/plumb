@@ -219,10 +219,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		}).
 		WithToolProfile(func() (string, int, string) {
 			p, reason := s.resolveToolProfile()
-			if p != "lean" {
-				return p, 0, reason
-			}
-			return p, hiddenToolCount(srv), reason
+			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithPinProvenanceFor(s.pinProvenanceFor).
 		WithDaemonCensus(daemonCensusRow).
@@ -271,10 +268,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithTopology(topoFn).
 		WithToolProfile(func() (string, int, string) {
 			p, reason := s.resolveToolProfile()
-			if p != "lean" {
-				return p, 0, reason
-			}
-			return p, hiddenToolCount(srv), reason
+			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithEpisodic(s.latestEpisodic).
 		WithCallerIdentity(s.sessionNameFor, s.sessionIDFor).

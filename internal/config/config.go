@@ -497,12 +497,13 @@ type ToolsConfig struct {
 	// Profile is the default tool profile: "auto" (full unless the client's
 	// internal/clientcaps registry entry declares a verified deferred-tool
 	// discovery capability — lean only for verified clients), "lean"
-	// (commodity tools hidden), or "full" (every tool advertised).
+	// (commodity tools hidden), "full" (every tool but the few rarely used
+	// ones, tools.DefaultHiddenTools), or "all" (every tool advertised).
 	// Default "auto".
 	Profile string `toml:"profile"`
 	// ClientProfiles overrides Profile per MCP client, keyed by a
 	// case-insensitive clientInfo.name prefix (e.g. "claude-code"); each value is
-	// auto|lean|full. An empty or absent entry falls through to Profile.
+	// auto|lean|full|all. An empty or absent entry falls through to Profile.
 	ClientProfiles map[string]string `toml:"client_profiles"`
 }
 

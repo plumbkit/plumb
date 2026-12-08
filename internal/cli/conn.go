@@ -98,7 +98,7 @@ type sessionView struct {
 	// notify sends a server-initiated notification to this connection's client.
 	// Captured at OnInit; nil-safe (it is nil in tests and before initialize).
 	notify mcp.NotifyFn
-	// lastToolProfile is the resolved tool profile ("lean"/"full") last advertised
+	// lastToolProfile is the resolved tool profile ("lean"/"full"/"all") last advertised
 	// to the client, seeded at OnInit. A config reload that changes the resolved
 	// profile fires a notifications/tools/list_changed against this seed, so the
 	// first real change is detected and no spurious notification fires at startup.

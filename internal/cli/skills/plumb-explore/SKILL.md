@@ -45,10 +45,9 @@ Drop down when you need an exact, type-aware answer that an index can only appro
 LSP gives exact, type-aware answers:
 
 - **`workspace_symbols`** — workspace-wide name search.
-- **`get_definition`** — exact definition location (scope-aware, not text search).
 - **`find_references`** — all call sites with source lines.
-- **`call_hierarchy`** — callers and callees.
-- **`type_hierarchy`** — supertypes and subtypes.
+
+`get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` exist but are not advertised by default (`[tools] profile = "all"` lists them).
 
 Drop down when what you are after is not a symbol at all — a literal string, a config key, a log message — or when the answer has to be exhaustive.
 
