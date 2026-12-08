@@ -51,7 +51,8 @@ func RunArgv(ctx context.Context, workdir string, argv []string, timeout time.Du
 }
 
 // RunTaskArgv is RunArgv for a stored [tasks.<lang>] command (run_task,
-// mutation_test): the child inherits the daemon's environment, except that
+// mutation_test): the child inherits the daemon's environment less
+// DaemonInternalEnv (as every runArgv child does), except that
 // applyAutoGoWork may add GOWORK=off — the decision the git tool makes for a
 // repository's hooks, made here for the repository's configured commands, keyed on
 // workdir (git_gowork.go says when, and why run_command is not included).
@@ -77,13 +78,13 @@ func RunTaskArgv(ctx context.Context, workdir string, argv, env, unset []string,
 }
 
 // DaemonInternalEnv names variables the daemon's launcher sets for the daemon
-// alone: the two lock hand-over descriptors and the account-authority mode it
+// alone: the lock hand-over descriptors and paths, and the account-authority mode it
 // stamps on every launch. A task child inheriting them runs in a world its user
 // never configured — a `go test ./internal/cli/` run through run_task failed
 // about ten tests that pass from a shell, because the stamped authority moved
 // the runtime directory they compute (PLAN-604). internal/cli pins this list
 // against the launcher's own names.
-var DaemonInternalEnv = []string{"PLUMB_DAEMON_AUTHORITY_FD", "PLUMB_DAEMON_LOCK_FD", "PLUMB_ACCOUNT_AUTHORITY"}
+var DaemonInternalEnv = []string{"PLUMB_DAEMON_AUTHORITY_FD", "PLUMB_DAEMON_LOCK_FD", "PLUMB_DAEMON_LEGACY_LOCKS", "PLUMB_ACCOUNT_AUTHORITY"}
 
 func runArgv(ctx context.Context, workdir string, argv, env, unset []string, timeout time.Duration, autoGoWork bool) (ExecResult, error) {
 	if len(argv) == 0 {

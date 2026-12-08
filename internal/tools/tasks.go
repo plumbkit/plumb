@@ -36,20 +36,36 @@ import (
 var taskSlotName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 // maxTaskTargets bounds how many space-separated words run_task's target may
-// carry: enough for a hand-picked package list, not a way to smuggle an argv.
+// carry: enough for a hand-picked package list.
 const maxTaskTargets = 32
 
 // validateTaskTargets accepts run_task's target: up to maxTaskTargets words
 // separated by spaces, each one shell-safe. Several packages are the common
 // case (`go test ./a/ ./b/`); refusing them sent agents to a native shell.
+//
+// Several words must all be operands. A single word keeps the old rule (it
+// may begin with "-"), but with two or more a flag word could take the next
+// as its value — `-o /elsewhere/file ./pkg` — which the one-word form, with
+// "=" excluded, never could. A target that is only whitespace is refused
+// rather than read as "no target": the old pattern refused it, and silently
+// dropping a defaulted placeholder would narrow a run without saying so.
 func validateTaskTargets(target string) error {
+	if target == "" {
+		return nil
+	}
 	words := strings.Fields(target)
-	if len(words) > maxTaskTargets {
+	switch {
+	case len(words) == 0:
+		return errors.New("run_task: target is only whitespace; omit it, or name one or more packages")
+	case len(words) > maxTaskTargets:
 		return fmt.Errorf("run_task: target has %d words; at most %d", len(words), maxTaskTargets)
 	}
 	for _, w := range words {
 		if !targetPattern.MatchString(w) {
 			return fmt.Errorf("run_task: target word %q is not a shell-safe argument ([A-Za-z0-9._/:@-]); separate several with spaces", w)
+		}
+		if len(words) > 1 && strings.HasPrefix(w, "-") {
+			return fmt.Errorf("run_task: target word %q is a flag; a target of several words takes operands only (use run for a test filter)", w)
 		}
 	}
 	return nil

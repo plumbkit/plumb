@@ -12,7 +12,7 @@ import (
 // own constants, so renaming one cannot silently drop it from the scrub list
 // (PLAN-604).
 func TestDaemonInternalEnvNamesTheLauncherVariables(t *testing.T) {
-	for _, name := range []string{authorityLockFDEnv, daemonLockFDEnv, account.AuthorityEnvVar} {
+	for _, name := range []string{authorityLockFDEnv, daemonLockFDEnv, legacyLocksEnv, account.AuthorityEnvVar} {
 		if !slices.Contains(tools.DaemonInternalEnv, name) {
 			t.Errorf("tools.DaemonInternalEnv lacks %s, which the daemon's launcher sets", name)
 		}

@@ -19,6 +19,17 @@ func TestValidateTaskTargets(t *testing.T) {
 		{"$(id)", `"$(id)"`},
 		{"./a/ 'quoted'", `"'quoted'"`},
 		{strings.Repeat("./a/ ", maxTaskTargets+1), "at most 32"},
+		// Several words take operands only: a flag could take the next word as
+		// its value (`-o /elsewhere ./pkg`).
+		{"-o /tmp/x ./pkg", `"-o" is a flag`},
+		{"./pkg -exec", `"-exec" is a flag`},
+		// Only whitespace is refused, never read as "no target".
+		{"   ", "only whitespace"},
+		{"\u00a0", "only whitespace"}, // a no-break space: strings.Fields drops it
+	}
+	// A single word keeps the old rule, a leading "-" included.
+	if err := validateTaskTargets("-short"); err != nil {
+		t.Errorf("a single flag-like word was refused: %v", err)
 	}
 	for _, tc := range bad {
 		err := validateTaskTargets(tc.target)

@@ -1,10 +1,13 @@
 package tools
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // A path in a client's scratch directory is refused with advice that keeps the
@@ -47,6 +50,33 @@ func TestWorkspaceBoundaryError_TempDirectoryIsNotAProject(t *testing.T) {
 	msg = WorkspaceBoundaryError{Workspace: filepath.Join(link, "repo"), Path: filepath.Join(link, "other", "f.go")}.Error()
 	if strings.Contains(msg, "temporary directory") || !strings.Contains(msg, "call session_start") {
 		t.Errorf("a sibling project of a temp-dir workspace got the scratch advice:\n%s", msg)
+	}
+
+	// The structured remediation agrees with the prose: fix the call, never
+	// re-pin (the review of #754 found _meta still naming session_start).
+	scratch := filepath.Join(link, "s", "f.txt")
+	var te *toolerror.Error
+	if !errors.As(NewWorkspaceBoundaryError("/w", scratch), &te) {
+		t.Fatal("the scratch refusal carries no classification")
+	}
+	if te.Kind != toolerror.KindWorkspaceBoundary || te.Remediation.Class != toolerror.ClassFixArguments || te.Remediation.Tool != "" {
+		t.Errorf("scratch remediation = %+v (kind %s), want fix_arguments with no tool", te.Remediation, te.Kind)
+	}
+	if !errors.As(NewWorkspaceBoundaryError("/w", "/other/f.go"), &te) || te.Remediation.Class != toolerror.ClassRepinWorkspace {
+		t.Errorf("an ordinary refusal lost its re-pin remediation: %+v", te.Remediation)
+	}
+
+	// A path inside the project this connection was pinned to before a forced
+	// re-pin is the displacement case: it keeps the ordinary refusal, provenance
+	// and all, even when that project sits in a temp directory.
+	prev := filepath.Join(link, "old-project")
+	displaced := WorkspaceBoundaryError{
+		Workspace:  "/w",
+		Path:       filepath.Join(prev, "f.go"),
+		Provenance: PinProvenance{Previous: prev, Forced: true},
+	}
+	if msg := displaced.Error(); strings.Contains(msg, "temporary directory") {
+		t.Errorf("a displaced project in temp got the scratch advice:\n%s", msg)
 	}
 
 	// A TMPDIR of "/" must not make every path temporary.

@@ -15,6 +15,8 @@ package tools
 // isEditLogicError, exactly as before.
 
 import (
+	"errors"
+
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
@@ -101,6 +103,9 @@ func ClassifyPathRefusal(err error) error {
 		// whose refusal did not fire. Classifying nothing must stay nothing —
 		// otherwise the caller returns a non-nil error whose text is empty.
 		return nil
+	}
+	if wbe := (WorkspaceBoundaryError{}); errors.As(err, &wbe) && wbe.scratchRoot() != "" {
+		return toolerror.New(toolerror.KindWorkspaceBoundary, err, scratchRemediation)
 	}
 	return toolerror.New(toolerror.KindWorkspaceBoundary, err, toolerror.Remediation{
 		Class: toolerror.ClassRepinWorkspace,

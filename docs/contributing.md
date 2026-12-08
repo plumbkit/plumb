@@ -24,6 +24,11 @@ commit. `--allow-parallel-runners` keeps a peer agent's lint from failing your
 commit on the shared lock. `make check-pre-commit` (part of `make verify`) pins
 both behaviours against a stub linter.
 
+The installed hook is a two-line shim that runs the checked-out tree's
+`scripts/pre-commit`, so every worktree runs the hook its own branch carries
+and a change to the script needs no reinstall. The trade-off: committing on a
+checked-out branch runs that branch's hook script, as building it runs its code.
+
 > **Keep your golangci-lint on the pinned version.** `GOLANGCI_LINT_VERSION` in
 > `.github/workflows/ci.yml` is the single source of truth, and the pre-commit
 > hook reads it to warn when your binary differs. The warning matters because a
@@ -32,7 +37,9 @@ both behaviours against a stub linter.
 > the pin:
 > `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v<pinned>`
 > — note that a Homebrew-installed `golangci-lint` drifts on its own schedule and
-> will re-break the match on the next `brew upgrade`. When the newer version is
+> will re-break the match on the next `brew upgrade`. With a pinned copy in
+> `$GOBIN`, `$GOPATH/bin` or `~/go/bin`, the hook uses it even when another
+> version comes first on `PATH`. When the newer version is
 > the one we want instead, bump the pin and commit any reformatting as its own
 > commit.
 

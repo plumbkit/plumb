@@ -149,10 +149,7 @@ func (e WorkspaceBoundaryError) Error() string {
 			e.Path, e.ReadOnlyRoot,
 		)
 	}
-	// A workspace that itself lives in a temp directory (a /tmp checkout) has
-	// real sibling projects there, so only a project outside temp gets the
-	// scratch-space advice.
-	if tmp := tempDirOf(e.Path); tmp != "" && tempDirOf(e.Workspace) == "" {
+	if tmp := e.scratchRoot(); tmp != "" {
 		return tempBoundaryMessage(e.Workspace, e.Path, tmp)
 	}
 	msg := fmt.Sprintf(

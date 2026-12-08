@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // tempDirRoots are the system temporary directories a refused path is checked
@@ -48,6 +49,38 @@ func under(p, root string) bool {
 		return false
 	}
 	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
+}
+
+// scratchRoot is the temporary directory that gets this refusal the
+// scratch-space advice instead of the re-pin one, or "" when the ordinary
+// refusal applies. The prose (Error) and the structured remediation
+// (ClassifyPathRefusal) both ask here, so they cannot disagree.
+//
+// The ordinary refusal stands when the workspace itself lives in a temporary
+// directory (a /tmp checkout has real sibling projects there), and when the
+// path is inside the project this connection was pinned to before a re-pin
+// moved it: that is the displacement case the provenance notice exists for, and
+// "not a project" would be false advice there.
+func (e WorkspaceBoundaryError) scratchRoot() string {
+	if e.ReadOnlyRoot != "" {
+		return ""
+	}
+	tmp := tempDirOf(e.Path)
+	if tmp == "" || tempDirOf(e.Workspace) != "" {
+		return ""
+	}
+	if e.Provenance.Previous != "" && PathWithinWorkspace(e.Provenance.Previous, e.Path) {
+		return ""
+	}
+	return tmp
+}
+
+// scratchRemediation is the structured remedy for a scratch-space refusal: fix
+// the call (write the file inside the project), never re-pin.
+var scratchRemediation = toolerror.Remediation{
+	Class: toolerror.ClassFixArguments,
+	Reason: "The path is in a temporary directory, not a project; do not re-pin. Write the file inside the " +
+		"pinned project, or ask the user to grant that directory ([workspace] extra_roots or plumb serve --allow-dir).",
 }
 
 // tempBoundaryMessage is the refusal for a path under a temporary directory.
