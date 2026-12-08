@@ -43,7 +43,6 @@ var LeanTools = map[string]bool{
 	"undo_edit":         true,
 	"git":               true,
 	"diagnostics":       true,
-	"get_definition":    true,
 	"find_references":   true,
 	"rename_symbol":     true,
 	"workspace_symbols": true,
@@ -54,6 +53,32 @@ var LeanTools = map[string]bool{
 	"search_memories":   true,
 	"run_task":          true,
 }
+
+// DefaultHiddenTools are left out of tools/list under every profile but "all"
+// (PLAN-581). They stay registered and a tools/call by name still runs them,
+// but a client that builds its tool set only from tools/list (Claude Code,
+// Kimi Code: clientcaps SchemaDiscoveryOnly) cannot reach them until
+// [tools] profile = "all" advertises them again.
+//
+// Why these four: across 144 working sessions from 2026-11-01 to 2026-12-08,
+// get_definition had no calls at all and the other three were called only by
+// one review's probe (nine calls in 20 seconds); Codex, which sees every tool,
+// made none. read_symbol (a body by name) and find_references (every call
+// site) cover what agents asked of them. Each hidden tool is a schema every
+// session carries for nothing.
+//
+// A hidden tool must not be bootstrap, lean or pinned: TestDefaultHiddenTools
+// pins that, so the sets cannot contradict each other.
+var DefaultHiddenTools = map[string]bool{
+	"get_definition": true,
+	"explain_symbol": true,
+	"call_hierarchy": true,
+	"type_hierarchy": true,
+}
+
+// IsDefaultHidden reports whether name is left out of tools/list unless the
+// profile is "all" (see DefaultHiddenTools).
+func IsDefaultHidden(name string) bool { return DefaultHiddenTools[name] }
 
 // BootstrapTools is the minimal orientation surface every client must see in
 // its INITIAL tools/list, whatever the resolved profile. session_start
@@ -138,9 +163,9 @@ func IsMailbox(name string) bool { return MailboxTools[name] }
 // deferred tool has no schema in context, so an agent cannot call it and does
 // not know it exists.
 //
-// The 20-tool set below is deliberately curated, not derived: session_start,
+// The 19-tool set below is deliberately curated, not derived: session_start,
 // read_file, read_symbol, file_outline, edit_file, write_file, git,
-// diagnostics, workspace_search, search_in_files, get_definition,
+// diagnostics, workspace_search, search_in_files,
 // find_references, workspace_symbols, context_for_task, topology_affected,
 // transaction_apply, run_task, search_memories, leave_note, check_messages.
 // It happens to be a superset of BootstrapTools and MailboxTools (both are
@@ -180,7 +205,6 @@ var PinnedTools = map[string]bool{
 	"diagnostics":       true,
 	"workspace_search":  true,
 	"search_in_files":   true,
-	"get_definition":    true,
 	"find_references":   true,
 	"workspace_symbols": true,
 	"context_for_task":  true,
@@ -276,7 +300,11 @@ func ProfileNote(profile string, hidden int, reason string) string {
 	if reason == "" {
 		return ""
 	}
-	return fmt.Sprintf("Tool profile: full (reason: %s).\n\n", reason)
+	if profile == "full" && hidden > 0 {
+		return fmt.Sprintf("Tool profile: full — %d rarely used tools not listed "+
+			"(set [tools] profile = \"all\" to list them) (reason: %s).\n\n", hidden, reason)
+	}
+	return fmt.Sprintf("Tool profile: %s (reason: %s).\n\n", profile, reason)
 }
 
 // ClientSideAllowlistNote is the honest caveat for a client whose clientcaps

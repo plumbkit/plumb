@@ -254,7 +254,6 @@ var leanConstructors = map[string]string{
 	"NewUndoEdit":              "undo_edit",
 	"NewGit":                   "git",
 	"NewDiagnosticsWithOpener": "diagnostics",
-	"NewGetDefinition":         "get_definition",
 	"NewFindReferences":        "find_references",
 	"NewRenameSymbol":          "rename_symbol",
 	"NewWorkspaceSymbols":      "workspace_symbols",

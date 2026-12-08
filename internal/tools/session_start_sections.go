@@ -160,7 +160,7 @@ func (t *SessionStart) writeSessionRecommendedStart(sb *strings.Builder, ws stri
 	case t.topologyActive():
 		sb.WriteString("No language server is attached, but the topology index is active — use " +
 			"`context_for_task` and `file_outline` for discovery and structure. " +
-			"(`get_definition`/`find_references` still need a language server.)\n\n")
+			"(`find_references` still needs a language server.)\n\n")
 	case lang != "":
 		t.writeNoLSPGuidance(sb, lang, lspKey)
 	default:
@@ -216,7 +216,7 @@ func (t *SessionStart) writeLSPRouted(sb *strings.Builder) bool {
 		return false
 	}
 	fmt.Fprintf(sb, "No primary language server is attached, but %s files here are served by a live language server — "+
-		"`get_definition`, `find_references`, and `diagnostics` work for them. ", strings.Join(routed, "/"))
+		"`find_references` and `diagnostics` work for them. ", strings.Join(routed, "/"))
 	if t.topologyActive() {
 		sb.WriteString("For anything else, the topology index is active — use `context_for_task` and `file_outline`.\n\n")
 		return true
@@ -241,7 +241,7 @@ func (t *SessionStart) writeLSPWarming(sb *strings.Builder, ws string) bool {
 		sb.WriteString("Language server is still warming up. ")
 	}
 	sb.WriteString("`context_for_task`, `workspace_symbols`, and `file_outline` answer now; " +
-		"`get_definition`, `find_references`, and the hierarchies will work once it's ready (retry shortly).\n\n")
+		"`find_references` will work once it's ready (retry shortly).\n\n")
 	return true
 }
 

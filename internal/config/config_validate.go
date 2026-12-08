@@ -310,10 +310,10 @@ func validateTools(t ToolsConfig) error {
 
 func validateToolProfile(key, v string) error {
 	switch v {
-	case "", "auto", "lean", "full":
+	case "", "auto", "lean", "full", "all":
 		return nil
 	default:
-		return fmt.Errorf("%s must be one of auto, lean, full; got %q", key, v)
+		return fmt.Errorf("%s must be one of auto, lean, full, all; got %q", key, v)
 	}
 }
 

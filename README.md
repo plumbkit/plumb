@@ -168,9 +168,9 @@ Run `plumb` with no arguments for a live dashboard — see what your agent is do
 
 Plumb exposes **61 tools**. The ones you'll use constantly:
 
-`session_start` · `workspace_symbols` · `get_definition` · `find_references` · `rename_symbol` · `edit_file` · `transaction_apply` · `diagnostics`
+`session_start` · `workspace_symbols` · `read_symbol` · `find_references` · `rename_symbol` · `edit_file` · `transaction_apply` · `diagnostics`
 
-The rest cover filesystem reads/writes, LSP hierarchies, tiered git, an optional local **Topology** index (ranked search + blast-radius/route analysis, no language server needed), durable per-project memory, and cross-agent coordination (peer sessions, an agent mailbox, opt-in intents and knowledge handoff). Full API reference: [**docs/tools.md**](docs/tools.md).
+The rest cover filesystem reads/writes, tiered git, an optional local **Topology** index (ranked search + blast-radius/route analysis, no language server needed), durable per-project memory, and cross-agent coordination (peer sessions, an agent mailbox, opt-in intents and knowledge handoff). Full API reference: [**docs/tools.md**](docs/tools.md).
 
 ---
 

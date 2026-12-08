@@ -35,7 +35,6 @@ func leanToolSet() []describable {
 		NewUndoEdit(WriteDeps{}),
 		NewGit(WriteDeps{}, nil),
 		NewDiagnosticsWithOpener(nil, nil),
-		NewGetDefinition(nil, nil, 0, 0),
 		NewFindReferences(nil, nil, 0, 0),
 		NewRenameSymbol(nil, 0),
 		NewWorkspaceSymbols(nil, nil, 0, 0, nil),
@@ -56,6 +55,7 @@ func leanToolSet() []describable {
 // payload reduction.
 func nonLeanToolSet() []describable {
 	return []describable{
+		NewGetDefinition(nil, nil, 0, 0),
 		NewExplainSymbol(nil, nil, 0, 0),
 		NewCallHierarchy(nil, 0),
 		NewTypeHierarchy(nil, 0),
@@ -136,7 +136,6 @@ func pinnedToolSet() []describable {
 		NewDiagnosticsWithOpener(nil, nil),
 		NewWorkspaceSearch(nil, nil),
 		NewSearchInFiles(nil, nil, nil, 0),
-		NewGetDefinition(nil, nil, 0, 0),
 		NewFindReferences(nil, nil, 0, 0),
 		NewWorkspaceSymbols(nil, nil, 0, 0, nil),
 		NewContextForTask(nil),
@@ -393,6 +392,16 @@ func TestProfileNote_FullReasonAndUnwired(t *testing.T) {
 	if got := ProfileNote("full", 0, ""); got != "" {
 		t.Errorf("ProfileNote(full, 0, \"\") = %q, want empty (legacy/unwired silence)", got)
 	}
+	// full with the default-hidden tools left out says how many and how to list them.
+	got := ProfileNote("full", 4, "schema-discovery-only-client")
+	for _, want := range []string{"full — 4 rarely used tools not listed", `profile = "all"`, "reason: schema-discovery-only-client"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("ProfileNote(full, 4, reason) = %q, want %q", got, want)
+		}
+	}
+	if got := ProfileNote("all", 0, "explicit-config"); got != "Tool profile: all (reason: explicit-config).\n\n" {
+		t.Errorf("ProfileNote(all, 0, reason) = %q", got)
+	}
 }
 
 // TestBootstrapToolsAreLean asserts the advertised sets stay supersets: every
@@ -502,6 +511,21 @@ func TestBootstrapToolsExactSet(t *testing.T) {
 	for name := range BootstrapTools {
 		if !want[name] {
 			t.Errorf("BootstrapTools has unexpected member %q", name)
+		}
+	}
+}
+
+// TestDefaultHiddenTools keeps the hidden set from contradicting the others: a
+// tool hidden by default cannot also be one every profile must advertise
+// (bootstrap), one lean promises (lean), or one pinned into the initial
+// context (pinned).
+func TestDefaultHiddenTools(t *testing.T) {
+	if len(DefaultHiddenTools) == 0 {
+		t.Fatal("DefaultHiddenTools is empty")
+	}
+	for name := range DefaultHiddenTools {
+		if IsBootstrap(name) || IsLean(name) || PinnedTools[name] {
+			t.Errorf("%s is default-hidden and also bootstrap, lean or pinned", name)
 		}
 	}
 }

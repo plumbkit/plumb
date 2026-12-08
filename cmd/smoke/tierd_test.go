@@ -174,7 +174,10 @@ func TestSmoke_ToolListParity(t *testing.T) {
 		}
 	}
 	for n := range checklist {
-		if !live[n] {
+		switch {
+		case tools.IsDefaultHidden(n) && live[n]:
+			t.Errorf("tool %q is hidden by default but tools/list advertises it", n)
+		case !tools.IsDefaultHidden(n) && !live[n]:
 			t.Errorf("tool %q is in the self-test checklist but not registered — stale entry in internal/mcp/selftest_prompt.go", n)
 		}
 	}

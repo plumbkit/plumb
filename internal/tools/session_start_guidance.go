@@ -56,21 +56,21 @@ func (t *SessionStart) writeGenericGuidance(sb *strings.Builder) {
 		sb.WriteString(contextForTaskGuidance)
 		if t.nameLeanToolsOnly() {
 			sb.WriteString("- Discovery, when you know the concept but not the code: **topology_search** (ranked, works while the language " +
-				"server warms), then **get_definition** / **find_references** for exact, type-aware answers.\n")
+				"server warms), then **read_symbol** / **find_references** for exact, type-aware answers.\n")
 		} else {
 			sb.WriteString("- Discovery, when you know the concept but not the code: **workspace_search** (ranked, across code, docs, and memories) " +
-				"→ the topology tools and **get_definition** / **find_references** for exact answers → " +
+				"→ the topology tools and **read_symbol** / **find_references** for exact answers → " +
 				"**search_in_files** when you need every occurrence. The plumb-explore skill has the full " +
 				"version, with the signal for leaving each rung.\n")
 		}
 		sb.WriteString("- **topology_affected** — which tests an edit touches (dependency edges + co-location, " +
 			"recall-biased and confidence-labelled). No language server gives this.\n")
 	} else if t.nameLeanToolsOnly() {
-		sb.WriteString("- Discovery: **workspace_symbols** to find a symbol by name, then **get_definition** / " +
+		sb.WriteString("- Discovery: **workspace_symbols** to find a symbol by name, then **read_symbol** / " +
 			"**find_references** for exact, type-aware answers.\n")
 	} else {
 		sb.WriteString("- Discovery: **workspace_search** (ranked, across code, docs, and memories), then " +
-			"**get_definition** / **find_references** for exact, type-aware answers; **search_in_files** " +
+			"**read_symbol** / **find_references** for exact, type-aware answers; **search_in_files** " +
 			"when you need every occurrence.\n")
 	}
 
@@ -137,13 +137,13 @@ func (t *SessionStart) writeClaudeCodeGuidance(sb *strings.Builder) {
 			"co-location, recall-biased, confidence-labelled); the plumb-testing skill has the post-edit flow " +
 			"(skills install via `plumb skills sync`).\n")
 		// workspace_search is not in the lean set, and topology_search is lean but no
-		// longer pinned, so a lean client is pointed at get_definition and the pack
+		// longer pinned, so a lean client is pointed at read_symbol and the pack
 		// instead — guidance must never name a hidden or unloaded tool bare.
 		if t.leanProfile() {
-			sb.WriteString("- Discovery: **get_definition** / **find_references** for exact, type-aware answers; " +
+			sb.WriteString("- Discovery: **read_symbol** / **find_references** for exact, type-aware answers; " +
 				"**topology_search** (load via ToolSearch) for ranked search — the plumb-explore skill has the full ladder.\n")
 		} else {
-			sb.WriteString("- Discovery, when you know the concept but not the code: **workspace_search**, then the Map and **get_definition** / " +
+			sb.WriteString("- Discovery, when you know the concept but not the code: **workspace_search**, then the Map and **read_symbol** / " +
 				"**find_references** for exact, type-aware answers — the plumb-explore skill has the full ladder.\n")
 		}
 		sb.WriteString("- Narrow the Map before widening it (both load via ToolSearch if not already in context): " +
@@ -169,17 +169,16 @@ func (t *SessionStart) writeClaudeCodeGuidance(sb *strings.Builder) {
 		if !t.leanProfile() {
 			sb.WriteString("Cold LSP: the symbol-edit tools (insert_before_symbol, insert_after_symbol, " +
 				"replace_symbol_body, move_symbol) still work via the tree-sitter index while the language " +
-				"server warms; find_references / explain_symbol / call_hierarchy / type_hierarchy / " +
-				"safe_delete_symbol / rename_symbol need a ready server — retry shortly (see daemon_info). None " +
-				"but find_references are pinned, so load one via ToolSearch first if it is not already in your " +
-				"context. While it warms, diagnostics is labelled INCOMPLETE and an empty result from the query " +
+				"server warms; find_references / safe_delete_symbol / rename_symbol need a ready server — retry " +
+				"shortly (see daemon_info). Only find_references is pinned, so load the others via ToolSearch " +
+				"first if they are not already in your context. While it warms, diagnostics is labelled INCOMPLETE and an empty result from the query " +
 				"tools is not evidence of absence.\n\n")
 		}
 		return
 	}
 	sb.WriteString("Plumb adds LSP-semantic tools Claude Code lacks natively:\n\n")
-	sb.WriteString("- **workspace_symbols** / **get_definition** / **find_references** — find a symbol by name, " +
-		"jump to its definition, list every call site (scope-aware, not text search).\n")
+	sb.WriteString("- **workspace_symbols** / **read_symbol** / **find_references** — find a symbol by name, " +
+		"read its body, list every call site (scope-aware, not text search).\n")
 	sb.WriteString("- **rename_symbol** — workspace-wide LSP rename (load via ToolSearch if not already in " +
 		"context); the plumb-refactor skill has the rest of the edit lane (skills install via " +
 		"`plumb skills sync`).\n")
@@ -231,7 +230,7 @@ func (t *SessionStart) writeKimiCodeGuidance(sb *strings.Builder) {
 			"for ranked search, file outlines, and `topology_affected` — which tests to run after a change.\n\n")
 	}
 	sb.WriteString("LSP-semantic — precise navigation no text search can do:\n\n")
-	sb.WriteString("- **get_definition** / **find_references** — exact definition and all call sites, scope-aware.\n")
+	sb.WriteString("- **read_symbol** / **find_references** — a symbol's exact body and all its call sites, scope-aware.\n")
 	sb.WriteString("- **workspace_symbols** — find a symbol by name across the workspace instantly.\n")
 	sb.WriteString("- **rename_symbol** — workspace-wide semantic rename.\n")
 	sb.WriteString("- **diagnostics** — live errors and warnings without running a build.\n\n")
@@ -263,8 +262,8 @@ func (t *SessionStart) writeClaudeDesktopGuidance(sb *strings.Builder) {
 		sb.WriteString("- **file_outline** — a file's shape in ~200 tokens without reading it.\n\n")
 	}
 	sb.WriteString("**LSP-semantic tools** (no equivalent without a language server):\n\n")
-	sb.WriteString("- **workspace_symbols** / **get_definition** / **find_references** — find any symbol by name, " +
-		"jump to its definition, list every call site (scope-aware, not text search).\n")
+	sb.WriteString("- **workspace_symbols** / **read_symbol** / **find_references** — find any symbol by name, " +
+		"read its body, list every call site (scope-aware, not text search).\n")
 	sb.WriteString("- **rename_symbol** — workspace-wide semantic rename across all files.\n")
 	sb.WriteString("- **diagnostics** — live compile errors and warnings from the language server.\n\n")
 	sb.WriteString("If a plumb tool fails, retry or check `daemon_info`. Do not attempt native shell commands — they are unavailable.\n\n")

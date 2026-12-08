@@ -98,31 +98,39 @@ func autoProfileFor(caps clientcaps.Capabilities) (profile, reason string) {
 }
 
 // toolVisible is the mcp.Server.ToolFilter body: the bootstrap set is always
-// advertised regardless of profile; otherwise under the lean profile only the
-// lean set is advertised, and under full every tool is. A hidden tool is still
-// callable by name (handleToolsCall ignores the filter).
+// advertised regardless of profile; "all" advertises every tool; otherwise the
+// default-hidden tools are left out, and under lean only the lean set is
+// advertised. A hidden tool is still callable by name (handleToolsCall ignores
+// the filter).
 func (s *connSession) toolVisible(name string) bool {
+	profile, _ := s.resolveToolProfile()
+	return profileAdvertises(profile, name)
+}
+
+// profileAdvertises is toolVisible's rule for a resolved profile.
+func profileAdvertises(profile, name string) bool {
 	// The bootstrap invariant is checked BEFORE the profile, independent of
 	// LeanTools membership (see tools.BootstrapTools) — a future profile
 	// change can never silently drop session_start/git/read_file/edit_file
 	// from the initial tools/list.
-	if tools.IsBootstrap(name) {
+	if tools.IsBootstrap(name) || profile == "all" {
 		return true
 	}
-	profile, _ := s.resolveToolProfile()
+	if tools.IsDefaultHidden(name) {
+		return false
+	}
 	if profile == "lean" {
 		return tools.IsLean(name)
 	}
 	return true
 }
 
-// hiddenToolCount reports how many registered tools the lean profile suppresses
-// from tools/list (used only for the session_start note). Full-profile tools are
-// everything not in the lean set.
-func hiddenToolCount(srv *mcp.Server) int {
+// hiddenToolCount reports how many registered tools profile leaves out of
+// tools/list (used only for the session_start note).
+func hiddenToolCount(srv *mcp.Server, profile string) int {
 	n := 0
 	for _, name := range srv.ToolNames() {
-		if !tools.IsLean(name) {
+		if !profileAdvertises(profile, name) {
 			n++
 		}
 	}
