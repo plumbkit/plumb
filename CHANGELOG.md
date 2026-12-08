@@ -30,6 +30,15 @@
   the writable keys instead of failing; `set` still has to be asked for.
   `tool_feedback`'s description now states its 500-byte limit per field.
 
+### Fixed
+
+- **`topology_impact` `path_to` no longer loses its answer on a wide service.**
+  With defaulted roots (every `main` plus up to 50 route handlers), the header
+  listed every root on one line, and that line alone could exceed the
+  response's byte cap, so the cut fell before the path the caller asked for.
+  Both reachability headers now list ten roots and say how many more there are
+  (`roots (50): …, [+40 more]`).
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed
