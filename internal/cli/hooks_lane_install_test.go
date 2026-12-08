@@ -149,6 +149,37 @@ func TestLaneUninstall_OnlyLaneAndFull(t *testing.T) {
 	}
 }
 
+// The lane predicate is scoped to its event: a user's own command that happens
+// to run the same verb on another event is not plumb's to delete, and --only
+// lane reports only the lane row, never the identity stamp beside it.
+func TestLaneScope_EventAndRows(t *testing.T) {
+	h := map[string]any{"command": `"/opt/plumb" hooks run-lane`}
+	if !laneHookOwned("PreToolUse", h) {
+		t.Fatal("the lane handler on PreToolUse is not recognised")
+	}
+	if laneHookOwned("Stop", h) {
+		t.Error("a run-lane command on Stop counts as plumb's lane guard")
+	}
+
+	scope, err := hooksUninstallScope("lane")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := claudeEntriesWithLane("/opt/plumb")
+	rows := make([]hookState, 0, len(entries))
+	for _, e := range entries {
+		rows = append(rows, hookState{entry: e, state: hookStateInstalled})
+	}
+	got := scope.states(rows)
+	if len(got) != 1 || got[0].entry.label != "lane guard" {
+		labels := make([]string, 0, len(got))
+		for _, s := range got {
+			labels = append(labels, s.entry.label)
+		}
+		t.Errorf("--only lane reports %q, want only the lane guard", labels)
+	}
+}
+
 // The plan carries the lane entry only when asked for or already present, so a
 // plain install never adds it and a plain re-run keeps an installed one fresh.
 func TestHookPlanWith_LaneIsOptIn(t *testing.T) {
