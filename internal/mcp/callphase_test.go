@@ -29,8 +29,11 @@ func TestToolsCall_PhasesReachOnAfterToolPerCall(t *testing.T) {
 	s.OnAfterTool = func(ctx context.Context, _ string, _ json.RawMessage, _, _ string, _ time.Duration, _ bool, _ *toolerror.Error) {
 		got = append(got, callphase.From(ctx).Millis())
 	}
+	// The connection's context may itself carry a recorder; every call must
+	// still start its own rather than add to one it inherited.
+	parent, _ := callphase.With(context.Background())
 	for id := 1; id <= 2; id++ {
-		resp := s.handleToolsCall(context.Background(), mcpRequest{
+		resp := s.handleToolsCall(parent, mcpRequest{
 			JSONRPC: "2.0", ID: id, Method: "tools/call",
 			Params: json.RawMessage(`{"name":"phase_timing","arguments":{}}`),
 		})
