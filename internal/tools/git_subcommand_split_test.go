@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/stats"
 )
 
 // A subcommand that carries args is read as verb plus args, and lands in the
@@ -101,5 +103,39 @@ func TestGit_TwoWordSubcommandThroughExecute(t *testing.T) {
 	}
 	if !strings.Contains(out, `read subcommand "worktree list" as subcommand "worktree"`) {
 		t.Errorf("no split note in output:\n%s", out)
+	}
+}
+
+// add and commit take no args, so their words in subcommand are refused, not
+// dropped: a split `commit --amend` must not become a plain commit (review).
+func TestSplitGitSubcommand_AddCommitRefuseArgs(t *testing.T) {
+	for _, sub := range []string{"commit --amend", "commit -a", "add .", "git commit -m x"} {
+		if _, _, err := splitGitSubcommand(gitToolArgs{Subcommand: sub}); err == nil ||
+			!strings.Contains(err.Error(), "takes none in args") {
+			t.Errorf("%q: want the add/commit refusal, got %v", sub, err)
+		}
+	}
+	if a, _, err := splitGitSubcommand(gitToolArgs{Subcommand: " commit "}); err != nil || a.Subcommand != "commit" {
+		t.Errorf("padded commit: %q %v", a.Subcommand, err)
+	}
+}
+
+// The peer write feed classifies a recorded call as Execute ran it.
+func TestGitCallTier_ReadsSplitSubcommands(t *testing.T) {
+	for in, want := range map[string]gitTier{
+		`{"subcommand":"worktree add","args":["/w/x"]}`: tierWrite,
+		`{"subcommand":"status -s"}`:                    tierRead,
+		`{"subcommand":"worktree prune"}`:               tierDestructive,
+		`{"subcommand":"commit --amend"}`:               tierReject,
+		`{"subcommand":"log --format='%H'"}`:            tierReject,
+	} {
+		if got := gitCallTier(in); got != want {
+			t.Errorf("%s: tier %v, want %v", in, got, want)
+		}
+	}
+
+	w := stats.RecentCall{Tool: "git", Success: true, InputJSON: `{"subcommand":" commit "}`, OutputText: "abc1234 add x"}
+	if sha, _, ok := gitCommitAttribution(w); !ok || sha != "abc1234" {
+		t.Errorf("padded commit not attributed: %q %v", sha, ok)
 	}
 }

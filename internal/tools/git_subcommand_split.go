@@ -23,6 +23,14 @@ func normaliseGitCall(a gitToolArgs) (gitToolArgs, string, error) {
 	return a, splitNote + switchNote, nil
 }
 
+// canonicalGitCall is a recorded call as Execute would classify it, for the
+// readers of call history (the peer write feed): a recorded `worktree add`
+// is a write, not a refused verb. ok is false when Execute would refuse it.
+func canonicalGitCall(sub string, args []string) (gitToolArgs, bool) {
+	a, _, err := splitGitSubcommand(gitToolArgs{Subcommand: sub, Args: args})
+	return a, err == nil
+}
+
 // splitGitSubcommand reads a subcommand that carries more than the verb —
 // `worktree add`, `status -s`, `log -n 5 --oneline`, `git diff --stat` — as
 // the verb plus leading args, the way the agent meant it. Agents send that
@@ -55,6 +63,13 @@ func splitGitSubcommand(a gitToolArgs) (gitToolArgs, string, error) {
 	words := strings.Fields(sub)
 	if words[0] == "git" {
 		words = words[1:]
+	}
+	// add and commit build their argv from files and message alone, never from
+	// args, so a split `commit --amend` would silently become a plain commit
+	// (found in review). Refuse it rather than drop the words.
+	if (words[0] == "add" || words[0] == "commit") && len(words) > 1 {
+		return a, "", badArgument(fmt.Errorf("git: subcommand %q carries arguments, and %s takes none in args: "+
+			"pass subcommand %q with files (and message, amend) instead", sub, words[0], words[0]))
 	}
 	a.Subcommand = words[0]
 	a.Args = append(words[1:len(words):len(words)], a.Args...)
