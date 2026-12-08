@@ -274,7 +274,8 @@ func IsLean(name string) bool { return LeanTools[name] }
 //
 // Under "lean" it deliberately does NOT enumerate the hidden tools (they stay
 // callable by name); hidden is the count suppressed from tools/list, folded in
-// alongside the reason. Kept well under 256 bytes so it cannot dominate the
+// alongside the reason. Under "full" a non-zero hidden is the default-hidden
+// tools (DefaultHiddenTools), reported with how to list them. Kept well under 256 bytes so it cannot dominate the
 // session_start budget even at a three-digit hidden count.
 //
 // Under "full" with a non-empty reason it renders one compact line naming the
@@ -294,8 +295,8 @@ func IsLean(name string) bool { return LeanTools[name] }
 func ProfileNote(profile string, hidden int, reason string) string {
 	if profile == "lean" {
 		return fmt.Sprintf("Tool profile: lean — %d commodity tools hidden from "+
-			"tools/list (still callable by name; set [tools] profile = \"full\" to "+
-			"restore) (reason: %s).\n\n", hidden, reason)
+			"tools/list (still callable by name; set [tools] profile = \"all\" to "+
+			"list every tool) (reason: %s).\n\n", hidden, reason)
 	}
 	if reason == "" {
 		return ""

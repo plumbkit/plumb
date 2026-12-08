@@ -374,9 +374,9 @@ func callGraphRefusal(lang string, intraFileCalls int, haveFile bool) string {
 			"`call_hierarchy`/`topology_impact`: cross-file call edges are not available for %s. "+
 				"plumb's %s index carries intra-file call edges only (%s), because resolving a call "+
 				"across files needs a module identity and a per-file import path that the %s extractor "+
-				"does not record. What does work today: `find_references` and `call_hierarchy` answer "+
+				"does not record. What does work today: `find_references` answers "+
 				"this question for %s through the language server, which is cross-file and type-aware — "+
-				"use those. Also available without a server: `file_outline`, `topology_explore` "+
+				"use it. Also available without a server: `file_outline`, `topology_explore` "+
 				"(containment and import neighbourhood), and `search_in_files` for an exact-text sweep. "+
 				"Function-level call answers from the topology index are Go-only today.",
 			name, name, count, name, name)

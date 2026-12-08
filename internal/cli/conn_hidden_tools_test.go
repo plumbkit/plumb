@@ -148,3 +148,42 @@ func TestPlanHiddenMatchesDefaultHiddenTools(t *testing.T) {
 		}
 	}
 }
+
+// TestRegisteredToolProfile_ReportsWhatFullLeavesOut goes through the real
+// registerAllTools wiring: daemon_info and session_start each get their own
+// WithToolProfile accessor, and each must hand over the count
+// profileAdvertises leaves out, under full as well as lean, and none under all.
+func TestRegisteredToolProfile_ReportsWhatFullLeavesOut(t *testing.T) {
+	s, srv := buildTestConnSession(t)
+	wsArgs, err := json.Marshal(map[string]string{"workspace": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]json.RawMessage{"daemon_info": json.RawMessage(`{}`), "session_start": wsArgs}
+	cases := []struct{ tool, profile, want, never string }{
+		{"daemon_info", "full", "Tool profile: full (reason: explicit-config), 4 tools hidden", ""},
+		{"daemon_info", "all", "Tool profile: all (reason: explicit-config)", "tools hidden"},
+		{"session_start", "full", "Tool profile: full — 4 rarely used tools not listed", ""},
+		{"session_start", "all", "Tool profile: all (reason: explicit-config)", "not listed"},
+	}
+	for _, tc := range cases {
+		tool, ok := srv.Lookup(tc.tool)
+		if !ok {
+			t.Fatalf("%s is not registered", tc.tool)
+		}
+		s.mutate(func(v *sessionView) {
+			v.tools = config.ToolsConfig{Profile: tc.profile}
+			v.clientName = "claude-code"
+		})
+		out, err := tool.Execute(context.Background(), args[tc.tool])
+		if err != nil {
+			t.Fatalf("%s under %s: %v", tc.tool, tc.profile, err)
+		}
+		if !strings.Contains(out, tc.want) {
+			t.Errorf("%s under %s does not say %q:\n%s", tc.tool, tc.profile, tc.want, out)
+		}
+		if tc.never != "" && strings.Contains(out, tc.never) {
+			t.Errorf("%s under %s says %q:\n%s", tc.tool, tc.profile, tc.never, out)
+		}
+	}
+}

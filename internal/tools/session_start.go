@@ -191,7 +191,7 @@ func (t *SessionStart) WithMailbox(fn func() (on bool, inbox Inbox)) *SessionSta
 }
 
 // WithToolProfile wires an accessor returning the connection's resolved tool
-// profile ("lean"/"full"), the number of tools hidden from tools/list under
+// profile ("lean"/"full"/"all"), the number of tools hidden from tools/list under
 // it, and the stable kebab-case reason the profile resolved that way (see
 // resolveToolProfile). session_start folds both the profile and the reason
 // into a single ProfileNote line — lean gets the note plus hidden count, full

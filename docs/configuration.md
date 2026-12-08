@@ -1264,7 +1264,7 @@ too because the edit lane needs their mtime/sha headers. `run_task` is lean for
 the same reason: its only "native equivalent" is a raw shell `go test`/
 `zig build`, so hiding it just routes a recognised CLI client to the shell-build
 anti-pattern the profile exists to avoid. Under the lean profile `session_start`
-prints a one-line note with the hidden count and how to restore `full`.
+prints a one-line note with the hidden count and how to list every tool (`all`).
 
 **Mid-session profile changes.** The server advertises the `tools.listChanged`
 capability and emits a `notifications/tools/list_changed` whenever a config

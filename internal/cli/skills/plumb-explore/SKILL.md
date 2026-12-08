@@ -45,7 +45,6 @@ Drop down when you need an exact, type-aware answer that an index can only appro
 LSP gives exact, type-aware answers:
 
 - **`workspace_symbols`** — workspace-wide name search.
-- **`read_symbol`** — a symbol's exact body by name.
 - **`find_references`** — all call sites with source lines.
 
 `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` exist but are not advertised by default (`[tools] profile = "all"` lists them).

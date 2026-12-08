@@ -10,7 +10,7 @@ import (
 
 // resolveToolProfile decides the effective tool profile for this connection:
 // an explicit per-client override wins, then an explicit [tools] profile, then
-// the auto-mode policy (autoProfile). The profile is always "lean" or "full"
+// the auto-mode policy (autoProfile). The profile is "lean", "full" or "all"
 // (auto is resolved away); reason documents which rule fired —
 // "client-override", "explicit-config", or one of autoProfileFor's auto
 // reasons. An override or config value of "auto" falls through to the next

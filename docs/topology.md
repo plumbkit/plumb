@@ -190,7 +190,7 @@ treat it as an optional, rebuildable index.
 | Know which tests a change might affect | `topology_affected` |
 | Gather a task's seeds, bodies, neighbourhood, affected tests and constraints in one bounded call, from known seeds or from task prose | `context_for_task` |
 | Find entry points: route → handler registrations and the Cobra command tree | `topology_routes` |
-| Jump to a definition with certainty | `get_definition` (LSP) |
+| Read a symbol's exact body by name | `read_symbol` |
 | Find every real call site | `find_references` (LSP) |
 | Rename safely across the workspace | `rename_symbol` (LSP) |
 | See compile errors | `diagnostics` (LSP) |
