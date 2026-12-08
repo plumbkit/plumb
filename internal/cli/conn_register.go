@@ -227,6 +227,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		}).
 		WithPinProvenanceFor(s.pinProvenanceFor).
 		WithDaemonCensus(s.censusRow).
+		WithBinaryOnDisk(s.binaryOnDiskRow).
 		WithLSPPool(s.lspPoolSummary).
 		WithProtocol(s.protocolStatus))
 	srv.Register(tools.NewRenameSession(s.renameSession))
