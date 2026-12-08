@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/charmbracelet/colorprofile"
 )
@@ -14,7 +15,21 @@ import (
 // (PLAN-602). colorprofile strips every escape when w is not a terminal,
 // drops colour under NO_COLOR (no-color.org) and honours CLICOLOR_FORCE.
 func colourOut(w io.Writer) io.Writer {
-	return colorprofile.NewWriter(w, os.Environ())
+	return colorprofile.NewWriter(w, colourEnv(os.Environ()))
+}
+
+// colourEnv reads NO_COLOR as no-color.org defines it: any non-empty value
+// drops colour. colorprofile parses it as a boolean, so NO_COLOR=yes kept
+// the colour (found in review); a non-empty value is passed on as "1".
+func colourEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "NO_COLOR="); ok && v != "" {
+			kv = "NO_COLOR=1"
+		}
+		out = append(out, kv)
+	}
+	return out
 }
 
 // isPipedFile reports whether w is a file colorprofile would treat as no
@@ -25,5 +40,5 @@ func colourOut(w io.Writer) io.Writer {
 // a pipe.
 func isPipedFile(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	return ok && colorprofile.Detect(f, os.Environ()) == colorprofile.NoTTY
+	return ok && colorprofile.Detect(f, colourEnv(os.Environ())) == colorprofile.NoTTY
 }

@@ -33,11 +33,14 @@ func TestColourOut_ForcedColourKeepsEscapes(t *testing.T) {
 	}
 
 	// NO_COLOR drops the colour even when forced; text attributes may stay.
-	t.Setenv("NO_COLOR", "1")
-	buf.Reset()
-	fmt.Fprint(colourOut(&buf), styled)
-	if strings.Contains(buf.String(), "38;") {
-		t.Errorf("NO_COLOR kept a colour escape: %q", buf.String())
+	// Any non-empty value counts (no-color.org), not only a boolean.
+	for _, v := range []string{"1", "yes", "anything"} {
+		t.Setenv("NO_COLOR", v)
+		buf.Reset()
+		fmt.Fprint(colourOut(&buf), styled)
+		if strings.Contains(buf.String(), "38;") {
+			t.Errorf("NO_COLOR=%s kept a colour escape: %q", v, buf.String())
+		}
 	}
 }
 
