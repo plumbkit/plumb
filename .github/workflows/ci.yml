@@ -346,7 +346,7 @@ jobs:
         with:
           # Node is here only to install the npm-published language servers in
           # the step below. Kept in step with the other jobs in this file: Node
-          # 26.12.0 is the current stable release. Dependabot tracks the action
+          # 26.15.0 is the current stable release. Dependabot tracks the action
           # version, not this input, so update the pin with the build toolchain.
           node-version: "26.15.0"
 
