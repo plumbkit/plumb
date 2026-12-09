@@ -151,16 +151,16 @@
 
 ### Fixed
 
-- **The reconnect note no longer tells an agent whose identity was restored
-  to re-read every file.** It said read tracking was rebuilt and to re-read a
+- **The reconnect note no longer tells an agent whose identity was restored to
+  re-read every file.** It said read tracking was rebuilt and to re-read a
   file before editing it. A restored identity means the durable session store
-  is on, and the daemon rehydrates read tracking from that same store (the
-  daemon log shows it on most attaches), so the advice was wrong in the
-  common case and cost a read per file edited next. That case now says read
-  tracking came back for files read within `persist_state_ttl_minutes` in this
-  workspace, and to re-read only a file whose edit is refused as unread; the
-  pin advice is unchanged, and every other outcome keeps the full warning. The note is written by `plumb serve`, so it changes once the proxy
-  restarts.
+  is on, and the daemon rehydrates read tracking from that same store, so the
+  advice was wrong in the common case and cost a read per file edited next.
+  That case now says read tracking came back for files read within
+  `persist_state_ttl_minutes` in this workspace, and to re-read only a file
+  whose edit is refused as unread; the pin advice is unchanged, and every
+  other outcome keeps the full warning. The note is written by `plumb serve`,
+  so it changes once the proxy restarts.
 - **`search_in_files` now honours `max_results` inside a single file.** The cap
   was applied between files and never within one, so `max_results: 3` on a
   `path` naming one file returned all 1,070 matching lines (204 KB) under a

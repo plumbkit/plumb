@@ -90,14 +90,14 @@ func TestReconnectNoteText_RestoredDoesNotAskForReReads(t *testing.T) {
 	}
 	// Every other outcome keeps the full warning: none of them establishes that
 	// this connection's read records were found.
-	for _, other := range []recoveryOutcome{recoveryDegraded, recoveryEstablished, recoveryUnavailable, "", "something-new"} {
+	for _, other := range []recoveryOutcome{recoveryDegraded, recoverySuperseded, recoveryEstablished, recoveryUnavailable, "", "something-new"} {
 		note := reconnectNoteText("1.2.3", "1.2.3", true, reconnectOutcome{instanceKnown: true, recovery: string(other)})
 		if !strings.Contains(note, "Read-tracking and caches were rebuilt") || strings.Contains(note, "Read tracking came back") {
 			t.Errorf("outcome %q must keep the full re-read warning: %q", other, note)
 		}
 	}
 	// The restored claim is bounded by what rehydration covers.
-	if !strings.Contains(restored, "persist_state_ttl_minutes") {
+	if !strings.Contains(restored, "persist_state_ttl_minutes in this workspace") {
 		t.Errorf("the restored note claims every read came back: %q", restored)
 	}
 }
