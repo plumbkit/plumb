@@ -317,8 +317,9 @@
   the result says so (`staged 1 new file before committing: new_file.go`). It
   never stages a directory, a pattern, an ignored file or anything unnamed; a
   call naming a path that does not exist is still refused with nothing staged;
-  and when the commit then fails (a hook, say) the new files stay staged and
-  the error says so.
+  and when the commit then fails for any reason (a hook, a refused ref guard,
+  an unstageable sibling path) the files it staged are unstaged again and the
+  error says so, so no half-staged index is left for a peer's commit to sweep.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

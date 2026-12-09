@@ -1506,8 +1506,9 @@ and not git-ignored), because a path-limited commit cannot match a file git has
 never seen; the result then adds `staged N new file(s) before committing: <paths>`.
 Only the exact paths named are staged: never a directory, a pattern, or an
 unnamed file. A call naming a path that does not exist is still refused with
-nothing staged. If the commit then fails (a hook, say), the new files stay
-staged and the error says so.
+nothing staged. If the commit then fails for any reason (a hook, the ref
+guard, an unstageable sibling path), the files it staged are unstaged again and
+the error says so: the index is left as it was.
 
 **Slow writes do not outlive the call.** A write- or destructive-tier call still
 waiting after `[git] detach_after` (default 45 s, below the usual MCP client

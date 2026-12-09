@@ -307,7 +307,7 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	guard := t.armRefGuard(a, tier)
 	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(), window)
 	if err != nil {
-		return "", stagedNewFailure(err, staged)
+		return "", t.stagedNewFailure(ctx, a, child, err, staged)
 	}
 	out += stagedNewNote(staged)
 	if guard != nil && guard.warning != "" {

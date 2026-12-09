@@ -89,16 +89,27 @@ func stagedNewNote(staged []string) string {
 	}
 }
 
-// stagedNewFailure appends to a failed commit's error what the commit had
-// already staged. The files stay staged on purpose — the retry then needs no
-// second add, and unstaging would be one more write to undo — but a caller must
-// not have to discover that from `git status`. The classification survives:
-// toolerror.Classify finds the original error beneath this wrapper.
-func stagedNewFailure(err error, staged []string) error {
+// stagedNewFailure undoes stageNewForCommit after the commit failed, and says
+// what it did. Whatever stopped the commit (a ref-guard refusal, an
+// unmatchable sibling path, a hook), the index is left as the caller had it:
+// the new files were staged only to be committed, and a staged file outlives
+// the call where a peer's plain commit in the same checkout would sweep it in.
+// Nothing is lost by unstaging, since the retried commit stages them again.
+// The classification survives: toolerror.Classify finds the original error
+// beneath this wrapper.
+func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChildSpec, err error, staged []string) error {
 	if err == nil || len(staged) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w\n  The commit did not complete, but the new file(s) %s staged for it are still staged; "+
-		"retry the commit once the cause above is fixed, or unstage them with `git restore --staged`",
+	// --cached: the index only; the working-tree files stay. The files were
+	// untracked before stageNewForCommit, so removing them from the index is
+	// the exact inverse of its add.
+	argv := append([]string{"--literal-pathspecs", "rm", "--cached", "--quiet", "--"}, staged...)
+	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, child, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
+		return fmt.Errorf("%w\n  The commit did not complete, and the new file(s) %s it staged could not be unstaged (%v); "+
+			"unstage them with `git restore --staged` or retry the commit once the cause above is fixed",
+			err, strings.Join(staged, ", "), uerr)
+	}
+	return fmt.Errorf("%w\n  The commit did not complete; the new file(s) %s it staged were unstaged again, so the index is as it was",
 		err, strings.Join(staged, ", "))
 }

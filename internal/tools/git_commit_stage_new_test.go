@@ -198,32 +198,65 @@ func TestGit_CommitDoesNotStageAWholeDirectory(t *testing.T) {
 	}
 }
 
-func TestGit_FailedCommitLeavesTheStagedFilesStagedAndSaysSo(t *testing.T) {
+// A failed commit leaves the index as the caller had it: the new files were
+// staged only to be committed, and left staged a peer's plain commit in the
+// same checkout would sweep them in. Three ways to fail after staging: a hook,
+// the ref guard, and a sibling path git refuses (a directory).
+func TestGit_FailedCommitUnstagesWhatItStagedAndSaysSo(t *testing.T) {
 	requireGit(t)
-	dir := initTestRepo(t)
-	hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
-	writeFile(t, hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n")
-	if err := os.Chmod(hook, 0o755); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, dir string) map[string]any
+		want  string
+	}{
+		{"hook", func(t *testing.T, dir string) map[string]any {
+			t.Helper()
+			hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+			writeFile(t, hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n")
+			if err := os.Chmod(hook, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return map[string]any{"files": []string{"new_file.go"}}
+		}, "hook says no"},
+		{"ref guard", func(*testing.T, string) map[string]any {
+			return map[string]any{"files": []string{"new_file.go"}, "expected_head": "no-such-revision"}
+		}, "no-such-revision"},
+		{"unstageable sibling", func(t *testing.T, dir string) map[string]any {
+			t.Helper()
+			if err := os.MkdirAll(filepath.Join(dir, "pkg"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "pkg", "one.txt"), "1\n")
+			return map[string]any{"files": []string{"new_file.go", "pkg"}}
+		}, "new_file.go"},
 	}
-	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
-	before := gitOut(t, dir, "rev-parse", "HEAD")
-	_, err := callGit(t, commitTool(), map[string]any{
-		"subcommand": "commit", "message": "refused by hook", "files": []string{"new_file.go"}, "repo": dir,
-	})
-	if err == nil {
-		t.Fatal("the hook should have refused the commit")
-	}
-	for _, want := range []string{"hook says no", "new_file.go", "still staged"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal must keep git's own output and say what was left staged (missing %q); got: %v", want, err)
-		}
-	}
-	if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
-		t.Errorf("a refused commit must not move HEAD")
-	}
-	if got := gitOut(t, dir, "diff", "--cached", "--name-only"); got != "new_file.go" {
-		t.Errorf("new_file.go should be left staged for the retry, index holds %q", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := initTestRepo(t)
+			writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+			before := gitOut(t, dir, "rev-parse", "HEAD")
+			args := tc.setup(t, dir)
+			args["subcommand"], args["message"], args["repo"] = "commit", "refused", dir
+			_, err := callGit(t, commitTool(), args)
+			if err == nil {
+				t.Fatal("the commit should have failed")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("the refusal must keep its cause (missing %q): %v", tc.want, err)
+			}
+			if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
+				t.Errorf("a refused commit must not move HEAD")
+			}
+			if got := gitOut(t, dir, "diff", "--cached", "--name-only"); got != "" {
+				t.Errorf("a failed commit must leave nothing staged, index holds %q", got)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, "new_file.go")); statErr != nil {
+				t.Errorf("unstaging must keep the working-tree file: %v", statErr)
+			}
+			if tc.name == "hook" && !strings.Contains(err.Error(), "unstaged again") {
+				t.Errorf("the error must say the staged file was unstaged: %v", err)
+			}
+		})
 	}
 }
 
