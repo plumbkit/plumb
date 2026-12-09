@@ -70,6 +70,10 @@ func TestToolFeedback_HardLimits(t *testing.T) {
 		{"1,001-byte note refused", `{"tool":"git","note":"` + strings.Repeat("a", toolFeedbackHardMaxBytes+1) + `"}`, true},
 		{"500-byte tool kept", `{"tool":"` + strings.Repeat("t", toolFeedbackMaxBytes) + `","note":"x"}`, false},
 		{"501-byte tool refused", `{"tool":"` + strings.Repeat("t", toolFeedbackMaxBytes+1) + `","note":"x"}`, true},
+		{"1,000-byte missing kept", `{"tool":"git","missing":"` + strings.Repeat("m", toolFeedbackHardMaxBytes) + `"}`, false},
+		{"1,001-byte missing refused", `{"tool":"git","missing":"` + strings.Repeat("m", toolFeedbackHardMaxBytes+1) + `"}`, true},
+		{"1,000-byte noise kept", `{"tool":"git","noise":"` + strings.Repeat("n", toolFeedbackHardMaxBytes) + `"}`, false},
+		{"1,001-byte noise refused", `{"tool":"git","noise":"` + strings.Repeat("n", toolFeedbackHardMaxBytes+1) + `"}`, true},
 	} {
 		_, err := tool.Execute(context.Background(), json.RawMessage(tc.args))
 		if refused := err != nil; refused != tc.refused {
