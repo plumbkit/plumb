@@ -86,9 +86,11 @@ func TestObjc_BareMacroLineBeforeAnInterface(t *testing.T) {
 	}
 }
 
-// Recovery is not monotone: in this header (the shape of a Core Data one)
-// masking costs a symbol, and the unmasked walk must win.
-func TestObjc_KeepsTheParseThatRecoveredMore(t *testing.T) {
+// In this header (the shape of a Core Data one) the plain walk also emits
+// NS_SWIFT_SENDABLE, misread as a variable on a line the mask keeps. That is
+// not "more" (review of #781: it made the plain walk win and kept the
+// phantom), so the masked walk, which loses only the phantom, is kept.
+func TestObjc_AMisreadMacroOnAKeptLineIsNotMore(t *testing.T) {
 	src := []byte(`#import <Foundation/NSArray.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -102,12 +104,44 @@ NS_ASSUME_NONNULL_END
 	e := NewObjC()
 	plain, _, _ := e.extract(context.Background(), "x.m", src)
 	masked, _, _ := e.extract(context.Background(), "x.m", maskBareMacroLines(src))
-	if len(masked) >= len(plain) {
-		t.Fatalf("fixture no longer exercises the choice (plain %d, masked %d): the grammar changed; find a new one", len(plain), len(masked))
+	if !objcHas(plain, topology.KindVariable, "NS_SWIFT_SENDABLE") || objcHas(masked, topology.KindVariable, "NS_SWIFT_SENDABLE") {
+		t.Fatalf("fixture no longer has the phantom in the plain walk only: the grammar changed; find a new one\nplain:  %s\nmasked: %s", objcSummary(plain), objcSummary(masked))
 	}
 	got, _ := objcExtract(t, src)
-	if len(got) != len(plain) {
-		t.Errorf("kept %d symbols, want the unmasked walk's %d: %s", len(got), len(plain), objcSummary(got))
+	if objcHas(got, topology.KindVariable, "NS_SWIFT_SENDABLE") || !objcHas(got, topology.KindClass, "HistoryToken") {
+		t.Errorf("want the masked walk, without the phantom: %s", objcSummary(got))
+	}
+}
+
+// The pick's count: a symbol only the plain walk found counts for it unless
+// it is a masked macro or has a macro's shape as a variable; a symbol only the
+// masked walk found counts against it. Plain wins only on strictly more.
+func TestObjc_PlainFoundMoreCounts(t *testing.T) {
+	v := func(name string) topology.Node {
+		return topology.Node{Kind: topology.KindVariable, Name: name, Qualified: name}
+	}
+	c := func(name string) topology.Node {
+		return topology.Node{Kind: topology.KindConstant, Name: name, Qualified: name}
+	}
+	for _, tc := range []struct {
+		name          string
+		plain, masked []topology.Node
+		macros        map[string]bool
+		want          bool
+	}{
+		{"a real constant only plain found", []topology.Node{c("WidgetDidFail")}, nil, nil, true},
+		{"a masked macro does not count", []topology.Node{v("WIDGET_EXPORT")}, nil, map[string]bool{"WIDGET_EXPORT": true}, false},
+		{"a macro-shaped variable does not count", []topology.Node{v("NS_SWIFT_SENDABLE")}, nil, nil, false},
+		{"a macro-shaped constant still counts", []topology.Node{c("K_TABLE_SIZE")}, nil, nil, true},
+		{"an upper-case variable without an underscore counts", []topology.Node{v("URL")}, nil, nil, true},
+		{"a lower-case variable counts", []topology.Node{v("count_")}, nil, nil, true},
+		{"a macro-shaped prefix is not enough", []topology.Node{v("MAX_count")}, nil, nil, true},
+		{"a tie keeps the masked walk", []topology.Node{c("A")}, []topology.Node{c("B")}, nil, false},
+		{"more on the masked side", []topology.Node{c("A")}, []topology.Node{c("B"), c("C")}, nil, false},
+	} {
+		if got := plainFoundMore(tc.plain, tc.masked, tc.macros); got != tc.want {
+			t.Errorf("%s: plainFoundMore = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -53,7 +53,9 @@ func (w *pyWalk) recoverAt(c, next *tsg.Node) bool {
 	col := lineIndent(w.src, int(c.StartByte()))
 	w.closeLoose(col)
 	name := ""
-	if next != nil {
+	if next != nil && next.StartPoint().Row == c.StartPoint().Row {
+		// Only a name on the keyword's own line: `def` alone on a line, then
+		// `foo = 3` below, names no function foo.
 		name = w.looseName(next)
 	}
 	if name == "" {

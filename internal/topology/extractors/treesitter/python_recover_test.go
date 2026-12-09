@@ -281,6 +281,30 @@ VALUE = 1
 	}
 }
 
+// Every statement at column 0 ends the recovered class scope above it, so the
+// def after it is a module function, whether the parser formed the statement
+// (closeByStatement) or left its keyword loose (dedentAt). In this shape only
+// elif, else, except and finally reach the loose path, so only their rows pin
+// pyDedentKeywords; the other rows pin the behaviour.
+func TestPython_RecoveryEveryDedentKeywordEndsTheScope(t *testing.T) {
+	for kw, line := range map[string]string{
+		"if": "if x:", "elif": "elif x:", "else": "else:", "for": "for a in b:", "while": "while x:",
+		"try": "try:", "except": "except E:", "finally": "finally:", "with": "with x:",
+		"return": "return x", "import": "import os", "from": "from a import b", "raise": "raise E",
+		"pass": "pass", "break": "break", "continue": "continue", "global": "global g",
+		"nonlocal": "nonlocal n", "assert": "assert x", "del": "del x", "@": "@dec",
+	} {
+		src := "x = (\nclass C:\n    def m(self):\n        pass\n" + line + "\n    def h(self):\n        pass\n"
+		if got := pySyms(t, src); !strings.Contains(got, "function h h\n") {
+			t.Errorf("%s: %q did not end class C:\n%s", kw, line, got)
+		}
+	}
+	// The control: with no statement between, h stays C's.
+	if got := pySyms(t, "x = (\nclass C:\n    def m(self):\n        pass\n    def h(self):\n        pass\n"); !strings.Contains(got, "method h C.h\n") {
+		t.Errorf("control: h is not C's:\n%s", got)
+	}
+}
+
 // Review of #781: each case below gave a wrong owner, or a symbol the clean
 // file does not have, before the rule it names.
 func TestPython_RecoveryScopes(t *testing.T) {
@@ -457,6 +481,18 @@ class LineEditor:
 press(self, event):
 `,
 			never: []string{"press"},
+		},
+		{
+			// Nor is a name the next node holds on a later line (review of
+			// #781: `def`, then `foo bar` below, named a function foo).
+			name:  "the next node's name on a later line",
+			src:   "(\n    def\n    foo bar\n",
+			never: []string{"foo"},
+		},
+		{
+			name:  "bare keywords above assignments",
+			src:   "def\nfoo = 3\nclass\n\nBar = 4\n",
+			never: []string{"function foo", "class Bar"},
 		},
 		{
 			// A keyword whose name begins the next ERROR is still named.

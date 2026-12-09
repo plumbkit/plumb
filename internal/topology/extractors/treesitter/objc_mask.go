@@ -150,7 +150,9 @@ func isCommentLine(t []byte) bool {
 // plainFoundMore reports whether the plain walk holds more symbols the masked
 // walk lacks than the other way round. A plain symbol named after a masked
 // macro does not count: that is the macro misread as a declaration, the very
-// thing the mask removes.
+// thing the mask removes. Nor does a plain-only variable with a macro's name
+// (ALL_CAPS_WITH_UNDERSCORE) on a line the mask kept, such as
+// `API_AVAILABLE(...) NS_SWIFT_SENDABLE` above an interface (review of #781).
 func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool {
 	key := func(n topology.Node) string { return string(n.Kind) + "|" + n.Qualified }
 	inPlain := make(map[string]bool, len(plain))
@@ -163,7 +165,7 @@ func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool 
 	}
 	plainOnly, maskedOnly := 0, 0
 	for _, n := range plain {
-		if !inMasked[key(n)] && !macros[n.Name] {
+		if !inMasked[key(n)] && !macros[n.Name] && !misreadMacro(n) {
 			plainOnly++
 		}
 	}
@@ -173,6 +175,17 @@ func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool 
 		}
 	}
 	return plainOnly > maskedOnly
+}
+
+// misreadMacro reports a variable whose name has a macro's shape: upper case,
+// digits and underscores only, with at least one underscore. Such a name is an
+// annotation macro the grammar took for a declarator, not a variable.
+func misreadMacro(n topology.Node) bool {
+	if n.Kind != topology.KindVariable || n.Name == "" {
+		return false
+	}
+	end, underscore := scanMacroName([]byte(n.Name), 0)
+	return end == len(n.Name) && underscore
 }
 
 // maskedWords is the identifiers maskBareMacroLines blanked: the runs of
