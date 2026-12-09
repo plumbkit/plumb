@@ -291,6 +291,7 @@ type connSession struct {
 	// connection's attach never reverts a live transaction another connection
 	// started this run.
 	daemonStartedAt time.Time
+	exeAtStart      exeSnapshot // the executable as exec loaded it (daemon_binary_row.go)
 	// daemonCensus renders daemon_info's daemon-count row. nil means the real
 	// census (daemonCensusRow). A test that builds a real session sets it, so the
 	// row never describes the developer's own live daemon — whose remedy line

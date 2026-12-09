@@ -16,7 +16,7 @@ import (
 // runDaemonAcceptLoop serves connections until ctx is cancelled: those on the
 // account socket (guard) and, through the same handler and drain, those on the
 // legacy bridge sockets (PLAN-549).
-func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacyBridge, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, daemonStartedAt time.Time, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
+func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacyBridge, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
 	// Idle-session reaper: cancel connections that have not called any tool
 	// for longer than the configured eviction TTL, prune expired persisted
 	// per-connection state, and prune expired collab intents/notes on the same tick.
@@ -34,7 +34,7 @@ func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacy
 					"stack", string(debug.Stack()))
 			}
 		}()
-		handleConn(ctx, conn, pool, topoPool, memPool, collabPool, store, statsStore, historyStore, sessState, daemonStartedAt, budgets, registry, projCfgWatches)
+		handleConn(ctx, conn, pool, topoPool, memPool, collabPool, store, statsStore, historyStore, sessState, boot, budgets, registry, projCfgWatches)
 	}
 	// Stop admitting new git writes the instant shutdown begins, so the shutdown
 	// window cannot spawn a git child that a forced exit would strand mid-commit.
