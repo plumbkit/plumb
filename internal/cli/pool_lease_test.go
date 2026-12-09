@@ -527,6 +527,28 @@ func TestRestartSwift_CallEndingMidAttemptIsRetried(t *testing.T) {
 	}
 }
 
+// TestRestartSwift_NotRunningFailsFast is the other direction of PLAN-606's
+// lease decision: an entry refused for a reason other than a call lease (here,
+// already hibernating under a concurrent reaper) fails the restart at once
+// instead of polling to the 30 s deadline (found in review).
+func TestRestartSwift_NotRunningFailsFast(t *testing.T) {
+	pool := &workspacePool{entries: make(map[poolKey]*poolEntry), baseCtx: context.Background(), cacheTTL: time.Minute, startGrace: 15 * time.Millisecond}
+	defer pool.close()
+	root := t.TempDir()
+	release := make(chan struct{})
+	close(release)
+	var outcome error
+	e := swiftEntryWithControllableStart(t, pool, root, nil, release, &outcome)
+	e.proxy.set(&stubClient{id: "swift"})
+	pool.mu.Lock()
+	e.state = poolHibernating
+	pool.mu.Unlock()
+
+	if err := runRestartSwift(t, pool, root, 2*time.Second); err == nil || !strings.Contains(err.Error(), "did not hibernate") {
+		t.Fatalf("restart of a hibernating entry = %v, want a prompt \"did not hibernate\"", err)
+	}
+}
+
 // TestPool_AbortedReapKeepsTheClientAndRearms: a reap that fires while a call
 // holds the entry leaves it fully usable — the live client is restored, not left
 // cleared — and the call's end re-arms the teardown even though that reap had
