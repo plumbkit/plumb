@@ -541,19 +541,10 @@ func phpErrorShape(t *testing.T, src string) (rootType string, errorHoldsDecl bo
 	return rootType, errorHoldsDecl
 }
 
-// TestPHP_ErrorDescentRecovery is the A/B: the same broken file walked with and
-// without descent into ERROR recovery nodes. A class left unclosed by a stray
-// token after it makes the grammar wrap the declarations that follow in an ERROR
-// beside the tree's `program` root, and everything inside is invisible unless
-// the walk descends — while still coming from real typed nodes, never from ERROR
-// text.
-//
-// The fixture was chosen for that shape, not inherited: the one this test
-// started with (one unbalanced brace inside a method) comes back from gotreesitter
-// 0.59 as an ERROR ROOT, which the walk reads the children of whatever the flag
-// says — see TestPHP_ErrorRootRecoversNatively for what that fixture now pins.
-func TestPHP_ErrorDescentRecovery(t *testing.T) {
-	src := `<?php
+// phpErrorDescentSrc is a class left unclosed by a stray token after it, so the
+// grammar wraps the declarations that follow in an ERROR beside the `program`
+// root. It is shared by the A/B and by the test that pins the shipped wiring.
+const phpErrorDescentSrc = `<?php
 function one(): void {}
 
 class Half {
@@ -567,6 +558,20 @@ class Deep
 function five(): void {}
 (
 `
+
+// TestPHP_ErrorDescentRecovery is the A/B: the same broken file walked with and
+// without descent into ERROR recovery nodes. A class left unclosed by a stray
+// token after it makes the grammar wrap the declarations that follow in an ERROR
+// beside the tree's `program` root, and everything inside is invisible unless
+// the walk descends — while still coming from real typed nodes, never from ERROR
+// text.
+//
+// The fixture was chosen for that shape, not inherited: the one this test
+// started with (one unbalanced brace inside a method) comes back from gotreesitter
+// 0.59 as an ERROR ROOT, which the walk reads the children of whatever the flag
+// says — see TestPHP_ErrorRootRecoversNatively for what that fixture now pins.
+func TestPHP_ErrorDescentRecovery(t *testing.T) {
+	src := phpErrorDescentSrc
 	if root, held := phpErrorShape(t, src); root != "program" || !held {
 		t.Fatalf("fixture no longer exercises ERROR descent: root is %q, declaration inside an ERROR child = %v; want a program root with one — the A/B below would measure nothing", root, held)
 	}
@@ -591,6 +596,23 @@ function five(): void {}
 	for _, n := range with {
 		if n.Name != "" && !strings.Contains(src, n.Name) {
 			t.Errorf("recovered node %q is not in the source — a symbol was synthesised from ERROR text", n.Name)
+		}
+	}
+}
+
+// TestPHP_ExtractDescendsIntoErrors pins the production wiring: Extract must
+// walk with ERROR descent on. The A/B above calls phpWalkTree with the flag set
+// by hand, so a flipped argument at the call in Extract changed no test result
+// while dropping every declaration that follows a syntax error in a file the
+// grammar wraps this way (`four` and `five` here).
+func TestPHP_ExtractDescendsIntoErrors(t *testing.T) {
+	if root, held := phpErrorShape(t, phpErrorDescentSrc); root != "program" || !held {
+		t.Fatalf("fixture no longer exercises ERROR descent: root is %q, declaration inside an ERROR child = %v", root, held)
+	}
+	nodes := phpNodes(t, phpErrorDescentSrc)
+	for _, want := range []string{"four", "five"} {
+		if !hasNodeNamed(nodes, want) {
+			t.Errorf("Extract did not recover %q from beneath the ERROR node; nodes=%v", want, nodeNames(nodes))
 		}
 	}
 }

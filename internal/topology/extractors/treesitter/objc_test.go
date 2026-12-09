@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	tsg "github.com/odvcencio/gotreesitter"
+	"github.com/odvcencio/gotreesitter/grammars"
+
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -496,6 +499,12 @@ func TestObjc_NSEnumShapesRecoverTheFullSymbolSet(t *testing.T) {
 			"typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\nstatic NSString *const kName = @\"x\";\nint helper(int a) { int local = 1; return a + local; }\n" + impl,
 			[]string{"class:R", "function:helper", "method:go", "type:S", "variable:kName"},
 		},
+		// Only an NS_ macro is read as declaring a type: any other macro with two
+		// arguments would otherwise have its second argument taken for the name.
+		{
+			"non-NS_ macro names no type", "typedef FOO_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\n" + impl,
+			[]string{"class:R", "method:go"},
+		},
 		// A macro with one argument names nothing: taking its only argument for the
 		// type would be the NSInteger-for-S mistake again.
 		{
@@ -516,6 +525,76 @@ func TestObjc_NSEnumShapesRecoverTheFullSymbolSet(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestObjc_GarbledFunctionBodyKeepsItsLocalsOut pins the one block the
+// compound_statement descent must not enter. A stray token ahead of a function
+// leaves its definition in pieces — the declarator, then the body as a loose
+// compound_statement under an ERROR — and descending the body surfaced its locals
+// as file-scope variables (`variable:local`). Each fixture carries a real
+// file-scope symbol ahead of the damage as the positive control: the descent
+// still runs, and still keeps what is genuinely file scope.
+func TestObjc_GarbledFunctionBodyKeepsItsLocalsOut(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string // kind:name, sorted
+	}{
+		{
+			// The declarator `f(void)` comes back as a macro_type_specifier.
+			"declarator read as a macro",
+			"static NSString *const kName = @\"x\";\n(\nint f(void) { int local = 1; return local; }\n",
+			[]string{"variable:kName"},
+		},
+		{
+			// `static int g(int x)` comes back as a type_descriptor.
+			"declarator read as a type descriptor",
+			"static NSString *const kName = @\"x\";\n(\nstatic int g(int x) { int loc = x; return loc; }\n",
+			[]string{"variable:kName"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// The shape the test stands on: a compound_statement under an ERROR.
+			if !objcHasBlockUnderError(t, tc.src) {
+				t.Fatal("fixture no longer leaves a compound_statement under an ERROR — it would measure nothing")
+			}
+			nodes, _ := objcExtract(t, []byte(tc.src))
+			got := make([]string, 0, len(nodes))
+			for _, n := range nodes {
+				got = append(got, string(n.Kind)+":"+n.Name)
+			}
+			sort.Strings(got)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("symbols = %v, want exactly %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// objcHasBlockUnderError reports whether src parses to a compound_statement whose
+// parent is an ERROR.
+func objcHasBlockUnderError(t *testing.T, src string) bool {
+	t.Helper()
+	lang := grammars.ObjcLanguage()
+	var found bool
+	var rec func(n *tsg.Node)
+	rec = func(n *tsg.Node) {
+		for _, c := range n.Children() {
+			if c.Type(lang) == "compound_statement" && n.IsError() {
+				found = true
+			}
+			rec(c)
+		}
+	}
+	if _, _, err := extractWith(context.Background(), lang, []byte(src),
+		func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
+			rec(root)
+			return nil, nil
+		}); err != nil {
+		t.Fatalf("extractWith: %v", err)
+	}
+	return found
 }
 
 // TestObjc_MacroTypedefSpanAndDoc pins what addMacroTypedef stamps when the

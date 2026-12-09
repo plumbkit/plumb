@@ -112,17 +112,28 @@ func (w *objcWalk) top(n *tsg.Node) {
 		// addObjCTypedef instead.
 		w.addMacroTypedef(n)
 	case "ERROR", "compound_statement":
-		// Keep walking through a recovery node. Where the grammar mis-parses — an
-		// `NS_ENUM` body — it takes the body's `{` for a block and swallows the rest
-		// of the file, either into an ERROR or into a file-scope compound_statement
-		// (no valid C or Objective-C has one, so it only ever means recovery), yet
-		// the classes inside are still parsed as their own typed nodes. Descending
-		// collects those and invents nothing: a symbol must come from a typed node.
-		for _, c := range n.Children() {
-			w.top(c)
-		}
+		w.descendRecovery(n)
 	default:
 		w.cLeaf(n)
+	}
+}
+
+// descendRecovery keeps walking through a recovery node. Where the grammar
+// mis-parses — an `NS_ENUM` body — it takes the body's `{` for a block and
+// swallows the rest of the file, either into an ERROR or into a file-scope
+// compound_statement (no valid C or Objective-C has one, so it only ever means
+// recovery), yet the classes inside are still parsed as their own typed nodes.
+// Descending collects those and invents nothing: a symbol must come from a typed
+// node.
+//
+// The one block that is not that recovery is a function body whose definition the
+// grammar could not assemble; see isFunctionBody.
+func (w *objcWalk) descendRecovery(n *tsg.Node) {
+	if n.Type(w.lang) == "compound_statement" && w.isFunctionBody(n) {
+		return
+	}
+	for _, c := range n.Children() {
+		w.top(c)
 	}
 }
 

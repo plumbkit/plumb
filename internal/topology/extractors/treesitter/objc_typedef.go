@@ -128,3 +128,52 @@ func (w *objcWalk) findBlockDeclarator(n *tsg.Node) *tsg.Node {
 	}
 	return nil
 }
+
+// isFunctionBody reports whether a compound_statement reached through recovery is
+// the body of a function the grammar could not assemble into a function_definition.
+// Its declarations are locals, which stay suppressed inside a parsed function and
+// must not surface as file-scope variables just because a stray token upstream
+// left the body loose: `(` ahead of `int f(void) { int local = 1; … }` made
+// `variable:local` a symbol under 0.59.
+//
+// What marks the block is the declarator left in front of it: a function_declarator;
+// a type_descriptor holding an abstract_function_declarator (how `g(int x)` comes
+// back after `static int`); or — when the grammar read `f(void)` as a type macro —
+// a macro_type_specifier whose head is not an NS_ macro. An `NS_ENUM(…)` ahead of a
+// block is the opposite case, the enum body that swallowed the rest of the file,
+// and is descended. Anything unrecognised is left to be descended: losing the
+// classes behind an enum body costs far more than a stray local.
+//
+// A loose `{` that no compound_statement wraps (`int f( { int a = ; … }`) is out of
+// reach: its declarations arrive as plain children of an ERROR, which by shape are
+// the file-scope declarations behind an NS_ENUM body that must be kept.
+func (w *objcWalk) isFunctionBody(block *tsg.Node) bool {
+	sibs := siblingsOf(block)
+	i := nodeIndexIn(sibs, block) - 1
+	for i >= 0 && sibs[i].Type(w.lang) == "comment" {
+		i--
+	}
+	if i < 0 {
+		return false
+	}
+	prev := sibs[i]
+	// The declarator is often the last thing inside an ERROR that ends where the
+	// block begins, rather than a sibling of the block.
+	if prev.IsError() {
+		kids := prev.Children()
+		if len(kids) == 0 {
+			return false
+		}
+		prev = kids[len(kids)-1]
+	}
+	switch prev.Type(w.lang) {
+	case "function_declarator":
+		return true
+	case "type_descriptor":
+		return childByType(prev, "abstract_function_declarator", w.lang) != nil
+	case "macro_type_specifier":
+		head := childByType(prev, "identifier", w.lang)
+		return head != nil && !strings.HasPrefix(head.Text(w.src), "NS_")
+	}
+	return false
+}
