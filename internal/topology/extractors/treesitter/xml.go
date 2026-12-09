@@ -37,6 +37,11 @@ import (
 // wrapper tags is still recorded under the nearest landmark above it rather
 // than being lost or forced to invent intermediate nodes.
 //
+// A document with a syntax error is walked as well as its tree allows. Error
+// recovery can flatten the document into an ERROR whose children are loose start
+// tags, content and loose closers; see xmlCursor for how those are put back into
+// nesting. A tag nothing closes nests what follows it, as the grammar read it.
+//
 // Concurrency: stateless after construction and safe for concurrent use; each
 // Extract call borrows a parser from the shared per-grammar pool and returns it,
 // because gotreesitter parsers are not safe for concurrent reuse.
@@ -66,7 +71,7 @@ func (e *XMLExtractor) Extract(ctx context.Context, relPath string, src []byte) 
 			return nil, nil
 		}
 		w := &xmlWalk{lang: lang, src: src, path: relPath}
-		w.walk(root, -1, "", 0)
+		w.walk(root, xmlScope{parent: -1})
 		return w.nodes, w.edges
 	})
 }
@@ -106,41 +111,145 @@ type xmlWalk struct {
 	edges []topology.Edge
 }
 
-// walk descends the document. parent is the node index of the nearest enclosing
-// landmark (-1 at document scope), prefix its XPath-style qualified name, and
-// depth counts ELEMENT nesting rather than tree nesting — the grammar puts a
-// `content` node between every element and its children, so counting tree
+// xmlScope is where the walk stands: parent is the node index of the nearest
+// enclosing landmark (-1 at document scope), prefix its XPath-style qualified
+// name, and depth counts ELEMENT nesting rather than tree nesting — the grammar
+// puts a `content` node between every element and its children, so counting tree
 // levels would make "the root's direct children" mean the wrong thing.
-func (w *xmlWalk) walk(n *tsg.Node, parent int64, prefix string, depth int) {
+type xmlScope struct {
+	parent int64
+	prefix string
+	depth  int
+}
+
+// xmlOpen is a start tag error recovery left without an element around it: the
+// tag as written (to match a closer by name), the scope to return to when it
+// closes, and the landmark it emitted, or -1.
+type xmlOpen struct {
+	tag   string
+	outer xmlScope
+	node  int64
+}
+
+// xmlCursor is the position within the children of one element, or of the whole
+// document. It is shared down through the transparent nodes (`content`, ERROR)
+// because the only way a start tag ends up outside an element is error recovery
+// flattening a sibling run, and the tag that opens a run is not the node that
+// holds its closer: gotreesitter 0.59 recovers a mismatched, unclosed or stray
+// tag by making the whole document an ERROR whose children are the loose start
+// tags, the content between them and the loose `</ Name >` tokens, with only the
+// elements that happened to be well-formed wrapped as `element`. A cursor
+// threads the open tags across that run so each one still scopes what follows
+// it, as the element wrapped around it would have.
+type xmlCursor struct {
+	scope xmlScope
+	open  []xmlOpen
+}
+
+// close ends the innermost open tag, or — when the closer names one that is
+// open — that tag and every unclosed one nested inside it. A closer that names
+// nothing open (the mismatched `</b>` of `<a> … </b>`) closes the innermost, the
+// repair a reader would make; a closer with nothing open is ignored. It returns
+// the entry it closed, so the caller can stretch that landmark's span.
+func (c *xmlCursor) close(name string) (xmlOpen, bool) {
+	i := len(c.open) - 1
+	for j := i; name != "" && j >= 0; j-- {
+		if c.open[j].tag == name {
+			i = j
+			break
+		}
+	}
+	if i < 0 {
+		return xmlOpen{}, false
+	}
+	closed := c.open[i]
+	c.scope = closed.outer
+	c.open = c.open[:i]
+	return closed, true
+}
+
+// walk descends the children of n from scope sc.
+func (w *xmlWalk) walk(n *tsg.Node, sc xmlScope) {
+	w.walkKids(n, &xmlCursor{scope: sc})
+}
+
+func (w *xmlWalk) walkKids(n *tsg.Node, cur *xmlCursor) {
 	// Counted per container, so a long run of <intrinsic> under one parent is
 	// bounded while the same tag used once under many parents is untouched.
 	seen := map[string]int{}
-	for _, c := range n.Children() {
+	kids := n.Children()
+	// An element's own start tag is its child, and is already accounted for by
+	// the element; the same node anywhere else is a tag recovery left unwrapped.
+	inElement := n.Type(w.lang) == "element"
+	for i, c := range kids {
 		switch c.Type(w.lang) {
 		case "element":
-			next, nextPrefix := parent, prefix
 			tag := w.tagName(c)
 			seen[tag]++
 			if seen[tag] > xmlMaxRepeatedSiblings {
 				continue
 			}
-			if idx := w.classify(c, parent, prefix, depth); idx >= 0 {
-				next = idx
-				nextPrefix = w.nodes[idx].Qualified
-			} else if tag != "" {
-				// Transparent, but it still contributes to the path so a
-				// qualified name stays a usable XPath.
-				nextPrefix = joinXPath(prefix, tag)
+			next, _ := w.enter(c, cur.scope)
+			w.walk(c, next)
+		case "STag":
+			if !inElement {
+				w.openLoose(c, cur)
 			}
-			w.walk(c, next, nextPrefix, depth+1)
+		case "ETag", "EmptyElemTag":
+			// Nothing nested, and the `</` inside an ETag must not be read as a
+			// loose closer below.
+		case "</":
+			w.closeLoose(kids, i, cur)
 		case "prolog":
 			w.addStylesheetPI(c)
-			w.walk(c, parent, prefix, depth)
+			w.walkKids(c, cur)
 		default:
-			// `content`, `STag`, `CDSect` and friends carry no landmark of
-			// their own but do carry the elements nested inside them.
-			w.walk(c, parent, prefix, depth)
+			// `content`, `CDSect`, ERROR and friends carry no landmark of their
+			// own but do carry the elements nested inside them.
+			w.walkKids(c, cur)
 		}
+	}
+}
+
+// enter classifies el — an element, or the STag of one recovery left unwrapped —
+// and returns the scope its content walks in and the landmark index it emitted,
+// or -1 when it is transparent. A transparent tag still contributes to the path
+// so a qualified name stays a usable XPath.
+func (w *xmlWalk) enter(el *tsg.Node, sc xmlScope) (xmlScope, int64) {
+	next, idx := sc, w.classify(el, sc.parent, sc.prefix, sc.depth)
+	if idx >= 0 {
+		next.parent, next.prefix = idx, w.nodes[idx].Qualified
+	} else if tag := w.tagName(el); tag != "" {
+		next.prefix = joinXPath(sc.prefix, tag)
+	}
+	next.depth++
+	return next, idx
+}
+
+// openLoose treats a start tag outside any element as opening one: its content
+// is the siblings that follow, up to a closer. The landmark spans the tag alone
+// until closeLoose finds where it ends.
+func (w *xmlWalk) openLoose(stag *tsg.Node, cur *xmlCursor) {
+	next, idx := w.enter(stag, cur.scope)
+	cur.open = append(cur.open, xmlOpen{tag: w.tagName(stag), outer: cur.scope, node: idx})
+	cur.scope = next
+}
+
+// closeLoose reads the loose `</ Name >` tokens at kids[i] and closes the open
+// tag they name. Either the name or the `>` may be missing — recovery drops what
+// it cannot place — so the closer is whatever of the three is there.
+func (w *xmlWalk) closeLoose(kids []*tsg.Node, i int, cur *xmlCursor) {
+	end, name := kids[i], ""
+	if i+1 < len(kids) && kids[i+1].Type(w.lang) == "Name" {
+		end, name = kids[i+1], kids[i+1].Text(w.src)
+		if i+2 < len(kids) && kids[i+2].Type(w.lang) == ">" {
+			end = kids[i+2]
+		}
+	}
+	if closed, ok := cur.close(name); ok && closed.node >= 0 {
+		n := &w.nodes[closed.node]
+		n.EndLine = line(end.EndPoint())
+		_, n.EndByte, _, n.EndCol = span(end)
 	}
 }
 
@@ -223,14 +332,27 @@ func (w *xmlWalk) addStylesheetPI(prolog *tsg.Node) {
 // tagName returns an element's tag as written, prefix included, from whichever
 // of the two opening forms the grammar produced.
 func (w *xmlWalk) tagName(el *tsg.Node) string {
-	for _, typ := range []string{"STag", "EmptyElemTag"} {
-		if tag := childByType(el, typ, w.lang); tag != nil {
-			if n := childByType(tag, "Name", w.lang); n != nil {
-				return n.Text(w.src)
-			}
+	if tag := w.startTag(el); tag != nil {
+		if n := childByType(tag, "Name", w.lang); n != nil {
+			return n.Text(w.src)
 		}
 	}
 	return ""
+}
+
+// startTag returns the tag that carries el's name and attributes: its STag or
+// EmptyElemTag child, or el itself when it is a bare STag that error recovery
+// left outside any element.
+func (w *xmlWalk) startTag(el *tsg.Node) *tsg.Node {
+	if typ := el.Type(w.lang); typ == "STag" || typ == "EmptyElemTag" {
+		return el
+	}
+	for _, typ := range []string{"STag", "EmptyElemTag"} {
+		if tag := childByType(el, typ, w.lang); tag != nil {
+			return tag
+		}
+	}
+	return nil
 }
 
 // identifier returns the value of the first identifying attribute an element
@@ -253,26 +375,24 @@ func (w *xmlWalk) identifier(el *tsg.Node) (value, attr string) {
 // attr returns an element's attribute value, matching on the local name so a
 // namespace prefix does not hide it. Returns "" when absent or empty.
 func (w *xmlWalk) attr(el *tsg.Node, want string) string {
-	for _, typ := range []string{"STag", "EmptyElemTag"} {
-		tag := childByType(el, typ, w.lang)
-		if tag == nil {
+	tag := w.startTag(el)
+	if tag == nil {
+		return ""
+	}
+	for _, a := range tag.Children() {
+		if a.Type(w.lang) != "Attribute" {
 			continue
 		}
-		for _, a := range tag.Children() {
-			if a.Type(w.lang) != "Attribute" {
-				continue
-			}
-			nameNode := childByType(a, "Name", w.lang)
-			valNode := childByType(a, "AttValue", w.lang)
-			if nameNode == nil || valNode == nil {
-				continue
-			}
-			if localName(nameNode.Text(w.src)) != want {
-				continue
-			}
-			if v := trimAttr(valNode.Text(w.src)); v != "" {
-				return v
-			}
+		nameNode := childByType(a, "Name", w.lang)
+		valNode := childByType(a, "AttValue", w.lang)
+		if nameNode == nil || valNode == nil {
+			continue
+		}
+		if localName(nameNode.Text(w.src)) != want {
+			continue
+		}
+		if v := trimAttr(valNode.Text(w.src)); v != "" {
+			return v
 		}
 	}
 	return ""
