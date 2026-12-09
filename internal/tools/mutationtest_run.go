@@ -198,7 +198,8 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		res.reason = err.Error()
 		return res, nil
 	}
-	if _, err := safeWrite(tgt.path, []byte(mutated), tgt.mode); err != nil {
+	wrote, err := safeWrite(tgt.path, []byte(mutated), tgt.mode)
+	if err != nil {
 		clearMutantJournal(tgt.path) // nothing was mutated, so there is nothing to sweep
 		res.outcome = MutationInvalid
 		res.reason = fmt.Sprintf("could not write the mutant: %v", err)
@@ -208,7 +209,9 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 	// was edited by something outside plumb while the mutant was on disk (a
 	// test script, an editor). The restore overwrites that edit, so it must
 	// not be re-recorded as plumb's own: read_file's warning is the only trace.
-	mutantAt := statMtime(lockPathKey(tgt.path))
+	// Taken from the write itself, not a later stat, so an edit landing just
+	// after the write is not mistaken for the mutant.
+	mutantAt := wrote.written.mtime.UnixNano()
 	// From here the file on disk is mutated: nothing may return without the
 	// deferred restore running — except a test standing in for the process
 	// being killed in this window (mutationKillWindowHook), which is the one
