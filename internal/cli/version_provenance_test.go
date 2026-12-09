@@ -343,3 +343,29 @@ func TestShortRevision(t *testing.T) {
 		}
 	}
 }
+
+// TestDeclaredProxyVersion pins what a serve proxy declares at initialize: the
+// revision travels as semver build metadata so daemon_info can tell two builds
+// of one version apart (PLAN-609), and an unknown revision adds nothing rather
+// than a guess.
+func TestDeclaredProxyVersion(t *testing.T) {
+	t.Parallel()
+
+	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
+	tests := []struct {
+		name string
+		p    BuildProvenance
+		want string
+	}{
+		{"unstamped", BuildProvenance{}, "0.30.1"},
+		{"revision", BuildProvenance{Revision: rev, RevisionKnown: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1"},
+		{"dirty", BuildProvenance{Revision: rev, RevisionKnown: true, Dirty: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1.dirty"},
+		{"dirtiness unknown", BuildProvenance{Revision: rev, RevisionKnown: true}, "0.30.1+71e086a6c4f1"},
+		{"revision not trusted", BuildProvenance{Revision: "none"}, "0.30.1"},
+	}
+	for _, tc := range tests {
+		if got := declaredProxyVersion("0.30.1", tc.p); got != tc.want {
+			t.Errorf("%s: declaredProxyVersion = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

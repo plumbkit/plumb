@@ -148,6 +148,15 @@
   error is named this way only while the file is as the agent's last
   unconfirmed write left it: if anything else changed the file in between,
   plumb cannot tell whose error it is and counts it as pre-existing instead.
+- **`daemon_info` no longer misreads whether the serve proxy matches the
+  daemon.** It compared version strings, and a local build made on a release
+  tag stamps `v0.30.1` while any other stamps `0.30.1`: the same release read
+  as "DIFFERS", and two different builds of one version read as matching,
+  hiding exactly the stale proxy the row exists to catch. A `plumb serve`
+  proxy now declares its source revision with its version
+  (`0.30.1+71e086a6c4f1`), and the row compares revisions whenever both sides
+  have one, naming both on a mismatch. Without them it compares versions
+  ignoring a leading `v`, and says the build itself is unverified.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

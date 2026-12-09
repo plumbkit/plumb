@@ -189,6 +189,22 @@ func goRuntimeVersion() string {
 	return "unknown"
 }
 
+// declaredProxyVersion is what a `plumb serve` proxy declares at initialize:
+// its version, plus its source revision as semver build metadata when known
+// ("0.30.1+71e086a6c4f1", ".dirty" appended for a modified tree). The
+// version string alone cannot tell two builds apart (PLAN-609), and daemon_info
+// compares the revisions. An older daemon simply displays the longer string.
+func declaredProxyVersion(version string, p BuildProvenance) string {
+	if !p.RevisionKnown {
+		return version
+	}
+	v := version + "+" + shortRevision(p.Revision)
+	if p.DirtyKnown && p.Dirty {
+		v += ".dirty"
+	}
+	return v
+}
+
 // shortRevision abbreviates a commit SHA to 12 characters — git's own modern
 // default abbreviation length: short enough to read, long enough to stay
 // unambiguous in a repository this size. Shorter inputs pass through unchanged.

@@ -56,6 +56,10 @@ const CodeNamespaceRefused = -32010
 // proxy is this?" from state it already holds — no frame to single out, no
 // request id to correlate against a response that can outrun its own tracking.
 // Reverse-DNS namespaced per the MCP convention.
+//
+// The value is the proxy's version with its source revision as semver build
+// metadata when known ("0.30.1+71e086a6c4f1", ".dirty" for a modified tree),
+// because two builds can share a version string (PLAN-609).
 const MetaProxyVersionKey = "dev.plumbkit/proxy-version"
 
 // MetaSessionIDKey is the session_start-result `_meta` key under which the

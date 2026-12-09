@@ -136,16 +136,36 @@ func (t *daemonInfo) WithProxyVersion(fn func() string) *daemonInfo {
 // The mismatch clause is the whole value, so it is stated as an instruction
 // rather than a fact: knowing the numbers differ is useless without knowing that
 // restarting the DAEMON will not change it.
-func proxyVersionRow(proxy, daemon string) string {
-	switch proxy {
-	case "":
+//
+// Version strings alone cannot answer it (PLAN-609): a local build made on a
+// release tag stamps "v0.30.1" and any other "0.30.1", so the same release read
+// as DIFFERS while two different off-tag builds read as matching. A proxy now
+// declares its source revision as semver build metadata ("0.30.1+71e086a6c4f1",
+// ".dirty" appended for a modified tree), and revisions decide whenever both
+// sides have one. Without them the v-normalised versions are compared, and a
+// match says the build itself is unverified.
+func proxyVersionRow(proxy, daemonVersion, daemonRev string, daemonDirty bool) string {
+	if proxy == "" {
 		return "unknown — no serve proxy declared one (a direct client, or a proxy older than this field)"
-	case daemon:
-		return proxy + " (matches this daemon)"
-	default:
-		return proxy + " — DIFFERS from this daemon. A proxy-side change is not live in this " +
-			"session until `plumb serve` restarts, which a daemon restart does not do."
 	}
+	version, rev, _ := strings.Cut(proxy, "+")
+	rev, proxyDirty := strings.CutSuffix(rev, ".dirty")
+	const differs = " — DIFFERS from this daemon. A proxy-side change is not live in this " +
+		"session until `plumb serve` restarts, which a daemon restart does not do."
+	if rev != "" && daemonRev != "" {
+		daemonShort := daemonRev[:min(len(daemonRev), len(rev))]
+		if rev != daemonShort {
+			return fmt.Sprintf("%s built from %s%s (this daemon: %s)", version, rev, differs, daemonShort)
+		}
+		if proxyDirty || daemonDirty {
+			return version + " built from " + rev + " (same commit as this daemon, but a build from a modified tree, so uncommitted edits may still differ)"
+		}
+		return version + " built from " + rev + " (matches this daemon's build)"
+	}
+	if strings.TrimPrefix(version, "v") != strings.TrimPrefix(daemonVersion, "v") {
+		return proxy + differs
+	}
+	return proxy + " (same version as this daemon; build unverified, as one side carries no source revision)"
 }
 
 // WithLSPStatus wires an accessor returning the session's live language-server
@@ -300,7 +320,7 @@ func (t *daemonInfo) Execute(ctx context.Context, _ json.RawMessage) (string, er
 		t.name(),
 		t.sessID(),
 		t.daemonVersion,
-		proxyVersionRow(t.proxyVersionOrEmpty(), t.daemonVersion),
+		proxyVersionRow(t.proxyVersionOrEmpty(), t.daemonVersion, t.sourceRev.revision, t.sourceRev.dirty),
 		t.sourceRev,
 		runtime.Version(),
 		runtime.GOOS,
