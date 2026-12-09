@@ -187,30 +187,40 @@
   macro, blank and comment lines just above an `@` construct is blanked byte
   for byte before parsing: the grammar has no preprocessor and read it as the
   type of a declaration that swallowed the class. Recovery is not monotone, so
-  a file the mask changed is parsed both ways and the walk that found more
-  symbols is kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285) and
-  `CIFilterBuiltins.h` from 12 to 1,070 (0.57.0: 872). Over 1,400 headers of
-  16 SDK frameworks the total rises from 39,441 to 42,559 (0.57.0: 40,089);
-  against the unfixed 0.59 no file loses a symbol and 85 gain five or more,
-  and against 0.57.0, 180 files gain five or more and 42 lose as many, where
-  unfixed 0.59 had 107 and 65.
+  a file the mask changed is parsed both ways, and the masked walk is kept
+  unless the plain one found more symbols that it lacks, a symbol named after a
+  masked macro (the misreading itself) not counting. `NSURL.h` goes from 13
+  symbols to 311 (0.56.0: 285) and `CIFilterBuiltins.h` from 12 to 1,070
+  (0.57.0: 872). Over 1,400 headers of 16 SDK frameworks the total rises from
+  39,441 to 42,475 (0.57.0: 40,089). Against the unfixed 0.59, the 71 files
+  holding fewer symbols lose 78 macros it read as variables and about 20
+  misread declarations (an `@class` as a variable, run-together selectors).
 
   The Python walk recovers what one syntax error shreds. 0.59 can leave the
   rest of the file as an ERROR of loose tokens, `def` then the name (or
   `name(params)` as a call) then `:`; the walk now names those definitions,
   taking only a `def` or `class` token the parser lexed at the start of its
-  line, so never text inside a string or comment, and placing a method by
-  indentation under the class still open above it. An indented `def` the
-  recovery cut out of its class's body (one stray `(` before an `else:` in a
-  class) is adopted by that class; one indented under a function stays its
-  local; only a parsed statement, never the stray token or a comment, closes a
-  scope. A recovered definition carries its line and no byte span, since its
-  body's extent is unknown. Over 60 standard-library files with one stray `(`
-  line, the symbols kept rise from 79.2% to 89.2% (0.57.0: 88.6%); `getpass.py`
-  goes from 14 of 40 to 32 (0.57.0: 40). On the 2,044 standard-library files
-  under 200 KB without an injected error the output is unchanged except for
-  `test/test_compile.py`, which 0.59 cannot parse cleanly: there 53 tests and
-  methods regain their class and three classes are recovered.
+  line with its name on that line, so never text the parser read as a string
+  or comment. Where a definition belongs follows Python's indentation rule
+  over a stack of the classes and functions still open: a `def` under a class
+  is its method, one under a function its local (`outer.visit`, as the clean
+  file names it), and a definition the recovery cut out of its parent's body,
+  typed or loose, is named under the scope open above it along with
+  everything nested in it. A scope ends at a parsed statement or a loose
+  statement keyword (`if`, `else:`, `@`) at its column or left of it, never at
+  the stray token, a statement holding it, or a comment; `async def` stands
+  at its line's indentation. A class or function the recovery cannot name
+  opens a scope nothing is placed under, so its body is not handed to the
+  class above. A recovered definition carries its line and no byte span,
+  since its body's extent is unknown. Over 292 standard-library files, each
+  broken by a stray `(` line at a quarter, half and three quarters of the way
+  in, 97.2% of the clean file's symbols and containment edges are kept, with
+  953 the clean file does not have (unfixed 0.59: 77.2% and 3,911; 0.57.0:
+  84.0% and 5,056). On 60 files broken half-way, `getpass.py` keeps 34 of 40
+  (unfixed 0.59: 14). On the 2,044 standard-library files under 200 KB without
+  an injected error the output is unchanged except for `test/test_compile.py`,
+  which 0.59 cannot parse cleanly and where tests and methods regain their
+  class.
 
 ### Added
 

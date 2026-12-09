@@ -24,6 +24,12 @@ func (w *pyWalk) qualify(n *tsg.Node, name string) string {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch p.Type(w.lang) {
 		case "class_definition", "function_definition":
+			// An enclosing definition already emitted extends its own qualified
+			// name: the same chain on valid input, and the adopted one
+			// (adoptOrphan) when error recovery cut it from its parent.
+			if outer := w.qualAt[p.StartByte()]; outer != "" {
+				return outer + "." + q
+			}
 			if outer := w.fieldName(p); outer != "" {
 				q = outer + "." + q
 			}

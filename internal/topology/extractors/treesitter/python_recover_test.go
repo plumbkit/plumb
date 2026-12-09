@@ -179,8 +179,8 @@ func TestStartsLine(t *testing.T) {
 
 // A stray "(" in one method's body swallows the next method into that body's
 // ERROR. Indentation decides: a def dedented to the method's own column is
-// the class's next method; one indented under the method is its local and is
-// not recovered (the walk cannot tell where the local's body ends).
+// the class's next method; one indented under the method is its local, named
+// as the clean parse names it (A.m.local), never a method of A.
 func TestPython_RecoveryOwnershipFollowsIndentation(t *testing.T) {
 	got := pySyms(t, `class A:
     def m(self):
@@ -196,8 +196,8 @@ func TestPython_RecoveryOwnershipFollowsIndentation(t *testing.T) {
 	if !strings.Contains(got, "method n A.n\n") {
 		t.Errorf("the sibling method was not recovered under its class:\n%s", got)
 	}
-	if strings.Contains(got, "local") {
-		t.Errorf("a def indented under a method was recovered:\n%s", got)
+	if !strings.Contains(got, "function local A.m.local\n") {
+		t.Errorf("a def indented under a method must be its local:\n%s", got)
 	}
 }
 
@@ -278,5 +278,207 @@ VALUE = 1
 `)
 	if !strings.Contains(got, "function helper helper\n") {
 		t.Errorf("helper was adopted across a module-level statement:\n%s", got)
+	}
+}
+
+// Review of #781: each case below gave a wrong owner, or a symbol the clean
+// file does not have, before the rule it names.
+func TestPython_RecoveryScopes(t *testing.T) {
+	for _, tc := range []struct {
+		name, src   string
+		want, never []string
+	}{
+		{
+			// A definition cut out of its parent is named under the scope still
+			// open above it, and so is everything nested in it.
+			name: "orphans are qualified under the open scope",
+			src: `def read_line(stream):
+    try:
+        stream.write(1)
+    except ValueError:
+        x = 1
+(
+        stream.write(2)
+    return stream.readline()
+
+
+class Editor:
+    class Inner:
+        def i(self):
+            pass
+
+    async def am(self):
+        pass
+`,
+			want: []string{"class Inner Editor.Inner", "method i Editor.Inner.i", "method am Editor.am"},
+		},
+		{
+			// A function's local cut from its body keeps the function's name.
+			name: "a local stays the function's",
+			src: `def read_line(stream):
+    try:
+        stream.write(1)
+    except ValueError:
+        x = 1
+(
+        stream.write(2)
+    return stream.readline()
+
+
+def outer(graph):
+    def visit(v):
+        return v
+    return visit(graph)
+
+
+def caller():
+    return visit(1)
+`,
+			want:  []string{"function visit outer.visit"},
+			never: []string{"function visit visit"},
+		},
+		{
+			// A loose `if` at module level ends the recovered class above it.
+			name: "a loose statement keyword dedents",
+			src: `import os
+
+
+def read_line(stream, echo):
+    try:
+        stream.write(prompt)
+    except UnicodeEncodeError:
+        prompt = prompt.encode(stream.encoding, 'replace')
+(
+        stream.write(prompt)
+    stream.flush()
+    if echo:
+        return read_echo(stream)
+    return stream.readline()
+
+
+
+class LineEditor:
+    def refresh(self):
+        self.stream.flush()
+
+if True:
+    def guarded():
+        pass
+`,
+			want:  []string{"function guarded guarded"},
+			never: []string{"LineEditor.guarded"},
+		},
+		{
+			// A recovered def opens a function scope: its locals are its own.
+			name: "a recovered def owns its locals",
+			src: `import os
+
+
+def read_line(stream, echo):
+    try:
+        stream.write(prompt)
+    except UnicodeEncodeError:
+        prompt = prompt.encode(stream.encoding, 'replace')
+(
+        stream.write(prompt)
+    stream.flush()
+    if echo:
+        return read_echo(stream)
+    return stream.readline()
+
+
+
+def outer(graph):
+    def visit(v):
+        return v
+    return visit(graph)
+
+
+def caller():
+    return 1
+`,
+			want:  []string{"function visit outer.visit"},
+			never: []string{"function visit visit"},
+		},
+		{
+			// `async def` stands at its line's indentation, not at `def`'s column.
+			name: "async def takes the line's indentation",
+			src: `import os
+
+
+def read_line(stream, echo):
+    try:
+        stream.write(prompt)
+    except UnicodeEncodeError:
+        prompt = prompt.encode(stream.encoding, 'replace')
+(
+        stream.write(prompt)
+    stream.flush()
+    if echo:
+        return read_echo(stream)
+    return stream.readline()
+
+
+
+class LineEditor:
+    class Inner:
+        def i(self):
+            pass
+
+    async def am(self):
+        pass
+`,
+			want:  []string{"method am LineEditor.am"},
+			never: []string{"Inner.i.am"},
+		},
+		{
+			// A name on the next line is not the keyword's: nothing is invented.
+			name: "the name must share the keyword's line",
+			src: `(
+                value = compute(a, b)
+                if value is not None:
+    def
+press(self, event):
+`,
+			never: []string{"press"},
+		},
+		{
+			// A keyword whose name begins the next ERROR is still named.
+			name: "the name in the next error",
+			src: `(
+                value = compute(a, b)
+                if value is not None:
+    def press(self, event):
+`,
+			want: []string{"function press press"},
+		},
+		{
+			// A class the recovery cannot name opens a scope nothing is placed
+			// under: its methods are not made module functions.
+			name: "an unnamed class keeps its body",
+			src: `(
+        self.check(cached((1.0,)), "(1,)")
+        self.check(cached(T((1.0,))), "(1,)")
+
+        class _:
+            def __init__(self, arg):
+                pass
+`,
+			never: []string{"__init__"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := pySyms(t, tc.src)
+			for _, w := range tc.want {
+				if !strings.Contains(got, w+"\n") {
+					t.Errorf("missing %q in:\n%s", w, got)
+				}
+			}
+			for _, n := range tc.never {
+				if strings.Contains(got, n) {
+					t.Errorf("unexpected %q in:\n%s", n, got)
+				}
+			}
+		})
 	}
 }

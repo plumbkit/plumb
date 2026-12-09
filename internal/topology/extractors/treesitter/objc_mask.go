@@ -1,6 +1,10 @@
 package treesitter
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/plumbkit/plumb/internal/topology"
+)
 
 // maskBareMacroLines blanks, byte for byte, the bare ALL-CAPS macro lines
 // (`NS_ASSUME_NONNULL_BEGIN`, `NS_SWIFT_SENDABLE`, `OS_EXPORT`) in a run of
@@ -141,4 +145,55 @@ func skipArgs(t []byte, j int) (int, bool) {
 // (a block comment's inner lines start with `*` by convention).
 func isCommentLine(t []byte) bool {
 	return bytes.HasPrefix(t, []byte("//")) || bytes.HasPrefix(t, []byte("/*")) || t[0] == '*'
+}
+
+// plainFoundMore reports whether the plain walk holds more symbols the masked
+// walk lacks than the other way round. A plain symbol named after a masked
+// macro does not count: that is the macro misread as a declaration, the very
+// thing the mask removes.
+func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool {
+	key := func(n topology.Node) string { return string(n.Kind) + "|" + n.Qualified }
+	inPlain := make(map[string]bool, len(plain))
+	for _, n := range plain {
+		inPlain[key(n)] = true
+	}
+	inMasked := make(map[string]bool, len(masked))
+	for _, n := range masked {
+		inMasked[key(n)] = true
+	}
+	plainOnly, maskedOnly := 0, 0
+	for _, n := range plain {
+		if !inMasked[key(n)] && !macros[n.Name] {
+			plainOnly++
+		}
+	}
+	for _, n := range masked {
+		if !inPlain[key(n)] {
+			maskedOnly++
+		}
+	}
+	return plainOnly > maskedOnly
+}
+
+// maskedWords is the identifiers maskBareMacroLines blanked: the runs of
+// identifier bytes in src where masked holds spaces instead.
+func maskedWords(src, masked []byte) map[string]bool {
+	words := map[string]bool{}
+	for i := 0; i < len(src); {
+		if src[i] == masked[i] || !isIdentByte(src[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(src) && src[j] != masked[j] && isIdentByte(src[j]) {
+			j++
+		}
+		words[string(src[i:j])] = true
+		i = j
+	}
+	return words
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }

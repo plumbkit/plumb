@@ -110,3 +110,36 @@ NS_ASSUME_NONNULL_END
 		t.Errorf("kept %d symbols, want the unmasked walk's %d: %s", len(got), len(plain), objcSummary(got))
 	}
 }
+
+// When both walks find the class, the plain one also emits the macro it misread
+// as a declaration. That is not "more": the masked walk is kept.
+func TestObjC_PickIgnoresTheMisreadMacro(t *testing.T) {
+	for name, eol := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
+		src := strings.Join([]string{
+			"X_ASSUME_NONNULL_BEGIN", "", "/// A widget.", "WIDGET_SENDABLE",
+			"@interface Widget : NSObject", "- (void)spin;", "@end", "",
+		}, eol)
+		nodes, _, err := NewObjC().Extract(context.Background(), "w.h", []byte(src))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var found, macro bool
+		for _, n := range nodes {
+			found = found || n.Kind == topology.KindClass && n.Name == "Widget"
+			macro = macro || n.Name == "WIDGET_SENDABLE" || n.Name == "X_ASSUME_NONNULL_BEGIN"
+		}
+		if !found || macro {
+			t.Errorf("%s: want Widget and no macro symbol, got %+v", name, nodes)
+		}
+	}
+}
+
+func TestMaskedWords(t *testing.T) {
+	// Identifier runs only: a blanked "-" splits C-D into two words.
+	src := []byte("A_B x\nC-D\nKEEP\n")
+	masked := []byte("    x\n   \nKEEP\n")
+	got := maskedWords(src, masked)
+	if len(got) != 3 || !got["A_B"] || !got["C"] || !got["D"] {
+		t.Errorf("maskedWords = %v, want A_B, C and D", got)
+	}
+}

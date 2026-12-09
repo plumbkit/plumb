@@ -45,11 +45,12 @@ func (e *ObjCExtractor) Extract(ctx context.Context, relPath string, src []byte)
 	if len(src) == 0 || &masked[0] == &src[0] {
 		return e.extract(ctx, relPath, src)
 	}
-	// Recovery is not monotone (see maskBareMacroLines): of two honest walks,
-	// a symbol only ever from a typed node, the one that recovered more wins.
+	// Recovery is not monotone (see maskBareMacroLines): both are walked and
+	// the masked walk is kept unless the plain one found more that it lacks
+	// (plainFoundMore).
 	nodes, edges, err := e.extract(ctx, relPath, masked)
 	plainNodes, plainEdges, plainErr := e.extract(ctx, relPath, src)
-	if err != nil || plainErr == nil && len(plainNodes) > len(nodes) {
+	if err != nil || plainErr == nil && plainFoundMore(plainNodes, nodes, maskedWords(src, masked)) {
 		return plainNodes, plainEdges, plainErr
 	}
 	return nodes, edges, nil
