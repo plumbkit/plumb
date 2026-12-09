@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // numberedRead builds a read_file-shaped result: a header, then n gutter lines
@@ -83,9 +84,36 @@ func TestFitResultBudget_OtherToolsGetTheNarrowingNote(t *testing.T) {
 	if strings.Contains(got, "start_line=") || !strings.Contains(got, "narrow it") {
 		t.Errorf("a numbered result from another tool gets the generic note: %q", got[max(0, len(got)-300):])
 	}
-	// read_file whose body carries no gutter (a pattern search) gets the generic note.
+	// read_file whose body carries no gutter line at all gets the generic note.
 	got, _ = FitResultBudget("read_file", text, "claude-code", 25000)
 	if !strings.Contains(got, "narrow it") {
 		t.Errorf("an unnumbered read_file result falls back to the generic note")
+	}
+}
+
+// Review cases: a cut with no newline to fall back on keeps the text valid
+// UTF-8; a numbered read whose first line alone is over the limit is left for
+// the client's spill (a start_line could only land on that line again); and
+// run_command keeps its verdict line.
+func TestFitResultBudget_EdgeShapes(t *testing.T) {
+	got, cut := FitResultBudget("search_in_files", strings.Repeat("€", 40000), "claude-code", 25000)
+	if !cut || !utf8.ValidString(got) {
+		t.Errorf("a cut with no newline must stay valid UTF-8 (cut=%v)", cut)
+	}
+	giant := "# plumb-read mtime=x sha256=y\n\n    1\t" + strings.Repeat("x", 100<<10) + "\n"
+	if got, cut := FitResultBudget("read_file", giant, "claude-code", 25000); cut || got != giant {
+		t.Error("a single over-limit line must be left whole, not cut to the header")
+	}
+	late := numberedRead(50, 10) + "   51\t" + strings.Repeat("x", 100<<10) + "\n"
+	if got, _ := FitResultBudget("read_file", late, "claude-code", 25000); !strings.Contains(got, "start_line=51") {
+		t.Errorf("lines before the giant one are still kept and continued: %q", got[max(0, len(got)-300):])
+	}
+	run := strings.Repeat("build output line\n", 5000) + "→ exit 2 (go test failed)\n"
+	got, _ = FitResultBudget("run_command", run, "claude-code", 25000)
+	if !strings.HasSuffix(got, "→ exit 2 (go test failed)\n") || len(got) > ResultBudgetBytes(25000) {
+		t.Errorf("run_command's verdict must survive the cut, within budget: %q", got[max(0, len(got)-300):])
+	}
+	if got, _ := FitResultBudget("search_in_files", run, "claude-code", 25000); strings.HasSuffix(got, "failed)\n") {
+		t.Error("only run_command gets its last line kept")
 	}
 }

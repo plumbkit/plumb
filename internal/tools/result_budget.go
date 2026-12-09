@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // resultBudgetCharsPerToken converts a client's result limit in tokens to a
@@ -56,20 +57,60 @@ func FitResultBudget(tool, text, client string, maxTokens int) (string, bool) {
 	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
 		cut = cut[:i+1]
 	} else {
-		cut += "\n"
+		cut = trimPartialRune(cut) + "\n"
 	}
 	kept, total := len(cut)/1024, len(text)/1024
 	if tool == "read_file" {
-		if last, ok := lastGutterLine(cut); ok {
+		last, ok := lastGutterLine(cut)
+		if !ok && gutterAnywhere.MatchString(text) {
+			// A numbered read whose first kept line alone is over the limit: a
+			// start_line could only land on that line again, so the client's own
+			// spill is the better answer.
+			return text, false
+		}
+		if ok {
 			return cut + fmt.Sprintf("# plumb-note: response cut after line %d (%d of %d KiB): the whole of it is over "+
 				"%s's MCP result limit (~%d tokens), and the client would save it to a file outside plumb's tools. "+
-				"Continue with start_line=%d, or use file_outline for the structure.\n",
+				"Continue with start_line=%d (repeating any pattern), or use file_outline for the structure.\n",
 				last, kept, total, client, maxTokens, last+1), true
 		}
 	}
-	return cut + fmt.Sprintf("# plumb-note: response cut at %d of %d KiB to fit %s's MCP result limit (~%d tokens), "+
+	note := fmt.Sprintf("# plumb-note: response cut at %d of %d KiB to fit %s's MCP result limit (~%d tokens), "+
 		"which would otherwise save it to a file outside plumb's tools. The call itself completed; narrow it to "+
-		"see the rest (a path, glob, max_results, line window or fewer files).\n", kept, total, client, maxTokens), true
+		"see the rest (a path, glob, max_results, line window or fewer files).\n", kept, total, client, maxTokens)
+	if tool == "run_command" {
+		// run_command's verdict (→ ok / → exit N) is its last line: keep it.
+		if tail := lastLine(text); tail != "" && len(tail) <= 256 {
+			note += "# plumb-note: its last line, the command's verdict:\n" + tail + "\n"
+		}
+	}
+	return cut + note, true
+}
+
+// gutterAnywhere finds a read_file gutter line anywhere in a result.
+var gutterAnywhere = regexp.MustCompile(`(?m)^ *[0-9]+\t`)
+
+// trimPartialRune drops an incomplete UTF-8 sequence a byte cut left at the
+// end of s, so a cut never hands the client invalid text.
+func trimPartialRune(s string) string {
+	for i := len(s) - 1; i >= 0 && i >= len(s)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(s[i]) {
+			if !utf8.FullRuneInString(s[i:]) {
+				return s[:i]
+			}
+			break
+		}
+	}
+	return s
+}
+
+// lastLine is s's last non-empty line.
+func lastLine(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.TrimRight(s, "\r")
 }
 
 // lastGutterLine returns the line number on the last numbered line of s.

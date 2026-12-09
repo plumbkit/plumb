@@ -25,8 +25,11 @@
   204 KB search; in 60 days, 5% of `read_multiple_files` results ran over
   60 KiB. plumb now cuts such a result on a line boundary to about 55 KB and
   ends it with a note naming how to get the rest (`start_line=N` for
-  `read_file`, a narrower request otherwise). Only clients with a measured limit are cut (`clientcaps`
-  `MaxResultTokens`); JSON results are never cut.
+  `read_file`, a narrower request otherwise). Only clients with a measured
+  limit are cut (`clientcaps` `MaxResultTokens`). JSON results are never cut,
+  nor is a `read_file` whose first numbered line alone is over the limit,
+  where a `start_line` could only land on it again; `run_command` keeps its
+  verdict line, and a cut never splits a multi-byte character.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was
