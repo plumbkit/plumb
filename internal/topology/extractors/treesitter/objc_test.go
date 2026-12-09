@@ -552,6 +552,12 @@ func TestObjc_GarbledFunctionBodyKeepsItsLocalsOut(t *testing.T) {
 			"static NSString *const kName = @\"x\";\n(\nstatic int g(int x) { int loc = x; return loc; }\n",
 			[]string{"variable:kName"},
 		},
+		{
+			// `NSString *f(void)` comes back as a multiplication.
+			"declarator read as a multiplication",
+			"static NSString *const kName = @\"x\";\n(\nNSString *f(void) { int local = 1; return nil; }\n",
+			[]string{"variable:kName"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

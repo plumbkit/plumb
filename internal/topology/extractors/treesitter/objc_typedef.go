@@ -136,13 +136,15 @@ func (w *objcWalk) findBlockDeclarator(n *tsg.Node) *tsg.Node {
 // left the body loose: `(` ahead of `int f(void) { int local = 1; … }` made
 // `variable:local` a symbol under 0.59.
 //
-// What marks the block is the declarator left in front of it: a function_declarator;
-// a type_descriptor holding an abstract_function_declarator (how `g(int x)` comes
-// back after `static int`); or — when the grammar read `f(void)` as a type macro —
-// a macro_type_specifier whose head is not an NS_ macro. An `NS_ENUM(…)` ahead of a
-// block is the opposite case, the enum body that swallowed the rest of the file,
-// and is descended. Anything unrecognised is left to be descended: losing the
-// classes behind an enum body costs far more than a stray local.
+// What marks the block is the declarator left in front of it, in the three shapes
+// the grammar reads one as: a macro_type_specifier whose head is not an NS_ macro
+// (`f(void)`); a type_descriptor holding an abstract_function_declarator (`g(int x)`
+// after `static int`); and a binary_expression ending in a call (`NSString *f(void)`
+// read as a multiplication, which is how every pointer-returning function comes
+// back). An `NS_ENUM(…)` ahead of a block is the opposite case, the enum body that
+// swallowed the rest of the file, and is descended. Anything unrecognised is left
+// to be descended: losing the classes behind an enum body costs far more than a
+// stray local.
 //
 // A loose `{` that no compound_statement wraps (`int f( { int a = ; … }`) is out of
 // reach: its declarations arrive as plain children of an ERROR, which by shape are
@@ -167,8 +169,9 @@ func (w *objcWalk) isFunctionBody(block *tsg.Node) bool {
 		prev = kids[len(kids)-1]
 	}
 	switch prev.Type(w.lang) {
-	case "function_declarator":
-		return true
+	case "binary_expression":
+		kids := prev.Children()
+		return len(kids) > 0 && kids[len(kids)-1].Type(w.lang) == "call_expression"
 	case "type_descriptor":
 		return childByType(prev, "abstract_function_declarator", w.lang) != nil
 	case "macro_type_specifier":
