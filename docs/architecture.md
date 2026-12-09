@@ -63,7 +63,7 @@ Grouped by layer, lowest first.
 | `internal/lsp/watcher` | Tracks the file-watcher globs a server registers, and filters `didChangeWatchedFiles` to what it asked for |
 | `internal/lsp/lsptest`, `internal/lsp/conformance` | A scenario-driven fake language server, and the reusable adapter contract that runs against it |
 | `internal/lsp/adapters/base` | The half of every adapter that is identical across servers: all 23 `lsp.Client` methods, capability cache, notification fan-out, server-request handler, error labelling. Adapters embed `*base.Adapter` |
-| `internal/lsp/adapters/{gopls,pyright,jdtls,rust,swift,zig,typescript,kotlin,html}` | The nine validated adapters, each embedding the base adapter. Each activates automatically when its server binary is on `PATH` (`jdtls` also needs a Java 21+ runtime); set `[lsp.<language>] enabled = false` to exclude one |
+| `internal/lsp/adapters/{gopls,pyright,jdtls,rust,swift,zig,typescript,kotlin,html}` | The nine adapters (two first-class, seven validated), each embedding the base adapter. Each activates automatically when its server binary is on `PATH` (`jdtls` also needs a Java 21+ runtime); set `[lsp.<language>] enabled = false` to exclude one |
 
 **Domain** — plumb's own concepts.
 
@@ -148,7 +148,7 @@ production for a language is a deliberate per-language choice
 | Extractor | Status |
 |---|---|
 | `golang` | Go, via `go/parser`+`go/ast` (no CGo) |
-| `treesitter` | gotreesitter (pure Go), pinned in `go.mod` (v0.56.0 at the time of writing), embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity |
+| `treesitter` | gotreesitter (pure Go), pinned in `go.mod`, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity |
 | `wasmts` | Grammar-generic WASM extractor driven by wazero (pure Go). Production for **Swift only**: the canonical alex-pinkus `tree-sitter-swift` grammar plus its C external scanner (`swift.wasm`, ~3.5 MB, `make swift-wasm`), held until gotreesitter clears six residual Swift parse shapes. Its TypeScript + TSX bundle (`ts.wasm`, ~2.9 MB, `make ts-wasm`) is no longer wired into production and is kept as the parity-sweep reference. Each bundle has its own builder; both need Zig only to regenerate |
 
 Config/IaC/markup grammars extract named declarations; TOML/YAML/Markdown/HTML

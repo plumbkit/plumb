@@ -1444,7 +1444,7 @@ at compile time (see [Versioning in AGENTS.md](../AGENTS.md)).
 A binary with no revision stamp prints exactly what plumb has always printed:
 
 ```
-plumb 0.30.1 (go1.27.4)
+plumb 0.30.1 (go1.27.5)
 ```
 
 A stamped binary extends that same single line with the abbreviated (12-char)
@@ -1453,9 +1453,9 @@ measured dirty, and not measurable — so `dirty` is never readable here without
 its `known` counterpart either:
 
 ```
-plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa)         # measured, clean
-plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa-dirty)   # measured, dirty
-plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa-dirty?)  # could not be measured
+plumb 0.30.1 (go1.27.5, rev 4c6e4da9d8fa)         # measured, clean
+plumb 0.30.1 (go1.27.5, rev 4c6e4da9d8fa-dirty)   # measured, dirty
+plumb 0.30.1 (go1.27.5, rev 4c6e4da9d8fa-dirty?)  # could not be measured
 ```
 
 It stays one line on purpose — `make install` echoes `plumb version | tail -1`,
@@ -1470,7 +1470,7 @@ and assorted tooling scrapes the first line.
   "revision_known": true,
   "dirty": false,
   "dirty_known": true,
-  "go_version": "go1.27.4",
+  "go_version": "go1.27.5",
   "os": "darwin",
   "arch": "arm64",
   "build_channel": "dev"

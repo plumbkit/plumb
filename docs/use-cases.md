@@ -221,9 +221,10 @@ index says which tests exercise which function, because a Go test never lives in
 tests. So this narrows the run from 57 packages to 5; it does not narrow 4,784 tests to a
 handful, and a tool claiming otherwise would be guessing.
 
-These counts move whenever anyone adds a test, so they are pinned to the re-measured commit above
-rather than to whatever `main` holds today; the *shape* of the answer — 5 packages out of 57 — is
-the part that does not drift.
+These counts move whenever anyone adds a test, so they are pinned to a commit rather than to
+whatever `main` holds today: unlike the rest of this page, this scenario was re-measured at
+`43c9669f` (#419), where the suite holds 4,784 `func Test` declarations in 718 test files. The
+*shape* of the answer — 5 packages out of 57 — is the part that does not drift.
 
 > **This page found a bug here.** Measuring this scenario is what surfaced it. The tool used to
 > seed its traversal from every node in the changed file — including one per `import`, named for
@@ -448,8 +449,8 @@ make build                            # the script drives the binary it measures
 python3 scripts/measure-use-cases.py
 ```
 
-All of the *code* measured here is at `b46e233f`; the only things on top of it are this page and
-the script itself. Don't check that commit out to reproduce — the script doesn't exist there yet.
+All of the *code* measured here is at `b46e233f`, except Scenario 4, re-measured at `43c9669f`;
+the only things on top of it are this page and the script itself. Don't check that commit out to reproduce — the script doesn't exist there yet.
 Run it on the commit that added it, or on whatever you have, and compare shapes rather than
 digits.
 
