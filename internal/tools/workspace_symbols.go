@@ -266,13 +266,13 @@ const maxWorkspaceSymbols = 50
 func formatWorkspaceSymbols(query string, syms []protocol.SymbolInformation) string {
 	ordered := make([]protocol.SymbolInformation, 0, len(syms))
 	for _, s := range syms {
-		if symbolShortName(s.Name) == query {
+		if namesExactly(s.Name, query) {
 			ordered = append(ordered, s)
 		}
 	}
 	exact := len(ordered)
 	for _, s := range syms {
-		if symbolShortName(s.Name) != query {
+		if !namesExactly(s.Name, query) {
 			ordered = append(ordered, s)
 		}
 	}
@@ -292,14 +292,33 @@ func formatWorkspaceSymbols(query string, syms []protocol.SymbolInformation) str
 			s.Location.URI, s.Location.Range.Start.Line+1)
 	}
 	if rest := len(ordered) - len(shown); rest > 0 {
-		fmt.Fprintf(&sb, "\n(%d more fuzzy match(es) not listed: use a more specific query, or pass uri to search one file.)\n", rest)
+		what := "fuzzy match(es)"
+		if exactLeft := exact - len(shown); exactLeft > 0 {
+			what = fmt.Sprintf("match(es), %d of them named exactly,", exactLeft)
+		}
+		fmt.Fprintf(&sb, "\n(%d more %s not listed: use a more specific query, or pass uri to search one file.)\n", rest, what)
 	}
 	return sb.String()
+}
+
+// namesExactly reports whether a symbol is the one query names, ignoring case
+// as the search itself does: by its own name (`Start` for `pkg.Server.Start`,
+// `foo` for Swift's `foo(a:)`), by its whole name, or by a qualified tail of
+// it (`Server.Start`).
+func namesExactly(name, query string) bool {
+	if strings.EqualFold(symbolShortName(name), query) || strings.EqualFold(name, query) {
+		return true
+	}
+	n := len(name) - len(query)
+	return n > 0 && name[n-1] == '.' && strings.EqualFold(name[n:], query)
 }
 
 // symbolShortName is a symbol's own name without its package or receiver
 // qualifier: gopls answers "pkg.Type.Method" and "Type.Method".
 func symbolShortName(name string) string {
+	if i := strings.IndexByte(name, '('); i > 0 {
+		name = name[:i] // Swift's foo(a:b:)
+	}
 	if i := strings.LastIndexByte(name, '.'); i >= 0 {
 		return name[i+1:]
 	}
