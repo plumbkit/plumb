@@ -434,3 +434,92 @@ func TestGit_StagedNewFailureCleanupIsBounded(t *testing.T) {
 		t.Errorf("want the could-not-unstage note, got %v", err)
 	}
 }
+
+// A detach_after below the cleanup's bound must not hand back "unstaged"
+// while `git rm --cached` is still running: the cleanup waits for it.
+func TestGit_StagedNewFailureCleanupWaitsPastDetachAfter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out a slow git rm")
+	}
+	requireGit(t)
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := initTestRepo(t)
+	before := headRevision(context.Background(), dir)
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	gitOut(t, dir, "add", "new_file.go")
+
+	shim := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = rm ] && sleep 4; done\nexec " + realGit + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	err = commitTool().stagedNewFailure(context.Background(), gitToolArgs{Repo: dir},
+		gitChildSpec{WriteTimeout: 10 * time.Minute, DetachAfter: time.Second},
+		errors.New("hook refused"), []string{"new_file.go"}, before)
+	if err == nil || !strings.Contains(err.Error(), "unstaged again") {
+		t.Fatalf("want the unstaged note, got %v", err)
+	}
+	if staged := gitOut(t, dir, "diff", "--cached", "--name-only"); strings.Contains(staged, "new_file.go") {
+		t.Errorf("the result says unstaged, but the index still holds new_file.go")
+	}
+}
+
+// Only a HEAD that took the staged files counts as the commit having landed:
+// a peer's unrelated commit moves HEAD too.
+func TestStagedLandedIn(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	ctx := context.Background()
+	base := headRevision(ctx, dir)
+	writeFile(t, filepath.Join(dir, "other.go"), "package x\n")
+	gitOut(t, dir, "add", "other.go")
+	gitOut(t, dir, "commit", "-q", "-m", "peer")
+	peer := headRevision(ctx, dir)
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	gitOut(t, dir, "add", "new_file.go")
+	gitOut(t, dir, "commit", "-q", "-m", "ours")
+	ours := headRevision(ctx, dir)
+
+	staged := []string{"new_file.go"}
+	for _, tc := range []struct {
+		name, before, after string
+		want                bool
+	}{
+		{"a peer's unrelated commit", base, peer, false},
+		{"the commit that added the file", peer, ours, true},
+		{"both", base, ours, true},
+		{"unborn before, file absent", "", peer, false},
+		{"unborn before, file present", "", ours, true},
+	} {
+		if got := stagedLandedIn(ctx, dir, tc.before, tc.after, staged); got != tc.want {
+			t.Errorf("%s: stagedLandedIn = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A peer's unrelated commit moving HEAD while ours waited is not ours landing:
+// the file this call staged is unstaged again.
+func TestGit_StagedNewFailureAfterAPeersCommitUnstages(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	before := headRevision(context.Background(), dir)
+	writeFile(t, filepath.Join(dir, "other.go"), "package x\n")
+	gitOut(t, dir, "add", "other.go")
+	gitOut(t, dir, "commit", "-q", "-m", "peer")
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	gitOut(t, dir, "add", "new_file.go")
+
+	err := commitTool().stagedNewFailure(context.Background(), gitToolArgs{Repo: dir}, gitChildSpec{},
+		errors.New("hook refused"), []string{"new_file.go"}, before)
+	if err == nil || !strings.Contains(err.Error(), "unstaged again") || strings.Contains(err.Error(), "landed") {
+		t.Fatalf("want the unstaged note, not landed; got %v", err)
+	}
+	if staged := gitOut(t, dir, "diff", "--cached", "--name-only"); strings.Contains(staged, "new_file.go") {
+		t.Errorf("new_file.go is still staged")
+	}
+}

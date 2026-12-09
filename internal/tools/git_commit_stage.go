@@ -113,11 +113,14 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stagedNewCleanupTimeout)
 	defer cancel()
-	// HEAD moved: the commit landed and git failed after it (a post-commit hook
-	// it was killed in). The index matches the commit, and unstaging would
-	// record the files as deleted. A path HEAD already held proves nothing: a
-	// file the caller had `git rm --cached` is on disk, untracked, and in HEAD.
-	if after := headRevision(ctx, a.Repo); after != "" && after != headBefore {
+	// HEAD moved AND took the staged files: the commit landed and git failed
+	// after it (a post-commit hook it was killed in), or a peer's plain commit
+	// swept them in. Either way the index matches HEAD, and unstaging would
+	// record the files as deleted. HEAD moving alone proves nothing (a peer's
+	// unrelated commit, landed while this one waited for the lock), and nor does
+	// a path HEAD already held: a file the caller had `git rm --cached` is on
+	// disk, untracked, and in HEAD.
+	if after := headRevision(ctx, a.Repo); after != "" && after != headBefore && stagedLandedIn(ctx, a.Repo, headBefore, after, staged) {
 		return fmt.Errorf("%w\n  The commit itself landed (HEAD moved to %.12s) before git failed, so the index was left as it is; check `git log -1` before retrying",
 			err, after)
 	}
@@ -129,8 +132,12 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	argv := append([]string{"--literal-pathspecs", "rm", "--cached", "-f", "--quiet", "--"}, staged...)
 	// The child's own bound: runGit runs a write without the caller's deadline
 	// (WithoutCancel), so ctx's timeout alone bounds only the lock queue.
+	// DetachAfter too: a configured detach_after below the bound would hand
+	// back "still running" (nil error) and this would report the files
+	// unstaged while `git rm` was still at work.
 	bounded := child
 	bounded.WriteTimeout = stagedNewCleanupTimeout
+	bounded.DetachAfter = stagedNewCleanupTimeout
 	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, bounded, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
 		return fmt.Errorf("%w\n  The commit did not complete, and the new file(s) %s it staged could not be unstaged (%v); "+
 			"unstage them with `git restore --staged` or retry the commit once the cause above is fixed",
@@ -138,6 +145,42 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	}
 	return fmt.Errorf("%w\n  The commit did not complete; the new file(s) %s it staged were unstaged again, so the index is as it was",
 		err, strings.Join(staged, ", "))
+}
+
+// headBeforeStaging is HEAD read BEFORE stageNewForCommit: a peer's plain
+// commit landing between the two would sweep the staged files in, and with HEAD
+// read after it a failed commit here would look like "never landed" and unstage
+// them, recording a deletion of what the peer just committed. Read first, the
+// peer's commit reads as "landed" (stagedLandedIn) and the index is left alone.
+// Not on the call's context: a cancel landing here would read as "unborn".
+func headBeforeStaging(ctx context.Context, repo string) string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stagedNewCleanupTimeout)
+	defer cancel()
+	return headRevision(ctx, repo)
+}
+
+// stagedLandedIn reports whether a commit between before ("" for an unborn
+// branch) and after changed any of the staged paths. git failing to tell reads
+// as true: leaving a staged file staged is recoverable, recording it as deleted
+// is the outcome to avoid.
+func stagedLandedIn(ctx context.Context, repo, before, after string, staged []string) bool {
+	repoRoot, err := findGitRoot(repo)
+	if err != nil {
+		return true
+	}
+	argv := make([]string, 0, 7+len(staged))
+	if before == "" {
+		argv = append(argv, "--literal-pathspecs", "ls-tree", "-r", "--name-only", after, "--")
+	} else {
+		argv = append(argv, "--literal-pathspecs", "diff", "--name-only", "--no-renames", before, after, "--")
+	}
+	cmd := gitCommand(ctx, gitReadArgv(append(argv, staged...))...)
+	cmd.Dir = repoRoot
+	out, rerr := cmd.Output()
+	if rerr != nil {
+		return true
+	}
+	return len(bytes.TrimSpace(out)) > 0
 }
 
 // stagedNewCleanupTimeout bounds stagedNewFailure's own git commands.
