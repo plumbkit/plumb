@@ -44,6 +44,10 @@ func lineOffsets(content string) []int {
 //     terminated like any other range replacement.
 //   - endLine == 0: defaults to startLine (single-line operation).
 //   - endLine < 0 (e.g. -1): extends the range to the last line of the file.
+//   - endLine == startLine-1 (startLine >= 2): an empty range, so newStr is
+//     inserted before startLine and nothing is replaced. Without it an insert
+//     meant replacing a neighbouring line with newStr plus that line retyped,
+//     which invites a typo in the retyped line.
 //
 // A startLine that is out of range (< 1 or > total lines) returns an error.
 // endLine is silently capped at the total line count.
@@ -75,8 +79,17 @@ func applyRangeEdit(content string, startLine, endLine int, newStr string) (stri
 	if end > totalLines {
 		end = totalLines
 	}
+	// end_line 0 already means "same as start_line", so this form starts at
+	// start_line 2: there is no line 0 to name for an insert before line 1.
+	if end == startLine-1 {
+		if newStr == "" {
+			return "", fmt.Errorf("end_line %d = start_line-1 inserts before line %d, and new_string is empty: nothing to insert", end, startLine)
+		}
+		at := offsets[startLine-1]
+		return content[:at] + terminateLike(newStr, content[offsets[startLine-2]:at]) + content[at:], nil
+	}
 	if end < startLine {
-		return "", fmt.Errorf("end_line %d must be >= start_line %d", end, startLine)
+		return "", fmt.Errorf("end_line %d must be >= start_line %d (or start_line-1, %d, to insert before it)", end, startLine, startLine-1)
 	}
 
 	startOff := offsets[startLine-1]
