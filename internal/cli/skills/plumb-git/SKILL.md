@@ -42,7 +42,7 @@ Output is capped — 200 lines for `log` and `blame`, 100 KiB overall — so ask
 
 ## Staging and committing
 
-`add` and `commit` are typed rather than pass-through, so the argv cannot be widened into something else. `add` runs `add -A -- <files>` — the `-A` matters: it stages **deletions** of the named paths as well as modifications, which is why removing a tracked file needs no `git rm` (which is refused anyway). `commit` runs `commit -m <message>`, optionally `-- <files>` when you pass `files`, which commits only those paths and ignores unrelated staged changes.
+`add` and `commit` are typed rather than pass-through, so the argv cannot be widened into something else. `add` runs `add -A -- <files>` — the `-A` matters: it stages **deletions** of the named paths as well as modifications, which is why removing a tracked file needs no `git rm` (which is refused anyway). `commit` runs `commit -m <message>`, optionally `-- <files>` when you pass `files`, which commits only those paths and ignores unrelated staged changes. A path in `files` that is a **new** file (untracked, not git-ignored) is staged for you first, because a path-limited commit cannot match a file git has never seen; the result says `staged N new file(s) before committing: …`, and if the commit then fails the files stay staged. Only the exact paths you name are staged — not a directory, not a pattern — and a path that does not exist is still refused with nothing staged.
 
     git(subcommand="add", files=["internal/tools/git.go"])
     git(subcommand="commit", message="fix: bound the diagnostics wait")

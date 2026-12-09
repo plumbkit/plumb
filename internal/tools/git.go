@@ -296,11 +296,20 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 			return switchNote + shortCircuit, nil
 		}
 	}
+	// A path-limited commit cannot match a file git has never seen, so the new
+	// files it names are staged first (git_commit_stage.go) and the result says so.
+	var staged []string
+	if a.Subcommand == "commit" && len(a.Files) > 0 {
+		if staged, err = t.stageNewForCommit(ctx, a, child); err != nil {
+			return "", err
+		}
+	}
 	guard := t.armRefGuard(a, tier)
 	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(), window)
 	if err != nil {
-		return "", err
+		return "", stagedNewFailure(err, staged)
 	}
+	out += stagedNewNote(staged)
 	if guard != nil && guard.warning != "" {
 		return guard.warning + switchNote + out + warning, nil
 	}
