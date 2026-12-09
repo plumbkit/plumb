@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/plumbkit/plumb/internal/ignore"
@@ -106,8 +107,9 @@ func searchFileFilter(path string, d fs.DirEntry, a searchInFilesArgs, root stri
 
 // searchScanFile opens, sniffs, and scans a single file for regex matches.
 // Returns nil when the file is binary, unreadable, or has no hits and no
-// oversized lines.
-func searchScanFile(p searchPathPair, re *regexp.Regexp, contextLines int) *searchFileMatch {
+// oversized lines. Every match line is claimed from budget (nil means no cap), so
+// the scan stops at the first match the pool cannot cover.
+func searchScanFile(p searchPathPair, re *regexp.Regexp, contextLines int, budget *searchHitBudget) *searchFileMatch {
 	f, err := os.Open(p.abs)
 	if err != nil {
 		return nil
@@ -127,17 +129,20 @@ func searchScanFile(p searchPathPair, re *regexp.Regexp, contextLines int) *sear
 	scanner.Split(makeSearchLineSplit(&skippedLines, &lineNo))
 
 	if contextLines == 0 {
-		return scanDirect(p, scanner, re, &lineNo, &skippedLines)
+		return scanDirect(p, scanner, re, budget, &lineNo, &skippedLines)
 	}
-	return scanWithContext(p, scanner, re, contextLines, &lineNo, &skippedLines)
+	return scanWithContext(p, scanner, re, contextLines, budget, &lineNo, &skippedLines)
 }
 
-func scanDirect(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, lineNo, skippedLines *int) *searchFileMatch {
+func scanDirect(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, budget *searchHitBudget, lineNo, skippedLines *int) *searchFileMatch {
 	var hitNums []int
 	var formatted []string
 	for scanner.Scan() {
 		data := scanner.Bytes()
 		if re.Match(data) {
+			if !budget.claim() {
+				break
+			}
 			hitNums = append(hitNums, *lineNo)
 			formatted = append(formatted, fmt.Sprintf("  %d:> %s", *lineNo, strings.TrimRight(string(data), "\r")))
 		}
@@ -149,7 +154,7 @@ func scanDirect(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, lin
 	return buildSearchFileMatch(p, formatted, hitNums, *skippedLines)
 }
 
-func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, contextLines int, lineNo, skippedLines *int) *searchFileMatch {
+func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, contextLines int, budget *searchHitBudget, lineNo, skippedLines *int) *searchFileMatch {
 	var hitNums []int
 	var formatted []string
 	ring := make([]searchLine, contextLines)
@@ -160,6 +165,11 @@ func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp
 	for scanner.Scan() {
 		data := scanner.Bytes()
 		if re.Match(data) {
+			// The pool is spent: stop. Context already emitted for the earlier hits
+			// stays; this match and everything after it is the truncation.
+			if !budget.claim() {
+				break
+			}
 			hitNums = append(hitNums, *lineNo)
 			flushRing(ring, ringCount, ringHead, contextLines, &lastEmitted, &formatted)
 			ringCount = 0
@@ -283,6 +293,7 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 	defer cancel()
 
 	workers := max(1, min(runtime.NumCPU(), len(paths)))
+	budget := newSearchHitBudget(a.MaxResults)
 	pathsCh := make(chan searchPathPair)
 	resultsCh := make(chan *searchFileMatch, workers)
 
@@ -293,7 +304,7 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 				if wctx.Err() != nil {
 					continue
 				}
-				if r := searchScanFile(p, re, a.ContextLines); r != nil {
+				if r := searchScanFile(p, re, a.ContextLines, budget); r != nil {
 					select {
 					case resultsCh <- r:
 					case <-wctx.Done():
@@ -344,6 +355,23 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 type searchLine struct {
 	number int
 	data   []byte
+}
+
+// searchHitBudget is the pool of match lines max_results allows, shared by every
+// scan worker so the cap holds per match line. It used to be applied only between
+// files, so one file holding more hits than the limit was emitted whole. A nil
+// budget is unlimited.
+type searchHitBudget struct{ left atomic.Int64 }
+
+func newSearchHitBudget(n int) *searchHitBudget {
+	b := &searchHitBudget{}
+	b.left.Store(int64(n))
+	return b
+}
+
+// claim takes one match line from the pool and reports whether one was left.
+func (b *searchHitBudget) claim() bool {
+	return b == nil || b.left.Add(-1) >= 0
 }
 
 // allLower reports whether s contains no uppercase Unicode letters (smart-case).
