@@ -168,17 +168,6 @@
   `REPLACED at … — run plumb restart` when the file was replaced after the
   start, `gone from …` when the file is missing, and `unknown` when it cannot
   read the file. The config row is now labelled `config restart needed`.
-- **Four things that pushed agents from plumb to native tools.** `run_task`'s
-  `target` now takes several shell-safe words separated by spaces, each passed
-  as its own argument, so `target="./a/ ./b/"` runs two packages instead of
-  being refused (at most 32 words). Task commands no longer inherit the
-  daemon's own launch variables (`PLUMB_ACCOUNT_AUTHORITY` and the two lock
-  descriptors): a `go test ./internal/cli/` run through `run_task` failed about
-  ten tests that passed from a shell. A per-call or configured `env` may still
-  set them. The pre-commit hook now uses a golangci-lint in `$GOBIN` or
-  `$GOPATH/bin` that matches the CI pin when the one on `PATH` does not, so a
-  commit through the `git` tool, whose `PATH` is the daemon's, no longer fails
-  on findings a newer linter reports in files the commit never touched.
 - **`run_task`'s `target` takes several packages.** It accepts up to 32
   shell-safe words separated by spaces, each passed as its own argument, so
   `target="./a/ ./b/"` runs both instead of being refused and sending the
