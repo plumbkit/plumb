@@ -104,7 +104,8 @@ func TestAgentsSkillListMatchesEmbedded(t *testing.T) {
 // TestLanguageAndClientSourceCountsPinned pins the source-of-truth counts for
 // supported languages and `plumb setup` clients. The website restates these as
 // exact figures, but the displayed numbers are editorial: the language stat folds
-// the .tsx alias into TypeScript (supported 18 → shown 17). The client stat shows all 19
+// the .tsx alias into TypeScript (supported 32 → shown 31, which
+// scripts/check-site-claims.sh also checks). The client stat shows all 19
 // setup targets (the two Antigravity entries are listed separately).
 // Encoding display rules in code would be brittle, so this test pins
 // the source counts instead — change a count and CI goes red here, pointing at
@@ -119,7 +120,7 @@ func TestAgentsSkillListMatchesEmbedded(t *testing.T) {
 // as well as in TestBuildExtractorsCoversRegistry.
 func TestLanguageAndClientSourceCountsPinned(t *testing.T) {
 	const (
-		wantLanguages = 32 // indexed languages; site shows 28 (.tsx folds into TypeScript), README says "15+"
+		wantLanguages = 32 // indexed languages; site shows 31 (.tsx folds into TypeScript); README states no count
 		wantUncovered = 2  // langsupport rows recognised but not yet indexed (svelte, vue) — decreases as extractors land
 		wantClients   = 19 // plumb setup targets; site shows 19 ("Nineteen agents")
 	)
@@ -132,8 +133,8 @@ func TestLanguageAndClientSourceCountsPinned(t *testing.T) {
 	if supported != wantLanguages {
 		t.Errorf("langsupport has %d indexed languages, pinned at %d.\n"+
 			"If intended, update the website's \"languages & formats\" stat "+
-			"(site/index.html — currently 17, the supported set minus the .tsx alias) and README's "+
-			"\"15+\" tier table, then bump wantLanguages.", supported, wantLanguages)
+			"(site/index.html — currently 31, the supported set minus the .tsx alias; "+
+			"scripts/check-site-claims.sh checks it), then bump wantLanguages.", supported, wantLanguages)
 	}
 	if got := len(langsupport.Uncovered()); got != wantUncovered {
 		t.Errorf("langsupport has %d uncovered languages, pinned at %d.\n"+
