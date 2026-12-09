@@ -80,8 +80,11 @@ done
 # introduced by <code>, a backtick, or a $ prompt are claims about the CLI;
 # prose ("plumb gives agents…") is deliberately out of scope.
 # NO_COLOR plus an ANSI strip: cobra's help is colourised on a tty and the
-# colour prefixes would otherwise corrupt the command column.
-allowed=$(cd "$ROOT" && NO_COLOR=1 go run ./cmd/plumb --help 2>/dev/null \
+# colour prefixes would otherwise corrupt the command column. GOWORK=off: this
+# script only ever asks about the checkout it lives in, and an enclosing
+# go.work that lists a different copy of this module (a worktree under the
+# plumb-ops superproject) made `go run` refuse, which read as "not buildable".
+allowed=$(cd "$ROOT" && GOWORK=off NO_COLOR=1 go run ./cmd/plumb --help 2>/dev/null \
 	| sed "s/$(printf '\033')\\[[0-9;]*m//g" \
 	| sed -n '/^Available Commands:/,/^$/p' \
 	| awk 'NF > 1 && $1 != "Available" {print $1}' | sort -u)
