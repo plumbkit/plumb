@@ -204,10 +204,11 @@ func TestReconnectNoteText_ReportsObservedFactsOnly(t *testing.T) {
 					t.Errorf("note claims %q, which this outcome does not establish: %q", avoid, got)
 				}
 			}
-			// Every variant keeps the cache/pin advice: those really are rebuilt,
-			// and the original field report's sharpest point was a reconnect
-			// silently changing which repository writes landed in.
-			if !strings.Contains(got, "workspace") || !strings.Contains(got, "re-read a file") {
+			// Every variant keeps the pin and re-read advice: the original field
+			// report's sharpest point was a reconnect silently changing which
+			// repository writes landed in. (A restored identity words the re-read
+			// conditionally, since its read tracking comes back with it.)
+			if !strings.Contains(got, "workspace") || !strings.Contains(got, "re-read") {
 				t.Errorf("note dropped the cache/pin advice: %q", got)
 			}
 		})

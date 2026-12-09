@@ -76,3 +76,28 @@ func TestReconnectNoteText_EstablishedIdentityIsNotCalledRestored(t *testing.T) 
 		t.Errorf("the note does not name the new identity: %q", got)
 	}
 }
+
+// A restored identity comes with its read tracking from the same durable
+// store, so the note no longer tells the agent to re-read every file before
+// editing it. The other outcomes keep that warning: the control half.
+func TestReconnectNoteText_RestoredDoesNotAskForReReads(t *testing.T) {
+	t.Parallel()
+	restored := reconnectNoteText("1.2.3", "1.2.3", true, reconnectOutcome{
+		instanceKnown: true, recovery: string(recoveryRestored), name: "pale-finch", sessionID: "4e58e4b2",
+	})
+	if strings.Contains(restored, "re-read a file before editing it") || !strings.Contains(restored, "Read tracking came back for files read within") {
+		t.Errorf("restored note: %q", restored)
+	}
+	// Every other outcome keeps the full warning: none of them establishes that
+	// this connection's read records were found.
+	for _, other := range []recoveryOutcome{recoveryDegraded, recoverySuperseded, recoveryEstablished, recoveryUnavailable, "", "something-new"} {
+		note := reconnectNoteText("1.2.3", "1.2.3", true, reconnectOutcome{instanceKnown: true, recovery: string(other)})
+		if !strings.Contains(note, "Read-tracking and caches were rebuilt") || strings.Contains(note, "Read tracking came back") {
+			t.Errorf("outcome %q must keep the full re-read warning: %q", other, note)
+		}
+	}
+	// The restored claim is bounded by what rehydration covers.
+	if !strings.Contains(restored, "persist_state_ttl_minutes in this workspace") {
+		t.Errorf("the restored note claims every read came back: %q", restored)
+	}
+}
