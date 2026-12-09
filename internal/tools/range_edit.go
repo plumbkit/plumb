@@ -79,12 +79,17 @@ func applyRangeEdit(content string, startLine, endLine int, newStr string) (stri
 	if end > totalLines {
 		end = totalLines
 	}
-	if end == startLine-1 && end >= 1 {
+	// end_line 0 already means "same as start_line", so this form starts at
+	// start_line 2: there is no line 0 to name for an insert before line 1.
+	if end == startLine-1 {
+		if newStr == "" {
+			return "", fmt.Errorf("end_line %d = start_line-1 inserts before line %d, and new_string is empty: nothing to insert", end, startLine)
+		}
 		at := offsets[startLine-1]
 		return content[:at] + terminateLike(newStr, content[offsets[startLine-2]:at]) + content[at:], nil
 	}
 	if end < startLine {
-		return "", fmt.Errorf("end_line %d must be >= start_line %d", end, startLine)
+		return "", fmt.Errorf("end_line %d must be >= start_line %d (or start_line-1, %d, to insert before it)", end, startLine, startLine-1)
 	}
 
 	startOff := offsets[startLine-1]

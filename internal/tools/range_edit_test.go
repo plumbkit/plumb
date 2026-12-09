@@ -190,8 +190,12 @@ func TestApplyRangeEdit_InsertBeforeLine(t *testing.T) {
 	}
 	// Still an error: an inverted range wider than one line, and end_line 0
 	// keeps meaning "start_line alone", so line 1 cannot take an insert this way.
-	if _, err := applyRangeEdit("a\nb\nc\n", 3, 1, "X"); err == nil {
-		t.Error("end_line two below start_line must still be refused")
+	if _, err := applyRangeEdit("a\nb\nc\n", 3, 1, "X"); err == nil || !strings.Contains(err.Error(), "or start_line-1, 2, to insert before it") {
+		t.Errorf("end_line two below start_line must be refused, naming the insert form: %v", err)
+	}
+	// An insert of nothing is a mistake, not an applied edit.
+	if _, err := applyRangeEdit("a\nb\n", 2, 1, ""); err == nil || !strings.Contains(err.Error(), "nothing to insert") {
+		t.Errorf("an empty insert must be refused: %v", err)
 	}
 	if got, _ := applyRangeEdit("a\nb\n", 1, 0, "X\n"); got != "X\nb\n" {
 		t.Errorf("end_line 0 must still replace start_line alone, got %q", got)

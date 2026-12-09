@@ -8,7 +8,9 @@
   empty range: `new_string` goes in before `start_line` and nothing is
   replaced, taking the line ending of the line above. Inserting used to mean
   replacing a neighbouring line with the new text plus that line retyped, and
-  that edit was refused outright. A gap wider than one line is still refused.
+  that edit was refused outright. A gap wider than one line is still refused,
+  as is an empty insert, and the form starts at `start_line` 2 (`end_line` 0
+  already means "start_line alone"), which the schema now says.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was
