@@ -235,6 +235,12 @@
   drain: FSEvents reports a freshly created root's own creation, which signals
   Lost, in 179 of 200 starts on a new TempDir (none on an aged root, so real
   workspaces are not rescanned for it). The test now drains to the close.
+- **`binary on disk` no longer misses an install that lands while the
+  daemon starts.** The row compared the executable's change time with the
+  daemon's start time, which is taken after config load and lock setup, so an
+  install in that window read `unchanged` while the old code ran. The daemon
+  now records the executable's identity (device, inode, change time) first
+  thing at exec and compares identities: no clock, no window.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

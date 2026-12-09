@@ -232,6 +232,10 @@ func detachWorkingDirectory() {
 }
 
 func runDaemon(_ *cobra.Command, _ []string) error {
+	// First, before anything slow: the executable exec loaded, so daemon_info
+	// can tell when the file at its path is replaced, including by an install
+	// that lands while this daemon is still starting up (PLAN-609).
+	exe := snapshotExecutable(os.Executable, statFileIdentity)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -500,7 +504,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	// their last session disconnects. See bindWriteLimiterParent and sharedBudgets.
 	budgets := newSharedBudgets()
 
-	runDaemonAcceptLoop(ctx, guard, bridge, pool, topoPool, memPool, collabPool, store, statsStore, historyStore, sessState, daemonStartedAt, budgets, registry, projCfgWatches)
+	runDaemonAcceptLoop(ctx, guard, bridge, pool, topoPool, memPool, collabPool, store, statsStore, historyStore, sessState, daemonBoot{startedAt: daemonStartedAt, exe: exe}, budgets, registry, projCfgWatches)
 	return nil
 }
 
@@ -534,13 +538,14 @@ func newConnHandle(s *connSession) connHandle {
 
 // handleConn runs a complete MCP session over conn. All per-connection state
 // and behaviour live in connSession (see conn.go).
-func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, daemonStartedAt time.Time, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
+func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
 	defer conn.Close()
 	s := newConnSession(ctx, pool, topoPool, store, statsStore, sessState, budgets)
 	s.historyStore = historyStore
 	s.memoryPool = memPool
 	s.collabPool = collabPool
-	s.daemonStartedAt = daemonStartedAt
+	s.daemonStartedAt = boot.startedAt
+	s.exeAtStart = boot.exe
 	s.projectWatches = projCfgWatches
 	// The registry is keyed by session ID, which onSessionID may ADOPT (re-key)
 	// during initialize; give the session the registry so the re-key follows.
@@ -561,7 +566,7 @@ func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPoo
 	toolExecTimeout := serverToolExecTimeout()
 	srv.ToolExecTimeout = toolExecTimeout
 	slog.Debug("daemon: MCP tool execution timeout configured", "timeout", toolExecTimeout)
-	s.registerAllTools(srv, daemonStartedAt)
+	s.registerAllTools(srv, boot.startedAt)
 	s.registerHooks(srv)
 	// Serve on the session context (a child of the daemon ctx) — NOT the bare
 	// daemon ctx — so the idle reaper's cancel() makes Serve return and the
