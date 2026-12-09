@@ -204,6 +204,11 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		res.reason = fmt.Sprintf("could not write the mutant: %v", err)
 		return res, nil
 	}
+	// The mutant's own mtime: a file that no longer carries it at restore time
+	// was edited by something outside plumb while the mutant was on disk (a
+	// test script, an editor). The restore overwrites that edit, so it must
+	// not be re-recorded as plumb's own: read_file's warning is the only trace.
+	mutantAt := statMtime(lockPathKey(tgt.path))
 	// From here the file on disk is mutated: nothing may return without the
 	// deferred restore running — except a test standing in for the process
 	// being killed in this window (mutationKillWindowHook), which is the one
@@ -212,8 +217,9 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		if mutationKillWindowHook != nil && mutationKillWindowHook() {
 			return
 		}
+		untouched := statMtime(lockPathKey(tgt.path)) == mutantAt
 		restoreErr = t.restore(ctx, tgt)
-		if restoreErr == nil {
+		if restoreErr == nil && untouched {
 			writes.rerecord(before, changedSince(before))
 		}
 	}()

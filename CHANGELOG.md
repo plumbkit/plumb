@@ -180,8 +180,9 @@
   on disk since plumb last wrote it — a peer or external process may have
   edited it", though the change was the tool's own SHA-verified restore. A
   verified restore is now recorded as plumb's write, as git operations run
-  through the `git` tool already are; a change made before the run keeps its
-  warning.
+  through the `git` tool already are. A change made before the run keeps its
+  warning, and so does one made while a mutant was on disk (a test script, an
+  editor): the restore overwrites it, and the warning is its only trace.
 - **`search_in_files` now honours `max_results` inside a single file.** The cap
   was applied between files and never within one, so `max_results: 3` on a
   `path` naming one file returned all 1,070 matching lines (204 KB) under a
