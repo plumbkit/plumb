@@ -58,7 +58,7 @@ var editFileSchema = json.RawMessage(`{
           },
           "end_line": {
             "type": "integer",
-            "description": "Range mode: last line, inclusive (default start_line; -1 = EOF)."
+            "description": "Range mode: last line, inclusive (default start_line; -1 = EOF; start_line-1 inserts before start_line)."
           },
           "replace_all": {
             "type": "boolean",
