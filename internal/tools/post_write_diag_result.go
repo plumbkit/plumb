@@ -59,7 +59,19 @@ type postWriteDiagResult struct {
 // distinguished rather than blurred, because they call for different responses:
 // no diagnostics source at all, a failed post-write notification, and a wait
 // that expired (or was disabled).
+//
+// Each pass's outcome goes into the agent's owed-diagnostics ledger
+// (post_write_diag_ledger.go): a confirmed pass clears the file, any other
+// counts one more unconfirmed write, so a later confirmed pass can name what
+// the unconfirmed writes left behind.
 func (d WriteDeps) postWriteDiagnostics(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline) postWriteDiagResult {
+	r := d.postWriteDiagnosticsPass(ctx, uri, before, content, opt, baseline)
+	d.settleLedger(ctx, uri, baseline, r.delta.Fresh)
+	return r
+}
+
+// postWriteDiagnosticsPass is postWriteDiagnostics without the ledger update.
+func (d WriteDeps) postWriteDiagnosticsPass(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline) postWriteDiagResult {
 	defer callphase.Begin(ctx, callphase.DiagWait)()
 	if d.Diag == nil {
 		// No language server for this file (or none attached). Historically this
@@ -158,9 +170,11 @@ func (d WriteDeps) freshDiagResult(ctx context.Context, uri, before, content str
 	// commit over them. Append a count so the file's full state is not implied
 	// clean by silence.
 	preExisting := standingPreExistingErrors(pre, diags, lo, hi, touched)
-	out += formatStandingPreExistingNote(preExisting)
+	owed := owedErrors(baseline, diags, lo, hi, touched)
+	out += standingNote(baseline, owed, preExisting)
 
 	r := postWriteDiagResult{delta: buildDelta(uri, errs, pre, diags, breaks, crossScope, preExisting)}
+	r.delta.OwedErrors, _ = newDiagEntries(uri, owed)
 	if opt.structured {
 		out += r.delta.line()
 	}

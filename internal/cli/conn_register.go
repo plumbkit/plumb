@@ -70,6 +70,8 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		WritesFor:             s.writeTrackerFor,
 		Undo:                  s.undoStore,
 		UndoFor:               s.undoStoreFor,
+		Owed:                  s.owedDiag,
+		OwedFor:               s.owedDiagFor,
 		PostWriteDiagWindowFn: func() time.Duration { return postWriteDiagWindow(s.editsConfig()) },
 		DiagWait:              tools.NewDiagWaitEstimator(),
 		CrossFileDiagFn:       func() bool { return s.editsConfig().PostWriteCrossFile },

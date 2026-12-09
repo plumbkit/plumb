@@ -86,6 +86,7 @@ type agentShard struct {
 	readTracker  *tools.ReadTracker
 	writeTracker *tools.WriteTracker
 	undoStore    *tools.UndoStore
+	owedDiag     *tools.DiagLedger
 	writeLimiter *tools.RateLimiter
 }
 
@@ -142,6 +143,7 @@ func (s *connSession) shardOf(id string) *agentShard {
 		readTracker:  tools.NewReadTracker(),
 		writeTracker: tools.NewWriteTracker(),
 		undoStore:    tools.NewUndoStore(),
+		owedDiag:     tools.NewDiagLedger(),
 		writeLimiter: tools.NewRateLimiter(s.store.Current().Edits.RateLimitPerMinute, time.Minute),
 		pinOrigin:    v.pinOrigin,
 		prov:         pinProvenanceOf(&v),

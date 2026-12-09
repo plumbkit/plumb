@@ -133,7 +133,7 @@ func TestWriteDepsRoutePerAgent(t *testing.T) {
 	s.recordLogicalAgentCall("agent-b")
 
 	wd := s.buildWriteDeps()
-	if wd.ReadsFor == nil || wd.WritesFor == nil || wd.UndoFor == nil || wd.LimiterFor == nil {
+	if wd.ReadsFor == nil || wd.WritesFor == nil || wd.UndoFor == nil || wd.LimiterFor == nil || wd.OwedFor == nil {
 		t.Fatal("buildWriteDeps must wire the per-agent resolvers")
 	}
 
@@ -146,6 +146,10 @@ func TestWriteDepsRoutePerAgent(t *testing.T) {
 	}
 	if wd.LimiterFor(ctxA) == wd.LimiterFor(ctxB) {
 		t.Fatal("agents must have separate rate limiters")
+	}
+	// PLAN-590: an unconfirmed write is owed to the agent that made it only.
+	if oa, ob := wd.OwedFor(ctxA), wd.OwedFor(ctxB); oa == nil || oa == ob || oa != s.owedDiagFor(ctxA) {
+		t.Fatal("agents must have separate owed-diagnostics ledgers, reached through OwedFor")
 	}
 
 	// A read recorded through the resolver the tools use lands only in that
