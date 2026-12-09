@@ -97,9 +97,13 @@ func releaseParser(pool *sync.Pool, parser *tsg.Parser) {
 // It also bounds the parse by ctx's deadline. A grammar's error recovery can go
 // superlinear on a file well inside the indexer's size caps, so without this a
 // single pathological file would run for as long as it liked. Note that a
-// timed-out parse comes back as a PARTIAL tree with a nil error — walking it
-// would record a truncated symbol set as though it were the whole file — so the
-// early stop is turned into an error for the caller to record.
+// timed-out parse comes back as a tree flagged ParseStoppedEarly with a nil
+// error: a PARTIAL tree from gotreesitter's legacy engine, an EMPTY ERROR tree
+// from the C-faithful core every grammar uses since 0.59. Walking either would
+// record a truncated (or empty) symbol set as though it were the whole file — the
+// empty one reads to the indexer as "this file has no symbols", so it would be
+// stored as successfully indexed and never retried — so the early stop is turned
+// into an error for the caller to record.
 //
 // A dead context starts no parse, whether it died of cancellation or of its
 // deadline — the same contract wasmts.Extract and the safeExtract watchdog above

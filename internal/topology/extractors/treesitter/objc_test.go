@@ -2,6 +2,7 @@ package treesitter
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"testing"
 
@@ -418,9 +419,11 @@ func TestObjc_ClassInsideConditionalCompilation(t *testing.T) {
 }
 
 func TestObjc_RecoversSymbolsInsideErrorNode(t *testing.T) {
-	// An NS_ENUM body makes the grammar produce an ERROR that swallows the rest
-	// of the file. Walking INTO it recovers the class, because the class is still
-	// parsed as its own typed node — nothing is read out of the ERROR's text.
+	// An NS_ENUM body defeats the grammar: it takes the body's `{` for a block, so
+	// the macro is left under an ERROR and the rest of the file is swallowed into a
+	// compound_statement (earlier gotreesitter releases left the class a top-level
+	// sibling). Walking INTO both recovers the class and the enum's name, because
+	// each is still parsed as its own typed node — nothing is read out of ERROR text.
 	src := []byte(`typedef NS_ENUM(NSInteger, MTLState) {
     MTLStateIdle = 0,
     MTLStateBusy = 1,
@@ -440,6 +443,98 @@ func TestObjc_RecoversSymbolsInsideErrorNode(t *testing.T) {
 	}
 	if objcHas(nodes, topology.KindType, "NS_ENUM") {
 		t.Fatalf("emitted the macro as a type: %s", objcSummary(nodes))
+	}
+}
+
+// TestObjc_NSEnumShapesRecoverTheFullSymbolSet pins the WHOLE symbol set, not a
+// count or a subset, for the shapes the grammar recovers an NS_ENUM / NS_OPTIONS
+// typedef into. They differ in where the macro and the code behind it end up —
+// inside a type_definition, under an ERROR, or inside a file-scope
+// compound_statement — and each needs its own piece of the walk: a subset check
+// would let a shape lose a symbol (or name the enum after one of its
+// constants) while the others carried the assertion.
+func TestObjc_NSEnumShapesRecoverTheFullSymbolSet(t *testing.T) {
+	const impl = "@implementation R\n- (void)go {}\n@end\n"
+	cases := []struct {
+		name string
+		src  string
+		want []string // kind:name, sorted
+	}{
+		{
+			"macro inside a type_definition", "typedef NS_ENUM(NSInteger, S) {\n  SA,\n  SB\n};\n" + impl,
+			[]string{"class:R", "method:go", "type:S"},
+		},
+		{
+			"values, class beside a compound_statement", "typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1\n};\n" + impl,
+			[]string{"class:R", "method:go", "type:S"},
+		},
+		{
+			"trailing comma, everything under one ERROR", "typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\n" + impl,
+			[]string{"class:R", "method:go", "type:S"},
+		},
+		{
+			"NS_OPTIONS", "typedef NS_OPTIONS(NSUInteger, O) {\n  OA = 1 << 0,\n  OB = 1 << 1,\n};\n" + impl,
+			[]string{"class:R", "method:go", "type:O"},
+		},
+		{
+			"enum alone", "typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\n",
+			[]string{"type:S"},
+		},
+		{
+			"interface and implementation both behind the body",
+			"typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\n@interface R : NSObject\n- (void)go;\n@end\n" + impl,
+			[]string{"class:R", "class:R", "method:go", "method:go", "type:S"},
+		},
+		{
+			"two enums", "typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n};\ntypedef NS_OPTIONS(NSUInteger, O) {\n  OA = 1 << 0,\n};\n" + impl,
+			[]string{"class:R", "method:go", "type:O", "type:S"},
+		},
+		// Behind the swallowed `{` the file's own declarations are still file-scope
+		// symbols — but a function body's locals must stay suppressed.
+		{
+			"file-scope code behind the body",
+			"typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\nstatic NSString *const kName = @\"x\";\nint helper(int a) { int local = 1; return a + local; }\n" + impl,
+			[]string{"class:R", "function:helper", "method:go", "type:S", "variable:kName"},
+		},
+		// A macro with one argument names nothing: taking its only argument for the
+		// type would be the NSInteger-for-S mistake again.
+		{
+			"single-argument macro names no type", "typedef NS_ENUM(NSInteger) {\n  SA = 0,\n  SB = 1,\n};\n" + impl,
+			[]string{"class:R", "method:go"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes, _ := objcExtract(t, []byte(tc.src))
+			got := make([]string, 0, len(nodes))
+			for _, n := range nodes {
+				got = append(got, string(n.Kind)+":"+n.Name)
+			}
+			sort.Strings(got)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("symbols = %v, want exactly %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestObjc_MacroTypedefSpanAndDoc pins what addMacroTypedef stamps when the
+// grammar left the typedef unfinished: the span starts at the `typedef` keyword
+// rather than at the macro, and a doc comment above the keyword is the symbol's
+// doc — move_symbol's include_doc_comment would otherwise leave it behind.
+func TestObjc_MacroTypedefSpanAndDoc(t *testing.T) {
+	const doc = "// The state.\n"
+	src := []byte(doc + "typedef NS_ENUM(NSInteger, S) {\n  SA = 0,\n  SB = 1,\n};\n@implementation R\n- (void)go {}\n@end\n")
+	nodes, _ := objcExtract(t, src)
+	n := objcFind(t, nodes, topology.KindType, "S")
+	if got, want := string(src[n.StartByte:n.EndByte]), "typedef NS_ENUM(NSInteger, S)"; got != want {
+		t.Errorf("span covers %q, want %q", got, want)
+	}
+	if n.StartLine != 2 || n.StartCol != 0 {
+		t.Errorf("start = line %d col %d, want line 2 col 0 — the keyword, not the macro", n.StartLine, n.StartCol)
+	}
+	if got := string(src[n.DocStartByte:n.DocEndByte]); got != "// The state." {
+		t.Errorf("doc span covers %q, want the comment above the typedef", got)
 	}
 }
 

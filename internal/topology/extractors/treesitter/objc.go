@@ -106,10 +106,17 @@ func (w *objcWalk) top(n *tsg.Node) {
 		for _, c := range n.Children() {
 			w.top(c)
 		}
-	case "ERROR":
+	case "macro_type_specifier":
+		// The `NS_ENUM(NSInteger, Name)` of a typedef the grammar could not finish,
+		// reached through the ERROR below; a typedef that did parse is named by
+		// addObjCTypedef instead.
+		w.addMacroTypedef(n)
+	case "ERROR", "compound_statement":
 		// Keep walking through a recovery node. Where the grammar mis-parses — an
-		// `NS_ENUM` body — the ERROR often swallows the rest of the file, yet the
-		// classes inside it are still parsed as their own typed nodes. Descending
+		// `NS_ENUM` body — it takes the body's `{` for a block and swallows the rest
+		// of the file, either into an ERROR or into a file-scope compound_statement
+		// (no valid C or Objective-C has one, so it only ever means recovery), yet
+		// the classes inside are still parsed as their own typed nodes. Descending
 		// collects those and invents nothing: a symbol must come from a typed node.
 		for _, c := range n.Children() {
 			w.top(c)
@@ -330,50 +337,6 @@ func (w *objcWalk) addModuleImport(n *tsg.Node) {
 	}
 	name := strings.Join(parts, ".")
 	w.addNamed(n, n, topology.KindImport, name, name, "@import "+name)
-}
-
-// addObjCTypedef names the two typedef shapes C's handler gets wrong, delegating
-// the rest to it. `typedef void (^Block)(…)` buries its name two declarators deep,
-// past C's scan for a DIRECT type_identifier, so a block typedef — how every async
-// Objective-C API spells its callback — is dropped or mis-named after its return
-// type. `typedef NS_ENUM(NSInteger, Name) { … }` is a macro the grammar cannot see
-// through: its only direct type_identifier is the MACRO name, so cWalk.addTypedef
-// would emit a symbol called NS_ENUM; the real one is the last type_identifier in
-// the parenthesised arguments.
-func (w *objcWalk) addObjCTypedef(n *tsg.Node) {
-	var name string
-	head := childByType(n, "type_identifier", w.lang)
-	args := childByType(n, "parenthesized_declarator", w.lang)
-	if block := w.findBlockDeclarator(n); block != nil {
-		if id := childByType(block, "type_identifier", w.lang); id != nil {
-			name = id.Text(w.src)
-		}
-	} else if head != nil && args != nil && strings.HasPrefix(head.Text(w.src), "NS_") {
-		for _, c := range args.Children() {
-			if c.Type(w.lang) == "type_identifier" {
-				name = c.Text(w.src) // the LAST one names the enum
-			}
-		}
-	}
-	if name == "" {
-		w.addTypedef(n)
-		return
-	}
-	w.addNamed(n, n, topology.KindType, name, name, normaliseSpace(n.Text(w.src)))
-}
-
-// findBlockDeclarator returns the block_pointer_declarator holding a block typedef's
-// name, or nil. It recurses: the declarator sits under one wrapper per type piece.
-func (w *objcWalk) findBlockDeclarator(n *tsg.Node) *tsg.Node {
-	for _, c := range n.Children() {
-		if c.Type(w.lang) == "block_pointer_declarator" {
-			return c
-		}
-		if d := w.findBlockDeclarator(c); d != nil {
-			return d
-		}
-	}
-	return nil
 }
 
 // addNamed is the one emission site for every Objective-C node, so a new construct cannot

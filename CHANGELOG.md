@@ -130,6 +130,23 @@
   call carrying `set` or `scope` without `op` is refused rather than answered
   with the description.
   `tool_feedback`'s description now states its per-field size limits.
+  `tool_feedback`'s description now states its 500-byte limit per field.
+- **gotreesitter 0.59.0 (from 0.56.0), with the extractors adapted to its
+  C-faithful parser.** From 0.59 every grammar parses through upstream's port of
+  the tree-sitter C runtime, so error recovery follows C and most grammars parse
+  in a quarter to a half of the time (JSON, C and CSS several times faster).
+  Three behaviours moved. A parse the time budget cuts short now comes back as
+  an empty ERROR tree flagged stopped-early rather than a partial one; the guard
+  that turns that into a "parse stopped early" error still catches it, but the
+  tests had assumed the parse was slow enough to cut at 200-500 ms and now cut it
+  a fixed 20 ms after it starts. An Objective-C `typedef NS_ENUM(NSInteger, Name)
+  { … }` now leaves the macro under an ERROR and the rest of the file in a
+  file-scope compound_statement, which the walk now descends, naming the enum
+  from the macro's arguments. A PHP file with an unbalanced brace now returns the
+  ERROR as the tree's root, so its declarations are found without the descent
+  that used to be needed. A file the grammar can only parse a prefix of, such as
+  the `%(placeholder)s` YAML templates in yt-dlp, is now reported as an error
+  instead of indexed from that prefix.
 
 ### Added
 

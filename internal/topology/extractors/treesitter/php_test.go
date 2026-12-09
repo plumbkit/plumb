@@ -504,12 +504,110 @@ class Third
 	}
 }
 
+// phpErrorShape reports the two facts the ERROR-descent tests stand on: the
+// type of the tree's root, and whether an ERROR that is NOT the root holds a
+// declaration (a function, method or class node). The A/B only measures descent
+// when both hold — root "program" with a declaration-bearing ERROR child — and
+// it stopped doing so silently once, so the tests assert the shape rather than
+// trust it.
+func phpErrorShape(t *testing.T, src string) (rootType string, errorHoldsDecl bool) {
+	t.Helper()
+	lang := grammars.PhpLanguage()
+	var holds func(n *tsg.Node) bool
+	holds = func(n *tsg.Node) bool {
+		switch n.Type(lang) {
+		case "function_definition", "method_declaration", "class_declaration":
+			return true
+		}
+		for _, c := range n.Children() {
+			if holds(c) {
+				return true
+			}
+		}
+		return false
+	}
+	if _, _, err := extractWith(context.Background(), lang, []byte(src),
+		func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
+			rootType = root.Type(lang)
+			for _, c := range root.Children() {
+				if c.IsError() && holds(c) {
+					errorHoldsDecl = true
+				}
+			}
+			return nil, nil
+		}); err != nil {
+		t.Fatalf("extractWith: %v", err)
+	}
+	return rootType, errorHoldsDecl
+}
+
 // TestPHP_ErrorDescentRecovery is the A/B: the same broken file walked with and
-// without descent into ERROR recovery nodes. One unbalanced brace makes the
-// grammar wrap the file's tail in a single ERROR, and everything inside it is
-// invisible unless the walk descends — while still coming from real typed
-// nodes, never from ERROR text.
+// without descent into ERROR recovery nodes. A class left unclosed by a stray
+// token after it makes the grammar wrap the declarations that follow in an ERROR
+// beside the tree's `program` root, and everything inside is invisible unless
+// the walk descends — while still coming from real typed nodes, never from ERROR
+// text.
+//
+// The fixture was chosen for that shape, not inherited: the one this test
+// started with (one unbalanced brace inside a method) comes back from gotreesitter
+// 0.59 as an ERROR ROOT, which the walk reads the children of whatever the flag
+// says — see TestPHP_ErrorRootRecoversNatively for what that fixture now pins.
 func TestPHP_ErrorDescentRecovery(t *testing.T) {
+	src := `<?php
+function one(): void {}
+
+class Half {
+    public function two(): void {}
+}
+
+class Deep
+{
+    public function four(): void {}
+
+function five(): void {}
+(
+`
+	if root, held := phpErrorShape(t, src); root != "program" || !held {
+		t.Fatalf("fixture no longer exercises ERROR descent: root is %q, declaration inside an ERROR child = %v; want a program root with one — the A/B below would measure nothing", root, held)
+	}
+	with, _ := phpWalkSrc(t, src, true)
+	without, _ := phpWalkSrc(t, src, false)
+
+	for _, want := range []string{"four", "five"} {
+		if !hasNodeNamed(with, want) {
+			t.Errorf("ERROR descent should recover %q; nodes=%v", want, nodeNames(with))
+		}
+		if hasNodeNamed(without, want) {
+			t.Errorf("%q is reachable without ERROR descent, so it does not measure descent; nodes=%v", want, nodeNames(without))
+		}
+	}
+	if len(with) <= len(without) {
+		t.Errorf("ERROR descent recovered nothing: %d nodes with, %d without", len(with), len(without))
+	}
+	t.Logf("A/B on a defective file: %d nodes with ERROR descent, %d without", len(with), len(without))
+
+	// Recovery must not invent symbols: every node still has to name something
+	// that appears in the source.
+	for _, n := range with {
+		if n.Name != "" && !strings.Contains(src, n.Name) {
+			t.Errorf("recovered node %q is not in the source — a symbol was synthesised from ERROR text", n.Name)
+		}
+	}
+}
+
+// TestPHP_ErrorRootRecoversNatively pins the file this suite used to A/B on: one
+// unbalanced brace inside a method, with more declarations after it. Through
+// gotreesitter 0.58 the grammar wrapped the tail in an ERROR under a `program`
+// root, so the walk recovered it only by descending. From 0.59 PHP parses
+// through the C-faithful core, whose recovery makes the ERROR the root itself;
+// the walk reads a root's children whether or not the flag is set, so both walks
+// now return the declarations natively and the A/B has nothing left to measure
+// on this file.
+//
+// What it does pin is the full symbol set, not a count: every declaration the
+// grammar still types survives, `Half` and its method — whose headers dissolved
+// into loose tokens — are not invented, and the two walks agree exactly.
+func TestPHP_ErrorRootRecoversNatively(t *testing.T) {
 	src := `<?php
 function one(): void {}
 
@@ -525,24 +623,20 @@ class Deep
 
 function five(): void {}
 `
-	with, _ := phpWalkSrc(t, src, true)
-	without, _ := phpWalkSrc(t, src, false)
+	if root, _ := phpErrorShape(t, src); root != "ERROR" {
+		t.Fatalf("root is %q, want ERROR — this test documents the error-root shape; if the grammar recovers differently the fixture needs revisiting", root)
+	}
+	want := []string{"class:Deep", "function:five", "function:one", "function:three", "method:four"}
 
-	for _, want := range []string{"three", "Deep", "four", "five"} {
-		if !hasNodeNamed(with, want) {
-			t.Errorf("ERROR descent should recover %q; nodes=%v", want, nodeNames(with))
+	for _, descent := range []bool{true, false} {
+		nodes, _ := phpWalkSrc(t, src, descent)
+		got := make([]string, 0, len(nodes))
+		for _, n := range nodes {
+			got = append(got, string(n.Kind)+":"+n.Name)
 		}
-	}
-	if len(with) <= len(without) {
-		t.Errorf("ERROR descent recovered nothing: %d nodes with, %d without", len(with), len(without))
-	}
-	t.Logf("A/B on a defective file: %d nodes with ERROR descent, %d without", len(with), len(without))
-
-	// Recovery must not invent symbols: every node still has to name something
-	// that appears in the source.
-	for _, n := range with {
-		if n.Name != "" && !strings.Contains(src, n.Name) {
-			t.Errorf("recovered node %q is not in the source — a symbol was synthesised from ERROR text", n.Name)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("errorDescent=%v: symbols = %v, want exactly %v", descent, got, want)
 		}
 	}
 }
