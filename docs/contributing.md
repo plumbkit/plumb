@@ -48,6 +48,8 @@ checked-out branch runs that branch's hook script, as building it runs its code.
 | Command | Does |
 |---|---|
 | `make build` | Compile to `./plumb`, version stamped from git/`VERSION`. |
+| `make install` | Build, copy the signed binary onto `PATH` (`$(PREFIX)/bin`, default `~/.local/bin`) and record it in the account's service launch profile (`plumb service install`). Follow it with `plumb restart --force` and `plumb setup <client>` so the daemon and client configs use the new binary. |
+| `make web-ui` | Rebuild the embedded Svelte SPA into `internal/web/ui/dist`; only needed after editing the frontend, before `make build`. |
 | `make test` | `go test ./...` |
 | `make test-pure` | Build the whole tree and run the account tests with `CGO_ENABLED=0` — the mode `.goreleaser.yml` releases in, and the mode no other command here uses. A C compiler turns cgo on by default, so every other gate compiles a `linux && !cgo` file out of its build entirely: `internal/account/home_linux_pure.go` is in no `make test`, `make verify` or `make integration-test` binary at all. Linux only, and the target refuses elsewhere rather than passing quietly — darwin has no cgo/pure split. Runs in CI on `ubuntu-latest` and inside `make verify-full-container`. |
 | `make test-race` | `go test -race ./...` |
@@ -59,6 +61,10 @@ checked-out branch runs that branch's hook script, as building it runs its code.
 | `make lint-cross` | Statically lint and vet the other supported OS, its tagged files included; required after platform-constrained or linter-config changes. |
 | `make cover` | Enforce the whole-tree statement floor from `scripts/check-coverage.sh`. |
 | `make vuln` | Run `govulncheck`; requires network access. |
+| `make fuzz` | Time-boxed fuzzing of the discovered fuzz targets. Not a gate: the retained corpora under `<pkg>/testdata/fuzz/` already run as ordinary cases in `make test`. |
+| `make docker-integration` | The CI `integration` job (real gopls and pyright) in a Linux container, for a macOS developer. |
+| `make docker-cleanroom` | Prove a fresh Debian with no toolchain can build and run plumb end to end (drives the two-agents demo). |
+| `make check-brief` | Fail if `AGENTS.md` outgrows its line and byte budgets (also part of `make verify`). |
 | `make tidy` | `go mod tidy` |
 | `make clean` | Remove build artefacts. |
 | `make install-clients` | Install every supported client CLI, for local client-integration testing. |
@@ -156,9 +162,12 @@ history over squashed PRs.
   `registerAllTools` (`internal/cli/conn_register.go`), add tests, and document it in
   [`docs/tools.md`](tools.md).
 - **A new LSP adapter** — see [`docs/adding-an-lsp.md`](adding-an-lsp.md).
-- **A new config field** — add it to `config.Config`, update `defaults`,
-  validate in `validate()`, and document it in
-  [`docs/configuration.md`](configuration.md).
+- **A new config field** — add it to `config.Config` (`internal/config`), give it
+  a default in `config_defaults.go`, validate it in `config_validate.go`, and add
+  its Settings-screen row (description and reload tier) to `fields_registry.go`.
+  Record how an untrusted project's value is treated in
+  `project_classification.go`: a completeness test fails the build for a field with
+  no entry. Then document it in [`docs/configuration.md`](configuration.md).
 
 ## Testing
 
@@ -194,9 +203,9 @@ changing them, keep each change discrete, and add its `CHANGELOG.md` entry.
 ## TUI conventions (Bubble Tea v2)
 
 - Import paths are **v2 only**: `charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`. Never mix in the v1 packages — type/API incompatibilities.
-- `Model` is exported; `NewModel(logPath)` constructs, `Run(logPath)` is the entry point. `View()` returns `tea.View` (`v.AltScreen = true`). Keys: `tea.KeyPressMsg`, match via `msg.String()`.
+- `Model` is exported; `NewModel(logPath, ctrlPath)` constructs, `Run(logPath, ctrlPath)` is the entry point. `View()` returns `tea.View` (`v.AltScreen = true`). Keys: `tea.KeyPressMsg`, match via `msg.String()`.
 - Sections (opened with `/`): `Dashboard`, `Sessions`, `Memory`, `Logs`, `Settings` (0–4). Settings (`internal/tui/model_settings.go`) is a two-pane editor: a left **Scope** column (Global + each workspace) and a right rows pane with **General**/**LSP** tabs; `tab`/`shift+tab` cycle focus, `[`/`]` resize.
-- Settings persistence is scope-aware: Global rows write global config (`config.Save`), workspace rows write a sparse override to `.plumb/config.toml`. Each row carries a reload-tier numeral (`¹` live / `²` next session / `³` restart) and a `⁴` override / `⁵` inherited mark; only **Theme** and **Log level** apply live. `ctrl+t` opens the theme picker.
-- List and `[lsp.<lang>]` rows open shared pop-up editors (`model_settings_listeditor.go`, `model_settings_texteditor.go`), auto-saving on close; overlays dim via `dimLines()` + `spliceOverlay()`.
-- **Rebindable keys:** the twelve navigation/action keys are configurable via the global-only `[ui.keys]` table (unknown actions and key conflicts are warned at startup with deterministic resolution; overlay/popup keys and the vim aliases stay fixed). The help overlay and Sessions footer render the live bindings. See the [`[ui.keys]` config section](configuration.md#ukeys--keyboard-shortcuts).
+- Settings persistence is scope-aware: Global rows write global config (`config.Save`), workspace rows write a sparse override to `.plumb/config.toml`. Each row carries a reload-tier numeral (`¹` live / `²` next session / `³` restart) and a `⁴` override / `⁵` inherited mark; the numeral is the field's `ReloadTier` in `internal/config/fields_registry.go`, the one place it is declared. `ctrl+t` opens the theme picker.
+- List and `[lsp.<lang>]` rows open shared pop-up editors (`model_settings_listeditor.go`, `model_settings_texteditor.go`), auto-saving on close; overlays are composited over the screen with `spliceOverlay()`.
+- **Rebindable keys:** the twelve navigation/action keys are configurable via the global-only `[ui.keys]` table (unknown actions and key conflicts are warned at startup with deterministic resolution; overlay/popup keys and the vim aliases stay fixed). The help overlay and Sessions footer render the live bindings. See the [`[ui.keys]` config section](configuration.md#uikeys--keyboard-shortcuts).
 - **Theme system:** `ActiveTheme`/`ActiveThemeName` are globals in `internal/tui/theme.go`; lipgloss style vars are rebuilt by `RebuildStyles()` after any mutation. Adding a `Theme` field means updating every theme literal — `TestTheme_AllFieldsSet` catches omissions.

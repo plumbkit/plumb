@@ -30,15 +30,19 @@ can keep your branch current:
 git clone https://github.com/<your-username>/plumb
 cd plumb
 git remote add upstream https://github.com/plumbkit/plumb
-make install-hooks   # REQUIRED — installs the pre-commit hook (build + golangci-lint check)
+make install-hooks   # REQUIRED — installs the pre-commit hook (go build + a golangci-lint check)
 make build           # compile to ./plumb, version stamped from git/VERSION
 ```
 
 (Maintainers with write access can clone `plumbkit/plumb` directly and skip the fork.)
 
-`make install-hooks` is mandatory after every fresh clone. The hook runs
-`golangci-lint run --fix ./...`; skipping it means CI will reject formatting the hook
-would have fixed.
+`make install-hooks` is mandatory after every fresh clone. The hook builds the tree
+and runs `golangci-lint run ./...` as a check: it never rewrites files, so a commit with
+unformatted code fails and the hook lists the files. Run `golangci-lint run --fix ./...`,
+review the result, re-stage and commit again. Skipping the hook means CI rejects what it
+would have caught. Keep your `golangci-lint` on the version CI pins
+(`GOLANGCI_LINT_VERSION` in `.github/workflows/ci.yml`); the hook warns when it differs.
+See [docs/contributing.md](docs/contributing.md#set-up) for the detail.
 
 ## The definition of "ready to commit"
 
@@ -77,8 +81,9 @@ lint failures.
 - **Context first:** every blocking/I/O function takes `context.Context` as its first
   parameter.
 - **No `init()` doing real work** — wire dependencies in constructors.
-- **No new globals** (the allowlist in `AGENTS.md` is exhaustive).
-- **Max ~600 lines per file** — split if it grows (see the allowlist in `AGENTS.md`).
+- **No new globals** beyond the documented TUI styles and intentional tool locks.
+- **Keep files near 600 lines** (tests near 900) — split if one grows; `make check-size`
+  enforces it, with a grandfather baseline for files still awaiting a split.
 - **Gocyclo ≤ 15** for every first-party non-test function. CI enforces.
 - **Thin `Execute()`** — every tool's `Execute()` is a thin orchestrator over named,
   individually-testable steps (parse/validate → domain logic → presentation). See the
@@ -204,8 +209,9 @@ refresh a long-running branch, `git fetch upstream && git rebase upstream/main`.
 - Ensure `make verify-full-container` is green and a `CHANGELOG.md` entry is included.
 - Fill out the PR template — it asks the questions that speed up review.
 
-**What to expect on `main`.** `main` is a protected branch: every PR must pass the full
-CI matrix (`verify`, `race`, and `integration` on Linux and macOS) and carry one
+**What to expect on `main`.** `main` is a protected branch: every PR must pass the
+required CI checks (`verify` and `integration` on Linux and macOS, and `test-race` on
+Linux) and carry one
 maintainer approval before it can merge, and your branch must be up to date with `main`.
 CI runs automatically on PRs from forks — no action needed on your part beyond keeping it
 green. Pushing new commits dismisses a prior approval, so request a re-review after
