@@ -3,54 +3,113 @@
 Plumb is an MCP (Model Context Protocol) server that exposes LSP (Language
 Server Protocol) capabilities to LLMs.  Instead of dumping raw source files
 into an LLM's context, clients call structured tools (`workspace_symbols`,
-`get_definition`, `explain_symbol`) and receive focused, language-aware
+`read_symbol`, `find_references`) and receive focused, language-aware
 answers from a real language server running under the hood.
 
 ## Layers
 
 ```mermaid
 flowchart TD
-    P["Presentation — internal/tui · internal/cli"]
-    A["Application — internal/tools · internal/cache · internal/quality"]
-    D["Domain — internal/domain · internal/workspace"]
+    P["Presentation — internal/cli · internal/tui · internal/web · cmd/*"]
+    A["Application — internal/tools"]
     I["Intelligence — internal/topology (SQLite/FTS5)"]
+    D["Domain — internal/config · session · stats · memory · collab · cache · history · …"]
     T["Transport — internal/mcp · internal/lsp"]
-    P --> A --> D --> I --> T
+    F["Foundation — internal/paths · fsync · sqlitex · redact · quality · render · …"]
+    P --> A --> I --> D --> T --> F
 ```
 
-**Rule: lower layers must never import higher layers.**  The transport layer
-knows nothing about tools or the CLI; tools know nothing about the TUI.
+**Rule: lower layers must never import higher layers** (an arrow reads "may
+import").  The transport layer knows nothing about tools or the CLI; tools know
+nothing about the TUI.  The rule is data, not convention: `internal/arch/layers.go`
+assigns every first-party package a layer, and tests reject an import that
+inverts the order, a package missing from the map, and a stale entry.  Read that
+file rather than guessing where a package sits.
 
 ### Package map
+
+Grouped by layer, lowest first.
+
+**Foundation** — stdlib-adjacent primitives that import nothing above them.
+
+| Package | Role |
+|---|---|
+| `internal/arch` | The layer map above, as data, and the tests that enforce it |
+| `internal/paths` | The one source of plumb's OS-appropriate config, data, state, log and runtime directories (via `adrg/xdg`) |
+| `internal/account` | Who this process runs as, and so where the account-wide files live |
+| `internal/service` | The service launch profile: which binary is the account's daemon and which global directories it serves from (`plumb service`) |
+| `internal/fsync` | `AtomicWrite`, the shared durable-write path every write tool uses |
+| `internal/sqlitex` | The one place a SQLite DSN is built (the driver silently ignores the wrong pragma spelling) |
+| `internal/ignore` | Gitignore-style exclusion shared by every filesystem walk |
+| `internal/fswatch` | Recursive OS file watching for the topology and LSP watchers; picks a backend that never opens watched files (FSEvents via purego on macOS, inotify on Linux, none on kqueue-only platforms) so `.plumb`'s SQLite locks survive a watcher stopping |
+| `internal/procgroup` | Process-group primitives for child processes: lead a group, signal it as a unit, and (Linux) die with the parent. Shared by the LSP supervisor and the command and git child runners in `internal/tools` |
+| `internal/tokenise` | Identifier tokenisation shared by the topology and memory FTS indexes |
+| `internal/textfmt`, `internal/textdiff` | Stdlib-only text primitives; Myers line diffs rendered and applied as unified diffs (used by write responses and the history store) |
+| `internal/toolerror`, `internal/callphase` | The structured tool-failure `kind` contract; per-call phase timing (lock wait, render, diagnostics wait, …) carried in a context |
+| `internal/redact` | Strips likely secrets from anything persisted (memories, history diffs, mail) |
+| `internal/separateenv` | Whether a test harness runs somewhere it may start a daemon of its own |
+| `internal/theme`, `internal/render` | UI-agnostic colour palettes shared by the TUI and the web UI; shared, pure CLI/TUI presentation helpers |
+| `internal/quality` | Offline post-write code analysers against changed files; findings appended to write responses. `registry.go` is the closed set of names `[quality] analysers` accepts and which of them have adapters; `golangcilint` and `ruff` are the two that do |
+| `internal/clientcaps`, `internal/clienttemplates` | Static per-client capability data; the per-client instruction prose handed to an agent |
+
+**Transport** — the wire.
+
+| Package | Role |
+|---|---|
+| `internal/mcp` | MCP server, `Tool` interface, stdio transport, hook callbacks |
+| `internal/lsp` | `lsp.Client` interface (23 methods), process supervisor (each server leads its own process group; see "Language-server process lifecycle") |
+| `internal/lsp/jsonrpc` | JSON-RPC 2.0 over LSP content-framed stdio (server-request support); mock for testing |
+| `internal/lsp/protocol` | LSP types and method-name constants |
+| `internal/lsp/watcher` | Tracks the file-watcher globs a server registers, and filters `didChangeWatchedFiles` to what it asked for |
+| `internal/lsp/lsptest`, `internal/lsp/conformance` | A scenario-driven fake language server, and the reusable adapter contract that runs against it |
+| `internal/lsp/adapters/base` | The half of every adapter that is identical across servers: all 23 `lsp.Client` methods, capability cache, notification fan-out, server-request handler, error labelling. Adapters embed `*base.Adapter` |
+| `internal/lsp/adapters/{gopls,pyright,jdtls,rust,swift,zig,typescript,kotlin,html}` | The nine validated adapters, each embedding the base adapter. Each activates automatically when its server binary is on `PATH` (`jdtls` also needs a Java 21+ runtime); set `[lsp.<language>] enabled = false` to exclude one |
+
+**Domain** — plumb's own concepts.
+
+| Package | Role |
+|---|---|
+| `internal/config` | TOML config, XDG path resolution, project-config merging; `config.Store` holds the live global base (atomic pointer + generation + observers) for hot-reload |
+| `internal/session` | Per-connection session registry with client identity tracking |
+| `internal/sessionstate` | The per-connection state that survives a daemon restart (read tracking, pinned workspace, identity) |
+| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 25); also holds the `episodic_memories` table for idle-session summaries |
+| `internal/history` | The write-diff history store (`history.db`): every file change plumb makes, as a compressed diff linked to its tool call |
+| `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`) |
+| `internal/collab` | The per-workspace store behind intents and the mailbox (`collab.db`) |
+| `internal/cache` | Sharded TTL cache + LSP invalidator |
+| `internal/contexthints` | The bounded observation ledger and per-agent allowance behind advisory context hints |
+| `internal/daemons` | A read-only census of this account's `plumb daemon` processes (behind `plumb debug daemons` and the `plumb doctor` Daemon section) |
+| `internal/fsguard` | Guards filesystem walks against macOS TCC false-positive prompts on protected dirs ($HOME, Desktop, Documents, …) |
+| `internal/langsupport` | The registry of each language's structural engine and LSP adapter: the single source of truth, and the seam for moving a language between engines |
+| `internal/minchange` | The deterministic engine behind `minimal_diff_review` |
+| `internal/semantics` | The embedding client for opt-in semantic re-rank of `topology_search` (hosted or user-run HTTP endpoints; plumb bundles no model) |
+| `internal/monitor` | Process resource-usage snapshots (CPU %, memory) plus the daemon start time, with per-OS implementations; feeds the TUI daemon metrics and its uptime baseline |
+| `internal/xcodebsp` | Inspects an Xcode workspace for SourceKit-LSP build-server configuration (side-effect free) |
+
+**Intelligence**
+
+| Package | Role |
+|---|---|
+| `internal/topology` | SQLite/FTS5 semantic graph; background indexer; Go AST + pure-Go tree-sitter (gotreesitter — most languages incl. TypeScript/TSX/JSX) + canonical-grammar WASM via wazero for Swift (`extractors/{golang,treesitter,wasmts}`); search + BFS explore/impact/affected/routes |
+
+**Application**
+
+| Package | Role |
+|---|---|
+| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL |
+
+**Presentation**
 
 | Package | Role |
 |---|---|
 | `cmd/plumb` | Entry point — calls `cli.Execute()` |
-| `internal/cli` | Cobra subcommands: `serve`, `daemon`, `stop`, `init`, `setup`, `version`, `config`, `sessions`, `stats` (alias `status`), `diagnostics`, `doctor`, `log-level`; per-connection session wiring; workspace + topology pools |
+| `internal/cli` | Cobra subcommands (see the [CLI reference](cli-reference.md)); the daemon, its control socket and the resilient `serve` proxy; per-connection session wiring; workspace + topology pools; client setup and hooks |
 | `internal/tui` | Bubble Tea v2 TUI: dashboard widgets, sessions, memory, logs, settings, stats, and recent calls |
-| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL |
-| `internal/quality` | Offline post-write code analysers against changed files; findings appended to write responses. `registry.go` is the closed set of names `[quality] analysers` accepts and which of them have adapters; `golangcilint` and `ruff` are the two that do |
-| `internal/cache` | Sharded TTL cache + LSP invalidator |
-| `internal/session` | Per-connection session registry with client identity tracking |
-| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 25); also holds the `episodic_memories` table for idle-session summaries |
-| `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`) |
-| `internal/topology` | SQLite/FTS5 semantic graph; background indexer; Go AST + pure-Go tree-sitter (gotreesitter — most languages incl. TypeScript/TSX/JSX) + canonical-grammar WASM via wazero for Swift (`extractors/{golang,treesitter,wasmts}`); search + BFS explore/impact/affected/routes |
-| `internal/render` | Shared, pure CLI/TUI presentation helpers (leaf-level: stdlib + rendering libs only) |
-| `internal/fsguard` | Guards filesystem walks against macOS TCC false-positive prompts on protected dirs ($HOME, Desktop, Documents, …) |
-| `internal/fswatch` | Recursive OS file watching for the topology and LSP watchers; picks a backend that never opens watched files (FSEvents via purego on macOS, inotify on Linux, none on kqueue-only platforms) so `.plumb`'s SQLite locks survive a watcher stopping |
-| `internal/monitor` | Process resource-usage snapshots (CPU %, memory) plus the daemon start time, with per-OS implementations; feeds the TUI daemon metrics and its uptime baseline |
-| `internal/mcp` | MCP server, `Tool` interface, stdio transport, hook callbacks |
-| `internal/lsp` | `lsp.Client` interface (23 methods), process supervisor (each server leads its own process group; see "Language-server process lifecycle") |
-| `internal/procgroup` | Process-group primitives for child processes: lead a group, signal it as a unit, and (Linux) die with the parent. Shared by the LSP supervisor and the command and git child runners in `internal/tools` |
-| `internal/lsp/jsonrpc` | JSON-RPC 2.0 over LSP content-framed stdio (server-request support); mock for testing |
-| `internal/lsp/protocol` | LSP types and method-name constants |
-| `internal/lsp/adapters/base` | The half of every adapter that is identical across servers: all 23 `lsp.Client` methods, capability cache, notification fan-out, server-request handler, error labelling. Adapters embed `*base.Adapter` |
-| `internal/lsp/adapters/gopls` | Validated Go adapter (unit- + integration-tested) |
-| `internal/lsp/adapters/pyright` | Validated Python adapter (unit- + integration-tested) |
-| `internal/lsp/adapters/jdtls` | Java adapter (validated, experimental tier); activates automatically when `jdtls` (+ a Java 21+ runtime) is on PATH; set `[lsp.java] enabled = false` to exclude |
-| `internal/config` | TOML config, XDG path resolution, project-config merging; `config.Store` holds the live global base (atomic pointer + generation + observers) for hot-reload |
-| `internal/domain` | Reserved for future shared domain types (currently empty) |
-| `internal/workspace` | Reserved for future routing logic (currently empty) |
+| `internal/web` | The opt-in, loopback-only web UI, hosted inside the daemon (see [Web UI](web.md)) |
+| `cmd/smoke`, `cmd/clientsmoke` | Test-only end-to-end harnesses: `smoke` drives a real `plumb serve` over the MCP wire protocol; `clientsmoke` checks plumb through each supported client CLI (on demand, behind build tags) |
+
+`internal/domain` and `internal/workspace` are empty placeholder directories
+(`.gitkeep` only); nothing imports them and they are not in the layer map.
 
 ### The base adapter's exported surface
 
@@ -89,7 +148,7 @@ production for a language is a deliberate per-language choice
 | Extractor | Status |
 |---|---|
 | `golang` | Go, via `go/parser`+`go/ast` (no CGo) |
-| `treesitter` | gotreesitter (pure Go), pinned v0.51.0, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity |
+| `treesitter` | gotreesitter (pure Go), pinned in `go.mod` (v0.56.0 at the time of writing), embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity |
 | `wasmts` | Grammar-generic WASM extractor driven by wazero (pure Go). Production for **Swift only**: the canonical alex-pinkus `tree-sitter-swift` grammar plus its C external scanner (`swift.wasm`, ~3.5 MB, `make swift-wasm`), held until gotreesitter clears six residual Swift parse shapes. Its TypeScript + TSX bundle (`ts.wasm`, ~2.9 MB, `make ts-wasm`) is no longer wired into production and is kept as the parity-sweep reference. Each bundle has its own builder; both need Zig only to regenerate |
 
 Config/IaC/markup grammars extract named declarations; TOML/YAML/Markdown/HTML
@@ -148,7 +207,7 @@ While Plumb focuses on providing the **Map** (Topology) and the **GPS** (LSP), i
 1. **Formatters (fmt)**: These tools (e.g., `gofumpt`, `ruff format`, `prettier`) automatically adjust code layout. Plumb integrates with formatters via the `format_after: true` flag in tools like `find_replace`, ensuring that any text-based changes adhere to the project's style guide.
 2. **Linters (lint)**: Linters (e.g., `golangci-lint`, `ruff check`, `eslint`) analyze code for bugs and convention violations. While LSP provides real-time feedback, linters often perform deeper or more opinionated checks that complement the LSP's diagnostics.
 3. **Type Checkers**: For dynamic languages, type checkers (e.g., `mypy`, `pyright`, `tsc`) provide static guarantees. Plumb surfaces these guarantees by proxying the diagnostics emitted by the underlying language server.
-4. **Test Runners**: Automated tests (e.g., `go test`, `pytest`, `jest`) validate the semantic correctness of changes. Plumb currently delegates test execution to the user or the MCP client, but the changes it makes are intended to be verified by these runners.
+4. **Test Runners**: Automated tests (e.g., `go test`, `pytest`, `jest`) validate the semantic correctness of changes. Plumb does not bundle a runner: `topology_affected` names the tests a change implicates, and `run_task` runs the project's own configured `[tasks.<lang>]` test command (no shell, bounded output, trust-gated).
 5. **Build Tools**: Orchestrators (e.g., `go build`, `maven`, `npm`) manage dependencies and compilation. The LSP relies on these tools to maintain an accurate internal project model, and Plumb ensures that filesystem writes are atomic and visible to the build system.
 
 ## Data flow: MCP tool call
@@ -356,7 +415,7 @@ would have sent it — and only the proxy survives the gap. Without it, a tool a
 rebuilt daemon **gained** stays invisible: the client fetched its tool list once
 at connect, and from its side the server never went away, so it never re-lists.
 The notification is unconditional rather than gated on a version change, because
-`serverInfo.version` is the `VERSION` file and the dev loop (`make reinstall`)
+`serverInfo.version` is the `VERSION` file and the dev loop (`make install`)
 rebuilds the daemon with a new tool set at the *same* version — the case this
 exists for, and the one a version check would miss.
 
@@ -439,6 +498,8 @@ Rung 1 outranks client roots because it is the workspace the caller chose, not w
 | `~/.local/share/plumb/session_state.db` | daemon | Per-proxy-session state that outlives a daemon restart, keyed by the proxy secret: pins, reads, the durable identity record, and each logical agent's declaration and roster name and session ID, and the hash and generation of each identity's resume credential (schema v11) |
 | `~/.local/share/plumb/stats.db` | daemon (writer) / TUI + `plumb stats` (readers) | Global tool call statistics, SQLite WAL, row-scoped by workspace and session |
 | `~/.local/share/plumb/history.db` | daemon (writer) / `plumb history` (readers) | Write diff history, SQLite WAL, row-scoped by workspace, path, and call |
+| `~/.local/share/plumb/collab-xproject.db` | daemon | The daemon-level mail store: mail bound to a session, and mail from other projects a recipient opted in to receive (`[collab] cross_project`) |
+| `~/.local/share/plumb/context_hints.db` | daemon | The bounded observation ledger behind advisory context hints (`[context] hints`); created by the first request that finds hints on |
 | `<runtime>/plumb.sock` | daemon | Unix socket for MCP proxy connections |
 | `<runtime>/plumb.pid` | daemon | PID for `plumb stop` lookup |
 | `<runtime>/plumb.version` | daemon | Build version; `plumb serve` warns on mismatch |
@@ -454,6 +515,7 @@ Rung 1 outranks client roots because it is the workspace the caller chose, not w
 | `<workspace>/.plumb/memories/<name>.md` | LLM via memory tools | Per-workspace persistent notes |
 | `<workspace>/.plumb/topology.db` | daemon (when `[topology] enabled`) | Per-workspace SQLite/FTS5 semantic code index (rebuildable) |
 | `<workspace>/.plumb/memory.db` | daemon (when `[memory] enabled`) | Per-workspace SQLite/FTS5 index over `.plumb/memories/*.md` (rebuildable) |
+| `<workspace>/.plumb/collab.db` | daemon | Per-workspace intents and mail (created on the first send; auto-gitignored) |
 
 `<runtime>` is `paths.RuntimeDir()`: `$XDG_RUNTIME_DIR/plumb` on Linux/BSD when
 that variable is usable, otherwise `os.UserCacheDir()/plumb`
@@ -511,8 +573,12 @@ regardless of which socket they opened. This is the same property the flock
 singleton has always had — `plumb.daemon.lock` lives *in* the runtime dir, so it
 has only ever guaranteed one daemon per directory.
 
-XDG: `XDG_DATA_HOME` (sessions and stats) and `XDG_CONFIG_HOME` (config) are
-respected when set.
+XDG: by default the account's service launch profile, not the calling client's
+environment, decides these directories, so a client with a different
+`XDG_DATA_HOME` or `XDG_CONFIG_HOME` cannot move them; an XDG base the service
+has explicitly adopted (`plumb service install`) is honoured, and so is any base
+with `[daemon] account_authority = false`. See
+[`docs/configuration.md`](configuration.md#the-service-launch-profile).
 
 plumb resolves these locations through `internal/paths`, which delegates to
 `github.com/adrg/xdg` for config/data/state/cache. The daemon log is the sole
@@ -525,12 +591,12 @@ and cache files (socket, pid, locks) under `~/Library/Caches/plumb/`. A pre-0.9.
 
 ### Databases at a glance
 
-plumb persists to **four** SQLite databases — two **global**, two **per
-project** — alongside plain files (config, sessions, markdown memories). The
-split follows ownership: the daemon is a singleton shared across every
-conversation, so global state lives in one file keyed by `workspace` and
-`session_id`, while each project's semantic indexes live inside that project's
-`.plumb/` directory.
+plumb persists to SQLite databases — **global** ones in the account's data
+directory and **per project** ones inside each workspace's `.plumb/` — alongside
+plain files (config, sessions, markdown memories). The split follows ownership:
+the daemon is a singleton shared across every conversation, so global state lives
+in one file keyed by `workspace` and `session_id`, while each project's semantic
+indexes live inside that project's `.plumb/` directory.
 
 | Database | Scope | Location (Linux / macOS) | Tables | Lifecycle |
 |---|---|---|---|---|
@@ -538,13 +604,17 @@ conversation, so global state lives in one file keyed by `workspace` and
 | `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1) |
 | `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
 | `memory.db` | **Per project** | `<workspace>/.plumb/` | `memory_files`, `memory_records`, `memory_fts` | Rebuildable index over the markdown memories |
+| `collab.db` | **Per project** | `<workspace>/.plumb/` | intents and mail | Created lazily on the first *send*, never by a read; rows expire and are pruned on the session-reaper tick |
+| `session_state.db` | **Global** | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | per-proxy-session pins, reads, identity records, namespaces | State that must outlive a daemon restart; pruned by TTL |
+| `collab-xproject.db` | **Global** | same | mail | Daemon-level mail store: mail bound to a session, and cross-project mail |
+| `context_hints.db` | **Global** | same | hint observations | Bounded ledger behind advisory context hints; created by the first request that finds hints on |
 
-Only `stats.db` and `history.db` hold primary data, so they are the only ones with data-preserving
-migrations. The two per-project databases are *rebuildable* indexes — their
-source of truth lives elsewhere (the working tree for `topology.db`, the
-markdown files under `.plumb/memories/` for `memory.db`) — so `.plumb/.gitignore`
-excludes them and a schema bump simply drops and rebuilds rather than migrating.
-All four open in WAL mode.
+`stats.db` and `history.db` hold primary data, so they are the ones with
+data-preserving migrations. `topology.db` and `memory.db` are *rebuildable*
+indexes — their source of truth lives elsewhere (the working tree for
+`topology.db`, the markdown files under `.plumb/memories/` for `memory.db`) — so
+`.plumb/.gitignore` excludes them and a schema bump simply drops and rebuilds
+rather than migrating. Every database opens in WAL mode.
 
 The per-project handles (`topology.db`, `memory.db`, and the workspace's
 `collab.db`) are pooled by the daemon and opened on first use. A janitor
@@ -572,7 +642,7 @@ The per-database schemas, indexes, and relationships follow.
 
 ### Statistics database (`stats.db`)
 
-Single global SQLite file with two tables. The primary `tool_calls` table
+Single global SQLite file with four tables. The primary `tool_calls` table
 records every MCP tool invocation:
 
 ```sql
@@ -637,15 +707,23 @@ Neither table is FK-linked: both carry `workspace` + `session_id` as plain
 columns so the single global store can be filtered down to one project or one
 session at query time.
 
+Two small tables sit beside them. `health_daily` holds the standing health
+metrics `plumb stats --health` computes, one idempotent row per UTC day, metric
+and client. `subsystem_uses` counts how often the parts of plumb that are not MCP
+tools ran (the dashboard, the web UI, the quality runner): a subsystem name, a
+time and the plumb version, nothing else.
+
 Concurrency model:
 
-- **WAL journal mode** (`?_journal_mode=WAL`) is enabled at open time. This
+- **WAL journal mode** is enabled at open time (through `internal/sqlitex`, the
+  one place a DSN is built). This
   is essential because the daemon (writer) and the TUI / `plumb stats`
   (readers) run in separate OS processes — WAL allows concurrent readers
   while a single writer proceeds, without blocking either side.
 - **Single writer** — the daemon process holds one connection
   (`SetMaxOpenConns(1)`) protected by an internal `sync.Mutex` around the
-  insert path. There is no UPDATE or DELETE traffic.
+  insert path. Rows are appended; the only rewrites are a session rename
+  updating `session_name` and the purge of a released namespace's rows.
 - **Read-only readers** — the TUI opens the same file with `?mode=ro`. If
   the file does not yet exist (no calls recorded), the read open returns
   `(nil, nil)` and the caller renders "No statistics yet."
@@ -775,7 +853,7 @@ source exclusion is anchored at the workspace root and must let those two
 filenames through (`watchExcludeRegexFor`, `internal/topology/watcher.go`).
 
 **Lifecycle.** `topology.db` is a *rebuildable* index, versioned by `PRAGMA
-user_version` (currently 1). When the on-disk version is older the indexer DROPs
+user_version` (`topology.SchemaVersion`, currently 9). When the on-disk version is older the indexer DROPs
 and recreates every table rather than migrating — the working tree is the source
 of truth, so the resync that runs at each attach repopulates it. `topology.db`
 (and its `-wal`/`-shm` siblings) is auto-added to `<workspace>/.plumb/.gitignore`.
@@ -848,19 +926,28 @@ bump drops and rebuilds it. It is gitignored alongside `topology.db`.
 
 ### Session registry (`sessions/<id>.json`)
 
-Each `handleConn` invocation writes one JSON file on connect and removes it
-on disconnect (`defer session.Unregister(sessID)`). Fields:
+Each `handleConn` invocation writes one JSON file on connect and, on
+disconnect, marks it ended (`session.Unregister` stamps `EndedAt` rather than
+deleting the file) so a reconnecting agent can inherit its previous name. A
+connection that several agents share also gets a row per logical agent
+(`ParentID` names the connection). The main fields of `session.Info`:
 
 ```go
 type Info struct {
     ID            string    // 12-hex-time + 8-hex-random
+    Name          string    // the generated, human-readable session name
     PID           int       // daemon's PID, used for liveness check
-    Language      string    // "go" today; one per connection
+    Language      string    // the primary attached language; "none" when no adapter attached
     Folder        string    // "" until workspace resolves; absolute path otherwise
-    Adapter       string    // "gopls"
+    Adapter       string    // the primary language server; Adapters lists every active one
     StartedAt     time.Time
+    EndedAt       time.Time // zero while the session is live
     ClientName    string    // from MCP `initialize.clientInfo.name`
     ClientVersion string    // from MCP `initialize.clientInfo.version`
+    ExternalID    string    // the client's own conversation id, from session_start's session_id
+    Purpose       string    // optional tag from session_start's purpose
+    Namespace     string    // "" for the default namespace
+    // … plus ParentID, MailboxID, DaemonVersion, DetectedLanguage and health fields
 }
 ```
 
@@ -984,8 +1071,21 @@ No Content-Length header.  Protocol version: negotiated per connection at `initi
 the client's offered revision when plumb implements it, otherwise the newest entry of the
 supported set (currently `2024-11-05`).
 
-Handled methods: `initialize`, `ping`, `tools/list`, `tools/call`.
+Handled methods: `initialize`, `ping`, `tools/list`, `tools/call`,
+`resources/list`, `resources/read`, `prompts/list` and `prompts/get`.
 Notifications (no `id` field) are accepted and silently discarded.
+
+Beyond tools, each connection serves two smaller surfaces:
+
+- **Resources.** The workspace's markdown memories as `plumb-memory://<name>`,
+  and `.plumb/context.md` as `plumb://workspace/context`. A connection with no
+  resolved workspace lists none.
+- **Prompts.** Four argument-light playbooks a client can offer as commands, each
+  taking an optional `workspace`: `orient` (load context, memories and
+  diagnostics and summarise the project), `whats-broken` (surface current
+  diagnostics, grouped by file, errors first), `recent-changes` (summarise recent
+  commits, with an optional `since`) and `selftest` (drive every tool against a
+  disposable sandbox and report PASS/FAIL/SKIP).
 
 ### LSP (plumb ↔ language server)
 
@@ -1002,8 +1102,10 @@ responses by request ID using a `sync.Map` of pending channels.
 
 ## Configuration
 
-Config file: `$XDG_CONFIG_HOME/plumb/config.toml`
-(defaults to `~/.config/plumb/config.toml`).
+Global config file: `~/.config/plumb/config.toml` on Linux and
+`~/Library/Application Support/plumb/config.toml` on macOS; see
+[`docs/configuration.md`](configuration.md#file-locations) for
+how the location resolves.
 
 Environment overrides: `PLUMB_LOG_LEVEL`, `PLUMB_LOG_FILE`, `PLUMB_LOG_FORMAT`
 (and the other `PLUMB_*` variables). The running daemon's level can also be
