@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A path-limited commit (`commit -- <files>`) cannot match a file git has never
@@ -346,8 +347,8 @@ func TestGit_CommitDoesNotStageAnEmbeddedRepository(t *testing.T) {
 }
 
 // When git fails after the commit landed (killed in a slow post-commit hook),
-// HEAD holds the new files: unstaging them would record them as deleted, so
-// the index is left alone and the error says the commit landed.
+// HEAD has moved: unstaging the files would record them as deleted, so the
+// index is left alone and the error says the commit landed.
 func TestGit_StagedNewFailureLeavesALandedCommitAlone(t *testing.T) {
 	requireGit(t)
 	dir := initTestRepo(t)
@@ -394,5 +395,42 @@ func TestGit_StagedNewFailureKeepsAStagedDeletion(t *testing.T) {
 	}
 	if got := gitOut(t, dir, "status", "--porcelain", "--", "k.go"); !strings.HasPrefix(got, "D ") {
 		t.Errorf("the staged deletion is gone: status %q", got)
+	}
+}
+
+// The cleanup's own git child is bounded by stagedNewCleanupTimeout, not by
+// [git] write_timeout: runGit drops the caller's deadline for a write, so the
+// bound must travel on the child spec (review of #768: a hung `git rm` ran 20 s
+// past a 15 s bound). A shim makes `git rm` hang; the cleanup must give up
+// near the bound and say the files could not be unstaged.
+func TestGit_StagedNewFailureCleanupIsBounded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out the 15 s cleanup bound")
+	}
+	requireGit(t)
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := initTestRepo(t)
+	before := headRevision(context.Background(), dir)
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	gitOut(t, dir, "add", "new_file.go")
+
+	shim := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = rm ] && exec sleep 120; done\nexec " + realGit + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	start := time.Now()
+	err = commitTool().stagedNewFailure(context.Background(), gitToolArgs{Repo: dir}, gitChildSpec{WriteTimeout: 10 * time.Minute},
+		errors.New("hook refused"), []string{"new_file.go"}, before)
+	if took := time.Since(start); took > stagedNewCleanupTimeout+10*time.Second {
+		t.Errorf("the cleanup took %v, past its %v bound", took, stagedNewCleanupTimeout)
+	}
+	if err == nil || !strings.Contains(err.Error(), "could not be unstaged") {
+		t.Errorf("want the could-not-unstage note, got %v", err)
 	}
 }

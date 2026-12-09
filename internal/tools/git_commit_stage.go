@@ -127,7 +127,11 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	// staged leaves index, file and HEAD all different, which plain rm refuses;
 	// nothing is lost, since the working-tree file is kept.
 	argv := append([]string{"--literal-pathspecs", "rm", "--cached", "-f", "--quiet", "--"}, staged...)
-	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, child, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
+	// The child's own bound: runGit runs a write without the caller's deadline
+	// (WithoutCancel), so ctx's timeout alone bounds only the lock queue.
+	bounded := child
+	bounded.WriteTimeout = stagedNewCleanupTimeout
+	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, bounded, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
 		return fmt.Errorf("%w\n  The commit did not complete, and the new file(s) %s it staged could not be unstaged (%v); "+
 			"unstage them with `git restore --staged` or retry the commit once the cause above is fixed",
 			err, strings.Join(staged, ", "), uerr)

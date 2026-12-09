@@ -301,11 +301,14 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	var staged []string
 	var headBefore string
 	if a.Subcommand == "commit" && len(a.Files) > 0 {
+		// HEAD is read BEFORE staging: a peer's plain commit landing between
+		// the two would sweep the staged files in, and with HEAD read after it
+		// a failed commit here would look like "never landed" and unstage
+		// them, recording a deletion of what the peer just committed. Read
+		// first, the peer's commit reads as "landed": the index is left alone.
+		headBefore = headRevision(ctx, a.Repo)
 		if staged, err = t.stageNewForCommit(ctx, a, child); err != nil {
 			return "", err
-		}
-		if len(staged) > 0 {
-			headBefore = headRevision(ctx, a.Repo)
 		}
 	}
 	guard := t.armRefGuard(a, tier)
