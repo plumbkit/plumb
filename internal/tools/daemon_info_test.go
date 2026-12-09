@@ -215,7 +215,7 @@ func TestDaemonInfo_IncludesConfigStatus(t *testing.T) {
 	if !strings.Contains(out, "config generation: 5") {
 		t.Errorf("missing generation line:\n%s", out)
 	}
-	if !strings.Contains(out, "restart needed:    yes") {
+	if !strings.Contains(out, "config restart needed: yes") {
 		t.Errorf("expected restart-needed yes:\n%s", out)
 	}
 }
@@ -229,7 +229,7 @@ func TestDaemonInfo_RestartNeededNo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if !strings.Contains(out, "restart needed:    no") {
+	if !strings.Contains(out, "config restart needed: no") {
 		t.Errorf("expected restart-needed no:\n%s", out)
 	}
 }

@@ -197,8 +197,12 @@ daemon` processes are running for this user (the account is meant to have exactl
 one, and the row names the remedy when the count is wrong or could not be read);
 the workspace pin's provenance when known
 (how, when, and from where the pin was last set — pin-drift observability,
-issue #182); live config-store state (generation, last reload time, whether a
-restart is needed); the language-server pool (`lsp pool`: active and hibernated
+issue #182); whether the executable the daemon started from has been replaced
+on disk since (`binary on disk`: `REPLACED at …` after an install or upgrade
+means the daemon still runs the old build until `plumb restart`; anything it
+cannot read is `unknown`, never `unchanged`); live config-store state
+(generation, last reload time, and `config restart needed`, which is about
+the config store only); the language-server pool (`lsp pool`: active and hibernated
 servers against an advisory target of 12, an estimated RSS against 6 GiB, and
 any language running over its `max_workspaces`); and this session's tool-call count plus its slowest calls
 (per-call durations from recorded stats).

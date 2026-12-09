@@ -160,6 +160,14 @@
   tier and argument check runs on the result. Text with quotes, `$` or
   backticks is still refused, since splitting it on spaces would not be what a
   shell does.
+- **`daemon_info` says when the installed binary is newer than the running
+  daemon.** After `make install` or a Homebrew upgrade, the only restart row
+  was the config store's "restart needed: no", which read as "the daemon
+  runs the installed code". A `binary on disk` row now compares the
+  executable's inode change time with the daemon's start time. It reports
+  `REPLACED at … — run plumb restart` when the file was replaced after the
+  start, `gone from …` when the file is missing, and `unknown` when it cannot
+  read the file. The config row is now labelled `config restart needed`.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

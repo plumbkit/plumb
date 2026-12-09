@@ -64,6 +64,7 @@ type daemonInfo struct {
 	proxyVersion  func() string                                      // optional; nil when no serve proxy declared one
 	daemonCensus  func() string                                      // optional; nil when no daemon-census accessor is wired
 	lspPool       func() string                                      // optional; nil when no pool-budget accessor is wired
+	binaryOnDisk  func() string                                      // optional; nil when no executable probe is wired (daemon_info_binary.go)
 }
 
 // sourceRevision is the build-time provenance of the running daemon binary: the
@@ -334,6 +335,7 @@ func (t *daemonInfo) Execute(ctx context.Context, _ json.RawMessage) (string, er
 			}
 		}
 	}
+	out += t.binaryOnDiskRow()
 	out += t.serverRows()
 	out += formatSessionLatency(t.sessID())
 	return out, nil
@@ -369,7 +371,10 @@ func (t *daemonInfo) configStatusRows() string {
 		restart = "yes — restart the daemon for the pending change to take effect"
 	}
 	return fmt.Sprintf(
-		"\nconfig generation: %d\nconfig reloaded:   %s\nrestart needed:    %s",
+		// "config" in the label: this row is the config store's alone, and
+		// read bare it was taken for "the daemon runs the installed code"
+		// (PLAN-601) — that is the binary row's question.
+		"\nconfig generation: %d\nconfig reloaded:   %s\nconfig restart needed: %s",
 		cs.Generation,
 		cs.LastReloaded.Format(time.RFC3339),
 		restart,
