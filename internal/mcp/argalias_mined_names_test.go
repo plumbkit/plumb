@@ -10,8 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -364,5 +366,35 @@ func TestToolsCall_FoldLeavesLabelsThatAreDeclaredOrHaveNowhereToGo(t *testing.T
 				t.Errorf("the arguments must arrive untouched; notice %q, args %v", notice, got)
 			}
 		})
+	}
+}
+
+// The hooks after a call see the arguments the tool ran with. stats records an
+// aliased tool_feedback for `plumb stats --context` from OnAfterTool's args:
+// under the raw spelling its feedbackNote read no tool and no note, and the
+// call that was accepted was lost there.
+func TestToolsCall_HooksSeeTheResolvedArguments(t *testing.T) {
+	s := feedbackServer()
+	var after, enrich map[string]any
+	s.OnAfterTool = func(_ context.Context, _ string, args json.RawMessage, _, _ string, _ time.Duration, _ bool, _ *toolerror.Error) {
+		_ = json.Unmarshal(args, &after)
+	}
+	s.EnrichToolOutput = func(_ context.Context, _ string, args json.RawMessage, text string) string {
+		_ = json.Unmarshal(args, &enrich)
+		return text
+	}
+	callTool(t, s, "tool_feedback", `{"tool_name":"git","category":"bug","feedback":"it hung"}`)
+	for hook, got := range map[string]map[string]any{"OnAfterTool": after, "EnrichToolOutput": enrich} {
+		if got["tool"] != "git" || got["note"] != "[bug] it hung" {
+			t.Errorf("%s saw %v, want tool git and note \"[bug] it hung\"", hook, got)
+		}
+	}
+
+	// A call the guard refuses never reached the tool: the hooks see what the
+	// client sent.
+	after = nil
+	callTool(t, s, "tool_feedback", `{"tool":"git","category":"bug"}`)
+	if after["category"] != "bug" {
+		t.Errorf("a refused call's recorded arguments = %v, want the client's", after)
 	}
 }

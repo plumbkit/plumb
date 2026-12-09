@@ -372,7 +372,12 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	start := time.Now()
 	var text string
 	args, warnings, err := s.resolveToolArgs(params.Name, params.Arguments)
+	// What the hooks below see: the arguments the tool ran with, so that an
+	// aliased call (tool_feedback's `feedback`) is recorded and enriched under
+	// its canonical names. A call the guard refused keeps what the client sent.
+	recorded := params.Arguments
 	if err == nil {
+		recorded = args
 		text, err = s.execTool(ctx, t, params.Name, args)
 	}
 	dur := time.Since(start)
@@ -382,7 +387,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	// reads. See classifyOnce.
 	failure := classifyOnce(err, params.Name)
 
-	s.observeToolResult(ctx, params.Name, params.Arguments, text, err, failure, dur)
+	s.observeToolResult(ctx, params.Name, recorded, text, err, failure, dur)
 	if err != nil {
 		return okResp(req.ID, toolFailureResult(params.Name, aliasUsed, err, failure))
 	}
@@ -394,7 +399,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	}
 	if s.EnrichToolOutput != nil {
 		runHookSafely("EnrichToolOutput", func() {
-			text = s.EnrichToolOutput(ctx, params.Name, params.Arguments, text)
+			text = s.EnrichToolOutput(ctx, params.Name, recorded, text)
 		})
 	}
 	res := callResult{
@@ -403,7 +408,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	}
 	if s.ToolResultMeta != nil {
 		runHookSafely("ToolResultMeta", func() {
-			res.Meta = s.ToolResultMeta(ctx, params.Name, params.Arguments)
+			res.Meta = s.ToolResultMeta(ctx, params.Name, recorded)
 		})
 	}
 	return okResp(req.ID, res)
