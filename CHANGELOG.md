@@ -131,7 +131,7 @@
   with the description.
   `tool_feedback`'s description now states its per-field size limits.
   `tool_feedback`'s description now states its 500-byte limit per field.
-- **gotreesitter 0.59.0 (from 0.56.0), with the extractors adapted to its
+- **gotreesitter 0.59.0 (from 0.57.0), with the extractors adapted to its
   C-faithful parser.** From 0.59 every grammar parses through upstream's port of
   the tree-sitter C runtime, so error recovery follows C and most grammars parse
   in a quarter to a half of the time (JSON, C and CSS several times faster).
@@ -177,11 +177,23 @@
   before, which 0.56.0 reached only by also emitting 737 sections the file does
   not have. On valid input 0.59 differs for C++ (24 of 50 files, 1944 symbols
   against 1737) and Objective-C (465 of 620 SDK headers and sources, 27906
-  against 27630 in total, but 37 files lose five symbols or more: a
-  function-like macro with no semicolon ahead of the declarations, such as
-  `NS_HEADER_AUDIT_BEGIN(…)`, shreds the recovery, and `NSURL.h` goes from 285
-  symbols to 13). A garbled Objective-C method body can likewise dissolve its
+  against 27630 in total). A garbled Objective-C method body can dissolve its
   whole `@implementation`.
+
+  Two Objective-C fixes recover Apple-style headers under 0.59. The walk now
+  descends a `#if` inside an `@interface` body, and emits a C declaration found
+  there (a header's `FOUNDATION_EXPORT NSString *const Key;`); `NSURL.h` keeps
+  one such block around 660 lines of its interface. And a bare macro line
+  (`NS_SWIFT_SENDABLE`, `NS_ASSUME_NONNULL_BEGIN`, `OS_EXPORT`) in a run of
+  macro lines just above an `@` construct is blanked byte for byte before
+  parsing: the grammar has no preprocessor and read it as the type of a
+  declaration that swallowed the class. Recovery is not monotone, so a file
+  the mask changed is parsed both ways and the walk that found more symbols is
+  kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285). Over 1,400
+  headers of 16 SDK frameworks the total rises from 39,441 to 41,290 (0.57.0:
+  40,089); against the unfixed 0.59 no file loses a symbol and 72 gain five or
+  more, and against 0.57.0, 172 files gain five or more and 51 lose as many,
+  where unfixed 0.59 had 107 and 65.
 
 ### Added
 

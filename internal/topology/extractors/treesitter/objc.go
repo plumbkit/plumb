@@ -41,6 +41,22 @@ func (e *ObjCExtractor) Extensions() []string { return []string{".m", ".mm"} }
 // (never descending into a method body suppresses them), block literals bound to a
 // local, `@required`/`@optional` (markers, not symbols).
 func (e *ObjCExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
+	masked := maskBareMacroLines(src)
+	if len(src) == 0 || &masked[0] == &src[0] {
+		return e.extract(ctx, relPath, src)
+	}
+	// Recovery is not monotone (see maskBareMacroLines): of two honest walks,
+	// a symbol only ever from a typed node, the one that recovered more wins.
+	nodes, edges, err := e.extract(ctx, relPath, masked)
+	plainNodes, plainEdges, plainErr := e.extract(ctx, relPath, src)
+	if err != nil || plainErr == nil && len(plainNodes) > len(nodes) {
+		return plainNodes, plainEdges, plainErr
+	}
+	return nodes, edges, nil
+}
+
+// extract is one parse and walk of src.
+func (e *ObjCExtractor) extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
 		w := &objcWalk{
@@ -241,10 +257,19 @@ func (w *objcWalk) members(container *tsg.Node, parent int64, owner string, test
 			// cost the members after it, which are still typed nodes and still
 			// belong to THIS container.
 			w.members(c, parent, owner, testCtx)
-		case "qualified_protocol_interface_declaration":
-			// `@required` / `@optional` group methods under a node of their own.
-			// The marker is not a symbol; the methods under it are.
+		case "qualified_protocol_interface_declaration",
+			"preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif", "preproc_elifdef":
+			// `@required` / `@optional` group methods under a node of their own, and
+			// a `#if` inside the body holds members of THIS container: Apple's
+			// NSURL.h wraps 660 lines of its interface in one `#if`, and walking
+			// past it cost 146 symbols. Neither wrapper is a symbol; what is
+			// under it is.
 			w.members(c, parent, owner, testCtx)
+		case "declaration":
+			// A C declaration inside an interface body (a header's
+			// `FOUNDATION_EXPORT NSString *const Key;`) is file scope in C: emit it
+			// as top level would.
+			w.cLeaf(c)
 		}
 	}
 }

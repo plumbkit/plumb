@@ -1,0 +1,137 @@
+package treesitter
+
+import "bytes"
+
+// maskBareMacroLines blanks, byte for byte, the bare ALL-CAPS macro lines
+// (`NS_ASSUME_NONNULL_BEGIN`, `NS_SWIFT_SENDABLE`, `OS_EXPORT`) in a run of
+// macro-only lines that ends where an `@` construct starts. The grammar has no
+// preprocessor: it reads such a name as the type of a C declaration and
+// swallows the `@interface` after it, so one annotation cost a header its
+// whole class (gotreesitter 0.59: Apple's NSURL.h fell from 285 symbols to
+// 13). A function-like use in the run (`NS_CLASS_AVAILABLE(10_11, 9_0)`,
+// `API_AVAILABLE_BEGIN(macos(10.11))`) is kept: the grammar takes that form
+// before `@interface`, and blanking it cost more symbols over Apple's headers
+// than it saved. Blank lines may sit inside the run; any other line ends it
+// unmasked.
+//
+// Recovery is not monotone, so Extract parses both ways when the mask changed
+// anything and keeps the walk with more symbols: over 1,400 Apple headers the
+// mask alone recovered 72 files by 5 or more symbols but cost 4 a few, and
+// taking the better of the two cost none. Only files the mask touched pay for
+// the second parse.
+//
+// Masking keeps every offset, line and column, so the nodes still point into
+// the real file; only the macro names themselves, which are not symbols, go.
+// src is returned as is when nothing matches, the common case.
+func maskBareMacroLines(src []byte) []byte {
+	if !bytes.Contains(src, []byte("\n@")) {
+		return src
+	}
+	var out []byte
+	var bare [][2]int // spans of the pending run's bare macro lines
+	inRun := false
+	for start := 0; start < len(src); {
+		end := bytes.IndexByte(src[start:], '\n')
+		if end < 0 {
+			end = len(src)
+		} else {
+			end += start
+		}
+		line := src[start:end]
+		switch t := bytes.TrimSpace(line); {
+		case len(t) == 0:
+			// a blank line neither starts nor ends a run
+		case isMacroOnlyLine(t):
+			inRun = true
+			if bytes.IndexByte(t, '(') < 0 {
+				bare = append(bare, [2]int{start, end})
+			}
+		case t[0] == '@' && inRun:
+			for _, sp := range bare {
+				if out == nil {
+					out = bytes.Clone(src)
+				}
+				blankSpan(out, sp[0], sp[1])
+			}
+			bare, inRun = bare[:0], false
+		default:
+			bare, inRun = bare[:0], false
+		}
+		start = end + 1
+	}
+	if out == nil {
+		return src
+	}
+	return out
+}
+
+// blankSpan turns src[from:to] into spaces, keeping line breaks.
+func blankSpan(src []byte, from, to int) {
+	for i := from; i < to; i++ {
+		if src[i] != '\n' && src[i] != '\r' {
+			src[i] = ' '
+		}
+	}
+}
+
+// isMacroOnlyLine: one or more ALL-CAPS identifiers, each optionally followed
+// by a parenthesised argument list closed on the same line, at least one of
+// them holding an underscore (a macro's shape, not a lone word), and nothing
+// else: no semicolon, brace or lower-case word outside the parentheses.
+func isMacroOnlyLine(t []byte) bool {
+	words, underscore := 0, false
+	for i := 0; i < len(t); {
+		if t[i] == ' ' || t[i] == '\t' {
+			i++
+			continue
+		}
+		if t[i] < 'A' || t[i] > 'Z' {
+			return false
+		}
+		j, u := scanMacroName(t, i)
+		underscore = underscore || u
+		j, ok := skipArgs(t, j)
+		if !ok || j < len(t) && t[j] != ' ' && t[j] != '\t' {
+			return false
+		}
+		words++
+		i = j
+	}
+	return words > 0 && underscore
+}
+
+// scanMacroName returns the end of the ALL-CAPS name starting at t[i], and
+// whether it holds an underscore.
+func scanMacroName(t []byte, i int) (int, bool) {
+	underscore := false
+	for ; i < len(t); i++ {
+		switch c := t[i]; {
+		case c == '_':
+			underscore = true
+		case c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		default:
+			return i, underscore
+		}
+	}
+	return i, underscore
+}
+
+// skipArgs skips a parenthesised argument list at t[j], if there is one, and
+// reports false when it is not closed on the line.
+func skipArgs(t []byte, j int) (int, bool) {
+	if j >= len(t) || t[j] != '(' {
+		return j, true
+	}
+	depth := 0
+	for ; j < len(t); j++ {
+		switch t[j] {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return j + 1, true
+			}
+		}
+	}
+	return j, false
+}

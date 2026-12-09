@@ -757,12 +757,13 @@ func TestObjc_CancelledContextDoesNotParse(t *testing.T) {
 }
 
 // TestObjc_AssumeNonnullTripwire pins a live upstream defect so that fixing it
-// upstream is noticed here rather than silently improving the corpus. A
-// function-like macro with NO trailing semicolon (the NS_ASSUME_NONNULL_BEGIN
-// idiom) merges with the `@implementation` that follows and destroys it: the
-// class is re-parsed as a binary expression, so there is no typed node left to
-// recover and walking into the ERROR cannot help. Only one file in a 541-file
-// real corpus is affected, because the idiom belongs to headers.
+// upstream is noticed here. A bare macro line with NO trailing semicolon (the
+// NS_ASSUME_NONNULL_BEGIN idiom) merges with the `@implementation` that follows
+// and destroys it: the class is re-parsed as a binary expression, so there is
+// no typed node left to recover. plumb masks such lines before parsing
+// (maskBareMacroLines), so Extract finds the class; the raw parse below is the
+// tripwire. When it starts finding the class, check whether the mask still
+// earns its second parse over a real corpus.
 func TestObjc_AssumeNonnullTripwire(t *testing.T) {
 	src := []byte(`NS_ASSUME_NONNULL_BEGIN
 
@@ -773,12 +774,16 @@ func TestObjc_AssumeNonnullTripwire(t *testing.T) {
 NS_ASSUME_NONNULL_END
 `)
 	nodes, _ := objcExtract(t, src)
-	if objcHas(nodes, topology.KindClass, "Guarded") {
-		t.Fatal("upstream now parses a macro-guarded @implementation — delete this " +
-			"tripwire and the caveat on ObjCExtractor.Extract")
+	if !objcHas(nodes, topology.KindClass, "Guarded") || !objcHas(nodes, topology.KindMethod, "work") {
+		t.Fatalf("the mask must recover a macro-guarded @implementation; got %s", objcSummary(nodes))
+	}
+	raw, _, _ := NewObjC().extract(context.Background(), "a.m", src)
+	if objcHas(raw, topology.KindClass, "Guarded") {
+		t.Fatal("upstream now parses a macro-guarded @implementation unmasked — " +
+			"re-measure maskBareMacroLines and drop it if it no longer earns its keep")
 	}
 	// The same source with the macro terminated parses cleanly, which is the
-	// evidence that the semicolon — not the class — is what breaks it.
+	// evidence that the missing semicolon, not the class, is what breaks it.
 	ok, _ := objcExtract(t, []byte("NS_ASSUME_NONNULL_BEGIN;\n@implementation Guarded\n- (void)work {}\n@end\n"))
 	if !objcHas(ok, topology.KindClass, "Guarded") {
 		t.Fatalf("terminated form also failed; got %s", objcSummary(ok))
