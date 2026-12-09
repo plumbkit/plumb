@@ -179,3 +179,168 @@ func TestReadFile_Search_RegexFallback(t *testing.T) {
 		t.Errorf("an invalid regex must keep the no-match output and hint:\n%s", out)
 	}
 }
+
+// weakTierCases are ordinary code fragments that merely LOOK like a regex.
+// Each file holds the line the regex reading would wrongly return.
+var weakTierCases = []struct {
+	name, pattern, file, wrongLine string
+}{
+	{"index", "args[0]", "args0\n", "args0"},
+	{"call", "foo(bar)", "foobar\n", "foobar"},
+	{"class", "[x]", "xray\n", "xray"},
+	{"quantifier", "x{2}", "xx\n", "xx"},
+	{"trailing dollar", "end$", "the end\n", "the end"},
+}
+
+// TestSearchInFiles_WeakTierNeverRetries pins that a pattern whose only regex
+// syntax is common in ordinary code is not retried: the retry would change the
+// answer (`args[0]` -> lines with `args0`), so the honest "No matches" and its
+// hint stand.
+func TestSearchInFiles_WeakTierNeverRetries(t *testing.T) {
+	for _, tc := range weakTierCases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := searchFallbackDir(t, map[string]string{"a.txt": tc.file})
+			out := runSearchFallback(t, map[string]any{"pattern": tc.pattern, "path": dir})
+			if !strings.Contains(out, "No matches for") || !strings.Contains(out, "use_regex is false") {
+				t.Errorf("want today's no-match output with its hint:\n%s", out)
+			}
+			if strings.Contains(out, wantRegexFallbackLabel) || strings.Contains(out, tc.wrongLine) {
+				t.Errorf("the weak tier must not retry:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestReadFile_Search_WeakTierNeverRetries is the same for read_file's pattern mode.
+func TestReadFile_Search_WeakTierNeverRetries(t *testing.T) {
+	for _, tc := range weakTierCases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := callReadFile(t, map[string]any{"file_path": writeTextFile(t, tc.file), "pattern": tc.pattern})
+			if err != nil {
+				t.Fatalf("read_file: %v", err)
+			}
+			if !strings.Contains(out, "No matches for") || !strings.Contains(out, "use_regex is false") {
+				t.Errorf("want today's no-match output with its hint:\n%s", out)
+			}
+			if strings.Contains(out, wantRegexFallbackLabel) || strings.Contains(out, "# plumb-search: 1 match") {
+				t.Errorf("the weak tier must not retry:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestRegexFallback_ExplicitFalseStaysLiteral pins that use_regex:false is a
+// decision, not a default: the same alternation that is retried when the key is
+// absent is left alone when the caller said false, in every tool that retries.
+func TestRegexFallback_ExplicitFalseStaysLiteral(t *testing.T) {
+	body := "foo here\nbar here\n"
+
+	dir := searchFallbackDir(t, map[string]string{"a.txt": body})
+	out := runSearchFallback(t, map[string]any{"pattern": "foo|bar", "path": dir, "use_regex": false})
+	if !strings.Contains(out, "No matches for") || strings.Contains(out, wantRegexFallbackLabel) {
+		t.Errorf("search_in_files: explicit use_regex:false must not retry:\n%s", out)
+	}
+
+	out, err := callReadFile(t, map[string]any{"file_path": writeTextFile(t, body), "pattern": "foo|bar", "use_regex": false})
+	if err != nil {
+		t.Fatalf("read_file: %v", err)
+	}
+	if !strings.Contains(out, "No matches for") || strings.Contains(out, wantRegexFallbackLabel) {
+		t.Errorf("read_file: explicit use_regex:false must not retry:\n%s", out)
+	}
+
+	// read_multiple_files forwards the key as-is, so an omitted one still retries
+	// and an explicit false does not.
+	path := writeTextFile(t, body)
+	for _, tc := range []struct {
+		name      string
+		args      map[string]any
+		wantRetry bool
+	}{
+		{"omitted", map[string]any{"paths": []string{path}, "pattern": "foo|bar"}, true},
+		{"explicit false", map[string]any{"paths": []string{path}, "pattern": "foo|bar", "use_regex": false}, false},
+	} {
+		out, err := NewReadMultipleFiles(nil).Execute(context.Background(), mustJSON(tc.args))
+		if err != nil {
+			t.Fatalf("read_multiple_files %s: %v", tc.name, err)
+		}
+		if got := strings.Contains(out, wantRegexFallbackLabel); got != tc.wantRetry {
+			t.Errorf("read_multiple_files %s: retried=%v, want %v:\n%s", tc.name, got, tc.wantRetry, out)
+		}
+	}
+}
+
+// TestRegexFallback_ForwardsExplicitCaseSensitive pins that the retry compiles
+// with the caller's case_sensitive rather than falling back to smart-case, in
+// both directions: an explicit false finds the lower-case line for an
+// upper-case pattern, and an explicit true misses the upper-case line for a
+// lower-case one (smart-case alone would match it).
+func TestRegexFallback_ForwardsExplicitCaseSensitive(t *testing.T) {
+	for _, tc := range []struct {
+		name, pattern, body string
+		caseSensitive       bool
+		wantMatch           bool
+	}{
+		{"false finds the other case", "Foo|Zzz", "foo here\n", false, true},
+		{"true misses the other case", "foo|zzz", "FOO here\n", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := searchFallbackDir(t, map[string]string{"a.txt": tc.body})
+			out := runSearchFallback(t, map[string]any{"pattern": tc.pattern, "path": dir, "case_sensitive": tc.caseSensitive})
+			if got := strings.Contains(out, wantRegexFallbackLabel); got != tc.wantMatch {
+				t.Errorf("search_in_files: retried=%v, want %v:\n%s", got, tc.wantMatch, out)
+			}
+
+			out, err := callReadFile(t, map[string]any{"file_path": writeTextFile(t, tc.body), "pattern": tc.pattern, "case_sensitive": tc.caseSensitive})
+			if err != nil {
+				t.Fatalf("read_file: %v", err)
+			}
+			if got := strings.Contains(out, wantRegexFallbackLabel); got != tc.wantMatch {
+				t.Errorf("read_file: retried=%v, want %v:\n%s", got, tc.wantMatch, out)
+			}
+		})
+	}
+}
+
+// TestReadFile_Search_RegexFallbackThatFindsNothingEither pins read_file's
+// zero-result retry: a regex that matches nothing too must leave today's
+// no-match output, with its hint and no fallback label.
+func TestReadFile_Search_RegexFallbackThatFindsNothingEither(t *testing.T) {
+	out, err := callReadFile(t, map[string]any{"file_path": writeTextFile(t, "alpha\nbeta\n"), "pattern": "zeta|omega"})
+	if err != nil {
+		t.Fatalf("read_file: %v", err)
+	}
+	if !strings.Contains(out, "# plumb-search: no matches for") || !strings.Contains(out, "No matches for") || !strings.Contains(out, "use_regex is false") {
+		t.Errorf("want the no-match output and its hint:\n%s", out)
+	}
+	if strings.Contains(out, wantRegexFallbackLabel) || strings.Contains(out, "plumb-note") {
+		t.Errorf("no label expected when the retry finds nothing:\n%s", out)
+	}
+}
+
+// TestRegexRetryMatcher_Eligibility pins the retry's gate in one place: only an
+// omitted use_regex is eligible, and only strong or escaped syntax qualifies.
+func TestRegexRetryMatcher_Eligibility(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		name     string
+		pattern  string
+		useRegex *bool
+		want     bool
+	}{
+		{"alternation omitted", "a|b", nil, true},
+		{"alternation explicit false", "a|b", &no, false},
+		{"alternation explicit true", "a|b", &yes, false},
+		{"escaped paren", `Get\(`, nil, true},
+		{"weak class", "args[0]", nil, false},
+		{"plain text", "abc", nil, false},
+		{"matches empty", "a|", nil, false},
+		{"invalid", "a|(b", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := regexRetryMatcher(tc.pattern, tc.useRegex, nil) != nil; got != tc.want {
+				t.Errorf("regexRetryMatcher(%q) retry=%v, want %v", tc.pattern, got, tc.want)
+			}
+		})
+	}
+}

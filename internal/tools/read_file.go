@@ -235,7 +235,7 @@ type readFileArgs struct {
 	Offset        *int   `json:"offset"`
 	Limit         *int   `json:"limit"`
 	Pattern       string `json:"pattern"`
-	UseRegex      bool   `json:"use_regex"`
+	UseRegex      *bool  `json:"use_regex"` // nil = omitted; see useRegexOn
 	CaseSensitive *bool  `json:"case_sensitive"`
 	ContextLines  int    `json:"context_lines"`
 	MaxMatches    int    `json:"max_matches"`

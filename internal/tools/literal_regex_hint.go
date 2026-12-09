@@ -21,7 +21,10 @@ import (
 //     `$` — is far too common in ordinary code ("args[0]", "func main()",
 //     "${VAR}") to flag on a successful search. It is reported only on a
 //     ZERO-match result, where the alternative reading is a false "these don't
-//     exist" and there is no noise cost.
+//     exist". As a one-line HINT that costs nothing, because the answer stays
+//     as it was. It must not drive the regex RETRY (regexRetryMatcher): a retry
+//     changes the answer, and read as a regex `args[0]` matches `args0`,
+//     `foo(bar)` matches `foobar` and `[x]` matches any line with an x.
 //
 // Deliberately never flagged in either tier: a bare `.`, `+`, `?`, or `*`.
 
@@ -125,21 +128,36 @@ func literalRegexHint(pattern string, useRegex, matched bool) string {
 var escapedRegexMeta = regexp.MustCompile(`\\[(){}\[\]*+?|^$]`)
 
 // regexFallbackLabel leads a result that a literal search missed and a regex retry
-// found, so the reader knows the matcher changed and how to say what they meant.
+// found, so the reader knows the matcher changed and how to keep it literal.
 const regexFallbackLabel = "no literal match; matched as a regex instead " +
-	"(pass use_regex:true to say so, or use_regex:false with a plainer pattern to search literally)."
+	"(pass use_regex:true to say so, or use_regex:false to keep the search literal)."
+
+// useRegexOn reports whether the caller asked for regex matching. use_regex is a
+// *bool on the tools that retry, so that "absent" (nil: eligible for the retry)
+// stays distinguishable from an explicit false (literal, and kept literal).
+func useRegexOn(useRegex *bool) bool { return useRegex != nil && *useRegex }
 
 // regexRetryMatcher returns the regex to retry a literal search with once that
 // search matched nothing, or nil when a retry is not warranted. Agents routinely
 // send `a|b` or `^x` without use_regex, get a confident "No matches", and spend
 // a call repeating the search; the retry answers it in the first. The caller
 // runs it only after a ZERO-hit literal search, so a pattern that matched as text
-// keeps its literal meaning. It stays out of the way when the pattern carries no
-// regex syntax (the hint's strong and weak tiers, or an escaped metacharacter),
-// does not compile as RE2 (today's message and hint stand), or matches the empty
-// string (`a|`, `(x)?`), which would match every line and bury the answer.
-func regexRetryMatcher(pattern string, caseSensitive *bool) *regexp.Regexp {
-	if strongRegexSyntax(pattern) == "" && weakRegexSyntax(pattern) == "" && !escapedRegexMeta.MatchString(pattern) {
+// keeps its literal meaning. It stays out of the way when use_regex was sent at
+// all (an explicit false is a decision to search literally, and true needs no
+// retry), when the pattern carries no unambiguous regex syntax, does not compile
+// as RE2 (today's message and hint stand), or matches the empty string (`a|`,
+// `(x)?`), which would match every line and bury the answer.
+//
+// "Unambiguous" is the hint's strong tier or an escaped metacharacter such as
+// `\(`. The weak tier (`[..]`, `(..)`, `{n}`, a trailing `$`) is deliberately
+// excluded: those are ordinary code fragments, and a retry that reads `args[0]`
+// as a character class answers with lines containing `args0`: a wrong answer
+// where today's "No matches" plus the hint is the honest one.
+func regexRetryMatcher(pattern string, useRegex, caseSensitive *bool) *regexp.Regexp {
+	if useRegex != nil {
+		return nil
+	}
+	if strongRegexSyntax(pattern) == "" && !escapedRegexMeta.MatchString(pattern) {
 		return nil
 	}
 	re, err := compileToolPattern("", pattern, true, caseSensitive)

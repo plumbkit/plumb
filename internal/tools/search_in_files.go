@@ -138,7 +138,7 @@ func (t *SearchInFiles) Description() string {
 
 type searchInFilesArgs struct {
 	Pattern                string   `json:"pattern"`
-	UseRegex               bool     `json:"use_regex"`
+	UseRegex               *bool    `json:"use_regex"` // nil = omitted (retry-eligible); see useRegexOn
 	Path                   string   `json:"path"`
 	Glob                   string   `json:"glob"`
 	Exclude                []string `json:"exclude"`
@@ -193,12 +193,13 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 	withheldNote := withheldSymlinkNote(withheld)
 	results, totalLines, totalSkipped, truncated := t.runParallelScan(ctx, paths, a, re)
 	fallbackNote := ""
-	if len(results) == 0 && walkErr == nil && ctx.Err() == nil && !a.UseRegex {
-		if retry := regexRetryMatcher(a.Pattern, a.CaseSensitive); retry != nil {
+	usedRegex := useRegexOn(a.UseRegex)
+	if len(results) == 0 && walkErr == nil && ctx.Err() == nil {
+		if retry := regexRetryMatcher(a.Pattern, a.UseRegex, a.CaseSensitive); retry != nil {
 			results, totalLines, totalSkipped, truncated = t.runParallelScan(ctx, paths, a, retry)
 			if len(results) > 0 {
 				// From here on the search is a regex one: no literal-mode hint.
-				fallbackNote, a.UseRegex = "Note: "+regexFallbackLabel+"\n\n", true
+				fallbackNote, usedRegex = "Note: "+regexFallbackLabel+"\n\n", true
 			}
 		}
 	}
@@ -215,12 +216,12 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 			return "", walkErr
 		}
 		return pathNote + fmt.Sprintf("No matches for %q.", a.Pattern) +
-			literalRegexHint(a.Pattern, a.UseRegex, false) + withheldNote, nil
+			literalRegexHint(a.Pattern, usedRegex, false) + withheldNote, nil
 	}
 
 	ann := t.annotateWithSymbols(ctx, a, results)
 	return pathNote + fallbackNote + formatSearchOutput(results, ann, a, timedOut, truncated, totalLines, totalSkipped) +
-		literalRegexHint(a.Pattern, a.UseRegex, true) + withheldNote, nil
+		literalRegexHint(a.Pattern, usedRegex, true) + withheldNote, nil
 }
 
 func parseSearchInFilesArgs(raw json.RawMessage) (searchInFilesArgs, error) {
@@ -309,7 +310,7 @@ func compileSearchRegex(a searchInFilesArgs) (*regexp.Regexp, error) {
 	if !caseSensitive {
 		flags = "(?i)"
 	}
-	if a.UseRegex {
+	if useRegexOn(a.UseRegex) {
 		re, err := regexp.Compile(flags + a.Pattern)
 		if err != nil {
 			return nil, fmt.Errorf("search_in_files: invalid regex %q: %w", a.Pattern, err)

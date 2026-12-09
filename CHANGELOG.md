@@ -165,11 +165,16 @@
   matches".** `search_in_files` and `read_file`'s pattern mode searched `a|b`,
   `^x` or `\(` as literal text, found nothing, and appended a note telling the
   agent to repeat the call with `use_regex: true`; agents did, again and again.
-  When a literal search finds nothing and the pattern carries regex syntax and
-  compiles as RE2, the search is now retried once as a regex and the result leads
-  with a one-line note saying so. A pattern that matched as text keeps its exact
-  meaning, and an invalid regex, a retry that finds nothing, or a regex that
-  would match every line (`a|`) leaves today's answer and hint alone.
+  When `use_regex` is omitted, a literal search finds nothing, and the pattern
+  carries unambiguous regex syntax (`|`, `.*`, a leading `^`, `\d`-style escapes
+  or an escaped metacharacter) and compiles as RE2, the search is now retried
+  once as a regex and the result leads with a one-line note saying so. Shapes
+  that are also ordinary code (`args[0]`, `foo(bar)`, `{2}`, a trailing `$`) are
+  never retried, because the regex reading answers with different text
+  (`args0`). An explicit `use_regex: false` stays literal. A pattern that matched
+  as text keeps its exact meaning, and an invalid regex, a retry that finds
+  nothing, or a regex that would match every line (`a|`) leaves today's answer
+  and hint alone.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

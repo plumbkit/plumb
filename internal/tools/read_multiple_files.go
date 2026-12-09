@@ -178,7 +178,7 @@ type readMultipleFilesArgs struct {
 	StartLine    *int     `json:"start_line"`
 	EndLine      *int     `json:"end_line"`
 	Pattern      string   `json:"pattern"`
-	UseRegex     bool     `json:"use_regex"`
+	UseRegex     *bool    `json:"use_regex"` // forwarded as-is so read_file sees omitted vs false
 	ContextLines int      `json:"context_lines"`
 	MaxMatches   int      `json:"max_matches"`
 }
