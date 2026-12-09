@@ -375,7 +375,11 @@ func TestToolsCall_FoldLeavesLabelsThatAreDeclaredOrHaveNowhereToGo(t *testing.T
 // call that was accepted was lost there.
 func TestToolsCall_HooksSeeTheResolvedArguments(t *testing.T) {
 	s := feedbackServer()
-	var after, enrich map[string]any
+	var after, enrich, meta map[string]any
+	s.ToolResultMeta = func(_ context.Context, _ string, args json.RawMessage) map[string]any {
+		_ = json.Unmarshal(args, &meta)
+		return nil
+	}
 	s.OnAfterTool = func(_ context.Context, _ string, args json.RawMessage, _, _ string, _ time.Duration, _ bool, _ *toolerror.Error) {
 		_ = json.Unmarshal(args, &after)
 	}
@@ -384,7 +388,7 @@ func TestToolsCall_HooksSeeTheResolvedArguments(t *testing.T) {
 		return text
 	}
 	callTool(t, s, "tool_feedback", `{"tool_name":"git","category":"bug","feedback":"it hung"}`)
-	for hook, got := range map[string]map[string]any{"OnAfterTool": after, "EnrichToolOutput": enrich} {
+	for hook, got := range map[string]map[string]any{"OnAfterTool": after, "EnrichToolOutput": enrich, "ToolResultMeta": meta} {
 		if got["tool"] != "git" || got["note"] != "[bug] it hung" {
 			t.Errorf("%s saw %v, want tool git and note \"[bug] it hung\"", hook, got)
 		}
