@@ -47,9 +47,10 @@ func isInWorkspace(uri, workspace string) bool {
 // (paths.LinkedWorktreesOf); this brings the LSP lane into line.
 //
 // A workspace that is itself a linked worktree is not filtered: LinkedWorktreesOf
-// lists only checkouts strictly below the root. Each worktree is matched under
-// both its canonical path and the same path spelt under the workspace as given,
-// because a server may report either (/private/var versus /var on macOS).
+// lists only checkouts strictly below the root. LinkedWorktreesOf answers in
+// canonical paths, so each worktree is re-spelt under the workspace as given
+// (/var versus /private/var on macOS): isInWorkspace compares against that
+// spelling, so a hit spelt any other way never reaches this filter.
 type linkedWorktreeFilter []string
 
 func newLinkedWorktreeFilter(workspace string) linkedWorktreeFilter {
@@ -59,7 +60,6 @@ func newLinkedWorktreeFilter(workspace string) linkedWorktreeFilter {
 	var prefixes linkedWorktreeFilter
 	canonWs := paths.Canonical(workspace)
 	for _, wt := range paths.LinkedWorktreesOf(workspace) {
-		prefixes = append(prefixes, filepath.Clean(wt)+string(filepath.Separator))
 		if rel, err := filepath.Rel(canonWs, wt); err == nil && !strings.HasPrefix(rel, "..") {
 			prefixes = append(prefixes, filepath.Join(filepath.Clean(workspace), rel)+string(filepath.Separator))
 		}
