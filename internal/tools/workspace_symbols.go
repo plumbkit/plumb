@@ -234,7 +234,7 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 	}
 	if worktreeHits > 0 {
 		result += fmt.Sprintf("\n(%d match(es) inside linked git worktrees under the workspace left out: "+
-			"they are second checkouts of this code; search from a worktree's own workspace to see its copy.)\n", worktreeHits)
+			"search from a worktree's own workspace to see its copy.)\n", worktreeHits)
 	}
 
 	if t.cache != nil {

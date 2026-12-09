@@ -167,7 +167,9 @@
   repository with three of them answered nine symbols as 27 hits. Matches
   inside a linked worktree of the workspace's own repository are now left out
   and counted in one line, as the topology index and file watcher already did.
-  A search from the worktree itself keeps its own copy.
+  A search from the worktree itself keeps its own copy. As for the index and
+  the watcher, worktrees are recognised under a workspace that is a
+  repository's root, not one of its subdirectories.
 - **`search_in_files` now honours `max_results` inside a single file.** The cap
   was applied between files and never within one, so `max_results: 3` on a
   `path` naming one file returned all 1,070 matching lines (204 KB) under a

@@ -44,11 +44,15 @@ func TestWorkspaceSymbols_LeavesOutNestedLinkedWorktrees(t *testing.T) {
 	}
 	mainFile := filepath.Join(repo, "handle.go")
 	wtFile := filepath.Join(wt, "handle.go")
+	// A plain directory whose name extends the worktree's ("feature-docs" beside
+	// "feature") is ordinary workspace code: a prefix match without the
+	// separator would drop it as a worktree copy.
+	siblingFile := filepath.Join(repo, ".claude", "worktrees", "feature-docs", "handle.go")
 	args, _ := json.Marshal(map[string]any{"query": "Handle"})
 
 	run := func(ws string) string {
 		t.Helper()
-		mock := &mockLSP{wsSymbols: []protocol.SymbolInformation{sym(mainFile), sym(wtFile)}}
+		mock := &mockLSP{wsSymbols: []protocol.SymbolInformation{sym(mainFile), sym(wtFile), sym(siblingFile)}}
 		tool := tools.NewWorkspaceSymbols(mock, nil, 0, 0, func(context.Context) string { return ws })
 		out, err := tool.Execute(context.Background(), args)
 		if err != nil {
@@ -58,7 +62,7 @@ func TestWorkspaceSymbols_LeavesOutNestedLinkedWorktrees(t *testing.T) {
 	}
 
 	out := run(repo)
-	if !strings.Contains(out, "Found 1 symbol(s)") || strings.Contains(out, wtFile) {
+	if !strings.Contains(out, "Found 2 symbol(s)") || strings.Contains(out, wtFile) || !strings.Contains(out, siblingFile) {
 		t.Errorf("the worktree copy was not left out:\n%s", out)
 	}
 	if !strings.Contains(out, "1 match(es) inside linked git worktrees") {
