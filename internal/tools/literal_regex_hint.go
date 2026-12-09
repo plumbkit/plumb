@@ -159,7 +159,9 @@ func regexRetryMatcher(pattern string, useRegex, caseSensitive *bool) *regexp.Re
 	if useRegex != nil {
 		return nil
 	}
-	judged := spacedBar.ReplaceAllString(pattern, "$1 $2")
+	// Twice: adjacent bars (`a | | b`) share the space between them, which the
+	// first pass consumes with the first bar.
+	judged := spacedBar.ReplaceAllString(spacedBar.ReplaceAllString(pattern, "$1 $2"), "$1 $2")
 	if strongRegexSyntax(judged) == "" && !escapedRegexMeta.MatchString(judged) {
 		return nil
 	}

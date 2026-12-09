@@ -339,6 +339,7 @@ func TestRegexRetryMatcher_Eligibility(t *testing.T) {
 		// A bar with space on both sides is a bitwise or or a pipe, not alternation.
 		{"spaced bar", "flags | mask", nil, false},
 		{"several spaced bars", "a | b | c", nil, false},
+		{"adjacent spaced bars", "a | | b", nil, false},
 		{"spaced bar beside real syntax", `flags | Get\(`, nil, true},
 		{"half-spaced bar is alternation", "flags |mask", nil, true},
 	} {
