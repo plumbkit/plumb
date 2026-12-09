@@ -171,7 +171,8 @@
   once as a regex and the result leads with a one-line note saying so. Shapes
   that are also ordinary code (`args[0]`, `foo(bar)`, `{2}`, a trailing `$`) are
   never retried, because the regex reading answers with different text
-  (`args0`). An explicit `use_regex: false` stays literal. A pattern that matched
+  (`args0`). An explicit `use_regex: false` stays literal, so the three schemas
+  no longer declare it as a default a client might fill in. A pattern that matched
   as text keeps its exact meaning, and an invalid regex, a retry that finds
   nothing, or a regex that would match every line (`a|`) leaves today's answer
   and hint alone.

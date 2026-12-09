@@ -344,3 +344,28 @@ func TestRegexRetryMatcher_Eligibility(t *testing.T) {
 		})
 	}
 }
+
+// TestRegexFallback_SchemasDeclareNoUseRegexDefault: a client that fills in
+// schema defaults would send use_regex:false on every call, and an explicit
+// false turns the retry off, so the schemas must not declare one.
+func TestRegexFallback_SchemasDeclareNoUseRegexDefault(t *testing.T) {
+	for name, schema := range map[string]json.RawMessage{
+		"search_in_files":     (&SearchInFiles{}).InputSchema(),
+		"read_file":           (&ReadFile{}).InputSchema(),
+		"read_multiple_files": (&ReadMultipleFiles{}).InputSchema(),
+	} {
+		var s struct {
+			Properties map[string]map[string]any `json:"properties"`
+		}
+		if err := json.Unmarshal(schema, &s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		prop, ok := s.Properties["use_regex"]
+		if !ok {
+			t.Fatalf("%s: no use_regex property", name)
+		}
+		if _, has := prop["default"]; has {
+			t.Errorf("%s: use_regex declares a default; a client filling it would disable the regex retry", name)
+		}
+	}
+}

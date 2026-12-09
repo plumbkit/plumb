@@ -36,7 +36,6 @@ var readMultipleFilesSchema = json.RawMessage(`{
     },
     "use_regex": {
       "type": "boolean",
-      "default": false,
       "description": "Treat pattern as Go RE2."
     },
     "context_lines": {

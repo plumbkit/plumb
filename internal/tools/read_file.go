@@ -48,7 +48,6 @@ var readFileSchema = json.RawMessage(`{
     },
     "use_regex": {
       "type": "boolean",
-      "default": false,
       "description": "Treat pattern as Go RE2 (default false)."
     },
     "case_sensitive": {

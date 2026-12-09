@@ -52,7 +52,6 @@ var searchInFilesSchema = json.RawMessage(`{
     },
     "use_regex": {
       "type": "boolean",
-      "default": false,
       "description": "Treat pattern as Go RE2 (default false)."
     },
     "path": {
