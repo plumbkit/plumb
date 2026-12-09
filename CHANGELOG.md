@@ -169,10 +169,9 @@
   264/265 for an unclosed one (0.56.0: 261, 252, 252), YAML 50% (48%; it
   keeps only the keys ahead of the error), C++ 92% (82%), JavaScript 96% (84%),
   Rust 98% (96%), TypeScript 99% (97%), Java 93% (91%), CSS 99% (99%).
-  Three are worse and are not fixed, because the symbols are not in the tree to
-  be found: Python 89% (95%), where recovery shreds the rest of the file after
-  the error into loose tokens and no declaration sits under a nested ERROR;
-  Zig 97% (98%); Kotlin 96% (97%, 13 files). In XML the sections beneath an
+  Two are worse and are not fixed, because the symbols are not in the tree to
+  be found: Zig 97% (98%); Kotlin 96% (97%, 13 files). Python was the third,
+  89% (95%), and is recovered below. In XML the sections beneath an
   unclosed tag are no longer document-level, so 317 of 514 are kept against 454
   before, which 0.56.0 reached only by also emitting 737 sections the file does
   not have. On valid input 0.59 differs for C++ (24 of 50 files, 1944 symbols
@@ -186,16 +185,32 @@
   one such block around 660 lines of its interface. And a bare macro line
   (`NS_SWIFT_SENDABLE`, `NS_ASSUME_NONNULL_BEGIN`, `OS_EXPORT`) in a run of
   macro, blank and comment lines just above an `@` construct is blanked byte
-  for byte before
-  parsing: the grammar has no preprocessor and read it as the type of a
-  declaration that swallowed the class. Recovery is not monotone, so a file
-  the mask changed is parsed both ways and the walk that found more symbols is
-  kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285) and
+  for byte before parsing: the grammar has no preprocessor and read it as the
+  type of a declaration that swallowed the class. Recovery is not monotone, so
+  a file the mask changed is parsed both ways and the walk that found more
+  symbols is kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285) and
   `CIFilterBuiltins.h` from 12 to 1,070 (0.57.0: 872). Over 1,400 headers of
   16 SDK frameworks the total rises from 39,441 to 42,559 (0.57.0: 40,089);
   against the unfixed 0.59 no file loses a symbol and 85 gain five or more,
   and against 0.57.0, 180 files gain five or more and 42 lose as many, where
   unfixed 0.59 had 107 and 65.
+
+  The Python walk recovers what one syntax error shreds. 0.59 can leave the
+  rest of the file as an ERROR of loose tokens, `def` then the name (or
+  `name(params)` as a call) then `:`; the walk now names those definitions,
+  taking only a `def` or `class` token the parser lexed at the start of its
+  line, so never text inside a string or comment, and placing a method by
+  indentation under the class still open above it. An indented `def` the
+  recovery cut out of its class's body (one stray `(` before an `else:` in a
+  class) is adopted by that class; one indented under a function stays its
+  local; only a parsed statement, never the stray token or a comment, closes a
+  scope. A recovered definition carries its line and no byte span, since its
+  body's extent is unknown. Over 60 standard-library files with one stray `(`
+  line, the symbols kept rise from 79.2% to 89.2% (0.57.0: 88.6%); `getpass.py`
+  goes from 14 of 40 to 32 (0.57.0: 40). On the 2,044 standard-library files
+  under 200 KB without an injected error the output is unchanged except for
+  `test/test_compile.py`, which 0.59 cannot parse cleanly: there 53 tests and
+  methods regain their class and three classes are recovered.
 
 ### Added
 

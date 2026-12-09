@@ -1,0 +1,265 @@
+package treesitter
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+)
+
+// pySyms renders a file's symbols as "kind name qualified" lines.
+func pySyms(t *testing.T, src string) string {
+	t.Helper()
+	nodes, _, err := NewPython().Extract(context.Background(), "x.py", []byte(src))
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	var b strings.Builder
+	for _, n := range nodes {
+		b.WriteString(string(n.Kind) + " " + n.Name + " " + n.Qualified + "\n")
+	}
+	return b.String()
+}
+
+// One stray "(" in a function turns the rest of the file into loose tokens
+// under gotreesitter 0.59: def/class keywords and names with no definition
+// nodes. They are recovered, methods under their class.
+func TestPython_RecoversDefinitionsFromLooseTokens(t *testing.T) {
+	got := pySyms(t, `import os
+
+
+def read_line(stream, echo):
+    try:
+        stream.write(prompt)
+    except UnicodeEncodeError:
+        prompt = prompt.encode(stream.encoding, 'replace')
+(
+        stream.write(prompt)
+    stream.flush()
+    if echo:
+        return read_echo(stream)
+    return stream.readline()
+
+
+def read_echo(stream):
+    """Read with echo."""
+    editor = LineEditor(stream)
+    return editor.readline()
+
+
+class LineEditor:
+    """Edits a line."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def refresh(self):
+        self.stream.flush()
+
+
+def after_editor():
+    return 1
+`)
+	for _, want := range []string{
+		"function read_echo read_echo", "class LineEditor LineEditor", "method __init__ LineEditor.__init__", "method refresh LineEditor.refresh",
+		"function after_editor after_editor", // dedented: the recovered class has ended
+	} {
+		if !strings.Contains(got, want+"\n") {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+// A stray "(" after an else: inside a class cuts the methods under it from
+// the class body: they come back as typed definitions at module level, and
+// are adopted by the class indented less than them.
+func TestPython_AdoptsMethodsCutFromTheirClass(t *testing.T) {
+	got := pySyms(t, `import sys
+
+
+class Transport:
+    def close(self):
+        pass
+
+    if sys.platform == 'win32':
+        def kill(self):
+            pass
+    else:
+(
+        def send_signal(self, sig):
+            pass
+
+        def terminate(self):
+            self.send_signal(15)
+`)
+	for _, want := range []string{"method send_signal Transport.send_signal", "method terminate Transport.terminate"} {
+		if !strings.Contains(got, want+"\n") {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+// The recovery takes only tokens the parser lexed as code: a def inside a
+// string is not a definition, and an indented def under a module-level if is
+// a function, not a method of the class above it.
+func TestPython_RecoveryInventsNothing(t *testing.T) {
+	got := pySyms(t, `class Base:
+    pass
+
+if True:
+    def helper():
+        pass
+
+DOC = """
+def not_a_function():
+    pass
+"""
+(
+x = 1
+`)
+	if strings.Contains(got, "not_a_function") {
+		t.Errorf("a def inside a string was recovered:\n%s", got)
+	}
+	if !strings.Contains(got, "function helper helper\n") {
+		t.Errorf("a def under a module-level if must stay a function:\n%s", got)
+	}
+}
+
+// A call left open swallows the rest of its class into an ERROR inside the
+// assignment. The walk descends there, and visits loose and typed definitions
+// in file order, so close stays Frame's although Window's header comes later
+// in the same ERROR.
+func TestPython_RecoversInsideAnAssignmentInFileOrder(t *testing.T) {
+	got := pySyms(t, `class Frame:
+    def __init__(self, parent):
+        self.parent = parent
+        self.button = Button(
+                self, text='Close', command=self.close, takefocus=False)
+(
+        self.frame.pack(side='top', expand=True, fill='both')
+        self.button.pack(side='bottom')
+
+    def close(self, event=None):
+        """Close the frame."""
+        self.parent.destroy()
+
+
+class Window(Toplevel):
+    "A simple window."
+
+    def __init__(self, parent, title):
+        self.title = title
+
+    def show(self):
+        self.parent.wait()
+`)
+	for _, want := range []string{"method close Frame.close", "class Window Window", "method show Window.show"} {
+		if !strings.Contains(got, want+"\n") {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestStartsLine(t *testing.T) {
+	src := []byte("x = 1\n    def a():\nasync def b():\nvalue = 1 def c():\n  async  class D:\n")
+	for _, tc := range []struct {
+		word, kw string
+		want     bool
+	}{
+		{"def a", "def", true},
+		{"def b", "def", true},  // after async
+		{"def c", "def", false}, // mid-line: not a statement start
+		{"class D", "class", false},
+	} {
+		if got := startsLine(src, bytes.Index(src, []byte(tc.word)), tc.kw); got != tc.want {
+			t.Errorf("%q: got %v, want %v", tc.word, got, tc.want)
+		}
+	}
+}
+
+// A stray "(" in one method's body swallows the next method into that body's
+// ERROR. Indentation decides: a def dedented to the method's own column is
+// the class's next method; one indented under the method is its local and is
+// not recovered (the walk cannot tell where the local's body ends).
+func TestPython_RecoveryOwnershipFollowsIndentation(t *testing.T) {
+	got := pySyms(t, `class A:
+    def m(self):
+        x = f(1,
+(
+        def local():
+            pass
+        return x
+
+    def n(self):
+        pass
+`)
+	if !strings.Contains(got, "method n A.n\n") {
+		t.Errorf("the sibling method was not recovered under its class:\n%s", got)
+	}
+	if strings.Contains(got, "local") {
+		t.Errorf("a def indented under a method was recovered:\n%s", got)
+	}
+}
+
+// A method's node can end before the error while the source still continues
+// its body: only a parsed statement dedented to the method's column ends it,
+// never the stray token. local stays the method's, so it is not a method of
+// A; a parsed statement at the method's column (the if) does end close, so
+// send_signal after it is A's.
+func TestPython_RecoveryDedentNeedsAParsedStatement(t *testing.T) {
+	got := pySyms(t, `class A:
+    def m(self):
+        x = 1
+(
+        def local():
+            pass
+`)
+	if strings.Contains(got, "method local") {
+		t.Errorf("a def indented under a method was made a method of the class:\n%s", got)
+	}
+	got = pySyms(t, `class A:
+    def close(self):
+        pass
+
+    if True:
+        def kill(self):
+            pass
+    else:
+(
+        def send_signal(self):
+            pass
+`)
+	if !strings.Contains(got, "method send_signal A.send_signal\n") {
+		t.Errorf("the if did not end close:\n%s", got)
+	}
+}
+
+// Neither the stray token nor a comment ends a scope. A "(" at column 0 can
+// open a parenthesised expression statement that holds the error, and a
+// comment may sit at any column; a method after either stays its class's.
+func TestPython_RecoveryIgnoresErrorStatementsAndComments(t *testing.T) {
+	for name, src := range map[string]string{
+		"error statement": `class Sniffer:
+    def sniff(self, sample):
+        dialect.delimiter = delimiter
+(
+        dialect.quotechar = quotechar
+        return dialect
+
+    def guess(self, data):
+        pass
+`,
+		"comment": `class Sniffer:
+    def sniff(self):
+        pass
+(
+# a comment at column 0
+    def guess(self):
+        pass
+`,
+	} {
+		if got := pySyms(t, src); !strings.Contains(got, "method guess Sniffer.guess\n") {
+			t.Errorf("%s: guess is not Sniffer's:\n%s", name, got)
+		}
+	}
+}

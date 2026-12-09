@@ -74,6 +74,8 @@ type pyWalk struct {
 	nameCounts  map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
 	sites       []topology.CallSite
 	bound       map[string]bool // names the file's imports bind, and their roots (resolvable)
+	// openScopes: classes and functions whose bodies may be open (python_recover.go).
+	openScopes []openScope
 }
 
 func line(p tsg.Point) int { return int(p.Row) + 1 }
@@ -86,12 +88,17 @@ func (w *pyWalk) fieldName(n *tsg.Node) string {
 }
 
 func (w *pyWalk) walk(n *tsg.Node, enclosingClass int64, inFunc bool) {
+	w.closeByStatement(n)
 	switch n.Type(w.lang) {
 	case "class_definition":
+		w.closeLoose(n.StartPoint().Column)
 		idx := w.addClass(n)
+		w.openClass(n, idx)
 		w.walkChildren(n, idx, inFunc)
 	case "function_definition":
-		w.addFunc(n, enclosingClass)
+		w.closeLoose(n.StartPoint().Column)
+		w.addFunc(n, w.adoptOrphan(n, enclosingClass, inFunc))
+		w.openFunc(n)
 		// Definitions and bindings nested in a function are locals, not
 		// methods/attributes of enclosingClass.
 		w.walkChildren(n, -1, true)
@@ -102,7 +109,10 @@ func (w *pyWalk) walk(n *tsg.Node, enclosingClass int64, inFunc bool) {
 	case "assignment":
 		if !inFunc {
 			w.maybeAssignment(n, enclosingClass)
+			w.recoverWithin(n, enclosingClass)
 		}
+	case "ERROR":
+		w.walkError(n, enclosingClass, inFunc)
 	default:
 		w.walkChildren(n, enclosingClass, inFunc)
 	}
@@ -370,11 +380,15 @@ func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64) {
 	if isTestName(name) {
 		kind = topology.KindTest
 	}
+	qual := w.qualify(n, name)
+	if enclosingClass >= 0 && !strings.Contains(qual, ".") {
+		qual = w.nodes[enclosingClass].Qualified + "." + qual // adopted (adoptOrphan)
+	}
 	idx := int64(len(w.nodes))
 	node := topology.Node{
 		Kind:      kind,
 		Name:      name,
-		Qualified: w.qualify(n, name),
+		Qualified: qual,
 		StartLine: line(n.StartPoint()),
 		EndLine:   line(n.EndPoint()),
 		Language:  "python",
