@@ -293,7 +293,7 @@ func (d WriteDeps) capturePreWriteBaseline(ctx context.Context, uri string) *dia
 	}
 	b.editedURI = uri
 	b.editedPre = d.Diag.Diagnostics(uri)
-	if verified, writes, ok := d.owedLedger(ctx).pending(uri); ok {
+	if verified, writes, ok := d.owedLedger(ctx).pending(uri, stampOf(uri)); ok {
 		b.verifiedPre, b.owedWrites = verified, writes
 	}
 	return b

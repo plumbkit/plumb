@@ -144,7 +144,10 @@
   diagnostics were still pending, is still present: L2: …"), and the
   structured delta lists them as `owed_errors`. They are never this write's
   `new_errors`, so `fail_on_new_errors` does not roll a write back for an
-  earlier write's error.
+  earlier write's error that was already reported before the write began. An
+  error is named this way only while the file is as the agent's last
+  unconfirmed write left it: if anything else changed the file in between,
+  plumb cannot tell whose error it is and counts it as pre-existing instead.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

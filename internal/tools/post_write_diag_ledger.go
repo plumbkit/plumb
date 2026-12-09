@@ -20,10 +20,12 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -48,7 +50,24 @@ type DiagLedger struct {
 type ledgerFile struct {
 	verified []protocol.Diagnostic // the diagnostics before the first unconfirmed write
 	writes   int                   // unconfirmed writes since
+	stamp    fileStamp             // the file as the last unconfirmed write left it
 	seq      uint64
+}
+
+// fileStamp identifies a file's content cheaply: its modification time and
+// size. The zero stamp means the file could not be statted.
+type fileStamp struct {
+	modNano int64
+	size    int64
+}
+
+// stampOf stats the file behind uri.
+func stampOf(uri string) fileStamp {
+	fi, err := os.Stat(paths.URIToPath(uri))
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{modNano: fi.ModTime().UnixNano(), size: fi.Size()}
 }
 
 // NewDiagLedger returns an empty ledger.
@@ -57,8 +76,13 @@ func NewDiagLedger() *DiagLedger {
 }
 
 // pending returns the diagnostics before the first unconfirmed write to uri and
-// how many unconfirmed writes followed, or ok=false when uri has none.
-func (l *DiagLedger) pending(uri string) (verified []protocol.Diagnostic, writes int, ok bool) {
+// how many unconfirmed writes followed, or ok=false when uri has none. now is
+// the file's stamp as this write finds it: when it differs from the stamp the
+// last unconfirmed write left, something else changed the file in between (a
+// peer, the user, a checkout, a write that ran no diagnostics pass), so an
+// error present now cannot be pinned on the agent's write. The entry is then
+// dropped, falling back to the pre-ledger behaviour rather than a false claim.
+func (l *DiagLedger) pending(uri string, now fileStamp) (verified []protocol.Diagnostic, writes int, ok bool) {
 	if l == nil {
 		return nil, 0, false
 	}
@@ -68,13 +92,18 @@ func (l *DiagLedger) pending(uri string) (verified []protocol.Diagnostic, writes
 	if !ok {
 		return nil, 0, false
 	}
+	if f.stamp == (fileStamp{}) || f.stamp != now {
+		delete(l.files, uri)
+		return nil, 0, false
+	}
 	return f.verified, f.writes, true
 }
 
-// recordUnconfirmed counts one more unconfirmed write to uri. pre is the
-// write's own pre-write state, kept only when uri had no unconfirmed write yet:
-// the baseline never advances on a later write's snapshot.
-func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic) {
+// recordUnconfirmed counts one more unconfirmed write to uri, which left the
+// file at stamp. pre is the write's own pre-write state, kept only when uri had
+// no unconfirmed write yet: the baseline never advances on a later write's
+// snapshot.
+func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic, stamp fileStamp) {
 	if l == nil {
 		return
 	}
@@ -83,12 +112,24 @@ func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic) {
 	l.seq++
 	if f, ok := l.files[uri]; ok {
 		f.writes++
+		f.stamp = stamp
 		return
 	}
 	if len(l.files) >= maxLedgerFiles {
 		l.evictOldestLocked()
 	}
-	l.files[uri] = &ledgerFile{verified: pre, writes: 1, seq: l.seq}
+	l.files[uri] = &ledgerFile{verified: pre, writes: 1, stamp: stamp, seq: l.seq}
+}
+
+// Reset forgets every file, as the read and write trackers do when the agent's
+// workspace moves: an entry from another workspace describes nothing here.
+func (l *DiagLedger) Reset() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	clear(l.files)
 }
 
 // confirm forgets uri: a confirmed pass has reported its state to the agent.
@@ -133,7 +174,7 @@ func (d WriteDeps) settleLedger(ctx context.Context, uri string, baseline *diagB
 		l.confirm(uri)
 		return
 	}
-	l.recordUnconfirmed(uri, baseline.editedPre)
+	l.recordUnconfirmed(uri, baseline.editedPre, stampOf(uri))
 }
 
 // owedErrors returns the errors in post that earlier unconfirmed writes left

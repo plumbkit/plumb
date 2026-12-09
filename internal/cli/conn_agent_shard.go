@@ -487,9 +487,7 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// The connection path keeps them under the same rule.
 	if root != prev {
 		movedFrom = prev
-		sh.readTracker.Reset()
-		sh.writeTracker.Reset()
-		sh.undoStore.Reset()
+		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 	}
 	s.rehydrateReadsForAgent(sh, root)
 	s.persistPinForAgent(sh, root, language, origin)

@@ -12,6 +12,7 @@ import (
 	"context"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // seedFromParentLocked seeds a NEW subagent shard sh from its conversation's
@@ -93,9 +94,7 @@ func (s *connSession) followParentShard(parentID, prevRoot string) {
 		}
 		sh.root, sh.language, sh.pinOrigin, sh.prov = root, language, origin, prov
 		sh.policy = s.buildAgentPolicy(root, language, prov)
-		sh.readTracker.Reset()
-		sh.writeTracker.Reset()
-		sh.undoStore.Reset()
+		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 		sh.mu.Unlock()
 		s.rehydrateReadsForAgent(sh, root)
 	}
