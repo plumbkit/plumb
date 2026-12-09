@@ -12,7 +12,9 @@
 #   3. tool-grid ×N sums vs docs/tools.md and vs the site's own tool stat
 #   4. no Validated adapter described as experimental/beta in site copy
 #   5. no phantom CLI subcommand in code-context site copy
-#   6. counts the page restates in prose (tools, clients, lean list, adapters)
+#   6. counts the page restates in prose (tools, languages, clients, the lean
+#      list, the tools behind lsp_query, skills, adapters), each of which must
+#      still be found
 #
 # Runs from make verify, not the pre-commit hook: check 5 shells out to the
 # module once, and the hook must stay fast.
@@ -135,7 +137,11 @@ restated_word() {
 	done
 }
 
-restated "the tool count" "$grid_sum" '(All|Not all) [0-9]+|[0-9]+ tools, grouped'
+# One pattern per phrase: an alternation would let one phrase vanish while the
+# others still match.
+restated "the tool count (tools, grouped)" "$grid_sum" '[0-9]+ tools, grouped'
+restated "the tool count (All N tools)" "$grid_sum" 'All [0-9]+ tools'
+restated "the tool count (Not all N)" "$grid_sum" 'Not all [0-9]+'
 restated "the languages count" "$actual_langs" '[0-9]+ languages &amp; formats'
 site_clients=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">AI clients.*/\1/p' "$SITE")
 chips=$(grep -o '<li class="chip">' "$SITE" | grep -c .) || chips=0
