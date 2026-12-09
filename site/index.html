@@ -26,9 +26,6 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="asciinema/asciinema-player.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="home.css">
@@ -435,10 +432,10 @@
 
     <article class="scenario" aria-labelledby="sc2">
       <h3 id="sc2" class="rv">They don't just avoid each other. <span class="grad">They talk.</span></h3>
-      <p class="lead rv">The one daemon every agent shares also carries a <b>threaded agent-to-agent mailbox</b>. Messages ride on ordinary tool results, so a working agent receives them without polling, and can do the rarest thing in multi-agent work: ask, instead of assume.</p>
+      <p class="lead rv">The one daemon every agent shares also carries a <b>threaded agent-to-agent mailbox</b>. A preview of new mail rides on ordinary tool results, so a working agent learns it has a message without polling, takes delivery with one <code>check_messages</code> call, and can do the rarest thing in multi-agent work: ask, instead of assume.</p>
       <ol class="timeline rv">
         <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:12:07</div><div class="tl__text"><b>agent A</b> · about to claim a path-handling fix is real · <code>leave_note</code> to the peer that owns the code: “measure what <code>resolve()</code> does on a missing path; don't take my word for it”<span class="tl__tag tl__tag--ok">sent</span></div></div></li>
-        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:12:09</div><div class="tl__text"><b class="b2">agent B</b> · the note arrives appended to its next tool result, mid-task · no polling, no interruption<span class="tl__tag tl__tag--ok">delivered</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:12:09</div><div class="tl__text"><b class="b2">agent B</b> · a preview of the note rides on its next tool result, mid-task · it reads the thread with <code>check_messages</code><span class="tl__tag tl__tag--ok">received</span></div></div></li>
         <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:13:31</div><div class="tl__text"><b class="b2">agent B</b> · probes the live behaviour, replies in the same thread with the measurement<span class="tl__tag tl__tag--ok">measured</span></div></div></li>
         <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:13:44</div><div class="tl__text"><b>agent A</b> · the measurement proves the fix changes real behaviour · it lands with evidence, not hope<span class="tl__tag tl__tag--ok">landed with proof</span></div></div></li>
       </ol>
@@ -486,7 +483,7 @@
     <h2 class="section__title rv" id="measured-title">Read the shape,<br>not the bulk.</h2>
     <p class="lead rv">One file from plumb's own source, <code class="path">internal/cli/stats.go</code>, opened three ways.</p>
     <div class="bench rv" id="bench">
-      <div class="bench__head"><span><b>what the agent loads</b></span><span>internal/cli/stats.go · 316 lines</span></div>
+      <div class="bench__head"><span><b>what the agent loads</b></span><span>internal/cli/stats.go · 316 lines when measured</span></div>
       <ul class="bench__rows">
         <li class="bar" style="--w:100%"><div class="bar__top"><div><span class="bar__name">read_file</span><span class="bar__sub">the whole file, line-numbered</span></div><span class="bar__val">11,120<small>B</small></span></div><div class="bar__track" aria-hidden="true"><div class="bar__fill"></div></div></li>
         <li class="bar bar--mid" style="--w:14.3%"><div class="bar__top"><div><span class="bar__name">file_outline</span><span class="bar__sub">every declaration, bodies collapsed</span></div><span class="bar__val">1,589<small>B</small></span></div><div class="bar__track" aria-hidden="true"><div class="bar__fill"></div></div></li>

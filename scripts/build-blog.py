@@ -251,9 +251,6 @@ def page(
 {published_meta}<link rel="icon" href="{root}favicon.svg" type="image/svg+xml">
 <link rel="icon" href="{root}favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="{root}favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{root}styles.css">
 <link rel="stylesheet" href="blog.css">
 <link rel="stylesheet" href="pygments.css">

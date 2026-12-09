@@ -85,6 +85,9 @@
           b.textContent = "copied";
           live.textContent = "Copied to clipboard";
           setTimeout(function () { b.textContent = label; live.textContent = ""; }, 1600);
+        }, function () {
+          // Permission denied or no secure context: say so rather than nothing.
+          live.textContent = "Copy failed; select the command and copy it by hand";
         });
       });
     });

@@ -75,7 +75,10 @@
   `site/styles.css` now serves the landing
   page, the 404 page and the blog, so the blog template no longer carries its
   own copy of the rules; keyboard focus, WCAG AA contrast, reduced motion and a
-  no-script fallback are covered throughout.
+  no-script fallback are covered throughout. Inter and JetBrains Mono are now
+  served from the site itself, so a visit no longer contacts Google Fonts, and
+  `scripts/check-site-claims.sh` also checks the counts the page restates in
+  prose (tools, clients, the lean list, adapters).
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across

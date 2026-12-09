@@ -46,7 +46,8 @@
           window.AsciinemaPlayer.create("plumb_tui.cast", mount, {
             autoPlay: !reducedMotion,
             loop: true,
-            controls: false,
+            // Without autoplay the visitor needs a way to start it.
+            controls: reducedMotion,
             fit: "width",
             terminalLineHeight: 1.0,
             terminalFontFamily: "'SarasaTermNerd','JetBrains Mono',ui-monospace,monospace",

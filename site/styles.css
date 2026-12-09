@@ -23,6 +23,23 @@
 
 /* ---------- 1. Tokens ---------- */
 
+/* Inter and JetBrains Mono are self-hosted (Latin subset, variable weight;
+   SIL OFL 1.1, licences beside the files) so a visit asks no third party for
+   anything. */
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
 @font-face {
   font-family: "SarasaTermNerd";
   src: url("fonts/sarasa-term-cl-nerd.woff2") format("woff2");
