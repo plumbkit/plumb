@@ -118,3 +118,33 @@ func literalRegexHint(pattern string, useRegex, matched bool) string {
 		") but use_regex is false, so it was matched literally. " +
 		"Pass use_regex: true to treat it as a pattern."
 }
+
+// escapedRegexMeta matches a backslash-escaped metacharacter such as `\(`. It is
+// in neither of the hint's tiers, but a pattern that spells one out and matched
+// nothing literally was almost certainly written as a regex.
+var escapedRegexMeta = regexp.MustCompile(`\\[(){}\[\]*+?|^$]`)
+
+// regexFallbackLabel leads a result that a literal search missed and a regex retry
+// found, so the reader knows the matcher changed and how to say what they meant.
+const regexFallbackLabel = "no literal match; matched as a regex instead " +
+	"(pass use_regex:true to say so, or use_regex:false with a plainer pattern to search literally)."
+
+// regexRetryMatcher returns the regex to retry a literal search with once that
+// search matched nothing, or nil when a retry is not warranted. Agents routinely
+// send `a|b` or `^x` without use_regex, get a confident "No matches", and spend
+// a call repeating the search; the retry answers it in the first. The caller
+// runs it only after a ZERO-hit literal search, so a pattern that matched as text
+// keeps its literal meaning. It stays out of the way when the pattern carries no
+// regex syntax (the hint's strong and weak tiers, or an escaped metacharacter),
+// does not compile as RE2 (today's message and hint stand), or matches the empty
+// string (`a|`, `(x)?`), which would match every line and bury the answer.
+func regexRetryMatcher(pattern string, caseSensitive *bool) *regexp.Regexp {
+	if strongRegexSyntax(pattern) == "" && weakRegexSyntax(pattern) == "" && !escapedRegexMeta.MatchString(pattern) {
+		return nil
+	}
+	re, err := compileToolPattern("", pattern, true, caseSensitive)
+	if err != nil || re.MatchString("") {
+		return nil
+	}
+	return re
+}

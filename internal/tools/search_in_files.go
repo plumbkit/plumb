@@ -192,6 +192,16 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 	}
 	withheldNote := withheldSymlinkNote(withheld)
 	results, totalLines, totalSkipped, truncated := t.runParallelScan(ctx, paths, a, re)
+	fallbackNote := ""
+	if len(results) == 0 && walkErr == nil && ctx.Err() == nil && !a.UseRegex {
+		if retry := regexRetryMatcher(a.Pattern, a.CaseSensitive); retry != nil {
+			results, totalLines, totalSkipped, truncated = t.runParallelScan(ctx, paths, a, retry)
+			if len(results) > 0 {
+				// From here on the search is a regex one: no literal-mode hint.
+				fallbackNote, a.UseRegex = "Note: "+regexFallbackLabel+"\n\n", true
+			}
+		}
+	}
 
 	sort.Slice(results, func(i, j int) bool { return results[i].relPath < results[j].relPath })
 
@@ -209,7 +219,7 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 	}
 
 	ann := t.annotateWithSymbols(ctx, a, results)
-	return pathNote + formatSearchOutput(results, ann, a, timedOut, truncated, totalLines, totalSkipped) +
+	return pathNote + fallbackNote + formatSearchOutput(results, ann, a, timedOut, truncated, totalLines, totalSkipped) +
 		literalRegexHint(a.Pattern, a.UseRegex, true) + withheldNote, nil
 }
 

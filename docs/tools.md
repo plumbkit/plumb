@@ -782,6 +782,15 @@ are also ordinary code (`[...]`, `(...)`, `{n,m}`, a trailing `$`) are flagged
 only when nothing matched. `find_replace` and `read_file`'s pattern mode carry
 the same note.
 
+When a literal search finds nothing, its pattern carries that syntax (or an
+escaped metacharacter such as `\(`) and it compiles as RE2, the search is
+retried once as a regex and the result leads with a one-line `Note: no literal
+match; matched as a regex instead` label. A pattern that matched as text is never
+retried, and an invalid regex, a regex that matches nothing either, or one that
+would match the empty string (`a|`) keeps the plain "No matches" answer and its
+hint. `read_file`'s pattern mode does the same, with the label as a
+`# plumb-note:` header line.
+
 ### `file_status`
 Lightweight, read-only "did this file change under me?" probe — no content
 read. **Inputs:** `paths` (array, 1–50, required). Per path reports `git_dirty`

@@ -80,10 +80,34 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 	if err != nil {
 		return "", err
 	}
+	if matchCount == 0 && !a.UseRegex {
+		if m, c, s, tr, sn, ok := retryScanAsRegex(ctx, fpath, a, start, end, maxMatches); ok {
+			matches, matchCount, scanned, truncated, snap = m, c, s, tr, sn
+			// From here on the search is a regex one: no literal-mode hint.
+			a.UseRegex = true
+			concurrentNote += "# plumb-note: " + regexFallbackLabel + "\n"
+		}
+	}
 	mtime, sha := snap.mtime, snap.sha
 	t.readTracker(ctx).Record(fpath, mtime, sha)
 
 	return t.formatSearchOutput(fpath, mtime, sha, snap.size, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
+}
+
+// retryScanAsRegex rescans fpath as a regex after a literal scan matched nothing
+// (see regexRetryMatcher for when that is warranted). ok is false, and the other
+// results are zero, when no retry applies, it failed, or it matched nothing too:
+// the caller then keeps the literal scan's answer.
+func retryScanAsRegex(ctx context.Context, fpath string, a readFileArgs, start, end, maxMatches int) (matches []matchLine, matchCount, scanned int, truncated bool, snap fileSnapshot, ok bool) {
+	retry := regexRetryMatcher(a.Pattern, a.CaseSensitive)
+	if retry == nil {
+		return nil, 0, 0, false, fileSnapshot{}, false
+	}
+	matches, matchCount, scanned, truncated, snap, err := scanFileMatches(ctx, fpath, retry, start, end, a.ContextLines, maxMatches)
+	if err != nil || matchCount == 0 {
+		return nil, 0, 0, false, fileSnapshot{}, false
+	}
+	return matches, matchCount, scanned, truncated, snap, true
 }
 
 // compileToolPattern builds the matcher for a tool's pattern mode: literal text
