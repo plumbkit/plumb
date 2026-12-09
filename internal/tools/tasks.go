@@ -50,22 +50,29 @@ const maxTaskTargets = 32
 // rather than read as "no target": the old pattern refused it, and silently
 // dropping a defaulted placeholder would narrow a run without saying so.
 func validateTaskTargets(target string) error {
+	return validateTargetWords("run_task: target", "run", target)
+}
+
+// validateTargetWords is validateTaskTargets for any tool that fills {target}:
+// field names the parameter in errors ("mutation_test: test_target") and
+// runField the parameter that carries a test filter instead.
+func validateTargetWords(field, runField, target string) error {
 	if target == "" {
 		return nil
 	}
 	words := strings.Fields(target)
 	switch {
 	case len(words) == 0:
-		return errors.New("run_task: target is only whitespace; omit it, or name one or more packages")
+		return fmt.Errorf("%s is only whitespace; omit it, or name one or more packages", field)
 	case len(words) > maxTaskTargets:
-		return fmt.Errorf("run_task: target has %d words; at most %d", len(words), maxTaskTargets)
+		return fmt.Errorf("%s has %d words; at most %d", field, len(words), maxTaskTargets)
 	}
 	for _, w := range words {
 		if !targetPattern.MatchString(w) {
-			return fmt.Errorf("run_task: target word %q is not a shell-safe argument ([A-Za-z0-9._/:@-]); separate several with spaces", w)
+			return fmt.Errorf("%s word %q is not a shell-safe argument ([A-Za-z0-9._/:@-]); separate several with spaces", field, w)
 		}
 		if len(words) > 1 && strings.HasPrefix(w, "-") {
-			return fmt.Errorf("run_task: target word %q is a flag; a target of several words takes operands only (use run for a test filter)", w)
+			return fmt.Errorf("%s word %q is a flag; a target of several words takes operands only (use %s for a test filter)", field, w, runField)
 		}
 	}
 	return nil

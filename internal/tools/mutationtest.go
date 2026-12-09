@@ -118,7 +118,7 @@ var mutationTestSchema = json.RawMessage(`{
     },
     "test_target": {
       "type": "string",
-      "description": "The test command's {target}: scope the run to the affected package (ask topology_affected); each mutant costs a compile+test cycle. One shell-safe argument; refused if the test command has no {target}."
+      "description": "The test command's {target}: scope the run to the affected package (ask topology_affected); each mutant costs a compile+test cycle. Space-separated shell-safe words, e.g. two packages; refused if the test command has no {target}."
     },
     "test_run": {
       "type": "string",

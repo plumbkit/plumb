@@ -30,6 +30,11 @@
   nor is a `read_file` whose first numbered line alone is over the limit,
   where a `start_line` could only land on it again; `run_command` keeps its
   verdict line, and a cut never splits a multi-byte character.
+- **`mutation_test` scopes a run to several packages.** `test_target` took
+  one word, so a mutant in a helper two packages share needed two runs and two
+  compile gates. It now takes space-separated packages, validated as
+  `run_task`'s `target` is: each word shell-safe, and no flag word once there
+  are several.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was
