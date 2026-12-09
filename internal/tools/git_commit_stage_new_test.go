@@ -351,15 +351,48 @@ func TestGit_CommitDoesNotStageAnEmbeddedRepository(t *testing.T) {
 func TestGit_StagedNewFailureLeavesALandedCommitAlone(t *testing.T) {
 	requireGit(t)
 	dir := initTestRepo(t)
+	before := headRevision(context.Background(), dir)
 	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
 	gitOut(t, dir, "add", "new_file.go")
 	gitOut(t, dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "landed")
 	g := commitTool()
-	err := g.stagedNewFailure(context.Background(), gitToolArgs{Repo: dir}, gitChildSpec{}, errors.New("signal: killed"), []string{"new_file.go"})
-	if err == nil || !strings.Contains(err.Error(), "The commit itself landed (HEAD holds new_file.go)") {
+	// A cancelled call (the kill) must not stop the check or the cleanup.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := g.stagedNewFailure(ctx, gitToolArgs{Repo: dir}, gitChildSpec{}, errors.New("signal: killed"), []string{"new_file.go"}, before)
+	if err == nil || !strings.Contains(err.Error(), "The commit itself landed (HEAD moved to") {
 		t.Fatalf("want the landed note, got %v", err)
 	}
 	if got := gitOut(t, dir, "status", "--porcelain"); got != "" {
 		t.Errorf("the index must be left as the commit made it, status %q", got)
+	}
+}
+
+// A path HEAD already holds is no sign the commit landed: after `git rm
+// --cached k.go` the file is on disk and untracked, so the commit stages it,
+// finds nothing to commit and fails. HEAD did not move, so the file is
+// unstaged again and the caller's staged deletion survives (review of #768).
+func TestGit_StagedNewFailureKeepsAStagedDeletion(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	writeFile(t, filepath.Join(dir, "k.go"), "package x\n")
+	gitOut(t, dir, "add", "k.go")
+	gitOut(t, dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "k")
+	gitOut(t, dir, "rm", "-q", "--cached", "k.go")
+	before := gitOut(t, dir, "rev-parse", "HEAD")
+	_, err := callGit(t, commitTool(), map[string]any{
+		"subcommand": "commit", "message": "again", "files": []string{"k.go"}, "repo": dir,
+	})
+	if err == nil {
+		t.Fatal("the commit has nothing to commit and must fail")
+	}
+	if strings.Contains(err.Error(), "landed") {
+		t.Errorf("HEAD did not move, yet the error says the commit landed: %v", err)
+	}
+	if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
+		t.Errorf("HEAD moved")
+	}
+	if got := gitOut(t, dir, "status", "--porcelain", "--", "k.go"); !strings.HasPrefix(got, "D ") {
+		t.Errorf("the staged deletion is gone: status %q", got)
 	}
 }

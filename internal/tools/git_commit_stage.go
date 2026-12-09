@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // git_commit_stage.go: a path-limited commit that names a file git has never
@@ -101,17 +102,24 @@ func stagedNewNote(staged []string) string {
 // the call where a peer's plain commit in the same checkout would sweep it in.
 // Nothing is lost by unstaging, since the retried commit stages them again.
 // The classification survives: toolerror.Classify finds the original error
-// beneath this wrapper.
-func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChildSpec, err error, staged []string) error {
+// beneath this wrapper. headBefore is HEAD as the commit started ("" unborn).
+//
+// It runs after a kill or a timeout as often as after a refusal, so it does
+// not inherit the call's cancellation: two short index-only git commands,
+// bounded on their own.
+func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChildSpec, err error, staged []string, headBefore string) error {
 	if err == nil || len(staged) == 0 {
 		return err
 	}
-	// The files were untracked, so HEAD holding one means the commit landed
-	// and git failed after it (a post-commit hook it was killed in): the index
-	// matches the commit, and unstaging would record the files as deleted.
-	if landed := inHead(ctx, a.Repo, staged); len(landed) > 0 {
-		return fmt.Errorf("%w\n  The commit itself landed (HEAD holds %s) before git failed, so the index was left as it is; check `git log -1` before retrying",
-			err, strings.Join(landed, ", "))
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stagedNewCleanupTimeout)
+	defer cancel()
+	// HEAD moved: the commit landed and git failed after it (a post-commit hook
+	// it was killed in). The index matches the commit, and unstaging would
+	// record the files as deleted. A path HEAD already held proves nothing: a
+	// file the caller had `git rm --cached` is on disk, untracked, and in HEAD.
+	if after := headRevision(ctx, a.Repo); after != "" && after != headBefore {
+		return fmt.Errorf("%w\n  The commit itself landed (HEAD moved to %.12s) before git failed, so the index was left as it is; check `git log -1` before retrying",
+			err, after)
 	}
 	// --cached: the index only; the working-tree files stay. The files were
 	// untracked before stageNewForCommit, so removing them from the index is
@@ -128,23 +136,21 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 		err, strings.Join(staged, ", "))
 }
 
-// inHead is the subset of paths (relative to the repository root) that HEAD
-// holds. nil when there is no HEAD yet or git cannot tell.
-func inHead(ctx context.Context, repo string, paths []string) []string {
+// stagedNewCleanupTimeout bounds stagedNewFailure's own git commands.
+const stagedNewCleanupTimeout = 15 * time.Second
+
+// headRevision is the commit HEAD names, or "" when there is none yet (an
+// unborn branch) or git cannot tell.
+func headRevision(ctx context.Context, repo string) string {
 	repoRoot, err := findGitRoot(repo)
 	if err != nil {
-		return nil
+		return ""
 	}
-	args := gitReadArgv(append([]string{"--literal-pathspecs", "ls-tree", "-z", "--name-only", "HEAD", "--"}, paths...))
-	cmd := gitCommand(ctx, args...)
+	cmd := gitCommand(ctx, gitReadArgv([]string{"rev-parse", "-q", "--verify", "HEAD^{commit}"})...)
 	cmd.Dir = repoRoot
-	out, lsErr := cmd.Output()
-	if lsErr != nil || len(out) == 0 {
-		return nil
+	out, rerr := cmd.Output()
+	if rerr != nil {
+		return ""
 	}
-	var held []string
-	for p := range bytes.SplitSeq(bytes.TrimRight(out, "\x00"), []byte{0}) {
-		held = append(held, string(p))
-	}
-	return held
+	return strings.TrimSpace(string(out))
 }
