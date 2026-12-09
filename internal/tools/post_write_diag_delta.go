@@ -97,6 +97,10 @@ type diagDelta struct {
 	PreExisting        int         `json:"pre_existing"`
 	OmittedNewErrors   int         `json:"omitted_new_errors,omitempty"`
 	OmittedResolved    int         `json:"omitted_resolved,omitempty"`
+	// OwedErrors are errors the agent's earlier, unconfirmed writes to this
+	// file left behind (PLAN-590). They are counted in PreExisting, never in
+	// NewErrors, so they never roll this write back.
+	OwedErrors []diagEntry `json:"owed_errors,omitempty"`
 }
 
 // unconfirmedDelta is the delta for every path that could not confirm

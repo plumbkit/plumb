@@ -412,9 +412,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// same-root language switch changes no file, so every read, write and undo
 		// record is still valid and stays (PLAN-428).
 		if root != prev {
-			s.readTracker.Reset()
-			s.writeTracker.Reset()
-			s.undoStore.Reset()
+			tools.ResetForWorkspaceMove(s.readTracker, s.writeTracker, s.undoStore, s.owedDiag)
 		}
 		s.clearHintSeen()
 

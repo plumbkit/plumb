@@ -118,9 +118,11 @@ func (d WriteDeps) pullDifferentialResult(ctx context.Context, uri, before, cont
 		text = "\n✓ fresh diagnostics pass — this edit introduced no new errors or warnings"
 	}
 	preExisting := standingPreExistingErrors(pre, pulled, lo, hi, touched)
-	text += formatStandingPreExistingNote(preExisting)
+	owed := owedErrors(baseline, pulled, lo, hi, touched)
+	text += standingNote(baseline, owed, preExisting)
 
 	delta := buildDelta(uri, errs, pre, pulled, breaks, crossScope, preExisting)
+	delta.OwedErrors, _ = newDiagEntries(uri, owed)
 	if slices.Contains(unresolved, uri) {
 		// The edited file's own report came back unresolved: what the cache holds
 		// for it was NOT validated by this pull, so the delta above describes an

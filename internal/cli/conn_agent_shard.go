@@ -86,6 +86,7 @@ type agentShard struct {
 	readTracker  *tools.ReadTracker
 	writeTracker *tools.WriteTracker
 	undoStore    *tools.UndoStore
+	owedDiag     *tools.DiagLedger
 	writeLimiter *tools.RateLimiter
 }
 
@@ -142,6 +143,7 @@ func (s *connSession) shardOf(id string) *agentShard {
 		readTracker:  tools.NewReadTracker(),
 		writeTracker: tools.NewWriteTracker(),
 		undoStore:    tools.NewUndoStore(),
+		owedDiag:     tools.NewDiagLedger(),
 		writeLimiter: tools.NewRateLimiter(s.store.Current().Edits.RateLimitPerMinute, time.Minute),
 		pinOrigin:    v.pinOrigin,
 		prov:         pinProvenanceOf(&v),
@@ -485,9 +487,7 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// The connection path keeps them under the same rule.
 	if root != prev {
 		movedFrom = prev
-		sh.readTracker.Reset()
-		sh.writeTracker.Reset()
-		sh.undoStore.Reset()
+		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 	}
 	s.rehydrateReadsForAgent(sh, root)
 	s.persistPinForAgent(sh, root, language, origin)

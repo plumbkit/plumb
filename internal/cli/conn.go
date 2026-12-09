@@ -375,6 +375,7 @@ type connSession struct {
 	readTracker  *tools.ReadTracker
 	writeTracker *tools.WriteTracker
 	undoStore    *tools.UndoStore
+	owedDiag     *tools.DiagLedger
 	ttl          time.Duration
 
 	topologyPool *topologyPool
@@ -495,6 +496,7 @@ func newConnSession(parent context.Context, pool *workspacePool, topoPool *topol
 		readTracker:  tools.NewReadTracker(),
 		writeTracker: tools.NewWriteTracker(),
 		undoStore:    tools.NewUndoStore(),
+		owedDiag:     tools.NewDiagLedger(),
 		writeLimiter: tools.NewRateLimiter(cfg.Edits.RateLimitPerMinute, time.Minute),
 		logger:       slog.Default().With("session_id", sessID),
 		initSettled:  make(chan struct{}),
@@ -589,11 +591,4 @@ func (s *connSession) log() *slog.Logger {
 // workspace returns the resolved workspace root for the session.
 func (s *connSession) workspace() string {
 	return s.view().acquiredRoot
-}
-
-// setClientRequest stores the latest MCP RequestFn for subsequent rootsFn calls.
-func (s *connSession) setClientRequest(req mcp.RequestFn) {
-	s.requestMu.Lock()
-	s.clientRequest = req
-	s.requestMu.Unlock()
 }

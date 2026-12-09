@@ -132,6 +132,22 @@
   same way whenever one file held more hits than the limit. The scan workers now
   draw from one pool of `max_results` match lines and stop at the first match
   the pool cannot cover, so a capped search renders exactly that many.
+- **An error a write introduced is no longer hidden when its check came back
+  late.** When a write's post-write diagnostics wait expired, the language
+  server's report could land before the agent's next write to the same file.
+  That write then counted the error as pre-existing and said only "(1
+  pre-existing issue in this file not shown)", in a block labelled
+  authoritative, so the agent was never told its earlier edit broke
+  something. Plumb now keeps, per agent and file, the state before the first
+  write it could not confirm. The next confirmed pass names the errors those
+  writes left behind ("1 error from your previous write to this file, whose
+  diagnostics were still pending, is still present: L2: …"), and the
+  structured delta lists them as `owed_errors`. They are never this write's
+  `new_errors`, so `fail_on_new_errors` does not roll a write back for an
+  earlier write's error that was already reported before the write began. An
+  error is named this way only while the file is as the agent's last
+  unconfirmed write left it: if anything else changed the file in between,
+  plumb cannot tell whose error it is and counts it as pre-existing instead.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

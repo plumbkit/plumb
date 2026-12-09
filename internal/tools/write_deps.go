@@ -190,6 +190,13 @@ type WriteDeps struct {
 	// HistoryEnabledFn reports whether write-diff history is enabled for this
 	// session/call. nil means enabled when HistoryFn is non-nil.
 	HistoryEnabledFn func() bool
+	// Owed is the per-session ledger of writes whose post-write diagnostics
+	// were never confirmed (PLAN-590), so a later confirmed pass on the same
+	// file names the errors they left behind. nil disables it.
+	Owed *DiagLedger
+	// OwedFor, when set, resolves the ledger for the logical agent in the call
+	// ctx (PLAN-286). Takes precedence over Owed when it returns non-nil.
+	OwedFor func(ctx context.Context) *DiagLedger
 }
 
 // limiter resolves the rate limiter for this call: the per-logical-agent limiter
@@ -286,6 +293,9 @@ func (d WriteDeps) capturePreWriteBaseline(ctx context.Context, uri string) *dia
 	}
 	b.editedURI = uri
 	b.editedPre = d.Diag.Diagnostics(uri)
+	if verified, writes, ok := d.owedLedger(ctx).pending(uri, stampOf(uri)); ok {
+		b.verifiedPre, b.owedWrites = verified, writes
+	}
 	return b
 }
 

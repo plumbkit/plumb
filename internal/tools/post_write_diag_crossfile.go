@@ -70,6 +70,13 @@ type diagBaseline struct {
 	messages  map[string]map[string]bool // error messages per URI (to pick a representative NEW one)
 	editedURI string                     // the file being written
 	editedPre []protocol.Diagnostic      // its diagnostics just before the write
+
+	// verifiedPre and owedWrites are set when earlier writes by this agent to
+	// the file were never confirmed (PLAN-590, post_write_diag_ledger.go):
+	// the file's diagnostics before the first of them, and how many there were.
+	// editedPre stays the live snapshot, so this write's own delta is unchanged.
+	verifiedPre []protocol.Diagnostic
+	owedWrites  int
 }
 
 // newDiagBaseline snapshots the current workspace error state. Returns nil (a

@@ -171,6 +171,13 @@ func (s *connSession) attachSynthetic(_ context.Context, root string, origin ses
 	})
 }
 
+// setClientRequest stores the latest MCP RequestFn for subsequent rootsFn calls.
+func (s *connSession) setClientRequest(req mcp.RequestFn) {
+	s.requestMu.Lock()
+	s.clientRequest = req
+	s.requestMu.Unlock()
+}
+
 // rootFromClient calls roots/list on the MCP client and resolves the first
 // root URI to a workspace path via pool.Detect. When the client reports no
 // usable root (no request channel, no roots, or an unusable URI) it falls back

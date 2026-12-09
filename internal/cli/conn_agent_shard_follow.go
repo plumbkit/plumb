@@ -8,6 +8,8 @@ package cli
 // report of it (connScopeCallerRoot) share followsConnectionLocked from one
 // place.
 
+import "github.com/plumbkit/plumb/internal/tools"
+
 // followConnectionShards re-seeds every shard that never chose a workspace of
 // its own (!selfPinned) from the connection's NEW pin, after the connection
 // itself moved away from prevRoot. A shard is seeded from the connection pin at
@@ -67,9 +69,7 @@ func (s *connSession) followConnectionShards(prevRoot string) (followed []string
 			s.clearDeclarationRefused(sh.id)
 		}
 		sh.policy = s.buildAgentPolicy(sh.root, sh.language, sh.prov)
-		sh.readTracker.Reset()
-		sh.writeTracker.Reset()
-		sh.undoStore.Reset()
+		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 		// Copy what the call below needs while the lock is still held.
 		// shardsMu does not exclude repinAgent — that takes sh.mu alone — so
 		// reading sh.root after the unlock would race a concurrent per-agent
