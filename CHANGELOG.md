@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **The tools/list size budget is now one per profile.** The CI guard on the
+  full catalogue measured all 62 tools, including the four that only the `all`
+  profile lists, so the `full` profile that clients load by default was
+  charged about 3.4 KB it never sends and had 16 bytes left for the next tool.
+  `full` (58 tools, 78,530 bytes today) keeps the 82,000-byte cap and `all`
+  (81,984 bytes) gets its own at 86,000. Both remain ratchets, not settings.
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across

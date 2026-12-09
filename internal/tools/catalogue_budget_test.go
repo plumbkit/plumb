@@ -21,16 +21,30 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 )
 
-// maxCatalogueBytes is the full 60-tool catalogue budget, measured as the
-// tools/list result the LARGEST client receives (wireCatalogueBytes): with
-// the identity argument declared on every schema, as a client that strips
-// undeclared arguments gets it, and the alwaysLoad _meta on pinned tools.
-// Measured, not guessed: 77,839 bytes after the PLAN-413 compaction (from
-// about 118 KB, against the card's 108,332-byte core baseline), plus about 5%
-// headroom. It is a ratchet. When a change goes over it, trim descriptions or
-// parameter prose first; raise it only with a reviewed reason, and lower it
-// whenever a trim leaves more than the headroom unused.
-const maxCatalogueBytes = 82000
+// The catalogue budgets, measured as the tools/list result the LARGEST client
+// receives (wireCatalogueBytes): with the identity argument declared on every
+// schema, as a client that strips undeclared arguments gets it, and the
+// alwaysLoad _meta on pinned tools.
+//
+// There is one per profile wider than lean, because they guard different
+// payloads (PLAN-598). maxFullCatalogueBytes bounds what a client loads under
+// "full", the profile every client without verified deferred discovery gets:
+// every tool but DefaultHiddenTools. maxAllCatalogueBytes bounds the opt-in
+// "all", which lists the hidden tools too. A single budget over all of them
+// charged the full profile for about 3.4 KB that no default client receives,
+// and by 2026-12-09 left 16 bytes for the next listed tool.
+//
+// Measured, not guessed. The PLAN-413 compaction brought 60 tools to 77,839
+// bytes (from about 118 KB) under one 82,000-byte cap. On 2026-12-09 the
+// full profile measured 78,530 bytes (58 tools) and all 81,984 (62 tools);
+// each cap is about 4-5% over its measurement. Both are ratchets. When a
+// change goes over one, trim descriptions or parameter prose first; raise it
+// only with a reviewed reason, and lower it whenever a trim leaves more than
+// the headroom unused.
+const (
+	maxFullCatalogueBytes = 82000
+	maxAllCatalogueBytes  = 86000
+)
 
 // wireCatalogueBytes serves tools/list for set on a real mcp.Server
 // configured as the largest client sees it, and returns the byte size of the
@@ -67,15 +81,42 @@ func wireCatalogueBytes(t *testing.T, set []describable) int {
 	return len(resp.Result)
 }
 
-// TestCatalogueBudget guards maxCatalogueBytes.
+// fullProfileToolSet is what tools/list carries under the "full" profile:
+// every registered tool but DefaultHiddenTools.
+func fullProfileToolSet() []describable {
+	var out []describable
+	for _, tl := range append(leanToolSet(), nonLeanToolSet()...) {
+		if !IsDefaultHidden(tl.Name()) {
+			out = append(out, tl)
+		}
+	}
+	return out
+}
+
+// TestCatalogueBudget guards maxFullCatalogueBytes and maxAllCatalogueBytes.
 func TestCatalogueBudget(t *testing.T) {
-	set := append(leanToolSet(), nonLeanToolSet()...)
-	wire := wireCatalogueBytes(t, set)
-	t.Logf("full tools/list result, worst-case client: %d bytes (%d tools); core name+description+schema: %d bytes",
-		wire, len(set), payloadBytes(t, set))
-	if wire > maxCatalogueBytes {
-		t.Errorf("full tools/list result is %d bytes, over the %d-byte budget — run `make tool-sizes` and trim the largest descriptions or parameter prose",
-			wire, maxCatalogueBytes)
+	all := append(leanToolSet(), nonLeanToolSet()...)
+	full := fullProfileToolSet()
+	// Every hidden tool must be registered, or the full set silently keeps it
+	// and the two budgets measure the same payload.
+	if got, want := len(all)-len(full), len(DefaultHiddenTools); got != want {
+		t.Fatalf("the full profile drops %d tools, want the %d DefaultHiddenTools", got, want)
+	}
+	for _, c := range []struct {
+		profile string
+		set     []describable
+		max     int
+	}{
+		{"full", full, maxFullCatalogueBytes},
+		{"all", all, maxAllCatalogueBytes},
+	} {
+		wire := wireCatalogueBytes(t, c.set)
+		t.Logf("%s tools/list result, worst-case client: %d bytes (%d tools); core name+description+schema: %d bytes",
+			c.profile, wire, len(c.set), payloadBytes(t, c.set))
+		if wire > c.max {
+			t.Errorf("%s-profile tools/list result is %d bytes, over the %d-byte budget — run `make tool-sizes` and trim the largest descriptions or parameter prose",
+				c.profile, wire, c.max)
+		}
 	}
 }
 
