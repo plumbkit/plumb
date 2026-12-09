@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -218,6 +220,17 @@ func TestGit_FailedCommitUnstagesWhatItStagedAndSaysSo(t *testing.T) {
 			}
 			return map[string]any{"files": []string{"new_file.go"}}
 		}, "hook says no"},
+		{"autofix hook", func(t *testing.T, dir string) map[string]any {
+			t.Helper()
+			// A formatter hook rewrites the staged file, then fails: index, file
+			// and HEAD then all differ, which plain `rm --cached` refuses.
+			hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+			writeFile(t, hook, "#!/bin/sh\necho '// formatted' >> new_file.go\necho 'reformatted' >&2\nexit 1\n")
+			if err := os.Chmod(hook, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return map[string]any{"files": []string{"new_file.go"}}
+		}, "reformatted"},
 		{"ref guard", func(*testing.T, string) map[string]any {
 			return map[string]any{"files": []string{"new_file.go"}, "expected_head": "no-such-revision"}
 		}, "no-such-revision"},
@@ -253,7 +266,7 @@ func TestGit_FailedCommitUnstagesWhatItStagedAndSaysSo(t *testing.T) {
 			if _, statErr := os.Stat(filepath.Join(dir, "new_file.go")); statErr != nil {
 				t.Errorf("unstaging must keep the working-tree file: %v", statErr)
 			}
-			if tc.name == "hook" && !strings.Contains(err.Error(), "unstaged again") {
+			if strings.HasSuffix(tc.name, "hook") && !strings.Contains(err.Error(), "unstaged again") {
 				t.Errorf("the error must say the staged file was unstaged: %v", err)
 			}
 		})
@@ -301,5 +314,52 @@ func TestGit_CommitStopsWhenStagingTheNewFileFails(t *testing.T) {
 	}
 	if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
 		t.Errorf("a failed staging must not move HEAD")
+	}
+}
+
+// A directory holding its own .git is listed by ls-files as `embedded/`; staging
+// it would commit a gitlink, and a directory is never staged.
+func TestGit_CommitDoesNotStageAnEmbeddedRepository(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	inner := filepath.Join(dir, "embedded")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOut(t, inner, "init", "-q")
+	writeFile(t, filepath.Join(inner, "f.txt"), "1\n")
+	gitOut(t, inner, "add", "f.txt")
+	gitOut(t, inner, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "inner")
+	before := gitOut(t, dir, "rev-parse", "HEAD")
+	out, err := callGit(t, commitTool(), map[string]any{
+		"subcommand": "commit", "message": "gitlink", "files": []string{"embedded"}, "repo": dir,
+	})
+	if strings.Contains(out, "staged 1 new file") {
+		t.Errorf("an embedded repository was staged: %s", out)
+	}
+	if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
+		t.Errorf("HEAD moved: the embedded repository was committed (err %v)", err)
+	}
+	if got := gitOut(t, dir, "diff", "--cached", "--name-only"); got != "" {
+		t.Errorf("index holds %q", got)
+	}
+}
+
+// When git fails after the commit landed (killed in a slow post-commit hook),
+// HEAD holds the new files: unstaging them would record them as deleted, so
+// the index is left alone and the error says the commit landed.
+func TestGit_StagedNewFailureLeavesALandedCommitAlone(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	gitOut(t, dir, "add", "new_file.go")
+	gitOut(t, dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "landed")
+	g := commitTool()
+	err := g.stagedNewFailure(context.Background(), gitToolArgs{Repo: dir}, gitChildSpec{}, errors.New("signal: killed"), []string{"new_file.go"})
+	if err == nil || !strings.Contains(err.Error(), "The commit itself landed (HEAD holds new_file.go)") {
+		t.Fatalf("want the landed note, got %v", err)
+	}
+	if got := gitOut(t, dir, "status", "--porcelain"); got != "" {
+		t.Errorf("the index must be left as the commit made it, status %q", got)
 	}
 }

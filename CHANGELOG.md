@@ -315,11 +315,16 @@
   first (164 calls hit that refusal since June): two calls to commit one new file. The
   commit now stages exactly the named, untracked, not-ignored files itself and
   the result says so (`staged 1 new file before committing: new_file.go`). It
-  never stages a directory, a pattern, an ignored file or anything unnamed; a
-  call naming a path that does not exist is still refused with nothing staged;
-  and when the commit then fails for any reason (a hook, a refused ref guard,
-  an unstageable sibling path) the files it staged are unstaged again and the
-  error says so, so no half-staged index is left for a peer's commit to sweep.
+  never stages a directory (nor a nested repository, which would commit as a
+  gitlink), a pattern, an ignored file or anything unnamed; a call naming a path
+  that does not exist is still refused with nothing staged; and when the commit
+  then fails within the call (a hook, one that reformats the file included, a
+  refused ref guard, an unstageable sibling path) the files it staged are
+  unstaged again and the error says so, so no half-staged index is left for a
+  peer's commit to sweep. If git fails after the commit itself landed, the
+  index is left as the commit made it and the error says the commit landed. A
+  commit still running when the call returns (a hook slower than
+  `[git] detach_after`) is not unstaged if it later fails.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

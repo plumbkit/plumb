@@ -61,6 +61,11 @@ func (t *Git) stageNewForCommit(ctx context.Context, a gitToolArgs, child gitChi
 	}
 	var toStage []string
 	for rel := range bytes.SplitSeq(bytes.TrimRight(out, "\x00"), []byte{0}) {
+		// A trailing slash is a directory holding its own .git: staging it would
+		// commit a gitlink, and a directory is never staged.
+		if bytes.HasSuffix(rel, []byte("/")) {
+			continue
+		}
 		if named[filepath.Join(root, string(rel))] {
 			toStage = append(toStage, string(rel))
 		}
@@ -101,10 +106,19 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	if err == nil || len(staged) == 0 {
 		return err
 	}
+	// The files were untracked, so HEAD holding one means the commit landed
+	// and git failed after it (a post-commit hook it was killed in): the index
+	// matches the commit, and unstaging would record the files as deleted.
+	if landed := inHead(ctx, a.Repo, staged); len(landed) > 0 {
+		return fmt.Errorf("%w\n  The commit itself landed (HEAD holds %s) before git failed, so the index was left as it is; check `git log -1` before retrying",
+			err, strings.Join(landed, ", "))
+	}
 	// --cached: the index only; the working-tree files stay. The files were
 	// untracked before stageNewForCommit, so removing them from the index is
-	// the exact inverse of its add.
-	argv := append([]string{"--literal-pathspecs", "rm", "--cached", "--quiet", "--"}, staged...)
+	// the exact inverse of its add. -f: a hook that rewrote a file after it was
+	// staged leaves index, file and HEAD all different, which plain rm refuses;
+	// nothing is lost, since the working-tree file is kept.
+	argv := append([]string{"--literal-pathspecs", "rm", "--cached", "-f", "--quiet", "--"}, staged...)
 	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, child, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
 		return fmt.Errorf("%w\n  The commit did not complete, and the new file(s) %s it staged could not be unstaged (%v); "+
 			"unstage them with `git restore --staged` or retry the commit once the cause above is fixed",
@@ -112,4 +126,25 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	}
 	return fmt.Errorf("%w\n  The commit did not complete; the new file(s) %s it staged were unstaged again, so the index is as it was",
 		err, strings.Join(staged, ", "))
+}
+
+// inHead is the subset of paths (relative to the repository root) that HEAD
+// holds. nil when there is no HEAD yet or git cannot tell.
+func inHead(ctx context.Context, repo string, paths []string) []string {
+	repoRoot, err := findGitRoot(repo)
+	if err != nil {
+		return nil
+	}
+	args := gitReadArgv(append([]string{"--literal-pathspecs", "ls-tree", "-z", "--name-only", "HEAD", "--"}, paths...))
+	cmd := gitCommand(ctx, args...)
+	cmd.Dir = repoRoot
+	out, lsErr := cmd.Output()
+	if lsErr != nil || len(out) == 0 {
+		return nil
+	}
+	var held []string
+	for p := range bytes.SplitSeq(bytes.TrimRight(out, "\x00"), []byte{0}) {
+		held = append(held, string(p))
+	}
+	return held
 }
