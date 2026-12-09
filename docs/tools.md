@@ -505,7 +505,9 @@ route it to those files).
 
 ### `workspace_symbols`
 Search symbols by name across the **entire workspace** via the LSP index;
-stdlib/dependency hits are filtered out. Prefer over text search for name
+stdlib/dependency hits are filtered out. Matches whose own name equals the
+query are listed first; the list stops at 50 with a count of the fuzzy matches
+left out. Prefer over text search for name
 lookups. Pass `uri` to restrict the same search to a **single document** — a
 case-insensitive substring match over that file's symbol tree, children
 included. **Inputs:** `query` (string, required), `uri` (string, optional —

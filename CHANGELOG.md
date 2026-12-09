@@ -35,6 +35,11 @@
   compile gates. It now takes space-separated packages, validated as
   `run_task`'s `target` is: each word shell-safe, and no flag word once there
   are several.
+- **`workspace_symbols` lists at most 50 matches, exact names first.** Language
+  servers match fuzzily, so a precise query (`hibernateEntry`) came back as 516
+  matches and 65 KB, with the one wanted on the first line. Matches whose own
+  name equals the query now lead, the rest keep the server's order, and the
+  list stops at 50 with a count of what it left out.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was
