@@ -260,7 +260,7 @@ var defaults = Config{
 			// that exec's `bin/intellij-server` with the same arguments and prints
 			// a warning on every start. The real launcher lives at a
 			// version-pinned Caskroom path, so it cannot be a default; the pool
-			// launches it through internal/cli's resolveLSPCommand instead, and
+			// launches it through lsp.ResolveCommand instead, and
 			// falls back to `intellij-server` on PATH once the shim is removed.
 			//
 			// --stdio is not optional: the server defaults to a TCP socket on

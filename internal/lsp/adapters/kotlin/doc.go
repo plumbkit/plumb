@@ -87,7 +87,7 @@
 // (JetBrains: "will be removed in a future release") that exec's
 // `bin/intellij-server` with the same arguments and warns on stderr at every
 // start. It stays the configured default because it is the only PATH-portable
-// name, but internal/cli's resolveLSPCommand launches the `bin/intellij-server`
+// name, but lsp.ResolveCommand launches the `bin/intellij-server`
 // beside it, so the warning never appears; once the shim is gone, an
 // `intellij-server` on PATH is used instead. A command spelt as a path is run as
 // given.

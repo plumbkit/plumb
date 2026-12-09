@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/xcodebsp"
 )
@@ -235,7 +236,7 @@ func checkLSPBinary(lang string, lspCfg config.LSPConfig) checkResult {
 			detail: lspCfg.Command + " — disabled in config (enabled = false)",
 		}
 	}
-	path, lookErr := exec.LookPath(resolveLSPCommand(lspCfg.Command))
+	path, lookErr := exec.LookPath(lsp.ResolveCommand(lspCfg.Command))
 	if lookErr != nil {
 		// Not installed is not a problem: an absent server is simply dormant.
 		return checkResult{

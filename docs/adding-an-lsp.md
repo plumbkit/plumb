@@ -772,9 +772,12 @@ forced a shadowed method.
   command is a no-op where it is not needed, and the failure it prevents is one
   nobody debugs quickly.
   `kotlin-lsp` is a deprecated shim that `exec`s `bin/intellij-server` with the
-  same arguments and warns on stderr at every start. It is the default because it
-  is the only PATH-portable name; point `[lsp.kotlin] command` at
-  `.../kotlin-server-<version>/bin/intellij-server` to skip the shim.
+  same arguments and warns on stderr at every start. It stays the configured
+  default because it is the only PATH-portable name, but plumb resolves it at
+  every spawn to the `bin/intellij-server` beside the shim (or `intellij-server`
+  on PATH once the shim is gone), so the shim never runs. To run the shim itself
+  (say, a copy edited to export `JAVA_HOME`), set `[lsp.kotlin] command` to its
+  absolute path, which plumb launches as given.
 - **Status**: **validated (pull)** — kotlin-lsp 262.9593.0, 2026-08-11,
   macOS/arm64. `TestIntegration_DocumentSymbols` and
   `TestIntegration_PullDiagnostics` both run green against the real binary on a
