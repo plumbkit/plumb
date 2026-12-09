@@ -210,15 +210,9 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 
 	// Drop dependency-cache and stdlib hits so results stay focused on the
 	// user's own code.
+	worktreeHits := 0
 	if t.ws != nil {
-		ws := t.ws(ctx)
-		filtered := syms[:0]
-		for _, s := range syms {
-			if isInWorkspace(s.Location.URI, ws) {
-				filtered = append(filtered, s)
-			}
-		}
-		syms = filtered
+		syms, worktreeHits = keepWorkspaceSymbols(syms, t.ws(ctx))
 	}
 
 	recordXcodeProof(t.proof, hasSwiftWorkspaceSymbol(syms))
@@ -238,11 +232,34 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 		}
 		result = sb.String()
 	}
+	if worktreeHits > 0 {
+		result += fmt.Sprintf("\n(%d match(es) inside linked git worktrees under the workspace left out: "+
+			"they are second checkouts of this code; search from a worktree's own workspace to see its copy.)\n", worktreeHits)
+	}
 
 	if t.cache != nil {
 		t.cache.Set(key, result, t.ttl)
 	}
 	return result, nil
+}
+
+// keepWorkspaceSymbols keeps the symbols inside ws and outside every linked
+// worktree nested under it, and counts the ones dropped for being in such a
+// worktree (dependency-cache and out-of-workspace hits are dropped silently, as
+// before).
+func keepWorkspaceSymbols(syms []protocol.SymbolInformation, ws string) (kept []protocol.SymbolInformation, worktreeHits int) {
+	worktrees := newLinkedWorktreeFilter(ws)
+	kept = syms[:0]
+	for _, s := range syms {
+		switch {
+		case !isInWorkspace(s.Location.URI, ws):
+		case worktrees.contains(s.Location.URI):
+			worktreeHits++
+		default:
+			kept = append(kept, s)
+		}
+	}
+	return kept, worktreeHits
 }
 
 // inFile serves the uri-scoped mode: a single-document symbol search over the
