@@ -71,7 +71,7 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 		end = *a.EndLine
 	}
 
-	re, err := compileToolPattern("read_file", a.Pattern, a.UseRegex, a.CaseSensitive)
+	re, err := compileToolPattern("read_file", a.Pattern, useRegexOn(a.UseRegex), a.CaseSensitive)
 	if err != nil {
 		return "", err
 	}
@@ -80,10 +80,35 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 	if err != nil {
 		return "", err
 	}
+	if matchCount == 0 {
+		if m, c, s, tr, sn, ok := retryScanAsRegex(ctx, fpath, a, start, end, maxMatches); ok {
+			matches, matchCount, scanned, truncated, snap = m, c, s, tr, sn
+			// From here on the search is a regex one: no literal-mode hint.
+			regexOn := true
+			a.UseRegex = &regexOn
+			concurrentNote += "# plumb-note: " + regexFallbackLabel + "\n"
+		}
+	}
 	mtime, sha := snap.mtime, snap.sha
 	t.readTracker(ctx).Record(fpath, mtime, sha)
 
 	return t.formatSearchOutput(fpath, mtime, sha, snap.size, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
+}
+
+// retryScanAsRegex rescans fpath as a regex after a literal scan matched nothing
+// (see regexRetryMatcher for when that is warranted). ok is false, and the other
+// results are zero, when no retry applies, it failed, or it matched nothing too:
+// the caller then keeps the literal scan's answer.
+func retryScanAsRegex(ctx context.Context, fpath string, a readFileArgs, start, end, maxMatches int) (matches []matchLine, matchCount, scanned int, truncated bool, snap fileSnapshot, ok bool) {
+	retry := regexRetryMatcher(a.Pattern, a.UseRegex, a.CaseSensitive)
+	if retry == nil {
+		return nil, 0, 0, false, fileSnapshot{}, false
+	}
+	matches, matchCount, scanned, truncated, snap, err := scanFileMatches(ctx, fpath, retry, start, end, a.ContextLines, maxMatches)
+	if err != nil || matchCount == 0 {
+		return nil, 0, 0, false, fileSnapshot{}, false
+	}
+	return matches, matchCount, scanned, truncated, snap, true
 }
 
 // compileToolPattern builds the matcher for a tool's pattern mode: literal text
@@ -252,7 +277,7 @@ func (t *ReadFile) formatSearchOutput(fpath string, mtime time.Time, sha string,
 	if matchCount == 0 {
 		fmt.Fprintf(&sb, "# plumb-search: no matches for %q (scanned %d %s%s)\n\n", a.Pattern, scanned, textfmt.Plural(scanned, "line", "lines"), rangeNote)
 		fmt.Fprintf(&sb, "No matches for %q in %s%s.", a.Pattern, filepath.Base(fpath), rangeNote)
-		sb.WriteString(literalRegexHint(a.Pattern, a.UseRegex, false))
+		sb.WriteString(literalRegexHint(a.Pattern, useRegexOn(a.UseRegex), false))
 		return sb.String()
 	}
 
@@ -265,7 +290,7 @@ func (t *ReadFile) formatSearchOutput(fpath string, mtime time.Time, sha string,
 	if truncated {
 		fmt.Fprintf(&sb, "\n… (search output truncated at %d %s — narrow the pattern, or restrict the scan with start_line/end_line)", matchCount, textfmt.Plural(matchCount, "match", "matches"))
 	}
-	sb.WriteString(literalRegexHint(a.Pattern, a.UseRegex, true))
+	sb.WriteString(literalRegexHint(a.Pattern, useRegexOn(a.UseRegex), true))
 	return sb.String()
 }
 

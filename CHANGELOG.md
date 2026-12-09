@@ -161,6 +161,22 @@
   metadata, and says the build itself is unverified. The connection's "serve
   proxy differs" log line uses the same comparison, so it no longer fires on
   every connection of a matching build.
+- **A regex-looking pattern sent without `use_regex` no longer answers "No
+  matches".** `search_in_files` and `read_file`'s pattern mode searched `a|b`,
+  `^x` or `\(` as literal text, found nothing, and appended a note telling the
+  agent to repeat the call with `use_regex: true`; agents did, again and again.
+  When `use_regex` is omitted, a literal search finds nothing, and the pattern
+  carries unambiguous regex syntax (`|`, `.*`, a leading `^`, `\d`-style escapes
+  or an escaped metacharacter) and compiles as RE2, the search is now retried
+  once as a regex and the result leads with a one-line note saying so. Shapes
+  that are also ordinary code (`args[0]`, `foo(bar)`, `{2}`, a trailing `$`, a
+  `|` with space on both sides as in `flags | mask`) are
+  never retried, because the regex reading answers with different text
+  (`args0`). An explicit `use_regex: false` stays literal, so the three schemas
+  no longer declare it as a default a client might fill in. A pattern that matched
+  as text keeps its exact meaning, and an invalid regex, a retry that finds
+  nothing, or a regex that would match every line (`a|`) leaves today's answer
+  and hint alone.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

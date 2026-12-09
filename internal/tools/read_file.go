@@ -48,8 +48,7 @@ var readFileSchema = json.RawMessage(`{
     },
     "use_regex": {
       "type": "boolean",
-      "default": false,
-      "description": "Treat pattern as Go RE2 (default false)."
+      "description": "Treat pattern as Go RE2. Omitted: literal, retried as RE2 if that finds nothing; false: literal only."
     },
     "case_sensitive": {
       "type": "boolean",
@@ -235,7 +234,7 @@ type readFileArgs struct {
 	Offset        *int   `json:"offset"`
 	Limit         *int   `json:"limit"`
 	Pattern       string `json:"pattern"`
-	UseRegex      bool   `json:"use_regex"`
+	UseRegex      *bool  `json:"use_regex"` // nil = omitted; see useRegexOn
 	CaseSensitive *bool  `json:"case_sensitive"`
 	ContextLines  int    `json:"context_lines"`
 	MaxMatches    int    `json:"max_matches"`
