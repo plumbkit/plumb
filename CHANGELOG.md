@@ -177,6 +177,33 @@
   as text keeps its exact meaning, and an invalid regex, a retry that finds
   nothing, or a regex that would match every line (`a|`) leaves today's answer
   and hint alone.
+- **`edit_file` takes the single-edit shorthand.** `{file_path, old_string,
+  new_string}`, or a `start_line`/`end_line` range with `new_string`, and no
+  `edits` array, is meant to be wrapped into one edit; because anchor mode
+  declares its own top-level `new_string`, the wrap moved `old_string` and left
+  `new_string` behind, so all 41 such calls in 60 days failed with `missing
+  required parameter "edits[].new_string"` for a call that had supplied it. A genuinely
+  missing `edits[].new_string` now says that a top-level one does not satisfy it
+  and that it belongs in every `edits[]` item. An anchor edit with no
+  `new_string` was never an error: it deletes the span.
+- **Parameter names agents keep guessing now resolve.** `tool_feedback`
+  accepts `feedback` for `note` (15 calls refused in 60 days) and `tool_name` for
+  `tool` (it came with 11 of those), and folds a `category` label (8 calls) into
+  the note as a `[category] ` prefix instead of refusing it; `run_command`
+  accepts `command`, `command_name` and `command_id` for `name` (15, 2 and 2
+  calls); like every parameter alias these apply to any tool whose schema has a
+  `name` and not the spelling (`read_symbol`, the memory tools), and a `name`
+  the call already sends always wins. Each renamed parameter is noted as `interpreted "…" as "…"`, and a
+  fold as `folded "category" into "note" as a prefix`. `category` is folded only
+  when a `note` is present: with none to prefix it is still refused as an unknown
+  parameter, and when the prefix would push the note past its 500-byte limit the
+  note is kept as written and the label dropped, with a `dropped "category"`
+  notice. `tool` and `note` become alias targets, so a host that pre-validates
+  against the published schema no longer sees `tool_feedback.tool` as required;
+  the daemon still enforces it. The hooks after a call (the stats row behind
+  `plumb stats --context`, output enrichment) now see the arguments under the
+  names the tool ran with, so an aliased `tool_feedback` is listed there rather
+  than recorded with no tool and no note.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

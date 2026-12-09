@@ -125,3 +125,17 @@ func ensureField(fields []string, f string) []string {
 	}
 	return append(fields, f)
 }
+
+// markShadowed records which required keys of sh its parent level also declares
+// (edits[].new_string against anchor mode's top-level new_string), so a missing
+// one can say that the parent's does not count.
+func (sh *shape) markShadowed(parent *shape) {
+	for _, req := range sh.required {
+		if _, up := parent.props[req]; up {
+			if sh.shadowed == nil {
+				sh.shadowed = map[string]bool{}
+			}
+			sh.shadowed[req] = true
+		}
+	}
+}
