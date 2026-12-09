@@ -185,15 +185,17 @@
   there (a header's `FOUNDATION_EXPORT NSString *const Key;`); `NSURL.h` keeps
   one such block around 660 lines of its interface. And a bare macro line
   (`NS_SWIFT_SENDABLE`, `NS_ASSUME_NONNULL_BEGIN`, `OS_EXPORT`) in a run of
-  macro lines just above an `@` construct is blanked byte for byte before
+  macro, blank and comment lines just above an `@` construct is blanked byte
+  for byte before
   parsing: the grammar has no preprocessor and read it as the type of a
   declaration that swallowed the class. Recovery is not monotone, so a file
   the mask changed is parsed both ways and the walk that found more symbols is
-  kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285). Over 1,400
-  headers of 16 SDK frameworks the total rises from 39,441 to 41,290 (0.57.0:
-  40,089); against the unfixed 0.59 no file loses a symbol and 72 gain five or
-  more, and against 0.57.0, 172 files gain five or more and 51 lose as many,
-  where unfixed 0.59 had 107 and 65.
+  kept. `NSURL.h` goes from 13 symbols to 311 (0.56.0: 285) and
+  `CIFilterBuiltins.h` from 12 to 1,070 (0.57.0: 872). Over 1,400 headers of
+  16 SDK frameworks the total rises from 39,441 to 42,559 (0.57.0: 40,089);
+  against the unfixed 0.59 no file loses a symbol and 85 gain five or more,
+  and against 0.57.0, 180 files gain five or more and 42 lose as many, where
+  unfixed 0.59 had 107 and 65.
 
 ### Added
 

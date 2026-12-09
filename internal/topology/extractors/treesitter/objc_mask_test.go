@@ -21,7 +21,8 @@ func TestMaskBareMacroLines(t *testing.T) {
 			"                       \nAPI_AVAILABLE(macos(10.11))\n         \n@interface A\n",
 		},
 		{"CRLF line endings stay", "NS_SWIFT_SENDABLE\r\n@interface A\r\n", "                 \r\n@interface A\r\n"},
-		{"a comment ends the run", "NS_SWIFT_SENDABLE\n// doc\n@interface A\n", "NS_SWIFT_SENDABLE\n// doc\n@interface A\n"},
+		{"comment lines sit inside the run", "NS_ASSUME_NONNULL_BEGIN\n/*!\n * doc\n */\n// more\n@interface A\n", "                       \n/*!\n * doc\n */\n// more\n@interface A\n"},
+		{"other code ends the run", "NS_SWIFT_SENDABLE\nint x;\n@interface A\n", "NS_SWIFT_SENDABLE\nint x;\n@interface A\n"},
 		{"not followed by @", "NS_ASSUME_NONNULL_BEGIN\n#import <A.h>\n", "NS_ASSUME_NONNULL_BEGIN\n#import <A.h>\n"},
 		{"a lone word is not a macro", "FOO\n@interface A\n", "FOO\n@interface A\n"},
 		{"lower case is not a macro", "static_inline\n@interface A\n", "static_inline\n@interface A\n"},
@@ -85,30 +86,18 @@ func TestObjc_BareMacroLineBeforeAnInterface(t *testing.T) {
 	}
 }
 
-// Recovery is not monotone: in this header (the shape of a StoreKit one)
-// masking costs symbols, and the unmasked walk must win.
+// Recovery is not monotone: in this header (the shape of a Core Data one)
+// masking costs a symbol, and the unmasked walk must win.
 func TestObjc_KeepsTheParseThatRecoveredMore(t *testing.T) {
-	src := []byte(`#import <Foundation/Foundation.h>
-#import <Acme/AcmeDefines.h>
-
-@class Widget;
-@class Gadget;
-@protocol WidgetQueueDelegate;
-@protocol WidgetObserver;
+	src := []byte(`#import <Foundation/NSArray.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-// The queue of widgets
-ACME_EXTERN_CLASS
-API_DEPRECATED("No longer supported.", ios(3.0, 18.0), tvos(9.0, 18.0), macos(10.7, 15.0), watchos(6.2, 11.0), visionos(1.0, 2.0))
-NS_SWIFT_SENDABLE
-@interface WidgetQueue : NSObject {
-}
+API_AVAILABLE(macos(10.13), ios(11.0)) NS_SWIFT_SENDABLE
+@interface HistoryToken : NSObject <NSCopying, NSSecureCoding>
 @end
-@protocol WidgetQueueDelegate <NSObject>
-@end
-@protocol WidgetObserver <NSObject>
-@end
+
+NS_ASSUME_NONNULL_END
 `)
 	e := NewObjC()
 	plain, _, _ := e.extract(context.Background(), "x.m", src)

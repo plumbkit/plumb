@@ -11,13 +11,14 @@ import "bytes"
 // 13). A function-like use in the run (`NS_CLASS_AVAILABLE(10_11, 9_0)`,
 // `API_AVAILABLE_BEGIN(macos(10.11))`) is kept: the grammar takes that form
 // before `@interface`, and blanking it cost more symbols over Apple's headers
-// than it saved. Blank lines may sit inside the run; any other line ends it
-// unmasked.
+// than it saved. Blank and comment lines may sit inside the run (a doc comment
+// between `NS_ASSUME_NONNULL_BEGIN` and the first `@protocol` is the common
+// shape); any other line ends it unmasked.
 //
 // Recovery is not monotone, so Extract parses both ways when the mask changed
 // anything and keeps the walk with more symbols: over 1,400 Apple headers the
-// mask alone recovered 72 files by 5 or more symbols but cost 4 a few, and
-// taking the better of the two cost none. Only files the mask touched pay for
+// mask alone recovered many files but cost a few, and taking the better of
+// the two cost none. Only files the mask touched pay for
 // the second parse.
 //
 // Masking keeps every offset, line and column, so the nodes still point into
@@ -39,8 +40,8 @@ func maskBareMacroLines(src []byte) []byte {
 		}
 		line := src[start:end]
 		switch t := bytes.TrimSpace(line); {
-		case len(t) == 0:
-			// a blank line neither starts nor ends a run
+		case len(t) == 0 || isCommentLine(t):
+			// a blank or comment line neither starts nor ends a run
 		case isMacroOnlyLine(t):
 			inRun = true
 			if bytes.IndexByte(t, '(') < 0 {
@@ -134,4 +135,10 @@ func skipArgs(t []byte, j int) (int, bool) {
 		}
 	}
 	return j, false
+}
+
+// isCommentLine: a line of a `//` or `/* … */` comment, judged by its start
+// (a block comment's inner lines start with `*` by convention).
+func isCommentLine(t []byte) bool {
+	return bytes.HasPrefix(t, []byte("//")) || bytes.HasPrefix(t, []byte("/*")) || t[0] == '*'
 }
