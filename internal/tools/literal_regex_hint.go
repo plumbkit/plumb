@@ -152,12 +152,15 @@ func useRegexOn(useRegex *bool) bool { return useRegex != nil && *useRegex }
 // `\(`. The weak tier (`[..]`, `(..)`, `{n}`, a trailing `$`) is deliberately
 // excluded: those are ordinary code fragments, and a retry that reads `args[0]`
 // as a character class answers with lines containing `args0`: a wrong answer
-// where today's "No matches" plus the hint is the honest one.
+// where today's "No matches" plus the hint is the honest one. So is a `|` with
+// space on both sides: `flags | mask` is a bitwise or or a shell pipe, and the
+// retry would answer with lines holding `flags ` or ` mask`, neither the text.
 func regexRetryMatcher(pattern string, useRegex, caseSensitive *bool) *regexp.Regexp {
 	if useRegex != nil {
 		return nil
 	}
-	if strongRegexSyntax(pattern) == "" && !escapedRegexMeta.MatchString(pattern) {
+	judged := spacedBar.ReplaceAllString(pattern, "$1 $2")
+	if strongRegexSyntax(judged) == "" && !escapedRegexMeta.MatchString(judged) {
 		return nil
 	}
 	re, err := compileToolPattern("", pattern, true, caseSensitive)
@@ -166,3 +169,6 @@ func regexRetryMatcher(pattern string, useRegex, caseSensitive *bool) *regexp.Re
 	}
 	return re
 }
+
+// spacedBar is a single `|` (not part of `||`) with whitespace on both sides.
+var spacedBar = regexp.MustCompile(`(\s)\|(\s)`)

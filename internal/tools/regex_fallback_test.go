@@ -336,6 +336,11 @@ func TestRegexRetryMatcher_Eligibility(t *testing.T) {
 		{"plain text", "abc", nil, false},
 		{"matches empty", "a|", nil, false},
 		{"invalid", "a|(b", nil, false},
+		// A bar with space on both sides is a bitwise or or a pipe, not alternation.
+		{"spaced bar", "flags | mask", nil, false},
+		{"several spaced bars", "a | b | c", nil, false},
+		{"spaced bar beside real syntax", `flags | Get\(`, nil, true},
+		{"half-spaced bar is alternation", "flags |mask", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := regexRetryMatcher(tc.pattern, tc.useRegex, nil) != nil; got != tc.want {

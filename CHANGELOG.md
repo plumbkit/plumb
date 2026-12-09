@@ -169,7 +169,8 @@
   carries unambiguous regex syntax (`|`, `.*`, a leading `^`, `\d`-style escapes
   or an escaped metacharacter) and compiles as RE2, the search is now retried
   once as a regex and the result leads with a one-line note saying so. Shapes
-  that are also ordinary code (`args[0]`, `foo(bar)`, `{2}`, a trailing `$`) are
+  that are also ordinary code (`args[0]`, `foo(bar)`, `{2}`, a trailing `$`, a
+  `|` with space on both sides as in `flags | mask`) are
   never retried, because the regex reading answers with different text
   (`args0`). An explicit `use_regex: false` stays literal, so the three schemas
   no longer declare it as a default a client might fill in. A pattern that matched
