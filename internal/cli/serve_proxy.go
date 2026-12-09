@@ -370,7 +370,7 @@ func (p *reconnectingProxy) captureHandshake(frame []byte) []byte {
 		// Version is this PROXY's, not the daemon's (see mcp.MetaProxyVersionKey).
 		// The consumer announcement is what entitles this proxy to be disclosed a resume
 		// credential, and it is only honest because writeClient strips the key.
-		frame = injectInitMeta(frame, withNamespace(withResumeConsumer(buildInitMeta(p.deps.allowDirs, p.deps.proxySessionID, p.deps.workspace, Version)), p.deps.namespaceToken))
+		frame = injectInitMeta(frame, withNamespace(withResumeConsumer(buildInitMeta(p.deps.allowDirs, p.deps.proxySessionID, p.deps.workspace, declaredProxyVersion(Version, Provenance()))), p.deps.namespaceToken))
 		p.hsMu.Lock()
 		p.initializeFrame = cloneBytes(frame)
 		p.initializeID = idKey(e.ID)

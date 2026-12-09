@@ -343,3 +343,34 @@ func TestShortRevision(t *testing.T) {
 		}
 	}
 }
+
+// TestDeclaredProxyVersion pins what a serve proxy declares at initialize: the
+// revision travels as semver build metadata so daemon_info can tell two builds
+// of one version apart (PLAN-609), and an unknown revision adds nothing rather
+// than a guess.
+func TestDeclaredProxyVersion(t *testing.T) {
+	t.Parallel()
+
+	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
+	clean := BuildProvenance{Revision: rev, RevisionKnown: true, DirtyKnown: true}
+	tests := []struct {
+		name, version string
+		p             BuildProvenance
+		want          string
+	}{
+		{"unstamped", "0.30.1", BuildProvenance{}, "0.30.1"},
+		{"revision", "0.30.1", clean, "0.30.1+71e086a6c4f1"},
+		{"dirty", "0.30.1", BuildProvenance{Revision: rev, RevisionKnown: true, Dirty: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1.dirty"},
+		// Unknown must never read as clean (review of #764): it gets its own flag.
+		{"dirtiness unknown", "0.30.1", BuildProvenance{Revision: rev, RevisionKnown: true}, "0.30.1+71e086a6c4f1.dirty-unknown"},
+		{"revision not trusted", "0.30.1", BuildProvenance{Revision: "none"}, "0.30.1"},
+		// An unstamped Go build's pseudo-version already carries +dirty; a second
+		// + would make the revision unreadable (review of #764).
+		{"version with build metadata", "v0.30.2-0.20261209-98402fd3854b+dirty", clean, "v0.30.2-0.20261209-98402fd3854b+71e086a6c4f1"},
+	}
+	for _, tc := range tests {
+		if got := declaredProxyVersion(tc.version, tc.p); got != tc.want {
+			t.Errorf("%s: declaredProxyVersion = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

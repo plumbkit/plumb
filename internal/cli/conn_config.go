@@ -405,8 +405,8 @@ func (s *connSession) checkAndReloadConfig() {
 // until now nothing but a reconnect note ever said so.
 func (s *connSession) onProxyVersion(version string) {
 	s.mutate(func(v *sessionView) { v.proxyVersion = version })
-	if version != Version {
-		s.log().Info("daemon: serve proxy version differs from this daemon",
+	if tools.ProxyBuildDiffers(version, Version, knownRevision()) {
+		s.log().Info("daemon: serve proxy build differs from this daemon",
 			"proxy", version, "daemon", Version)
 	}
 }

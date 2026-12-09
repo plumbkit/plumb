@@ -19,9 +19,14 @@ import (
 // the one that is NOT in question when someone is checking a proxy-side fix.
 
 func TestProxyVersionRow(t *testing.T) {
+	const revA = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
+	const revB = "c625a9920000aa00bb11cc22dd33ee44ff556677"
 	cases := []struct {
 		name          string
 		proxy, daemon string
+		daemonRev     string
+		daemonDirty   bool
+		dirtyUnknown  bool     // the daemon's build could not tell whether its tree was modified
 		want          []string // substrings that must all be present
 		absent        []string
 	}{
@@ -35,10 +40,10 @@ func TestProxyVersionRow(t *testing.T) {
 			absent: []string{"matches"},
 		},
 		{
-			name:   "matching proxy says so",
+			name:   "same version without revisions is a match on version only",
 			proxy:  "0.19.3",
 			daemon: "0.19.3",
-			want:   []string{"0.19.3", "matches this daemon"},
+			want:   []string{"0.19.3", "same version", "build unverified"},
 			absent: []string{"DIFFERS"},
 		},
 		{
@@ -49,12 +54,125 @@ func TestProxyVersionRow(t *testing.T) {
 			proxy:  "0.19.2",
 			daemon: "0.19.3",
 			want:   []string{"0.19.2", "DIFFERS", "plumb serve", "daemon restart does not"},
-			absent: []string{"matches this daemon"},
+			absent: []string{"matches", "same version"},
+		},
+		{
+			// PLAN-609 false positive: a build on the release tag stamps a v.
+			name:   "a v prefix on one side alone is not a difference",
+			proxy:  "v0.30.1",
+			daemon: "0.30.1",
+			want:   []string{"same version"},
+			absent: []string{"DIFFERS"},
+		},
+		{
+			// PLAN-609 false negative: two off-tag builds share "0.30.1".
+			name:      "same version, different revisions DIFFERS and names both",
+			proxy:     "0.30.1+c625a9920000",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"DIFFERS", "c625a9920000", "71e086a6c4f1", "daemon restart does not"},
+			absent:    []string{"matches"},
+		},
+		{
+			name:      "same revision matches the build, whatever the v",
+			proxy:     "v0.30.1+71e086a6c4f1",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"built from 71e086a6c4f1", "matches this daemon's build"},
+			absent:    []string{"DIFFERS"},
+		},
+		{
+			name:      "same revision from a modified proxy tree is not a clean match",
+			proxy:     "0.30.1+71e086a6c4f1.dirty",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"same commit", "modified tree"},
+			absent:    []string{"DIFFERS", "matches this daemon's build", ".dirty"},
+		},
+		{
+			name:        "same revision from a modified daemon tree is not a clean match",
+			proxy:       "0.30.1+71e086a6c4f1",
+			daemon:      "0.30.1",
+			daemonRev:   revA,
+			daemonDirty: true,
+			want:        []string{"same commit", "modified tree"},
+			absent:      []string{"matches this daemon's build"},
+		},
+		{
+			name:      "an unstamped daemon falls back to the version",
+			proxy:     "0.30.1+71e086a6c4f1",
+			daemon:    "0.30.2",
+			daemonRev: "",
+			want:      []string{"DIFFERS"},
+		},
+		{
+			name:      "a proxy revision prefix of the daemon's still differs on other commits",
+			proxy:     "0.30.1+" + revB[:12],
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"DIFFERS"},
+		},
+		// Review of #764: the rest are the parsing and comparison edge cases.
+		{
+			name:      "a daemon revision shorter than the proxy's still matches",
+			proxy:     "0.30.1+71e086a6c4f1",
+			daemon:    "0.30.1",
+			daemonRev: revA[:7],
+			want:      []string{"matches this daemon's build"},
+			absent:    []string{"DIFFERS"},
+		},
+		{
+			name:      "an upper-case daemon revision is the same revision",
+			proxy:     "0.30.1+71e086a6c4f1",
+			daemon:    "0.30.1",
+			daemonRev: strings.ToUpper(revA),
+			want:      []string{"matches this daemon's build"},
+		},
+		{
+			name:      "upper-case hex is the same revision",
+			proxy:     "0.30.1+71E086A6C4F1",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"matches this daemon's build"},
+		},
+		{
+			// An unstamped Go build's pseudo-version carries its own +dirty.
+			name:      "the revision is the metadata after the last +",
+			proxy:     "v0.30.2-0.20261209-71e086a6c4f1+dirty+71e086a6c4f1.dirty",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"built from 71e086a6c4f1", "same commit"},
+			absent:    []string{"DIFFERS", "dirty+"},
+		},
+		{
+			name:   "metadata that is not a revision is not compared as one",
+			proxy:  "0.30.1+dirty",
+			daemon: "v0.30.1",
+			want:   []string{"same version", "build unverified"},
+			absent: []string{"DIFFERS"},
+		},
+		{
+			name:      "a proxy that could not tell its tree's state is not a clean match",
+			proxy:     "0.30.1+71e086a6c4f1.dirty-unknown",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"same commit", "unknown"},
+			absent:    []string{"matches this daemon's build"},
+		},
+		{
+			name:         "a daemon that could not tell its tree's state is not a clean match",
+			proxy:        "0.30.1+71e086a6c4f1",
+			daemon:       "0.30.1",
+			daemonRev:    revA,
+			dirtyUnknown: true,
+			want:         []string{"same commit", "unknown"},
+			absent:       []string{"matches this daemon's build"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := proxyVersionRow(tc.proxy, tc.daemon)
+			daemon := sourceRevision{revision: tc.daemonRev, dirty: tc.daemonDirty, dirtyKnown: !tc.dirtyUnknown}
+			got := proxyVersionRow(tc.proxy, tc.daemon, daemon)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("row %q missing %q", got, want)
@@ -106,5 +224,41 @@ func TestDaemonInfo_ReportsProxyVersion(t *testing.T) {
 	}
 	if !strings.Contains(unwired, "proxy version:") || !strings.Contains(unwired, "unknown") {
 		t.Errorf("an unwired proxy version must still render an unknown row:\n%s", unwired)
+	}
+}
+
+// TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn drives Execute with both
+// revisions stamped: the row must use the daemon's own source revision, not
+// only the version string both builds share (PLAN-609).
+func TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn(t *testing.T) {
+	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
+	run := func(proxy string, dirty ...bool) string {
+		t.Helper()
+		isDirty, known := false, true
+		if len(dirty) == 2 {
+			isDirty, known = dirty[0], dirty[1]
+		}
+		out, err := NewDaemonInfo("sess-1", "swift-falcon", "0.30.1", time.Now()).
+			WithSourceRevision(rev, isDirty, known).
+			WithProxyVersion(func() string { return proxy }).
+			Execute(context.Background(), json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		return out
+	}
+	if out := run("0.30.1+c625a9920000"); !strings.Contains(out, "DIFFERS") {
+		t.Errorf("an older proxy build with the same version must read as differing:\n%s", out)
+	}
+	if out := run("v0.30.1+71e086a6c4f1"); !strings.Contains(out, "matches this daemon's build") {
+		t.Errorf("the same build must read as matching:\n%s", out)
+	}
+	// The daemon's own tree state reaches the row through Execute (review of
+	// #764: dropping it at the call site went unnoticed).
+	if out := run("0.30.1+71e086a6c4f1", true, true); !strings.Contains(out, "modified tree") {
+		t.Errorf("a daemon built from a modified tree must not read as a clean match:\n%s", out)
+	}
+	if out := run("0.30.1+71e086a6c4f1", false, false); !strings.Contains(out, "is unknown") {
+		t.Errorf("a daemon whose tree state is unknown must not read as a clean match:\n%s", out)
 	}
 }
