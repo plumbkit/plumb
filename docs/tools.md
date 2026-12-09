@@ -17,6 +17,14 @@ see [Getting Started](getting-started.md); for the bigger picture, see
 | Codex | Shell (`shell` tool) | Yes | Plumb adds an LSP-semantic layer and concurrency-safe writes |
 | Gemini CLI | Filesystem tools | Yes | Plumb adds an LSP-semantic layer and concurrency-safe writes |
 
+**Result size.** A client may cap one tool result: Claude Code's
+`MAX_MCP_OUTPUT_TOKENS` defaults to 25,000 tokens, and a larger result is saved
+to a file the agent can open only with its native tools. For a client with a
+measured cap, plumb cuts a result to fit on a line boundary (about 55 KB for
+Claude Code) and ends it with a `# plumb-note: response cut …` line naming how
+to get the rest: `start_line=N` for `read_file`, a narrower request otherwise.
+JSON results are never cut. Other clients get the tools' own caps (200 KiB).
+
 ## Conventions
 
 These apply across many tools:
