@@ -860,7 +860,8 @@ semantic edits* above) — addressed by `name_path`, no coordinates needed.
 `end_line`, default `start_line`; `-1` runs to the last line) replaces whole
 lines instead of matching `old_string`; `start_line: -1` appends, and
 `end_line: start_line - 1` inserts before `start_line` without replacing
-anything (from line 2 on; a gap wider than one line is still refused). `new_string`
+anything (from line 2 on, with a non-empty `new_string`; a gap wider than one
+line is still refused). `new_string`
 is treated as whole lines: when it is non-empty and has no trailing newline, the
 line ending of the replaced text is added, so the edit never joins the next
 line. A range running to the end of a file with no final newline (or an append
