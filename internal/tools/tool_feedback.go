@@ -75,14 +75,16 @@ func (t *ToolFeedback) Execute(_ context.Context, raw json.RawMessage) (string, 
 	return out, nil
 }
 
-// overGuide names the first text field longer than toolFeedbackMaxBytes, or "".
+// overGuide names every text field longer than toolFeedbackMaxBytes ("missing
+// and note"), or "".
 func (a toolFeedbackArgs) overGuide() string {
+	var long []string
 	for _, f := range [][2]string{{"missing", a.Missing}, {"noise", a.Noise}, {"note", a.Note}} {
 		if len(f[1]) > toolFeedbackMaxBytes {
-			return f[0]
+			long = append(long, f[0])
 		}
 	}
-	return ""
+	return strings.Join(long, " and ")
 }
 
 func (a toolFeedbackArgs) validate() error {

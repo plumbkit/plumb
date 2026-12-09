@@ -52,6 +52,30 @@ func TestToolFeedback_OverTheGuideIsKeptWithANudge(t *testing.T) {
 	if err != nil || strings.Contains(out, "guide") {
 		t.Errorf("a 500-byte note: %q, %v", out, err)
 	}
+	two := `{"tool":"git","missing":"` + strings.Repeat("a", 501) + `","note":"` + strings.Repeat("b", 501) + `"}`
+	if out, err = tool.Execute(context.Background(), json.RawMessage(two)); err != nil || !strings.Contains(out, "missing and note ran past") {
+		t.Errorf("two long fields: %q, %v", out, err)
+	}
+}
+
+// The hard limits, at their edges: a text field of exactly 1,000 bytes is
+// kept and one of 1,001 refused; the tool name keeps its own 500-byte bound.
+func TestToolFeedback_HardLimits(t *testing.T) {
+	tool := NewToolFeedback()
+	for _, tc := range []struct {
+		name, args string
+		refused    bool
+	}{
+		{"1,000-byte note kept", `{"tool":"git","note":"` + strings.Repeat("a", toolFeedbackHardMaxBytes) + `"}`, false},
+		{"1,001-byte note refused", `{"tool":"git","note":"` + strings.Repeat("a", toolFeedbackHardMaxBytes+1) + `"}`, true},
+		{"500-byte tool kept", `{"tool":"` + strings.Repeat("t", toolFeedbackMaxBytes) + `","note":"x"}`, false},
+		{"501-byte tool refused", `{"tool":"` + strings.Repeat("t", toolFeedbackMaxBytes+1) + `","note":"x"}`, true},
+	} {
+		_, err := tool.Execute(context.Background(), json.RawMessage(tc.args))
+		if refused := err != nil; refused != tc.refused {
+			t.Errorf("%s: refused = %v (%v), want %v", tc.name, refused, err, tc.refused)
+		}
+	}
 }
 
 // The pack's pointer to tool_feedback takes only room nothing else wanted: it is
