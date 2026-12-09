@@ -122,6 +122,13 @@ func TestProxyVersionRow(t *testing.T) {
 			absent:    []string{"DIFFERS"},
 		},
 		{
+			name:      "an upper-case daemon revision is the same revision",
+			proxy:     "0.30.1+71e086a6c4f1",
+			daemon:    "0.30.1",
+			daemonRev: strings.ToUpper(revA),
+			want:      []string{"matches this daemon's build"},
+		},
+		{
 			name:      "upper-case hex is the same revision",
 			proxy:     "0.30.1+71E086A6C4F1",
 			daemon:    "0.30.1",
