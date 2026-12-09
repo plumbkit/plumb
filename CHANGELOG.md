@@ -205,8 +205,9 @@
   over a stack of the classes and functions still open: a `def` under a class
   is its method, one under a function its local (`outer.visit`, as the clean
   file names it), and a definition the recovery cut out of its parent's body,
-  typed or loose, is named under the scope open above it along with
-  everything nested in it. A scope ends at a parsed statement or a loose
+  typed or loose, directly or inside an `if` or `for` that came loose with
+  it, is named under the scope open above it along with everything nested in
+  it. A scope ends at a parsed statement or a loose
   statement keyword (`if`, `else:`, `@`) at its column or left of it, never at
   the stray token, a statement holding it, or a comment; `async def` stands
   at its line's indentation. A class or function the recovery cannot name
@@ -214,8 +215,8 @@
   class above. A recovered definition carries its line and no byte span,
   since its body's extent is unknown. Over 292 standard-library files, each
   broken by a stray `(` line at a quarter, half and three quarters of the way
-  in, 97.2% of the clean file's symbols and containment edges are kept, with
-  953 the clean file does not have (unfixed 0.59: 77.2% and 3,911; 0.57.0:
+  in, 98.2% of the clean file's symbols and containment edges are kept, with
+  597 the clean file does not have (unfixed 0.59: 77.2% and 3,911; 0.57.0:
   84.0% and 5,056). On 60 files broken half-way, `getpass.py` keeps 34 of 40
   (unfixed 0.59: 14). On the 2,044 standard-library files under 200 KB without
   an injected error the output is unchanged except for `test/test_compile.py`,

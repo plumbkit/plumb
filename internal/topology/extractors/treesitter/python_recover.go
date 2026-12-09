@@ -60,29 +60,25 @@ func (w *pyWalk) recoverAt(c, next *tsg.Node) bool {
 		name = w.looseName(w.nextLeafOnLine(c))
 	}
 	if name == "" {
-		w.openScopes = append(w.openScopes, openScope{col: col, idx: -1, fn: true})
+		w.openScopes = append(w.openScopes, openScope{col: col, idx: -1})
 		return false
 	}
 	owner, qual, kind := int64(-1), name, kw
 	if k := len(w.openScopes); k > 0 {
 		top := w.openScopes[k-1]
-		switch {
-		case top.name == "":
+		if top.name == "" {
 			// Under a scope it could not name: placing it anywhere would be a guess.
-			w.openScopes = append(w.openScopes, openScope{col: col, idx: -1, fn: true})
+			w.openScopes = append(w.openScopes, openScope{col: col, idx: -1})
 			return false
-		case top.fn:
-			// A local of the function above, named as the walk names a nested
-			// function: qualified, with no owner.
-			qual = top.name + "." + name
-		default:
-			owner, qual = top.idx, top.name+"."+name
 		}
+		// A class's method, or (idx -1) a local of the function above, named
+		// as the walk names a nested function.
+		owner, qual = top.idx, top.name+"."+name
 	}
 	idx := w.addLoose(kind, name, qual, c, owner)
 	scope := openScope{col: col, idx: idx, name: qual}
 	if kw == "def" {
-		scope.idx, scope.fn = -1, true
+		scope.idx = -1 // a function owns nothing: what is under it is a local
 	}
 	w.openScopes = append(w.openScopes, scope)
 	return true
@@ -141,11 +137,12 @@ func lineIndent(src []byte, at int) uint32 {
 // a later ERROR than its header, and only indentation says where it ends.
 type openScope struct {
 	col uint32
+	// idx is the class a definition under it is owned by: -1 for a function,
+	// whose definitions are its locals, and for an unnamed scope.
 	idx int64
 	// name is the qualified name a definition under it extends; "" for a
 	// scope the recovery could not name, under which nothing is placed.
 	name string
-	fn   bool // a function: a definition indented under it is a local
 }
 
 // closeLoose ends every open scope indented at col or deeper: a definition
@@ -270,27 +267,18 @@ func (w *pyWalk) openClass(n *tsg.Node, idx int64) {
 // adoptOrphan is where a typed definition belongs: the class that
 // owns it (or -1) and the prefix its qualified name takes when the parse tree
 // gives it none (or ""). Normally that is enclosingClass and no prefix. But an
-// indented `def` whose parent is an ERROR or the module itself cannot stand
-// there in valid Python (there its parent is a block: a class body, or an
-// `if` at module level): error recovery cut it from the body it was in (one
-// stray `(` before an `else:` in a class does it). It belongs to the nearest
-// open scope indented less than it: a class's method, or a function's local
-// named under it as the clean parse names one.
-func (w *pyWalk) adoptOrphan(n *tsg.Node, enclosingClass int64, inFunc bool) (owner int64, prefix string) {
-	if enclosingClass >= 0 || inFunc || n.StartPoint().Column == 0 {
-		return enclosingClass, ""
-	}
-	if p := n.Parent(); p == nil || p.Type(w.lang) != "ERROR" && p.Type(w.lang) != "module" {
-		return enclosingClass, ""
-	}
+// indented definition the walk reaches outside any class or function body was
+// cut from the body it was in by error recovery (one stray `(` before an
+// `else:` in a class does it), directly or inside an `if` or `for` that came
+// loose with it. It belongs to the nearest scope still open and indented less
+// than it (the caller has just closed the others, so a definition at column 0 finds none): a class's method, or a
+// function's local named under it as the clean parse names one.
+func (w *pyWalk) adoptOrphan(enclosingClass int64, inFunc bool) (owner int64, prefix string) {
 	k := len(w.openScopes)
-	if k == 0 {
+	if enclosingClass >= 0 || inFunc || k == 0 {
 		return enclosingClass, ""
 	}
 	top := w.openScopes[k-1]
-	if top.fn {
-		return enclosingClass, top.name
-	}
 	return top.idx, top.name
 }
 
@@ -300,7 +288,7 @@ func (w *pyWalk) adoptOrphan(n *tsg.Node, enclosingClass int64, inFunc bool) (ow
 // whether addFunc emitted it (as the last node); an unnamed one leaves its
 // scope unnamed, and nothing is placed under it.
 func (w *pyWalk) openFunc(n *tsg.Node, named bool) {
-	scope := openScope{col: n.StartPoint().Column, idx: -1, fn: true}
+	scope := openScope{col: n.StartPoint().Column, idx: -1}
 	if named {
 		scope.name = w.nodes[len(w.nodes)-1].Qualified
 	}

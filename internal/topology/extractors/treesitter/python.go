@@ -93,14 +93,14 @@ func (w *pyWalk) walk(n *tsg.Node, enclosingClass int64, inFunc bool) {
 	switch n.Type(w.lang) {
 	case "class_definition":
 		w.closeLoose(n.StartPoint().Column)
-		_, prefix := w.adoptOrphan(n, enclosingClass, inFunc)
+		_, prefix := w.adoptOrphan(enclosingClass, inFunc)
 		idx := w.addClass(n, prefix)
 		w.openClass(n, idx)
 		w.walkChildren(n, idx, inFunc)
 	case "function_definition":
 		w.closeLoose(n.StartPoint().Column)
 		before := len(w.nodes)
-		owner, prefix := w.adoptOrphan(n, enclosingClass, inFunc)
+		owner, prefix := w.adoptOrphan(enclosingClass, inFunc)
 		w.addFunc(n, owner, prefix)
 		w.openFunc(n, len(w.nodes) > before)
 		// Definitions and bindings nested in a function are locals, not

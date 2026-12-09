@@ -289,6 +289,22 @@ func TestPython_RecoveryScopes(t *testing.T) {
 		want, never []string
 	}{
 		{
+			// Cut loose inside an `if` of a class body, a def is still the
+			// class's method, as the clean parse has it.
+			name:  "an orphan inside a loose if is adopted",
+			src:   "class C:\n    def m(self):\n        pass\n(\n    if X:\n        def f(self): pass\n    def n(self): pass\n",
+			want:  []string{"method f C.f", "method n C.n"},
+			never: []string{"function f f"},
+		},
+		{
+			// A def keyword the parser lexed mid-line (`y = 1; def g()`) is not
+			// a definition: only one that begins its line is recovered.
+			name:  "def mid-line is not recovered",
+			src:   "class A:\n    def m(self):\n        x = (\n    y = 1; def g(): pass\n    def n(self): pass\n",
+			want:  []string{"method n A.n"},
+			never: []string{"method g A.g", "function g g"},
+		},
+		{
 			// A definition cut out of its parent is named under the scope still
 			// open above it, and so is everything nested in it.
 			name: "orphans are qualified under the open scope",
