@@ -53,6 +53,9 @@ func FitResultBudget(tool, text, client string, maxTokens int) (string, bool) {
 		return text, false
 	}
 	const noteRoom = 512
+	if budget <= 2*noteRoom {
+		return text, false // a limit too small to cut usefully: let the client handle it
+	}
 	cut := text[:budget-noteRoom]
 	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
 		cut = cut[:i+1]
