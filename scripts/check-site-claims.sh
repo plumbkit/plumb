@@ -105,10 +105,38 @@ done
 # grouped", "All 62 tools", "Nineteen clients", "a lean list of 21", "9
 # adapters"), and a review that changed each one by hand found the guard still
 # printed OK: only the hero stats were checked. Each restatement is compared
-# with the source the hero or the code gives.
-for n in $(grep -oE '(All|Not all) [0-9]+|[0-9]+ tools, grouped' "$SITE" | grep -oE '[0-9]+'); do
-	[ "$n" = "$grid_sum" ] || bail "site copy restates the tool count as $n; the grid and docs say $grid_sum"
-done
+# with the source the hero or the code gives, and each pattern must match at
+# least once: a reworded claim ("a lean list: 22", "nine adapters") would
+# otherwise slip past a loop with nothing to loop over.
+words="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five"
+
+# restated WHAT WANT ERE — every number ERE finds in the page must be WANT.
+restated() {
+	got=$(grep -oE "$3" "$SITE" | grep -oE '[0-9]+') || got=""
+	if [ -z "$got" ]; then
+		bail "no restatement of $1 found (pattern '$3'): reworded? update this check with it"
+		return
+	fi
+	for n in $got; do
+		[ "$n" = "$2" ] || bail "site copy restates $1 as $n; the source says $2"
+	done
+}
+# restated_word WHAT WANT ERE — the same for a number spelled out as the first
+# word of each match ("eight skills").
+restated_word() {
+	got=$(grep -oiE "$3" "$SITE" | awk '{print tolower($1)}') || got=""
+	if [ -z "$got" ]; then
+		bail "no restatement of $1 found (pattern '$3'): reworded? update this check with it"
+		return
+	fi
+	for w in $got; do
+		n=$(echo "$words" | awk -v w="$w" '{for (i = 1; i <= NF; i++) if ($i == w) print i - 1}')
+		[ "$n" = "$2" ] || bail "site copy says '$w' for $1; the source says $2"
+	done
+}
+
+restated "the tool count" "$grid_sum" '(All|Not all) [0-9]+|[0-9]+ tools, grouped'
+restated "the languages count" "$actual_langs" '[0-9]+ languages &amp; formats'
 site_clients=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">AI clients.*/\1/p' "$SITE")
 chips=$(grep -o '<li class="chip">' "$SITE" | grep -c .) || chips=0
 if [ -z "$site_clients" ]; then
@@ -116,20 +144,23 @@ if [ -z "$site_clients" ]; then
 elif [ "$site_clients" != "$chips" ]; then
 	bail "AI clients stat $site_clients != $chips client chips"
 fi
-words="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five"
-heading=$(sed -n 's/.*<h3[^>]*>\([A-Za-z-]*\) clients, one command each.*/\1/p' "$SITE" | tr 'A-Z' 'a-z')
-want_word=$(echo "$words" | awk -v n="$chips" '{print $(n+1)}')
-if [ -n "$heading" ] && [ "$heading" != "$want_word" ]; then
-	bail "clients heading says '$heading'; the page lists $chips clients ('$want_word')"
-fi
+restated_word "the clients heading" "$chips" '[A-Za-z-]+ clients, one command each'
 lean=$(sed -n '/^var LeanTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tools/profile.go" | grep -c '": *true') || lean=""
-for n in $(grep -oE 'lean list of [0-9]+' "$SITE" | grep -oE '[0-9]+'); do
-	[ "$n" = "$lean" ] || bail "site copy says a lean list of $n; tools.LeanTools has $lean"
-done
+restated "the lean list" "$lean" 'lean list of [0-9]+'
+hidden=$(sed -n '/^var DefaultHiddenTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tools/profile.go" | grep -c '": *true') || hidden=""
+restated_word "the tools behind lsp_query" "$hidden" '[A-Za-z-]+ rarely used'
+skills=$(find "$ROOT/internal/cli/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | grep -c .) || skills=""
+restated_word "the skills count" "$skills" '[A-Za-z-]+ skills \(explore'
 adapters=$(find "$ROOT/internal/lsp/adapters" -mindepth 1 -maxdepth 1 -type d ! -name base | grep -c .) || adapters=""
-for n in $(grep -oE '[0-9]+ adapters' "$SITE" | grep -oE '[0-9]+'); do
-	[ "$n" = "$adapters" ] || bail "site copy says $n adapters; internal/lsp/adapters has $adapters"
-done
+restated "the adapter count" "$adapters" '[0-9]+ adapters'
+# "Go · Python first-class · seven more validated": the named ones plus the
+# rest must be every adapter.
+first=$(sed -n 's/.*engines__cov">\([^<]*\) first-class.*/\1/p' "$SITE" | head -1 | awk -F'·' '{print NF}')
+if [ -z "$first" ]; then
+	bail "no first-class adapter line found (looked for 'engines__cov\">… first-class')"
+else
+	restated_word "the other validated adapters" "$((adapters - first))" '[A-Za-z-]+ more validated'
+fi
 
 if [ "$fail" -ne 0 ]; then
 	echo "check-site-claims: site copy has drifted from the code — fix the claims above" >&2

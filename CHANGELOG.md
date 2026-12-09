@@ -78,7 +78,9 @@
   no-script fallback are covered throughout. Inter and JetBrains Mono are now
   served from the site itself, so a visit no longer contacts Google Fonts, and
   `scripts/check-site-claims.sh` also checks the counts the page restates in
-  prose (tools, clients, the lean list, adapters).
+  prose (tools, languages, clients, the lean list, the tools behind
+  `lsp_query`, skills, adapters), and fails when a restatement it checks is no
+  longer found rather than passing with nothing checked.
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across
