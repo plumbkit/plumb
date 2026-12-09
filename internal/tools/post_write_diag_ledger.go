@@ -181,10 +181,9 @@ func (d WriteDeps) settleLedger(ctx context.Context, uri string, baseline *diagB
 		l.confirm(uri)
 		return
 	}
-	// The wait saw no fresh publish, so a publish time now predates the write:
-	// with none (and nothing cached), the server had said nothing about the file.
-	baselined := len(baseline.editedPre) > 0 || everPublished(ctx, d.Diag, uri)
-	l.recordUnconfirmed(uri, baseline.editedPre, stampOf(uri), baselined)
+	// baseline.published was read before the write: with no publish then (and
+	// nothing cached), the server had said nothing about the file.
+	l.recordUnconfirmed(uri, baseline.editedPre, stampOf(uri), baseline.published)
 }
 
 // owedErrors returns the errors in post that earlier unconfirmed writes left

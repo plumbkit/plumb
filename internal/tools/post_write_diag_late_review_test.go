@@ -129,6 +129,12 @@ func TestLateDiagnostics_MessagesAreBounded(t *testing.T) {
 	if !strings.Contains(note, "xxxx") {
 		t.Errorf("the message was dropped: %q", note)
 	}
+
+	// A short first line is cut at the line, not at the byte bound.
+	short := lateHarness(t, []protocol.Diagnostic{errAt("missing return\nsee the spec", 1)})
+	if note := LateDiagnosticsNote(context.Background(), short.ledger, short.diag, nil); !strings.Contains(note, "missing return") || strings.Contains(note, "see the spec") {
+		t.Errorf("short multi-line message: %q", note)
+	}
 }
 
 // Files are named oldest write first, not in path order.
@@ -150,5 +156,23 @@ func TestLateDiagnostics_OldestWriteFirst(t *testing.T) {
 	note := LateDiagnosticsNote(context.Background(), l, src, nil)
 	if z, a := strings.Index(note, "broken z.go"), strings.Index(note, "broken a.go"); z < 0 || a < 0 || z > a {
 		t.Errorf("want z.go (written first) before a.go:\n%s", note)
+	}
+}
+
+// Whether the server had published for the file is read before the write: a
+// publish landing after the wait gave up but before the ledger records the
+// write dates from after it, and must not drop the "may predate" hedge.
+func TestLateDiagnostics_ColdIsJudgedBeforeTheWrite(t *testing.T) {
+	h := newLedgerHarness(t)
+	h.put("package p\n")
+	d := h.deps(false)
+	b := d.capturePreWriteBaseline(context.Background(), h.uri)
+	h.put("package p\nfunc f() int {}\n")
+	h.diag.times[h.uri] = time.Now() // a publish lands between the wait and the ledger
+	d.postWriteDiagnostics(context.Background(), h.uri, "package p\n", "package p\nfunc f() int {}\n", postWriteDiagOpts{}, b)
+	h.diag.all[h.uri] = []protocol.Diagnostic{errBroken}
+	h.diag.times[h.uri] = time.Now().Add(time.Second)
+	if note := LateDiagnosticsNote(context.Background(), h.ledger, h.diag, nil); !strings.Contains(note, "may predate") {
+		t.Errorf("a publish after the write made the server read as warm: %q", note)
 	}
 }

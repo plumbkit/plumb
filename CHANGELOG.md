@@ -226,19 +226,19 @@
   same way whenever one file held more hits than the limit. The scan workers now
   draw from one pool of `max_results` match lines and stop at the first match
   the pool cannot cover, so a capped search renders exactly that many.
-- **An error a pending write left behind reaches the agent on its next call
-  of any tool.** Before, it was named only on the agent's next confirmed write
-  to the same file, so an agent that moved on to other files never heard of
-  it. After every successful call whose result has no size bound (so not
-  `context_for_task`), files whose diagnostics were pending and have since
-  been published, and which are still as the agent's write left them, are
-  settled. Errors that were not there before the write are named once, even
-  when parallel calls finish together, in a trailer of at most three files,
-  five errors each and the first 200 bytes of each message. A clean result
-  settles silently, and so does a `diagnostics` call for the files it showed.
-  When the server had published nothing for the file before the write, the
-  trailer says the errors may predate it. The pending line now says so,
-  instead of only "call diagnostics() to confirm".
+- **An error a pending write left behind reaches the agent on its next call of
+  any tool.** Before, it was named only on the agent's next confirmed write to
+  the same file, so an agent that moved on to other files never heard of it.
+  After every successful call whose result has no size bound (so not
+  `context_for_task`), files whose diagnostics were pending and have since been
+  published, and which are still as the agent's write left them, are settled.
+  Errors that were not there before the write are named once, even when parallel
+  calls finish together, in a trailer of at most three files, five errors each
+  and the first line of each message, cut to 200 bytes. A clean result settles
+  silently, and so does a `diagnostics` call for the files it showed. When the
+  server had published nothing for the file before the write, the trailer says
+  the errors may predate it. The pending line now says so, instead of only "call
+  diagnostics() to confirm".
 - **An error a write introduced is no longer hidden when its check came back
   late.** When a write's post-write diagnostics wait expired, the language
   server's report could land before the agent's next write to the same file.
