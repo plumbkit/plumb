@@ -23,6 +23,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
@@ -51,6 +52,7 @@ type ledgerFile struct {
 	verified []protocol.Diagnostic // the diagnostics before the first unconfirmed write
 	writes   int                   // unconfirmed writes since
 	stamp    fileStamp             // the file as the last unconfirmed write left it
+	wroteAt  time.Time             // when the last unconfirmed write's wait gave up
 	seq      uint64
 }
 
@@ -110,15 +112,17 @@ func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic, st
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.seq++
+	now := time.Now()
 	if f, ok := l.files[uri]; ok {
 		f.writes++
 		f.stamp = stamp
+		f.wroteAt = now
 		return
 	}
 	if len(l.files) >= maxLedgerFiles {
 		l.evictOldestLocked()
 	}
-	l.files[uri] = &ledgerFile{verified: pre, writes: 1, stamp: stamp, seq: l.seq}
+	l.files[uri] = &ledgerFile{verified: pre, writes: 1, stamp: stamp, wroteAt: now, seq: l.seq}
 }
 
 // Reset forgets every file, as the read and write trackers do when the agent's

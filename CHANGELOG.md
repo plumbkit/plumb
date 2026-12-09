@@ -226,6 +226,15 @@
   same way whenever one file held more hits than the limit. The scan workers now
   draw from one pool of `max_results` match lines and stop at the first match
   the pool cannot cover, so a capped search renders exactly that many.
+- **An error a pending write left behind reaches the agent on its next call
+  of any tool.** Before, it was named only on the agent's next confirmed write
+  to the same file, so an agent that moved on to other files never heard of
+  it. After every call, files whose diagnostics were pending and have since
+  been published, and which are still as the agent's write left them, are
+  settled. Errors that were not there before the write are named once in a
+  short trailer, at most three files at a time; a clean result settles
+  silently. The pending line now says so, instead of only "call diagnostics()
+  to confirm".
 - **An error a write introduced is no longer hidden when its check came back
   late.** When a write's post-write diagnostics wait expired, the language
   server's report could land before the agent's next write to the same file.

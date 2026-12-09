@@ -137,9 +137,9 @@ func staleDiagResult(diags []protocol.Diagnostic, opt postWriteDiagOpts, disable
 	case disabled:
 		line = "diagnostics: post-write re-analysis is disabled ([edits] post_write_diagnostics_ms = 0) — the last-known state may predate this write; call diagnostics() to confirm"
 	case len(diags) == 0:
-		line = "diagnostics: not re-analysed within the wait — nothing cached either; call diagnostics() to confirm"
+		line = "diagnostics: not re-analysed within the wait — nothing cached either; plumb names any error it then finds on one of your next calls, or call diagnostics() now"
 	default:
-		line = "diagnostics: pending — LSP not yet re-analysed; call diagnostics() to confirm"
+		line = "diagnostics: pending — LSP not yet re-analysed; plumb names any error it then finds on one of your next calls, or call diagnostics() now"
 	}
 	r.text = postWriteDiagLabel(postWriteDiagLabelSnapshot) + "\n" + line
 	if opt.structured {
