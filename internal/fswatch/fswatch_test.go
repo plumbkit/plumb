@@ -78,11 +78,36 @@ func TestWatcher_CloseIsIdempotentAndClosesChannels(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Close did not return")
 	}
-	if _, ok := <-w.Events(); ok {
-		t.Error("Events still open after Close")
-	}
-	if _, ok := <-w.Lost(); ok {
-		t.Error("Lost still open after Close")
+	// Close closes the channels but does not drain them, so a value sent
+	// before it may still be buffered: on macOS FSEvents can report the fresh
+	// TempDir's own creation as a root Create, which signals Lost (PLAN-608:
+	// 179 of 200 fresh roots got one within 150 ms; 0 of 80 aged roots did,
+	// so a real workspace is not rescanned for it). "Closed" therefore means
+	// a receive ends in !ok after what was buffered, not that the first one does.
+	awaitClosed(t, "Events", w.Events())
+	awaitClosed(t, "Lost", w.Lost())
+}
+
+// awaitClosed drains ch until it reports closed, failing if it does not within
+// a deadline or yields more values than its buffer can hold, either of which
+// means something is still sending after Close.
+func awaitClosed[T any](t *testing.T, name string, ch <-chan T) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for n := 0; ; n++ {
+		if n > cap(ch) {
+			t.Errorf("%s yielded %d values after Close, more than its buffer of %d: still being sent to", name, n, cap(ch))
+			return
+		}
+		select {
+		case _, ok := <-ch:
+			if !ok {
+				return
+			}
+		case <-deadline:
+			t.Errorf("%s still open after Close", name)
+			return
+		}
 	}
 }
 

@@ -230,6 +230,11 @@
   `plumb stats --context`, output enrichment) now see the arguments under the
   names the tool ran with, so an aliased `tool_feedback` is listed there rather
   than recorded with no tool and no note.
+- **The macOS watcher close test no longer flakes on a buffered Lost.** It took
+  the first receive after Close as "is the channel closed", but Close does not
+  drain: FSEvents reports a freshly created root's own creation, which signals
+  Lost, in 179 of 200 starts on a new TempDir (none on an aged root, so real
+  workspaces are not rescanned for it). The test now drains to the close.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It
