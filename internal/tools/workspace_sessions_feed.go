@@ -68,7 +68,11 @@ func gitCallTier(inputJSON string) gitTier {
 	if inputJSON == "" || json.Unmarshal([]byte(inputJSON), &a) != nil || a.Subcommand == "" {
 		return tierReject
 	}
-	return classifyGit(a.Subcommand, a.Args)
+	c, ok := splitRecordedGitCall(a.Subcommand, a.Args) // `worktree add` ran as worktree + add
+	if !ok {
+		return tierReject
+	}
+	return classifyGit(c.Subcommand, c.Args)
 }
 
 // dryRunDisabled reports whether the recorded input carries an explicit

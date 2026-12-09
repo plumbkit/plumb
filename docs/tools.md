@@ -1362,6 +1362,12 @@ them.
   `-f`/`--force` when the tag already exists (on a new one it is a write); list
   mode is **read**.
 - `--end-of-options` ends option parsing exactly as `--` does.
+- A `subcommand` that carries more than the verb (`worktree add`, `status -s`,
+  `git diff --stat`) is read as the verb plus leading `args`, with a note naming
+  the canonical form; every tier above is decided on the result. Text with
+  quotes, a backslash, `$` or backticks is refused instead of split, and so
+  are extra words after `add` or `commit`, which take their arguments in
+  `files`, `message` and `amend`, never in `args`.
 - A `checkout -B`, `switch -C` or `tag -f` call is lowered to **write** only
   when the tool can show it creates a ref; `branch` is never lowered, because
   its option grammar defeated every attempt to tell a creation from a reset. The

@@ -240,7 +240,17 @@ func readOnlyGit(c TraceCall) bool {
 	var a struct {
 		Subcommand string `json:"subcommand"`
 	}
-	return json.Unmarshal([]byte(c.InputJSON), &a) == nil && gitReadSubcommands[a.Subcommand]
+	if json.Unmarshal([]byte(c.InputJSON), &a) != nil {
+		return false
+	}
+	// The git tool reads `status -s` or `git diff --stat` as the verb plus
+	// args (internal/tools git_subcommand_split.go), so the verb is the first
+	// word after an optional "git".
+	words := strings.Fields(a.Subcommand)
+	if len(words) > 1 && words[0] == "git" {
+		words = words[1:]
+	}
+	return len(words) > 0 && gitReadSubcommands[words[0]]
 }
 
 // lineRange is an inclusive span of 1-based lines.

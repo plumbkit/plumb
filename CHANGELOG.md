@@ -151,6 +151,15 @@
   whole package. Linting the package instead took 17-18 s after an edit, far
   past the 2 s budget. A file that needs a sibling to type-check therefore
   gets no golangci-lint findings, where before it got only the phantoms.
+- **The `git` tool reads `worktree add` as `worktree` plus `add`.** Its
+  description lists `worktree add/remove/…`, and agents sent exactly that as
+  the subcommand; the call log held 15 refused `worktree list` / `worktree add`
+  calls and about ten more whole command lines such as `status -s` or
+  `git diff --stat`. A subcommand that carries more than the verb is now read as
+  the verb plus leading args, with a note naming the canonical form, and every
+  tier and argument check runs on the result. Text with quotes, `$` or
+  backticks is still refused, since splitting it on spaces would not be what a
+  shell does.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling
