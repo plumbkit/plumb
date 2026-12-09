@@ -216,13 +216,13 @@ without editing. A workspace whose runner scopes by test name (`cargo test <filt
 project-specific flag gets its directories named and no command guessed.
 
 **The honest limit is granularity, not coverage.** Within a reached package, *every* test is
-counted — all 1,339 in `internal/tools`, not the handful that touch savings code. Nothing in the
+counted — all 1,469 in `internal/tools`, not the handful that touch savings code. Nothing in the
 index says which tests exercise which function, because a Go test never lives in the file it
-tests. So this narrows the run from 55 packages to 5; it does not narrow 4,390 tests to a
+tests. So this narrows the run from 57 packages to 5; it does not narrow 4,784 tests to a
 handful, and a tool claiming otherwise would be guessing.
 
 These counts move whenever anyone adds a test, so they are pinned to the re-measured commit above
-rather than to whatever `main` holds today; the *shape* of the answer — 5 packages out of 55 — is
+rather than to whatever `main` holds today; the *shape* of the answer — 5 packages out of 57 — is
 the part that does not drift.
 
 > **This page found a bug here.** Measuring this scenario is what surfaced it. The tool used to
@@ -421,7 +421,7 @@ under strict mode. If your agent budget is turns rather than raw bytes, batch.
 |---|---|---|
 | Find references | `find_references` | exact vs 60% noise — a correctness win |
 | Rename a symbol | `rename_symbol` | 15 scoped edits vs 25–30 blind ones — a safety win |
-| Pick tests to run | `topology_affected` | 5 packages instead of 55, in 4.1 KB — package-granular |
+| Pick tests to run | `topology_affected` | 5 packages instead of 57, in 4.1 KB — package-granular |
 | Any warm call | — | p95 well under 1 ms — not the bottleneck |
 | Read one function | `read_symbol` | 2.9×–33.4× fewer tokens, depending on the symbol |
 | Understand a file | `file_outline` | ~7.0× fewer tokens (7.4× Python, 7.2× JS) |
@@ -430,7 +430,7 @@ under strict mode. If your agent budget is turns rather than raw bytes, batch.
 
 **Semantic** navigation and writes are a **correctness and safety** win — the axis that actually
 matters, because a wrong edit or a missed test costs more than a large response. Test selection is
-a **coordination** win of the same kind: it is the difference between running 55 packages and
+a **coordination** win of the same kind: it is the difference between running 57 packages and
 running the 5 that matter, stated honestly rather than guessed. The token-efficiency win, where it
 exists, is concentrated in **targeted reads**, and it scales with how much of the file you didn't
 need. Raw text search is **neutral**. And at least one tool (`read_multiple_files`) costs you

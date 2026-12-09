@@ -87,6 +87,11 @@ plumb setup gemini              # Gemini CLI
 | Codex | `$CODEX_HOME/config.toml` (or `~/.codex/config.toml`) |
 | Gemini CLI | `~/.gemini/settings.json` |
 
+Those are the common four. `plumb setup --help` lists all 19 supported clients
+(Cursor, OpenCode, Goose, Kimi Code, Qwen Code, Junie and others), and the
+[CLI reference](cli-reference.md#plumb-setup) has each client's config path and
+flags. To remove plumb from a client again, add `--uninstall` to its setup command.
+
 To register every client already present on the machine in one shot, run
 `plumb setup --all` — it registers plumb in any installed client whose config
 it finds without a plumb entry, and repoints the rest at the current binary.
@@ -152,7 +157,7 @@ Installing a language-server binary is all it takes — plumb enables every
 supported language by default and activates one automatically when its server is
 on your `PATH`. Install `pyright-langserver` and Python is live; install
 `rust-analyzer` and every Cargo project resolves as Rust; and so on. Restart the
-daemon (`plumb stop`) or start a new session to pick up a newly-installed server.
+daemon (`plumb restart`) or start a new session to pick up a newly-installed server.
 
 Go and Python are first-class; Java, Rust, Swift, Zig, TypeScript/JavaScript,
 Kotlin and HTML are validated (see the *Validation levels* table in
@@ -182,12 +187,13 @@ The daemon is long-lived and shared across conversations. If you rebuild plumb,
 the old daemon keeps running your old code until you restart it:
 
 ```sh
-plumb stop           # prompts if sessions are active
-plumb stop --force   # skip the prompt (useful in scripts/Makefiles)
+plumb restart           # stop the daemon and bring a fresh one straight back up
+plumb restart --force   # skip the confirmation prompt (useful in scripts/Makefiles)
 ```
 
-`plumb serve` warns on stderr when the running daemon's version differs from
-your binary.
+Active assistants reconnect on their own. `plumb stop` (also `--force`) only
+stops the daemon; the next `plumb serve` starts a new one. `plumb serve` warns on
+stderr when the running daemon's version differs from your binary.
 
 ## Next steps
 

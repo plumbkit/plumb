@@ -84,9 +84,10 @@ flowchart LR
 - **Topology is the Map.** Use it for discovery: "where is the routing logic?",
   "what's around this symbol?", "what does changing this touch?". It answers
   immediately, tolerates broken code, and has a tiny memory footprint — but it
-  is syntactic (Go AST; pure-Go tree-sitter for TypeScript/TSX/JSX, Python,
-  Ruby, C, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Java, Bash, HCL, SQL, Dockerfile, TOML,
-  YAML and Markdown; and canonical-grammar WASM for Swift), so it offers
+  is syntactic (Go AST; pure-Go tree-sitter for TypeScript/TSX/JSX, JavaScript,
+  Python, Java, Kotlin, Rust, Zig, Ruby, PHP, C, C++, Objective-C, C#, Dart,
+  Elixir, Scala, Lua, Bash, HCL, SQL, Dockerfile, JSON, TOML, YAML, XML, CSS, SCSS,
+  HTML and Markdown; and canonical-grammar WASM for Swift), so it offers
   *broad recall*, not compiler-level precision or type resolution.
 - **LSP is the GPS.** Once you know *where* to work, the language-server tools
   (`get_definition`, `find_references`, `rename_symbol`, `diagnostics`) make and
@@ -97,17 +98,17 @@ for how the two fit into plumb's layered design.
 
 ### Languages the Map does not cover
 
-**There are currently none.** Every language plumb recognises now has an
-extractor, so `topology_status` has no coverage gap to report. This section
-stays because the machinery does, and because the next language added will need
-it.
+**Two today: Svelte (`.svelte`) and Vue (`.vue`).** Plumb recognises both formats,
+but neither has an extractor yet: a single-file component embeds markup, CSS and
+JS/TS in one file, so useful landmarks mean descending into the script block rather
+than listing the template's tags. The other 32 languages in the registry are indexed.
 
 For a language plumb recognises but has no extractor for, the files are still
 recorded and contribute no symbols. That gap is reported rather than left to be
 inferred, because an empty Map result is otherwise indistinguishable from a
 codebase that genuinely has nothing in it:
 
-- `topology_status` lists it as `not covered: xml (330), json (312)`, busiest
+- `topology_status` lists it as `not covered: vue (42), svelte (17)`, busiest
   first, and no longer counts those files under `indexed files`.
 - `file_outline` on such a file says so instead of printing a bare `(no symbols)`.
 - `session_start` warns when the workspace's *primary* language is one of them.
@@ -129,9 +130,11 @@ pipeline has four parts:
 1. **Extractors read your source.** Per language, a lightweight extractor turns
    a file into a list of *entities* (functions, types, methods, imports, tests)
    and *edges* (calls, imports, containment). Go uses the standard library's
-   `go/parser` + `go/ast` (precise, no cgo); Python, Ruby, C, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, Rust, Zig, Kotlin, Java,
-   JavaScript (`.js`/`.mjs`/`.cjs`), TypeScript (`.ts`) and TSX/JSX
-   (`.tsx`/`.jsx`) use the pure-Go gotreesitter runtime; Swift uses the
+   `go/parser` + `go/ast` (precise, no cgo); every other indexed language except
+   Swift (Python, JavaScript (`.js`/`.mjs`/`.cjs`), TypeScript (`.ts`), TSX/JSX
+   (`.tsx`/`.jsx`), Java, Kotlin, Rust, Zig, Ruby, PHP, C, C++, Objective-C, C#,
+   Dart, Elixir, Scala, Lua, Bash, HCL, SQL, Dockerfile, JSON, TOML, YAML, XML, CSS,
+   SCSS, HTML and Markdown) uses the pure-Go gotreesitter runtime; Swift uses the
    canonical tree-sitter grammar compiled to WASM and run via wazero, until
    the remaining upstream gotreesitter Swift parse gaps close.
    None of this requires the code to compile.

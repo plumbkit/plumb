@@ -523,7 +523,7 @@ Four places, all mechanical — on top of the two shared guard tables in step 5:
 - `internal/cli/conn_attach_language.go` — add a case to `adapterForLanguage`
   for the display name.
 - `internal/arch/layers.go` — add the package to the transport layer
-  (`LayerTransport`, alongside the other nine adapter entries).
+  (`LayerTransport`, alongside the existing `internal/lsp/adapters/*` entries).
   `TestEveryPackageHasALayer` fails until you do, and the layering violations
   cascade into `TestFoundationIsSelfContained`.
 
