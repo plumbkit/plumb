@@ -77,6 +77,12 @@ func TestFitResultBudget_OtherToolsGetTheNarrowingNote(t *testing.T) {
 	if strings.Contains(got, "start_line=") {
 		t.Error("only read_file is told to continue by start_line")
 	}
+	// read_multiple_files prints the same gutter, but over several files, so
+	// a single start_line would continue the wrong one.
+	got, _ = FitResultBudget("read_multiple_files", numberedRead(2000, 60), "claude-code", 25000)
+	if strings.Contains(got, "start_line=") || !strings.Contains(got, "narrow it") {
+		t.Errorf("a numbered result from another tool gets the generic note: %q", got[max(0, len(got)-300):])
+	}
 	// read_file whose body carries no gutter (a pattern search) gets the generic note.
 	got, _ = FitResultBudget("read_file", text, "claude-code", 25000)
 	if !strings.Contains(got, "narrow it") {
