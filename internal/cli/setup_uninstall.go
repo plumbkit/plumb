@@ -85,16 +85,16 @@ func uninstallTargetAt(t setupTarget, paths []string, userScoped bool) error {
 	}
 
 	if !removedAny {
-		fmt.Printf("plumb is not registered in %s — nothing to do.\n", t.name)
+		outPrintf("plumb is not registered in %s — nothing to do.\n", t.name)
 		for _, cfgPath := range paths {
-			fmt.Printf("Config: %s\n", cfgPath)
+			outPrintf("Config: %s\n", cfgPath)
 		}
 		return nil
 	}
 
 	tui.RebuildStyles()
-	fmt.Println(render.ContextBox(tui.MutedStyle.Render("Unregistered from "+t.name+"\n"+strings.Join(lines, "\n")), tui.SepStyle))
-	fmt.Printf("\nRestart %s to apply the change.\n", t.name)
+	outPrintln(render.ContextBox(tui.MutedStyle.Render("Unregistered from "+t.name+"\n"+strings.Join(lines, "\n")), tui.SepStyle))
+	outPrintf("\nRestart %s to apply the change.\n", t.name)
 	return nil
 }
 

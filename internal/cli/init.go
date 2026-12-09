@@ -63,8 +63,8 @@ func runInit(_ *cobra.Command, args []string) error {
 	if _, err := os.Stat(plumbDir); err == nil {
 		tui.RebuildStyles()
 		ctxStr := ".plumb already exists at:\n↳ " + plumbDir
-		fmt.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-		fmt.Println()
+		outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+		outPrintln()
 		return nil
 	}
 
@@ -113,7 +113,7 @@ func runInit(_ *cobra.Command, args []string) error {
 	}
 
 	tui.RebuildStyles()
-	fmt.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-	fmt.Println("\nAdd .plumb to your .gitignore if you prefer to keep it local, or commit it to share with your team.")
+	outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+	outPrintln("\nAdd .plumb to your .gitignore if you prefer to keep it local, or commit it to share with your team.")
 	return nil
 }

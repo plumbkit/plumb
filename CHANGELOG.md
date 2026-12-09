@@ -11,6 +11,13 @@
   that edit was refused outright. A gap wider than one line is still refused,
   as is an empty insert, and the form starts at `start_line` 2 (`end_line` 0
   already means "start_line alone"), which the schema now says.
+- **The CLI's human output prints plain text into a pipe.** `plumb status`,
+  `doctor`, `stats`, `config`, `hooks`, `setup`, `trust`, `skills` and the
+  rest wrote Lip Gloss's 24-bit escapes straight to stdout, so an agent running
+  one through its shell read `\x1b[38;2;123;142;166m● Notes\x1b[m`. They now print
+  through the same colour-aware writer as help and the error diagnostic: plain
+  text into a pipe or file, no colour under `NO_COLOR`, full colour on a
+  terminal.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was

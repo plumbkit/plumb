@@ -96,7 +96,7 @@ func runTrust(_ *cobra.Command, args []string) error {
 	printTrustedTaskCommands(root, cmds)
 	printTrustedPolicy(root, spec, cfg)
 	if len(cmds) == 0 && spec.IsEmpty() {
-		fmt.Println(tui.MutedStyle.Render(root + " supplies nothing that needs trust; recording the grant anyway so a later addition re-prompts"))
+		outPrintln(tui.MutedStyle.Render(root + " supplies nothing that needs trust; recording the grant anyway so a later addition re-prompts"))
 	} else if err := confirmTrust(root); err != nil {
 		return err
 	}
@@ -122,19 +122,19 @@ func revokeTrust(root string, cmds []config.TaskCommandSpec, spec config.Project
 		return err
 	}
 	tui.RebuildStyles()
-	fmt.Println(tui.HintStyle.Render("● Revoked any grant recorded for " + root))
+	outPrintln(tui.HintStyle.Render("● Revoked any grant recorded for " + root))
 	from := inheritedGrantRoot(store, root, cmds, spec)
 	if from == "" {
 		return nil
 	}
-	fmt.Println()
+	outPrintln()
 	for _, line := range []string{
 		"This workspace is STILL trusted: it is a linked git worktree of the same",
 		"repository as " + from + ",",
 		"and shares the grant recorded there while its config is identical.",
 		"To end it, revoke it there: plumb trust --revoke " + from,
 	} {
-		fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 	return nil
 }
@@ -153,9 +153,9 @@ func inheritedGrantRoot(store *config.TrustStore, root string, cmds []config.Tas
 // that it is bound to the content shown above — on the shared section style
 // (● heading, ┊ rows) so the disclosure and the record read as one surface.
 func printTrustGrantSummary(root string) {
-	fmt.Println()
-	fmt.Println(tui.HintStyle.Render("● Trusted " + root))
-	fmt.Println()
+	outPrintln()
+	outPrintln(tui.HintStyle.Render("● Trusted " + root))
+	outPrintln()
 	for _, line := range []string{
 		"This grant covers the project's task commands,",
 		"its [[command]] allow-list,",
@@ -168,7 +168,7 @@ func printTrustGrantSummary(root string) {
 		"changing any of it requires re-running `plumb trust`,",
 		"which will show you what changed before you approve it again.",
 	} {
-		fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 }
 
@@ -203,13 +203,13 @@ func printTrustedTaskCommands(root string, cmds []config.TaskCommandSpec) {
 	sort.Strings(langs)
 
 	tui.RebuildStyles()
-	fmt.Println(tui.HintStyle.Render("● Task commands in " + render.ContractPath(root)))
-	fmt.Println()
+	outPrintln(tui.HintStyle.Render("● Task commands in " + render.ContractPath(root)))
+	outPrintln()
 	for _, lang := range langs {
-		fmt.Printf("  %s\n", tui.ItemStyle.Render("["+lang+"]"))
+		outPrintf("  %s\n", tui.ItemStyle.Render("["+lang+"]"))
 		printLangTaskCommands(byLang[lang])
 	}
-	fmt.Println()
+	outPrintln()
 }
 
 // printLangTaskCommands prints one language's slot -> command entries, known
@@ -223,16 +223,16 @@ func printLangTaskCommands(slots map[string]string) {
 		if slot == "verify" {
 			display = "(composite: build then test)"
 		}
-		fmt.Printf("  %s %s  %s\n",
+		outPrintf("  %s %s  %s\n",
 			tui.SepStyle.Render("┊"),
 			tui.ItemStyle.Render(render.PadRight(slot, 8)),
 			tui.MutedStyle.Render(display))
 		if argv, perr := config.ParseTaskCommand(cmd); perr == nil && config.FlagsInlineInterpreter(argv) {
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.WarnStyle.Render("!! WARNING: this runs an interpreter with inline code ("+argv[0]+") — arbitrary code execution by design; trust only if you wrote it"))
 		}
 		if key, isEnv := config.TaskEnvKeyOf(slot); isEnv && config.EnvKeySteersExecution(key) {
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.WarnStyle.Render("!! WARNING: "+key+" changes which program or code every "+
 					"command of this language runs; trust only if you wrote it"))
 		}
@@ -279,16 +279,16 @@ func printTrustedPolicy(root string, spec config.ProjectPolicySpec, base config.
 		return
 	}
 	tui.RebuildStyles()
-	fmt.Println(tui.HintStyle.Render("● Capability settings in " + render.ContractPath(root)))
-	fmt.Println()
+	outPrintln(tui.HintStyle.Render("● Capability settings in " + render.ContractPath(root)))
+	outPrintln()
 	lines := spec.Describe()
 	for i, line := range lines {
 		if i == policyDisclosureLimit {
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.MutedStyle.Render(fmt.Sprintf("… and %d more (see `plumb config show --workspace %s`)", len(lines)-i, root)))
 			break
 		}
-		fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 	printPolicyWarnings(spec, base)
 	printGitReach(root, spec)
@@ -302,10 +302,10 @@ func printGitReach(root string, spec config.ProjectPolicySpec) {
 	for _, e := range spec {
 		switch e.Key {
 		case "git.allow_writes", "git.allow_destructive", "git.allow_push", "git.protected_branches":
-			fmt.Printf("\n%s\n", tui.WarnStyle.Render("!! These [git] tiers also apply beyond this checkout:"))
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+			outPrintf("\n%s\n", tui.WarnStyle.Render("!! These [git] tiers also apply beyond this checkout:"))
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
 				"to every workspace inside "+render.ContractPath(root)+" whose own config sets no [git] tier, nested repositories included,"))
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
 				"and to every linked worktree of this repository, wherever it is checked out and on any branch."))
 			return
 		}
@@ -326,10 +326,10 @@ func printPolicyWarnings(spec config.ProjectPolicySpec, base config.Config) {
 	if len(ws) == 0 {
 		return
 	}
-	fmt.Printf("\n%s\n\n", tui.WarnStyle.Render(fmt.Sprintf("!! %d of these grant capability:", len(ws))))
+	outPrintf("\n%s\n\n", tui.WarnStyle.Render(fmt.Sprintf("!! %d of these grant capability:", len(ws))))
 	for _, w := range ws {
-		fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.WarnStyle.Render(w.key))
-		fmt.Printf("        %s\n", tui.MutedStyle.Render(w.why))
+		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.WarnStyle.Render(w.key))
+		outPrintf("        %s\n", tui.MutedStyle.Render(w.why))
 	}
 }
 

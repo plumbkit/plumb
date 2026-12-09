@@ -269,8 +269,8 @@ func runSetupTarget(t setupTarget) error {
 	}
 
 	if !added {
-		fmt.Printf("plumb is already registered in %s — no changes made.\n", t.name)
-		fmt.Printf("Config: %s\n", cfgPath)
+		outPrintf("plumb is already registered in %s — no changes made.\n", t.name)
+		outPrintf("Config: %s\n", cfgPath)
 		printSetupNote(t)
 		printSkillsDriftHint(t)
 		return nil
@@ -282,8 +282,8 @@ func runSetupTarget(t setupTarget) error {
 	}
 
 	tui.RebuildStyles()
-	fmt.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-	fmt.Printf("\nRestart %s to apply the change.\n", t.name)
+	outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+	outPrintf("\nRestart %s to apply the change.\n", t.name)
 	printSetupNote(t)
 	printSkillsDriftHint(t)
 	return nil
@@ -299,7 +299,7 @@ func printSetupNote(t setupTarget) {
 		return
 	}
 	if s := t.note(); s != "" {
-		fmt.Printf("\n%s\n", s)
+		outPrintf("\n%s\n", s)
 	}
 }
 

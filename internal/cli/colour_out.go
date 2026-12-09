@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -16,6 +17,20 @@ import (
 // drops colour under NO_COLOR (no-color.org) and honours CLICOLOR_FORCE.
 func colourOut(w io.Writer) io.Writer {
 	return colorprofile.NewWriter(w, colourEnv(os.Environ()))
+}
+
+// outPrint, outPrintln and outPrintf are fmt.Print, Println and Printf through
+// colourOut(os.Stdout): the human-output commands (status, doctor, stats,
+// config, hooks, setup, trust, …) print styled text with them, so an agent
+// running one through its shell gets plain text, not 24-bit escapes
+// (PLAN-607). os.Stdout is read at each call, so a test that swaps it still
+// captures the output.
+func outPrint(a ...any) { _, _ = fmt.Fprint(colourOut(os.Stdout), a...) }
+
+func outPrintln(a ...any) { _, _ = fmt.Fprintln(colourOut(os.Stdout), a...) }
+
+func outPrintf(format string, a ...any) {
+	_, _ = fmt.Fprintf(colourOut(os.Stdout), format, a...)
 }
 
 // colourEnv reads NO_COLOR as no-color.org defines it: any non-empty value

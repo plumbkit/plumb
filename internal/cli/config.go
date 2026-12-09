@@ -47,10 +47,10 @@ var configPrintCmd = &cobra.Command{
 		}
 		if fileInfo, _ := os.Stdout.Stat(); (fileInfo.Mode() & os.ModeCharDevice) != 0 {
 			if err := quick.Highlight(os.Stdout, buf.String(), "toml", "terminal256", chromaStyle); err != nil {
-				fmt.Print(buf.String()) // fallback
+				outPrint(buf.String()) // fallback
 			}
 		} else {
-			fmt.Print(buf.String())
+			outPrint(buf.String())
 		}
 		return nil
 	},
@@ -92,7 +92,7 @@ restart are flagged in the merged configuration shown by 'plumb config show'.`,
 		if msg, ok := strings.CutPrefix(resp, "error:"); ok {
 			return fmt.Errorf("%s", strings.TrimSpace(msg))
 		}
-		fmt.Println("daemon config reloaded")
+		outPrintln("daemon config reloaded")
 		return nil
 	},
 }
@@ -144,7 +144,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	tableBase := configShowTableBase
 
 	// 1. Workspace Context
-	fmt.Printf("Workspace Context\n")
+	outPrintf("Workspace Context\n")
 	ctxTable := tableBase().Headers("Context", "Exists", "Path").StyleFunc(configShowColStyle(1))
 
 	globalPath := config.GlobalConfigPath()
@@ -160,9 +160,9 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		workspaceIcon = configShowWarnStyle().Render("!")
 	}
 	ctxTable.Row("workspace", workspaceIcon, contractConfigPath(ws))
-	fmt.Println(renderConfigShowTable(ctxTable))
+	outPrintln(renderConfigShowTable(ctxTable))
 	if !workspaceAttachable {
-		fmt.Println(configShowWarnStyle().Render(
+		outPrintln(configShowWarnStyle().Render(
 			"! not an attachable workspace — no .plumb/ marker, language root marker, or .git/ above it; " +
 				"the daemon would refuse to attach here (run `plumb init`, or enable [workspace].auto_attach)"))
 	}
@@ -171,7 +171,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	printDirectoriesSection()
 
 	// 2. MCP Integration Status
-	fmt.Printf("\nMCP Integration Status\n")
+	outPrintf("\nMCP Integration Status\n")
 
 	mcpTable := configShowTableBase().
 		Headers("Client", "Exists", "Registered", "Path").
@@ -181,10 +181,10 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		path, _ := c.pathFn()
 		mcpTable.Row(c.name, existsIcon(path), registeredIcon(path), contractConfigPath(path))
 	}
-	fmt.Println(renderConfigShowTable(mcpTable))
+	outPrintln(renderConfigShowTable(mcpTable))
 
 	// 3. Plumb Configuration
-	fmt.Printf("\nPlumb Configuration\n")
+	outPrintf("\nPlumb Configuration\n")
 	cfgTable := tableBase()
 
 	logFileDisplay := projectCfg.LogFile
@@ -305,8 +305,8 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	}
 	addTaskEnvSections(cfgTable, globalCfg, projectCfg)
 
-	fmt.Println(renderConfigShowTable(cfgTable))
-	fmt.Println(configShowMutedStyle().Render("LSP eligibility is derived from this command's merged config and PATH; use plumb debug lsp for running servers."))
+	outPrintln(renderConfigShowTable(cfgTable))
+	outPrintln(configShowMutedStyle().Render("LSP eligibility is derived from this command's merged config and PATH; use plumb debug lsp for running servers."))
 	printProjectPolicyNotice(ws, policy)
 
 	// 4. Reload behaviour — which groups the running daemon applies live versus
@@ -315,7 +315,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// (<workspace>/.plumb/config.toml) edits to the live groups propagate to every
 	// attached session via the daemon's per-workspace fsnotify watcher (PLAN-414),
 	// with the 30s per-session poll as the fallback for a failed watcher.
-	fmt.Printf("\nReload behaviour\n")
+	outPrintf("\nReload behaviour\n")
 	reloadTable := tableBase().Headers("Config group", "Applies")
 	reloadTable.Row("edits, git, walk", configShowOkStyle().Render("live"))
 	reloadTable.Row("collab", configShowOkStyle().Render("live"))
@@ -330,8 +330,8 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// invites them to conclude the setting does not work.
 	reloadTable.Row("lsp.* (global and project)", configShowOkStyle().Render("live — restarts only the affected language servers"))
 	reloadTable.Row("cache, log_format, daemon.account_authority", configShowWarnStyle().Render("needs daemon restart"))
-	fmt.Println(renderConfigShowTable(reloadTable))
-	fmt.Println()
+	outPrintln(renderConfigShowTable(reloadTable))
+	outPrintln()
 
 	printAgentProvenance(ws)
 	return nil
@@ -392,7 +392,7 @@ func gitTierSource(st config.ProjectPolicyStatus, key, base string) (string, boo
 // reading the source. Paths are resolved (not created) here, so a directory the
 // daemon has not yet materialised shows as missing.
 func printDirectoriesSection() {
-	fmt.Printf("\nDirectories\n")
+	outPrintf("\nDirectories\n")
 	dirTable := configShowTableBase().Headers("Directory", "Exists", "Path", "Holds").
 		StyleFunc(configShowColStyle(1))
 
@@ -409,7 +409,7 @@ func printDirectoriesSection() {
 	for _, r := range rows {
 		dirTable.Row(r.name, existsIcon(r.path), contractConfigPath(r.path), configShowMutedStyle().Render(r.holds))
 	}
-	fmt.Println(renderConfigShowTable(dirTable))
+	outPrintln(renderConfigShowTable(dirTable))
 }
 
 func formatConfigVal(val string) string {

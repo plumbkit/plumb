@@ -166,8 +166,8 @@ func runSetupClaudeDesktop(_ *cobra.Command, _ []string) error {
 	}
 
 	if changed == 0 {
-		fmt.Println("plumb is already registered in every detected Claude Desktop profile — no changes made.")
-		fmt.Println(strings.Join(lines, "\n"))
+		outPrintln("plumb is already registered in every detected Claude Desktop profile — no changes made.")
+		outPrintln(strings.Join(lines, "\n"))
 		return nil
 	}
 
@@ -180,8 +180,8 @@ func runSetupClaudeDesktop(_ *cobra.Command, _ []string) error {
 	}
 
 	tui.RebuildStyles()
-	fmt.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-	fmt.Println("\nRestart Claude Desktop to apply the change.")
+	outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+	outPrintln("\nRestart Claude Desktop to apply the change.")
 	return nil
 }
 
@@ -222,16 +222,16 @@ func runSetupClaudeCode(_ *cobra.Command, _ []string) error {
 	}
 
 	if !added {
-		fmt.Printf("plumb is already registered in Claude Code (%s) — no changes made.\n", scope)
-		fmt.Printf("Config: %s\n", cfgPath)
+		outPrintf("plumb is already registered in Claude Code (%s) — no changes made.\n", scope)
+		outPrintf("Config: %s\n", cfgPath)
 	} else {
 		ctxStr := fmt.Sprintf("Registered in Claude Code (%s config)\nConfig: %s\nBinary: %s", scope, cfgPath, plumbBin)
 		if len(preserved) > 0 {
 			ctxStr += fmt.Sprintf("\nPreserved existing MCP servers: %v", preserved)
 		}
 		tui.RebuildStyles()
-		fmt.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-		fmt.Println("\nReload Claude Code (or open a new session) to apply the change.")
+		outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+		outPrintln("\nReload Claude Code (or open a new session) to apply the change.")
 	}
 
 	printSkillsDriftHint(claudeCodeTarget)

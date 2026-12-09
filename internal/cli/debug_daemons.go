@@ -85,7 +85,7 @@ func runDebugDaemons(out io.Writer) error {
 	report := daemons.Census(daemonCensusOptions())
 	verdict := report.Verdict()
 	states := daemonSocketStates(report)
-	fmt.Fprint(out, renderDaemonCensus(report, verdict, states))
+	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))
 	fmt.Fprint(out, renderLegacyBridges(liveLegacyBridges()))
 	return debugDaemonsExit(verdict, states)
 }

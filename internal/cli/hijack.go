@@ -40,9 +40,9 @@ func printRecoveredHijacks() {
 		return
 	}
 	for _, h := range hijacks {
-		fmt.Println(tui.WarnStyle.Render(fmt.Sprintf(
+		outPrintln(tui.WarnStyle.Render(fmt.Sprintf(
 			"! %s was hijacked to a temp dir by a shell session manager (e.g. tsm) — using %s",
 			h.EnvVar, hijackUsing(h))))
 	}
-	fmt.Println()
+	outPrintln()
 }

@@ -83,6 +83,42 @@ func TestColourOut_PipedOutputHasNoEscapes(t *testing.T) {
 	}
 }
 
+// TestOutPrint_HumanCommandsPrintPlainTextIntoAPipe covers PLAN-607: the
+// human-output commands print through outPrint*, so an agent running one in
+// its shell reads text, not 24-bit escapes. hooks status is the live case the
+// card recorded ("\x1b[38;2;123;142;166m● Notes\x1b[m" into `| tail`). The
+// forced-terminal half is the positive control: the same calls keep their
+// escapes on a terminal, so the absence is colourOut's doing. captureStdout
+// (stats_test.go) swaps os.Stdout for a pipe, which is not a terminal.
+func TestOutPrint_HumanCommandsPrintPlainTextIntoAPipe(t *testing.T) {
+	render := func() {
+		r := newHookReport()
+		r.unregistered(hooksTarget{name: "claude-code"}, "/tmp/settings.json")
+		r.note("a note")
+		r.render(nil, nil)
+		outPrint(tui.HintStyle.Render("p"))
+		outPrintf("%s\n", tui.MutedStyle.Render("f"))
+	}
+
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	t.Setenv("NO_COLOR", "")
+	plain := captureStdout(t, render)
+	if !strings.Contains(plain, "● Notes") || !strings.Contains(plain, "a note") {
+		t.Fatalf("hooks status output did not reach stdout: %q", plain)
+	}
+	if strings.Contains(plain, esc) {
+		t.Errorf("human output into a pipe carries escapes: %q", plain)
+	}
+
+	t.Setenv("TTY_FORCE", "1")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("COLORTERM", "truecolor")
+	if styled := captureStdout(t, render); !strings.Contains(styled, "38;2;") {
+		t.Errorf("on a terminal the same output must keep its colour: %q", styled)
+	}
+}
+
 // No banner into a pipe; any other writer still gets it.
 func TestPrintLogoIfNeeded_SkipsPipes(t *testing.T) {
 	t.Setenv("CLICOLOR_FORCE", "")

@@ -89,10 +89,10 @@ func runDoctor(_ *cobra.Command, _ []string) error {
 		if warnings > 0 {
 			msg = fmt.Sprintf("All checks passed — %d warning(s), see notes above.", warnings)
 		}
-		fmt.Println(tui.OkStyle.Render(msg))
+		outPrintln(tui.OkStyle.Render(msg))
 		return nil
 	}
-	fmt.Printf("%s  %d check(s) need attention — see hints above.\n",
+	outPrintf("%s  %d check(s) need attention — see hints above.\n",
 		tui.WarnStyle.Render("✗"), failures)
 	return silentExitError{}
 }
@@ -181,10 +181,10 @@ func runSection(s doctorSection) []checkResult {
 	if s.omitWhenEmpty && len(checks) == 0 {
 		return checks
 	}
-	fmt.Println(tui.HintStyle.Render("● " + s.title))
-	fmt.Println()
+	outPrintln(tui.HintStyle.Render("● " + s.title))
+	outPrintln()
 	printChecks(checks)
-	fmt.Println()
+	outPrintln()
 	return checks
 }
 
@@ -247,16 +247,16 @@ func printCheck(c checkResult, nameW int) {
 	if attention {
 		detail = tui.WarnStyle.Render(detail)
 	}
-	fmt.Printf("  %s  %s  %s\n", marker, name, detail)
+	outPrintf("  %s  %s  %s\n", marker, name, detail)
 	indent := strings.Repeat(" ", 7+nameW)
 	for _, line := range detailLines[1:] {
 		if attention {
 			line = tui.WarnStyle.Render(line)
 		}
-		fmt.Printf("%s%s\n", indent, line)
+		outPrintf("%s%s\n", indent, line)
 	}
 	if attention && c.fix != "" {
-		fmt.Printf("%s%s\n", indent, tui.WarnStyle.Render("→ "+c.fix))
+		outPrintf("%s%s\n", indent, tui.WarnStyle.Render("→ "+c.fix))
 	}
 }
 
@@ -288,20 +288,20 @@ func printSubCheck(c checkResult, nameW int) {
 	// out to the parent's detail column.
 	pad := max(detailCol-8-len(subLabel(c)), 1)
 	lines := subDetailLines(c.detail, detailCol, terminalWidth(os.Stdout))
-	fmt.Printf("     %s%s%s\n",
+	outPrintf("     %s%s%s\n",
 		tui.HintStyle.Render("╰─ "+subLabel(c)),
 		strings.Repeat(" ", pad),
 		detailStyle.Render(lines[0].text))
 	for _, line := range lines[1:] {
 		prefix := strings.Repeat(" ", detailCol+line.off)
 		if line.close {
-			fmt.Printf("%s%s%s\n", prefix, tui.HintStyle.Render("╰─ "), detailStyle.Render(line.text))
+			outPrintf("%s%s%s\n", prefix, tui.HintStyle.Render("╰─ "), detailStyle.Render(line.text))
 			continue
 		}
-		fmt.Printf("%s%s\n", prefix, detailStyle.Render(line.text))
+		outPrintf("%s%s\n", prefix, detailStyle.Render(line.text))
 	}
 	if attention && c.fix != "" {
-		fmt.Printf("%s%s\n", strings.Repeat(" ", detailCol), tui.WarnStyle.Render("→ "+c.fix))
+		outPrintf("%s%s\n", strings.Repeat(" ", detailCol), tui.WarnStyle.Render("→ "+c.fix))
 	}
 }
 
