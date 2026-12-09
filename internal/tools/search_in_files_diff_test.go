@@ -216,7 +216,7 @@ func TestSearchInFiles_DifferentialScanParity(t *testing.T) {
 			re := regexp.MustCompile(tc.pattern)
 
 			legacyRes := legacySearchScanFile(p, re, tc.contextLines)
-			newRes := searchScanFile(p, re, tc.contextLines)
+			newRes := searchScanFile(p, re, tc.contextLines, nil)
 
 			if legacyRes == nil && newRes == nil {
 				return
@@ -338,7 +338,7 @@ func TestSearchInFiles_OverlappingMatchesMarkAllHitsWithArrow(t *testing.T) {
 				t.Fatalf("legacy behaviour drifted:\ngot:  %v\nwant: %v", legacyRes.lines, tc.wantLegacy)
 			}
 
-			newRes := searchScanFile(p, re, tc.contextLines)
+			newRes := searchScanFile(p, re, tc.contextLines, nil)
 			if !reflect.DeepEqual(newRes.lines, tc.wantNew) {
 				t.Fatalf("new behaviour does not match expected golden:\ngot:  %v\nwant: %v", newRes.lines, tc.wantNew)
 			}
@@ -364,7 +364,7 @@ func TestSearchInFiles_ZeroRetentionNoMatches(t *testing.T) {
 
 	for _, ctxLines := range []int{0, 2} {
 		t.Run(fmt.Sprintf("context_lines=%d", ctxLines), func(t *testing.T) {
-			res := searchScanFile(p, re, ctxLines)
+			res := searchScanFile(p, re, ctxLines, nil)
 			if res != nil {
 				t.Fatalf("expected nil result for zero-match file, got %+v", res)
 			}
@@ -374,7 +374,7 @@ func TestSearchInFiles_ZeroRetentionNoMatches(t *testing.T) {
 			}
 
 			allocs := testing.AllocsPerRun(10, func() {
-				_ = searchScanFile(p, re, ctxLines)
+				_ = searchScanFile(p, re, ctxLines, nil)
 			})
 			// In both 0-context and bounded ring-buffer paths, allocation is bounded
 			// by file open/read setup and ring capacity. Whole-file buffering of 1,000

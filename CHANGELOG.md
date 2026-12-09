@@ -116,6 +116,13 @@
 
 ### Fixed
 
+- **`search_in_files` now honours `max_results` inside a single file.** The cap
+  was applied between files and never within one, so `max_results: 3` on a
+  `path` naming one file returned all 1,070 matching lines (204 KB) under a
+  header that said it had stopped at 3, and a directory search overshot the
+  same way whenever one file held more hits than the limit. The scan workers now
+  draw from one pool of `max_results` match lines and stop at the first match
+  the pool cannot cover, so a capped search renders exactly that many.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It
