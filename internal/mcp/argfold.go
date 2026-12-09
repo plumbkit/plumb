@@ -25,10 +25,13 @@ type foldTarget struct {
 // forbids (see the comment after paramAliases), so the label travels inside the
 // text.
 //
-// The 500 mirrors tools.toolFeedbackMaxBytes: this package is transport and
-// cannot import the application layer, so TestToolsCall_ToolFeedbackCategoryRespectsTheNoteLimit
-// reads the real tool's published limit and fails if the two drift apart.
-var foldedLabels = map[string]foldTarget{"category": {into: "note", maxBytes: 500}}
+// The 1000 mirrors tools.toolFeedbackHardMaxBytes, the size at which the tool
+// refuses a note (it keeps one past its 500-byte guide, with a nudge): the label
+// is dropped only where keeping it would get the note refused. This package is
+// transport and cannot import the application layer, so
+// TestToolsCall_ToolFeedbackCategoryRespectsTheNoteLimit reads the real tool's
+// published limit and fails if the two drift apart.
+var foldedLabels = map[string]foldTarget{"category": {into: "note", maxBytes: 1000}}
 
 // foldLabels folds each label key of foldedLabels into its text parameter when
 // this tool declares the text parameter but not the label, and both hold real

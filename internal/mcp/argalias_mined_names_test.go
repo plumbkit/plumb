@@ -293,8 +293,9 @@ func TestToolsCall_EditFileAnchorModeArrivesUnchanged(t *testing.T) {
 	}
 }
 
-// feedbackLimitRE reads the byte limit tool_feedback publishes in its description.
-var feedbackLimitRE = regexp.MustCompile(`(\d+) bytes\.`)
+// feedbackLimitRE reads the size at which tool_feedback refuses a note, as its
+// description publishes it.
+var feedbackLimitRE = regexp.MustCompile(`over (\d+) is refused`)
 
 // TestToolsCall_ToolFeedbackCategoryRespectsTheNoteLimit pins that folding a
 // category cannot push a note that fits on its own over tool_feedback's limit: a

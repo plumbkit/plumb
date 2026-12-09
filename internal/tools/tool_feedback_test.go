@@ -23,7 +23,7 @@ func TestToolFeedback(t *testing.T) {
 		{"no tool", `{"missing":"x"}`, "tool is required"},
 		{"blank tool", `{"tool":"  ","note":"x"}`, "tool is required"},
 		{"nothing said", `{"tool":"git"}`, "say what was missing"},
-		{"too long", `{"tool":"git","note":"` + strings.Repeat("a", toolFeedbackMaxBytes+1) + `"}`, "note is 501 bytes"},
+		{"too long", `{"tool":"git","note":"` + strings.Repeat("a", toolFeedbackHardMaxBytes+1) + `"}`, "note is 1001 bytes"},
 		{"not json", `{`, "invalid arguments"},
 	} {
 		_, err := run(c.args)
@@ -34,6 +34,23 @@ func TestToolFeedback(t *testing.T) {
 		if toolerror.KindOf(err) != toolerror.KindInvalidArguments {
 			t.Errorf("%s: kind = %q, want invalid arguments", c.name, toolerror.KindOf(err))
 		}
+	}
+}
+
+// A note just past the 500-byte guide is kept, with a nudge, instead of being
+// refused: a hard 500 cost 6 of 48 recorded notes a second call, each 524-593
+// bytes. One within the guide gets no nudge: the control half.
+func TestToolFeedback_OverTheGuideIsKeptWithANudge(t *testing.T) {
+	tool := NewToolFeedback()
+	long := `{"tool":"git","missing":"` + strings.Repeat("a", toolFeedbackMaxBytes+30) + `"}`
+	out, err := tool.Execute(context.Background(), json.RawMessage(long))
+	if err != nil || !strings.Contains(out, "Noted for git") || !strings.Contains(out, "missing ran past the 500-byte guide") {
+		t.Errorf("a 530-byte note: %q, %v", out, err)
+	}
+	short := `{"tool":"git","missing":"` + strings.Repeat("a", toolFeedbackMaxBytes) + `"}`
+	out, err = tool.Execute(context.Background(), json.RawMessage(short))
+	if err != nil || strings.Contains(out, "guide") {
+		t.Errorf("a 500-byte note: %q, %v", out, err)
 	}
 }
 

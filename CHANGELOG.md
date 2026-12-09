@@ -43,6 +43,12 @@
   argument labels (`foo(a:)`). The rest keep the server's order, and the list
   stops at 50 with a count of what it left out, saying how many of those are
   exact.
+- **`tool_feedback` keeps a note that runs a little long.** Each field was
+  refused past 500 bytes, which cost 6 of 48 recorded notes a second call;
+  every one was between 524 and 593 bytes. 500 bytes is now the stated guide:
+  a longer field is kept with a one-line nudge, and only one past 1,000 bytes
+  is refused. A `category` label folded into the note is likewise dropped only
+  when the prefix would take the note past 1,000 bytes.
 - **The tools/list size budget is now one per profile.** The CI guard on the
   full catalogue measured all 62 tools, including the four that only the `all`
   profile lists, so the `full` profile that clients load by default was
@@ -123,7 +129,7 @@
   the writable keys instead of failing; `set` still has to be asked for, and a
   call carrying `set` or `scope` without `op` is refused rather than answered
   with the description.
-  `tool_feedback`'s description now states its 500-byte limit per field.
+  `tool_feedback`'s description now states its per-field size limits.
 
 ### Added
 
@@ -303,7 +309,7 @@
   the call already sends always wins. Each renamed parameter is noted as `interpreted "…" as "…"`, and a
   fold as `folded "category" into "note" as a prefix`. `category` is folded only
   when a `note` is present: with none to prefix it is still refused as an unknown
-  parameter, and when the prefix would push the note past its 500-byte limit the
+  parameter, and when the prefix would push the note past its 1,000-byte limit the
   note is kept as written and the label dropped, with a `dropped "category"`
   notice. `tool` and `note` become alias targets, so a host that pre-validates
   against the published schema no longer sees `tool_feedback.tool` as required;
