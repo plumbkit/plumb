@@ -110,6 +110,13 @@
 
 ### Fixed
 
+- **A Swift restart no longer fails when the call it waits for ends at the
+  wrong moment.** An explicit SourceKit-LSP restart waits for calls in
+  progress, retrying while a call's lease refuses to hibernate the server. It
+  read whether a call was still running after each refused attempt, so a call
+  that ended in between looked like a refusal for another reason, and the
+  restart failed with "entry did not hibernate" when the next attempt would
+  have worked. The reason is now decided where the refusal is made.
 - **`plumb --help` and CLI errors print plain text into a pipe.** Lip Gloss
   renders 24-bit escapes whatever the destination, so
   `plumb --help | grep restart` handed an agent's shell

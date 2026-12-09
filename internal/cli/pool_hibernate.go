@@ -277,6 +277,11 @@ func (p *workspacePool) hibernateEntry(e *poolEntry) {
 // teardown that stops its process and finishes the transition, or nil when the
 // entry is not hibernated. Admission (admitLocked) calls it so the slot frees in
 // the same p.mu section that admits the newcomer. Caller holds p.mu.
+//
+// Invariant: it refuses a RUNNING entry only for a call lease, and leaves the
+// state unchanged when it refuses. hibernateForRestart relies on that to tell
+// "wait for the call" from "fail now" (PLAN-606); a new refusal reason here
+// would turn that restart's fail-fast into a 30 s wait.
 func (p *workspacePool) beginHibernateLocked(e *poolEntry) func() {
 	if !e.state.running() {
 		return nil

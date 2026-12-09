@@ -215,16 +215,33 @@ func (p *workspacePool) shutdownCtx() context.Context {
 
 // hibernateForRestart hibernates e for an explicit restart, waiting for calls in
 // progress to end. On success it returns with p.mu HELD and e hibernated.
+//
+// Whether a call lease is what refused the attempt is decided under the same
+// p.mu section that refused it. Reading inflight afterwards raced the call's
+// end: a call that finished between the refusal and the read made a refusal
+// for a lease look like a refusal for some other reason, and the restart
+// failed with "entry did not hibernate" when the next attempt would have
+// succeeded (PLAN-606, a -race CI flake).
 func (p *workspacePool) hibernateForRestart(e *poolEntry) error {
 	deadline := time.Now().Add(restartSwiftLeaseWait)
 	for {
-		p.hibernateEntry(e)
+		p.mu.Lock()
+		teardown := p.beginHibernateLocked(e)
+		// beginHibernateLocked refuses a running entry only for a call lease.
+		leased := teardown == nil && e.state.running()
+		p.mu.Unlock()
+		if teardown != nil {
+			teardown()
+		}
+		if p.afterHibernateAttempt != nil {
+			p.afterHibernateAttempt()
+		}
 		p.mu.Lock()
 		if e.state == poolHibernated {
 			return nil // still holding p.mu
 		}
 		p.mu.Unlock()
-		if e.proxy.inflight.Load() == 0 || !time.Now().Before(deadline) {
+		if !leased || !time.Now().Before(deadline) {
 			return errors.New("restarting SourceKit-LSP: entry did not hibernate")
 		}
 		select {
