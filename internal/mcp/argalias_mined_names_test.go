@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -120,10 +122,13 @@ func TestToolsCall_ToolFeedbackAliases(t *testing.T) {
 
 // TestToolsCall_ToolFeedbackCategoryNeedsSomethingToFold pins the cases where
 // folding would invent content, so the rejection stands: a category with no note
-// to prefix, a blank category, and a category that is not text.
+// to prefix, a blank or empty note, a blank category, and a category that is not
+// text.
 func TestToolsCall_ToolFeedbackCategoryNeedsSomethingToFold(t *testing.T) {
 	for _, args := range []string{
 		`{"tool":"git","category":"bug"}`,
+		`{"tool":"git","category":"bug","note":"   "}`,
+		`{"tool":"git","category":"bug","note":""}`,
 		`{"tool":"git","category":"  ","note":"it hung"}`,
 		`{"tool":"git","category":7,"note":"it hung"}`,
 	} {
@@ -245,5 +250,119 @@ func TestToolsCall_MissingNestedRequiredNamesTheLevel(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q; got: %s", want, text)
 		}
+	}
+}
+
+// TestToolsCall_EditFileAnchorModeArrivesUnchanged pins the standard anchor
+// edit {file_path, start_anchor, end_anchor, new_string}. new_string is a
+// top-level parameter of anchor mode AND required by an edits[] item, and the
+// shorthand wrap carries a required key along when it wraps something, so the
+// guard against wrapping an anchor edit is the early return on "nothing
+// element-only to move". If that return slides below the required-key loop,
+// new_string alone gets wrapped into a fresh edits[] and EVERY anchor edit
+// breaks. Pinned twice: the arguments the tool receives, and the file it edits.
+func TestToolsCall_EditFileAnchorModeArrivesUnchanged(t *testing.T) {
+	echo := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
+	echo.Register(schemaEchoTool{name: "edit_file", schema: tools.NewEditFile(tools.WriteDeps{}).InputSchema()})
+	text := callTool(t, echo, "edit_file", `{"file_path":"a.txt","start_anchor":"START","end_anchor":"END","new_string":"X"}`)
+	notice, got := echoedArgs(t, text)
+	if notice != "" {
+		t.Errorf("an anchor edit needs no rewrite, but was noted: %q", notice)
+	}
+	if _, wrapped := got["edits"]; wrapped {
+		t.Errorf("an anchor edit must not grow an edits array: %v", got)
+	}
+	for key, want := range map[string]string{"file_path": "a.txt", "start_anchor": "START", "end_anchor": "END", "new_string": "X"} {
+		if got[key] != want {
+			t.Errorf("%s = %v, want %q at the top level: %v", key, got[key], want, got)
+		}
+	}
+
+	f := filepath.Join(t.TempDir(), "a.txt")
+	if err := os.WriteFile(f, []byte("START middle END\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := callTool(t, realToolServer(), "edit_file", fmt.Sprintf(`{"file_path":%q,"start_anchor":"START","end_anchor":"END","new_string":" X "}`, f))
+	if strings.Contains(out, `into "edits"[]`) || strings.Contains(out, "either edits or start_anchor/end_anchor") {
+		t.Fatalf("the anchor edit was wrapped into edits[]: %s", out)
+	}
+	if body, err := os.ReadFile(f); err != nil || string(body) != "START X END\n" {
+		t.Errorf("body = %q (%v), want the span between the anchors replaced", body, err)
+	}
+}
+
+// feedbackLimitRE reads the byte limit tool_feedback publishes in its description.
+var feedbackLimitRE = regexp.MustCompile(`(\d+) bytes\.`)
+
+// TestToolsCall_ToolFeedbackCategoryRespectsTheNoteLimit pins that folding a
+// category cannot push a note that fits on its own over tool_feedback's limit: a
+// note one byte too long for the prefix keeps its exact words, loses the label
+// with a notice that says so, and is accepted. The limit is read from the real
+// tool, so the fold's own copy of it cannot drift unnoticed.
+func TestToolsCall_ToolFeedbackCategoryRespectsTheNoteLimit(t *testing.T) {
+	m := feedbackLimitRE.FindStringSubmatch(tools.NewToolFeedback().Description())
+	if m == nil {
+		t.Fatal("tool_feedback's description no longer states its byte limit")
+	}
+	limit, err := strconv.Atoi(m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "[bug] "
+	live := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
+	live.Register(tools.NewToolFeedback())
+
+	for _, tc := range []struct {
+		name       string
+		noteLen    int
+		wantFolded bool
+	}{
+		{"folded text exactly at the limit", limit - len(prefix), true},
+		{"folded text one byte over the limit", limit - len(prefix) + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			note := strings.Repeat("n", tc.noteLen)
+			args := fmt.Sprintf(`{"tool":"git","category":"bug","note":%q}`, note)
+
+			notice, got := echoedArgs(t, callTool(t, feedbackServer(), "tool_feedback", args))
+			wantNote, wantNotice := note, `dropped "category"`
+			if tc.wantFolded {
+				wantNote, wantNotice = prefix+note, `folded "category"`
+			}
+			if got["note"] != wantNote || !strings.Contains(notice, wantNotice) {
+				t.Errorf("note (%d bytes) = %d bytes, notice %q; want %d bytes and a %s notice",
+					tc.noteLen, len(fmt.Sprint(got["note"])), notice, len(wantNote), wantNotice)
+			}
+			if _, kept := got["category"]; kept {
+				t.Errorf("category must not be forwarded: %v", got)
+			}
+
+			if out := callTool(t, live, "tool_feedback", args); !strings.Contains(out, "Noted for git") {
+				t.Errorf("the real tool refused the call: %s", out)
+			}
+		})
+	}
+}
+
+// TestToolsCall_FoldLeavesLabelsThatAreDeclaredOrHaveNowhereToGo pins the two
+// schema guards of the fold, on synthetic schemas because the real tool_feedback
+// has neither shape: a tool that declares category itself keeps it as a field,
+// and a tool that declares no note has nothing to prefix, so the call goes
+// through exactly as sent (additionalProperties is open, so nothing rejects it).
+func TestToolsCall_FoldLeavesLabelsThatAreDeclaredOrHaveNowhereToGo(t *testing.T) {
+	for _, tc := range []struct {
+		name, schema string
+	}{
+		{"tool declares category", `{"type":"object","properties":{"category":{"type":"string"},"note":{"type":"string"}},"additionalProperties":false}`},
+		{"tool declares no note", `{"type":"object","properties":{"summary":{"type":"string"}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
+			s.Register(schemaEchoTool{name: "labelled", schema: json.RawMessage(tc.schema)})
+			notice, got := echoedArgs(t, callTool(t, s, "labelled", `{"category":"bug","note":"it hung"}`))
+			if notice != "" || got["category"] != "bug" || got["note"] != "it hung" {
+				t.Errorf("the arguments must arrive untouched; notice %q, args %v", notice, got)
+			}
+		})
 	}
 }

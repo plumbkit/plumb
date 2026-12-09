@@ -189,10 +189,14 @@
 - **Parameter names agents keep guessing now resolve.** `tool_feedback`
   accepts `feedback` for `note` (15 calls refused in 60 days) and `tool_name` for
   `tool` (it came with 11 of those), and folds a `category` label (8 calls) into
-  the note as a `[category] ` prefix instead of refusing or dropping it;
-  `run_command` accepts `command`, `command_name` and `command_id` for `name`
-  (15, 2 and 2 calls). Each applied rewrite is noted as `interpreted "…" as
-  "…"`. `tool` and `note` become alias targets, so a host that pre-validates
+  the note as a `[category] ` prefix instead of refusing it; `run_command`
+  accepts `command`, `command_name` and `command_id` for `name` (15, 2 and 2
+  calls). Each renamed parameter is noted as `interpreted "…" as "…"`, and a
+  fold as `folded "category" into "note" as a prefix`. `category` is folded only
+  when a `note` is present: with none to prefix it is still refused as an unknown
+  parameter, and when the prefix would push the note past its 500-byte limit the
+  note is kept as written and the label dropped, with a `dropped "category"`
+  notice. `tool` and `note` become alias targets, so a host that pre-validates
   against the published schema no longer sees `tool_feedback.tool` as required;
   the daemon still enforces it.
 - **A Swift restart no longer fails when the call it waits for ends at the
