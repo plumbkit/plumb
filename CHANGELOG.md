@@ -175,6 +175,13 @@
   A search from the worktree itself keeps its own copy. As for the index and
   the watcher, worktrees are recognised under a workspace that is a
   repository's root, not one of its subdirectories.
+- **`mutation_test`'s own restore no longer reads back as a peer's edit.**
+  After a run, `read_file` on a file this session had written warned "changed
+  on disk since plumb last wrote it — a peer or external process may have
+  edited it", though the change was the tool's own SHA-verified restore. A
+  verified restore is now recorded as plumb's write, as git operations run
+  through the `git` tool already are; a change made before the run keeps its
+  warning.
 - **`search_in_files` now honours `max_results` inside a single file.** The cap
   was applied between files and never within one, so `max_results: 3` on a
   `path` naming one file returned all 1,070 matching lines (204 KB) under a

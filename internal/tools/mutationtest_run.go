@@ -179,6 +179,11 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 
 	release := lockPath(tgt.path)
 	defer release()
+	// The restore advances the file's mtime, and read_file would then report
+	// plumb's own SHA-verified restore as a peer's edit of a file this session
+	// wrote. Taken under the path lock, so no plumb write can slip in between.
+	writes := t.deps.writes(ctx)
+	before := writes.unchangedAt(tgt.path)
 
 	mutated, reason := mutateContent(string(tgt.original), tgt.spec)
 	if reason != "" {
@@ -208,6 +213,9 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 			return
 		}
 		restoreErr = t.restore(ctx, tgt)
+		if restoreErr == nil {
+			writes.rerecord(before, changedSince(before))
+		}
 	}()
 	t.announce(ctx, tgt.path)
 
