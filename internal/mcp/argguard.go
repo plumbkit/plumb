@@ -27,6 +27,7 @@ type shape struct {
 	rejectExtra bool              // only when the schema sets additionalProperties:false
 	children    map[string]*shape // property → nested object shape (arrays use their element shape)
 	arrays      map[string]bool   // which children are arrays-of-objects (vs a plain object)
+	shadowed    map[string]bool   // required keys here that the parent level also declares
 }
 
 // parseShape builds the top-level shape for a tool schema. It returns ok=false
@@ -66,6 +67,9 @@ func parseObjectShape(schema json.RawMessage) (*shape, bool) {
 			sh.children[k] = child
 			sh.arrays[k] = isArray
 		}
+	}
+	for _, child := range sh.children {
+		child.markShadowed(sh) // after the loop: every parent prop is declared by now
 	}
 	return sh, true
 }
@@ -167,6 +171,11 @@ func resolveArgs(sh *shape, raw json.RawMessage, toolName string) (json.RawMessa
 	// (hoist out of an array element, or wrap scattered top-level keys into an
 	// absent array param). Only touches keys validation would otherwise reject.
 	if relocateMisplaced(sh, obj, &warnings) {
+		changed = true
+	}
+	// A label with no field of its own (tool_feedback's category) rides inside the
+	// text it describes rather than being refused or dropped.
+	if foldLabels(sh, obj, &warnings) {
 		changed = true
 	}
 	// Then coerce string values that plainly mean the declared scalar type
@@ -446,7 +455,12 @@ func validateObject(sh *shape, obj map[string]any, path, toolName string, synth 
 	}
 	for _, req := range sh.required {
 		if _, ok := obj[req]; !ok {
-			return badArgument(fmt.Errorf("missing required parameter %q (required: %s)", joinPath(path, req), strings.Join(sh.required, ", ")))
+			msg := fmt.Sprintf("missing required parameter %q (required: %s)", joinPath(path, req), strings.Join(sh.required, ", "))
+			if sh.shadowed[req] {
+				// Same name one level up (anchor mode's new_string): say which one is missing.
+				msg += fmt.Sprintf("; a %q at the top level does not satisfy it — set it in every %s item", req, path)
+			}
+			return badArgument(errors.New(msg))
 		}
 	}
 	for key, child := range sh.children {

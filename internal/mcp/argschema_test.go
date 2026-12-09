@@ -142,6 +142,12 @@ func TestAliasTargetSet_CoversCanonicals(t *testing.T) {
 // would have been published as optional on the strength of candidates that had
 // not resolved since the fold. They are gone; re-adding one turns this red.
 //
+// `tool` and `note` joined deliberately (tool_name and feedback on
+// tool_feedback: 11 and 15 rejected calls in 60 days). `tool` is REQUIRED on
+// tool_feedback, so a pre-validating host no longer sees it as required there;
+// the daemon still enforces it. `tool` is optional on write_history, `note` on
+// tool_feedback.
+//
 // `root` remains an alias SOURCE ("root": {plain("path")}) — a direct
 // find_files({root: …}) is a call agents make, and it must still reach `path`.
 // Sources are unconstrained by this list; only targets appear here.
@@ -150,9 +156,9 @@ func TestAliasTargetSet_ExactMembership(t *testing.T) {
 		"case_sensitive", "content", "depth", "dry_run", "edits", "end_line",
 		"extension", "file_path", "from", "glob", "include_hidden", "kinds",
 		"limit", "max_depth", "max_matches", "max_results", "message", "name",
-		"new_string", "old_string", "path", "paths", "pattern", "query",
+		"new_string", "note", "old_string", "path", "paths", "pattern", "query",
 		"recent_limit", "replacement", "repo", "slot", "sort_by",
-		"start_line", "subcommand", "symbol_name", "to", "uri", "uris",
+		"start_line", "subcommand", "symbol_name", "to", "tool", "uri", "uris",
 		"use_regex", "workspace",
 	}
 	got := make([]string, 0, len(aliasTargetSet()))

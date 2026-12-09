@@ -177,6 +177,24 @@
   as text keeps its exact meaning, and an invalid regex, a retry that finds
   nothing, or a regex that would match every line (`a|`) leaves today's answer
   and hint alone.
+- **`edit_file` takes the single-edit shorthand.** `{file_path, old_string,
+  new_string}`, or a `start_line`/`end_line` range with `new_string`, and no
+  `edits` array, is meant to be wrapped into one edit; because anchor mode
+  declares its own top-level `new_string`, the wrap moved `old_string` and left
+  `new_string` behind, so all 41 such calls in 60 days failed with `missing
+  required parameter "edits[].new_string"` for a call that had supplied it. A genuinely
+  missing `edits[].new_string` now says that a top-level one does not satisfy it
+  and that it belongs in every `edits[]` item. An anchor edit with no
+  `new_string` was never an error: it deletes the span.
+- **Parameter names agents keep guessing now resolve.** `tool_feedback`
+  accepts `feedback` for `note` (15 calls refused in 60 days) and `tool_name` for
+  `tool` (it came with 11 of those), and folds a `category` label (8 calls) into
+  the note as a `[category] ` prefix instead of refusing or dropping it;
+  `run_command` accepts `command`, `command_name` and `command_id` for `name`
+  (15, 2 and 2 calls). Each applied rewrite is noted as `interpreted "…" as
+  "…"`. `tool` and `note` become alias targets, so a host that pre-validates
+  against the published schema no longer sees `tool_feedback.tool` as required;
+  the daemon still enforces it.
 - **A Swift restart no longer fails when the call it waits for ends at the
   wrong moment.** An explicit SourceKit-LSP restart waits for calls in
   progress, retrying while a call's lease refuses to hibernate the server. It

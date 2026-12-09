@@ -99,6 +99,21 @@ func wrapIntoArrayChild(sh *shape, obj map[string]any, warnings *[]string) bool 
 	if len(moved) == 0 {
 		return false
 	}
+	// A key the element REQUIRES travels with the wrap even when it is also a
+	// top-level parameter, which the loop above skipped as known. edit_file declares
+	// new_string at the top level for anchor mode, so {old_string, new_string} (the
+	// single-edit shorthand) moved old_string alone and failed `missing required
+	// parameter "edits[].new_string"` for a call that had supplied it: all 41 such
+	// calls in 60 days. An anchor edit on its own (start_anchor, end_anchor,
+	// new_string) has no element-only key to wrap, so it returned above.
+	for _, req := range elemShape.required {
+		if _, taken := moved[req]; taken {
+			continue
+		}
+		if v, ok := obj[req]; ok {
+			moved[req] = v
+		}
+	}
 	names := make([]string, 0, len(moved))
 	for key := range moved {
 		names = append(names, key)

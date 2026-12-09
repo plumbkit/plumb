@@ -247,7 +247,9 @@ a display name but has no mailbox address at all, so it cannot shadow one.)
 ### `tool_feedback`
 An agent's short note on what a plumb answer lacked or carried needlessly.
 **Inputs:** `tool` (required: the plumb tool the note is about), `missing`,
-`noise`, `note` (at least one; each at most 500 bytes). The tool stores nothing
+`noise`, `note` (at least one; each at most 500 bytes). `feedback` is read as
+`note` and `tool_name` as `tool`; a `category` label is folded into the note as a
+`[category] ` prefix. The tool stores nothing
 itself: plumb's local call record keeps every call's arguments, and
 `plumb stats --context` lists the notes newest first as leads. Read-only, no
 network; never include secrets or source. A `context_for_task` pack ends with a

@@ -177,7 +177,18 @@ var paramAliases = map[string][]aliasTarget{
 	"repository":    {plain("repo")},
 	"subcmd":        {plain("subcommand")},
 	"op":            {plain("subcommand")},
-	"command":       {plain("subcommand")},
+	// run_command's `name` is the configured command's name; agents send it as
+	// command, command_name or command_id (15, 2 and 2 calls in 60 days). git
+	// declares no `name`, so there `command` still lands on subcommand.
+	"command":     {plain("subcommand"), plain("name")},
+	"commandname": {plain("name")},
+	"commandid":   {plain("name")},
+	// tool_feedback: 15 calls sent `feedback` for the free-text note, and 11 of
+	// them also named the tool `tool_name`, so one alias without the other still
+	// failed. A `category` label has no field of its own: argfold.go folds it into
+	// the note as a prefix instead of dropping it.
+	"feedback": {plain("note")},
+	"toolname": {plain("tool")},
 	// Workspace pin.
 	"workspacepath": {plain("workspace")},
 }
