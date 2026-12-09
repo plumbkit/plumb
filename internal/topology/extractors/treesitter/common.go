@@ -219,7 +219,7 @@ func extractWith(
 // tree for only the leading part of the input and left the rest as unparsed
 // tail. Since 0.59 that is how the C-faithful core ends a file with a syntax
 // error the grammar cannot recover from — one stray `(` in a YAML file does it —
-// and treating it as an error dropped every symbol of a file that 0.57 indexed
+// and treating it as an error dropped every symbol of a file that 0.56 indexed
 // partially (41 of 50 sampled YAML files, each with one injected `(` line,
 // returned an error and no symbols). A prefix tree is an honest partial index of
 // a broken file, the same as an ERROR-bearing one; what must never reach the

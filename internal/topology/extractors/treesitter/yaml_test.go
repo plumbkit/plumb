@@ -141,7 +141,7 @@ func TestYAML_QualifiedDottedPath(t *testing.T) {
 // at "accepted_prefix": a tree for the keys before it, with the rest left as
 // unparsed tail. extractWith used to read that as a stopped-early parse and
 // returned an error with no symbols, so one broken line blanked the whole file —
-// 41 of 50 sampled YAML files, where 0.57 indexed the keys around the error. The
+// 41 of 50 sampled YAML files, where 0.56 indexed the keys around the error. The
 // partial tree is a usable index; only a budget cut is an error (see
 // incompleteParse).
 func TestYAML_StrayParenKeepsPartialIndex(t *testing.T) {

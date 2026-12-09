@@ -145,8 +145,43 @@
   from the macro's arguments. A PHP file with an unbalanced brace now returns the
   ERROR as the tree's root, so its declarations are found without the descent
   that used to be needed. A file the grammar can only parse a prefix of, such as
-  the `%(placeholder)s` YAML templates in yt-dlp, is now reported as an error
-  instead of indexed from that prefix.
+  the `%(placeholder)s` YAML templates in yt-dlp or any YAML file with one stray
+  `(` line, is still indexed from that prefix. The error is limited to a parse
+  the time budget, a cancellation or an upstream resource limit cut short, and
+  now also to one whose error-recovery retry passes ran out of time, which
+  gotreesitter 0.58 reports only through `Tree.RetryStopReason`; that last rule
+  is pinned by a table over the reported reasons, not by a real timeout, which
+  cannot be provoked deterministically.
+
+  An XML document with one syntax error (a mismatched or unclosed tag, an
+  unescaped `<` in text) comes back from 0.59 as an ERROR whose children are the
+  loose start tags, the content and the loose closers. The walk used to read
+  only `element` nodes, so it lost the enclosing tags and emitted every plain
+  element near the top as a spurious section; it now carries a cursor through
+  the loose tags and closers and keeps the nesting. An Objective-C function
+  body the grammar could not assemble no longer leaks its locals as file-scope
+  variables.
+
+  Measured against 0.56.0 on up to 50 real files per language, each with one
+  syntax error injected (a stray `(` line, or for XML a mismatched, unclosed or
+  stray tag), as the share of the unbroken file's own symbols still found:
+  XML identified symbols 265/265 for a mismatched tag and an unescaped `<` and
+  264/265 for an unclosed one (0.56.0: 261, 252, 252), YAML 50% (48%; it
+  keeps only the keys ahead of the error), C++ 92% (82%), JavaScript 96% (84%),
+  Rust 98% (96%), TypeScript 99% (97%), Java 93% (91%), CSS 99% (99%).
+  Three are worse and are not fixed, because the symbols are not in the tree to
+  be found: Python 89% (95%), where recovery shreds the rest of the file after
+  the error into loose tokens and no declaration sits under a nested ERROR;
+  Zig 97% (98%); Kotlin 96% (97%, 13 files). In XML the sections beneath an
+  unclosed tag are no longer document-level, so 317 of 514 are kept against 454
+  before, which 0.56.0 reached only by also emitting 737 sections the file does
+  not have. On valid input 0.59 differs for C++ (24 of 50 files, 1944 symbols
+  against 1737) and Objective-C (465 of 620 SDK headers and sources, 27906
+  against 27630 in total, but 37 files lose five symbols or more: a
+  function-like macro with no semicolon ahead of the declarations, such as
+  `NS_HEADER_AUDIT_BEGIN(…)`, shreds the recovery, and `NSURL.h` goes from 285
+  symbols to 13). A garbled Objective-C method body can likewise dissolve its
+  whole `@implementation`.
 
 ### Added
 
