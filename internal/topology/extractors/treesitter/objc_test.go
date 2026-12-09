@@ -558,6 +558,15 @@ func TestObjc_GarbledFunctionBodyKeepsItsLocalsOut(t *testing.T) {
 			"static NSString *const kName = @\"x\";\n(\nNSString *f(void) { int local = 1; return nil; }\n",
 			[]string{"variable:kName"},
 		},
+		{
+			// The opposite case, which pins the narrowing to a multiplication
+			// that ENDS IN A CALL: `NSString *kTable` with no parameter list is
+			// no function declarator, so the block after it is descended like
+			// any block the walk does not recognise, and what it declares is kept.
+			"a multiplication without a call is no declarator",
+			"static NSString *const kName = @\"x\";\n(\nNSString *kTable\n{\n  int count;\n}\n",
+			[]string{"variable:count", "variable:kName"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
