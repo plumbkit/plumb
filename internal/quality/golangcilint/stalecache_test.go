@@ -473,3 +473,44 @@ func TestAnalyse_TotalFailureYieldsNoFindings(t *testing.T) {
 		t.Fatalf("got %d finding(s), want none: %+v", len(got), got)
 	}
 }
+
+// dropTypecheck drops only the sibling-phantom "undefined: X" typecheck
+// shape and keeps every other finding, real compile errors included, in order
+// (PLAN-599).
+func TestDropTypecheck(t *testing.T) {
+	in := []quality.Finding{
+		{Code: "typecheck", Message: "undefined: connSession"},
+		{Code: "govet", Message: "printf"},
+		{Code: "typecheck", Message: "declared and not used: x"},
+		{Code: "typecheck", Message: "undefined: x"},
+		{Code: "errcheck", Message: "undefined: not a typecheck finding"},
+	}
+	got := dropTypecheck(in)
+	codes := make([]string, 0, len(got))
+	for _, f := range got {
+		codes = append(codes, f.Code+"/"+f.Message)
+	}
+	want := []string{"govet/printf", "typecheck/declared and not used: x", "errcheck/undefined: not a typecheck finding"}
+	if !slices.Equal(codes, want) {
+		t.Fatalf("dropTypecheck = %q, want %q", codes, want)
+	}
+	if dropTypecheck(nil) != nil {
+		t.Error("nil in, non-nil out")
+	}
+}
+
+// Analyse applies the drop: a typecheck finding beside a real one, both in
+// a file on disk, leaves only the real one.
+func TestAnalyse_DropsTypecheckFindings(t *testing.T) {
+	src := touch(t, t.TempDir(), "a.go")
+	out := `{"Issues":[` +
+		`{"FromLinter":"typecheck","Text":"undefined: connSession","Severity":"error","Pos":{"Filename":"` + src + `","Line":3,"Column":1}},` +
+		`{"FromLinter":"errcheck","Text":"unchecked","Severity":"error","Pos":{"Filename":"` + src + `","Line":4,"Column":1}}]}`
+	got, err := New(fakeLinter(t, out)).Analyse(t.Context(), []string{src})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got) != 1 || got[0].Code != "errcheck" {
+		t.Fatalf("got %+v, want only the errcheck finding", got)
+	}
+}

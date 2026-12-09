@@ -232,6 +232,67 @@ func issueFilenames(t *testing.T, data []byte) []string {
 	return names
 }
 
+// TestIntegration_SiblingFileIsNotUndefined is PLAN-599: a file that uses a
+// type declared in a sibling file of its package gets no "undefined"
+// finding, and a real finding in a self-contained file of the same package
+// still arrives. (A file that needs its sibling gets no type-dependent
+// linters at all in file mode: golangci-lint stops at the failed type check,
+// so the phantoms were all it ever printed for it.)
+func TestIntegration_SiblingFileIsNotUndefined(t *testing.T) {
+	if _, err := exec.LookPath("golangci-lint"); err != nil {
+		t.Skip("golangci-lint not on PATH")
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module lintcheck\n\ngo 1.21\n")
+	writeFile(t, filepath.Join(dir, "b.go"), "package lintcheck\n\ntype Widget struct{ N int }\n")
+	a := filepath.Join(dir, "a.go")
+	writeFile(t, a, "package lintcheck\n\n// Use uses a sibling's type.\nfunc Use(w Widget) int { return w.N }\n")
+	c := filepath.Join(dir, "c.go")
+	writeFile(t, c, "package lintcheck\n\nimport \"fmt\"\n\n// Bad mismatches a verb.\nfunc Bad() { fmt.Printf(\"%d\", \"not a number\") }\n")
+
+	// The phantom this guards against, from the binary itself: file mode
+	// type-checks a.go alone.
+	if raw := runLint(t, dir, a); !bytes.Contains(raw, []byte("undefined: Widget")) {
+		t.Fatalf("golangci-lint no longer reports the sibling as undefined in file mode; this test pins nothing now:\n%s", raw)
+	}
+	findings, err := golangcilint.New("").Analyse(context.Background(), []string{a})
+	if err != nil {
+		t.Fatalf("Analyse: %v", err)
+	}
+	if len(findings) != 0 {
+		t.Errorf("a file using its sibling's type got findings: %+v", findings)
+	}
+
+	// Positive control: a real finding in a multi-file package survives.
+	findings, err = golangcilint.New("").Analyse(context.Background(), []string{c})
+	if err != nil {
+		t.Fatalf("Analyse: %v", err)
+	}
+	var govet bool
+	for _, f := range findings {
+		govet = govet || f.Code == "govet"
+	}
+	if !govet {
+		t.Errorf("the real printf finding did not arrive: %+v", findings)
+	}
+
+	// A real compile error is not a phantom: it stays, because a write with
+	// no Go language server attached has nothing else to report it.
+	d := filepath.Join(dir, "d.go")
+	writeFile(t, d, "package lintcheck\n\n// Broken assigns a string to an int.\nfunc Broken() int { var n int = \"x\"; return n }\n")
+	findings, err = golangcilint.New("").Analyse(context.Background(), []string{d})
+	if err != nil {
+		t.Fatalf("Analyse: %v", err)
+	}
+	var typecheck bool
+	for _, f := range findings {
+		typecheck = typecheck || f.Code == "typecheck"
+	}
+	if !typecheck {
+		t.Errorf("a real compile error was dropped: %+v", findings)
+	}
+}
+
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
