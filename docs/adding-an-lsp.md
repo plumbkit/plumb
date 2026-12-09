@@ -586,7 +586,9 @@ forced a shadowed method.
   directory containing `go.mod`); `go.work` is also a strong root marker, since
   it mounts a multi-module workspace whose modules may live in subdirectories.
 - **Init options**: `analyses` (`unusedresult`, `unusedparams`) on by default,
-  `staticcheck` off; `pullDiagnostics` is set only under a forced pull mode.
+  `staticcheck` off, `diagnosticsDelay = "0s"` (gopls's 1s default held each
+  post-write diagnostics pass back by 1.4-1.7s, PLAN-587); `pullDiagnostics` is
+  set only under a forced pull mode.
 - **Adapter-specific surface**: the only `lsp.PullInitializer` in the tree
   (`EnablePullDiagnostics`), plus `SupportsPullDiagnostics`, `Diagnostic` and
   `WorkspaceDiagnostic`. `Diagnostic` normalises a gopls v0.23 wire quirk (a

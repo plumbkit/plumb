@@ -104,6 +104,19 @@
   colour under `NO_COLOR` (`CLICOLOR_FORCE` keeps it). The logo banner is no
   longer printed into a pipe at all: there it was five lines of box drawing
   on every command a script or an agent ran.
+- **Go edits get their diagnostics back in about a quarter of a second.**
+  gopls's `diagnosticsDelay` (1s by default) held back the diagnostics for
+  plumb's writes, which reach it as file-watch events: every Go edit's
+  post-write wait took 1.4-1.7s, so a default edit's 300ms window never saw a
+  fresh pass and `await_diagnostics` paid the full wait. With the delay alone
+  changed to `"0s"`, the same waits took 0.22-0.40s, including plumb's own
+  cross-file settle (`50ms` was slower, 0.28-0.54s). plumb now starts gopls
+  with `diagnosticsDelay = "0s"`. The trade: gopls no longer batches a burst
+  of writes, so a multi-file rewrite costs it more CPU, and a file can briefly
+  show an error a later write in the same burst fixes. A
+  `[lsp.go] initialization_options` table you set yourself still replaces
+  plumb's defaults verbatim, so add `diagnosticsDelay = "0s"` to it to get the
+  same.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

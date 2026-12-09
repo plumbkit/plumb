@@ -1611,6 +1611,11 @@ replaces gopls's typed defaults, but pull mode still injects the experimental
 `pullDiagnostics: true` flag into the sent table unless you set that key
 yourself — an explicit user value (either way) always wins.
 
+A configured table replaces **all** of gopls's typed defaults, including
+`diagnosticsDelay = "0s"`, without which gopls holds each post-write
+diagnostics pass back by about a second. Add that key to your own table to keep
+edits' diagnostics fast.
+
 The headline case is **Zig / zls**. By default zls reports only `ast-check` *syntax*
 diagnostics; real compile and semantic errors require build-on-save, which is off
 unless you turn it on:
