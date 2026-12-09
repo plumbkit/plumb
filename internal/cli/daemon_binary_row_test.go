@@ -26,6 +26,9 @@ func TestBinaryOnDiskRowFor(t *testing.T) {
 	}{
 		{"same file", snap, now(was), "unchanged since this daemon started (/opt/homebrew/bin/plumb)"},
 		{"renamed into place", snap, now(fileIdentity{dev: 1, ino: 3, ctime: later.UnixNano()}), "REPLACED at " + later.Local().Format(time.RFC3339)},
+		// A filesystem with whole-second timestamps gives a file renamed in
+		// within the same second the old change time: only the inode tells.
+		{"renamed in, same coarse change time", snap, now(fileIdentity{dev: 1, ino: 3, ctime: was.ctime}), "REPLACED"},
 		{"copied over in place", snap, now(fileIdentity{dev: 1, ino: 2, ctime: later.UnixNano()}), "REPLACED"},
 		{"removed", snap, func(string) (fileIdentity, error) { return fileIdentity{}, fs.ErrNotExist }, "gone from /opt/homebrew/bin/plumb"},
 		{"stat fails", snap, func(string) (fileIdentity, error) { return fileIdentity{}, errors.New("EACCES") }, "unknown (EACCES)"},
