@@ -235,7 +235,7 @@ func checkLSPBinary(lang string, lspCfg config.LSPConfig) checkResult {
 			detail: lspCfg.Command + " — disabled in config (enabled = false)",
 		}
 	}
-	path, lookErr := exec.LookPath(lspCfg.Command)
+	path, lookErr := exec.LookPath(resolveLSPCommand(lspCfg.Command))
 	if lookErr != nil {
 		// Not installed is not a problem: an absent server is simply dormant.
 		return checkResult{

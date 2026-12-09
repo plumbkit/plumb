@@ -373,7 +373,7 @@ func (p *workspacePool) hibernateWhenIdle(e *poolEntry) error {
 // when root is not an existing directory, so a deleted root degrades to the
 // daemon's cwd rather than failing the spawn).
 func (p *workspacePool) newEntrySupervisor(e *poolEntry, cfg config.LSPConfig, env []string) *lsp.Supervisor {
-	return lsp.NewSupervisor(cfg.Command, argsFor(e.language, e.root, cfg), env, lsp.SupervisorOptions{
+	return lsp.NewSupervisor(resolveLSPCommand(cfg.Command), argsFor(e.language, e.root, cfg), env, lsp.SupervisorOptions{
 		OnStart: p.poolOnStart(e, protocol.FileURI(e.root), cfg),
 		Dir:     existingDir(e.root),
 	})

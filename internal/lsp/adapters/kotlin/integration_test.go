@@ -115,7 +115,9 @@ class Greeter(private val name: String) {
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("gradle build did not succeed, so the classpath is unresolved and no "+
-			"diagnostics result would mean anything (needs network on first run): %v\n%s", err, out)
+			"diagnostics result would mean anything. It needs network on the first run, a JDK 21 "+
+			"Gradle can find (the fixture pins jvmToolchain(21)), and a Gradle that runs on the "+
+			"default JDK (Gradle 8.13 does not run on JDK 26; 9.9 does): %v\n%s", err, out)
 	}
 	return root
 }

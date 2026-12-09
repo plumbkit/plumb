@@ -80,7 +80,7 @@ func (p *workspacePool) startLocked(key poolKey, lspCfg config.LSPConfig, env []
 	proxy.onIdle = func() { go p.scheduleIdleReap(e) }
 	proxy.touch()
 
-	sup := lsp.NewSupervisor(lspCfg.Command, argsFor(language, root, lspCfg), env, lsp.SupervisorOptions{
+	sup := lsp.NewSupervisor(resolveLSPCommand(lspCfg.Command), argsFor(language, root, lspCfg), env, lsp.SupervisorOptions{
 		OnStart: p.poolOnStart(e, rootURI, lspCfg),
 		// Run the server from the workspace it serves, not from the daemon's cwd
 		// (which is "/"). Skipped when root is not an existing directory, so a root
