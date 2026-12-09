@@ -49,7 +49,27 @@ fi
 # version rather than "2.13.0#" — a WRONG value would warn on a matching pair,
 # where an empty one merely skips the check.
 PINNED_LINT_VERSION="$(sed -n 's/^[[:space:]]*GOLANGCI_LINT_VERSION:[[:space:]]*v\{0,1\}\([0-9][^[:space:]#]*\).*/\1/p' .github/workflows/ci.yml 2>/dev/null | head -1 || true)"
-LOCAL_LINT_VERSION="$("$GOLANGCI_LINT" --version 2>/dev/null | sed -n 's/.*has version v\{0,1\}\([0-9][^[:space:]]*\).*/\1/p' | head -1 || true)"
+lint_version() {
+	"$1" --version 2>/dev/null | sed -n 's/.*has version v\{0,1\}\([0-9][^[:space:]]*\).*/\1/p' | head -1 || true
+}
+LOCAL_LINT_VERSION="$(lint_version "$GOLANGCI_LINT")"
+
+# Prefer a pinned copy in the Go tool bin dirs over a mismatched one on PATH.
+# The hook's PATH is whatever invoked git, and a package manager's newer
+# golangci-lint ahead of ~/go/bin there failed commits on lint findings in
+# files the commit never touched, while the same commit passed from a shell
+# whose PATH put ~/go/bin first: an agent committing through a tool had no way
+# to choose (PLAN-604).
+if [ -n "$PINNED_LINT_VERSION" ] && [ "$PINNED_LINT_VERSION" != "$LOCAL_LINT_VERSION" ]; then
+	for dir in "$GOBIN" "${GOPATH:-$HOME/go}/bin" "$HOME/go/bin"; do
+		if [ -n "$dir" ] && [ -x "$dir/golangci-lint" ] &&
+			[ "$(lint_version "$dir/golangci-lint")" = "$PINNED_LINT_VERSION" ]; then
+			GOLANGCI_LINT="$dir/golangci-lint"
+			LOCAL_LINT_VERSION="$PINNED_LINT_VERSION"
+			break
+		fi
+	done
+fi
 if [ -n "$PINNED_LINT_VERSION" ] && [ -n "$LOCAL_LINT_VERSION" ] &&
 	[ "$PINNED_LINT_VERSION" != "$LOCAL_LINT_VERSION" ]; then
 	echo "pre-commit: WARNING — golangci-lint $LOCAL_LINT_VERSION does not match the CI pin v$PINNED_LINT_VERSION." >&2

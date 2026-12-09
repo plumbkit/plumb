@@ -51,7 +51,8 @@ func RunArgv(ctx context.Context, workdir string, argv []string, timeout time.Du
 }
 
 // RunTaskArgv is RunArgv for a stored [tasks.<lang>] command (run_task,
-// mutation_test): the child inherits the daemon's environment, except that
+// mutation_test): the child inherits the daemon's environment less
+// DaemonInternalEnv (as every runArgv child does), except that
 // applyAutoGoWork may add GOWORK=off — the decision the git tool makes for a
 // repository's hooks, made here for the repository's configured commands, keyed on
 // workdir (git_gowork.go says when, and why run_command is not included).
@@ -76,6 +77,15 @@ func RunTaskArgv(ctx context.Context, workdir string, argv, env, unset []string,
 	return runArgv(ctx, workdir, argv, env, unset, timeout, true)
 }
 
+// DaemonInternalEnv names variables the daemon's launcher sets for the daemon
+// alone: the lock hand-over descriptors and paths, and the account-authority mode it
+// stamps on every launch. A task child inheriting them runs in a world its user
+// never configured — a `go test ./internal/cli/` run through run_task failed
+// about ten tests that pass from a shell, because the stamped authority moved
+// the runtime directory they compute (PLAN-604). internal/cli pins this list
+// against the launcher's own names.
+var DaemonInternalEnv = []string{"PLUMB_DAEMON_AUTHORITY_FD", "PLUMB_DAEMON_LOCK_FD", "PLUMB_DAEMON_LEGACY_LOCKS", "PLUMB_ACCOUNT_AUTHORITY"}
+
 func runArgv(ctx context.Context, workdir string, argv, env, unset []string, timeout time.Duration, autoGoWork bool) (ExecResult, error) {
 	if len(argv) == 0 {
 		return ExecResult{}, errors.New("run task: empty command")
@@ -98,18 +108,18 @@ func runArgv(ctx context.Context, workdir string, argv, env, unset []string, tim
 	// config.ParseTaskCommand. The argv is never built from agent free-text.
 	cmd := exec.CommandContext(cctx, argv[0], argv[1:]...) //nolint:gosec // see comment above
 	cmd.Dir = workdir
-	if len(env) > 0 || len(unset) > 0 {
-		// cmd.Environ(), not os.Environ(): for a nil Env it is the inherited
-		// environment plus PWD=<workdir>, which os/exec adds only while Env is nil.
-		// Sets first, removals second: a removal has to beat an entry env just
-		// applied, which is the whole point of run_task's `unset`.
-		child := cmd.Environ()
-		for _, kv := range env {
-			k, v, _ := strings.Cut(kv, "=")
-			child = withEnvVar(child, k, v)
-		}
-		cmd.Env = withoutEnvVars(child, unset)
+	// cmd.Environ(), not os.Environ(): for a nil Env it is the inherited
+	// environment plus PWD=<workdir>, which os/exec adds only while Env is nil.
+	// The daemon's own variables go first, then sets, then removals: a removal
+	// has to beat an entry env just applied, which is the whole point of
+	// run_task's `unset`, and a set may still put a daemon variable back on
+	// purpose.
+	child := withoutEnvVars(cmd.Environ(), DaemonInternalEnv)
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		child = withEnvVar(child, k, v)
 	}
+	cmd.Env = withoutEnvVars(child, unset)
 	goWorkOff := ""
 	if autoGoWork {
 		goWorkOff = applyAutoGoWork(cmd)

@@ -168,6 +168,36 @@
   `REPLACED at … — run plumb restart` when the file was replaced after the
   start, `gone from …` when the file is missing, and `unknown` when it cannot
   read the file. The config row is now labelled `config restart needed`.
+- **`run_task`'s `target` takes several packages.** It accepts up to 32
+  shell-safe words separated by spaces, each passed as its own argument, so
+  `target="./a/ ./b/"` runs both instead of being refused and sending the
+  agent to a shell. With two or more
+  words none may be a flag (a flag could take the next word as its value), and
+  a target that is only whitespace is refused. `run_command` and
+  `mutation_test` keep their single-argument rule.
+- **Commands plumb runs no longer inherit the daemon's launch variables.**
+  `PLUMB_ACCOUNT_AUTHORITY` and the lock hand-over variables are removed from
+  the environment of every command plumb runs (`run_task`, `mutation_test`,
+  `run_command`, the Xcode build-server pool): a
+  `go test ./internal/cli/` run through `run_task` failed about ten tests that
+  passed from a shell. A task's configured or per-call `env` may still set one.
+- **Committing through the `git` tool no longer trips over a newer linter.**
+  The pre-commit hook uses a golangci-lint in `$GOBIN`, `$GOPATH/bin` or
+  `~/go/bin` that matches the CI pin when the one first on `PATH` does not; the
+  `git` tool runs hooks with the daemon's `PATH`, where a Homebrew copy came
+  first and failed commits on findings in files they never touched. And
+  `make install-hooks` now installs a shim that runs the checked-out tree's
+  `scripts/pre-commit` rather than a copy: the hooks directory is shared by
+  every worktree, and a copy weeks old kept running after the script was fixed.
+  Run it once more to switch.
+- **A refused write to a scratch directory no longer says to re-pin there.** A
+  path in a temporary directory (a client's session scratchpad) was called "a
+  different project", in the text and in the structured remediation, which
+  named `session_start`. It now says to keep the file inside the project, or
+  to have the user grant the directory with `[workspace] extra_roots` or
+  `plumb serve --allow-dir`, and its remediation is `fix_arguments`. A
+  workspace that is itself in a temporary directory, and a path in the project
+  a forced re-pin displaced, keep the ordinary refusal.
 - **`daemon_info` says why one daemon is a violation.** A single daemon that does
   not hold the launch authority was reported as "1 (expected 1) — VIOLATION:
   run `plumb stop`", which contradicts itself and gives no reason before telling

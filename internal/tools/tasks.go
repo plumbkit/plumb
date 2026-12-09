@@ -35,7 +35,43 @@ import (
 // config.ValidTaskSlotName so the two cannot drift.
 var taskSlotName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// targetPattern bounds the {target} token to a single shell-safe argument.
+// maxTaskTargets bounds how many space-separated words run_task's target may
+// carry: enough for a hand-picked package list.
+const maxTaskTargets = 32
+
+// validateTaskTargets accepts run_task's target: up to maxTaskTargets words
+// separated by spaces, each one shell-safe. Several packages are the common
+// case (`go test ./a/ ./b/`); refusing them sent agents to a native shell.
+//
+// Several words must all be operands. A single word keeps the old rule (it
+// may begin with "-"), but with two or more a flag word could take the next
+// as its value — `-o /elsewhere/file ./pkg` — which the one-word form, with
+// "=" excluded, never could. A target that is only whitespace is refused
+// rather than read as "no target": the old pattern refused it, and silently
+// dropping a defaulted placeholder would narrow a run without saying so.
+func validateTaskTargets(target string) error {
+	if target == "" {
+		return nil
+	}
+	words := strings.Fields(target)
+	switch {
+	case len(words) == 0:
+		return errors.New("run_task: target is only whitespace; omit it, or name one or more packages")
+	case len(words) > maxTaskTargets:
+		return fmt.Errorf("run_task: target has %d words; at most %d", len(words), maxTaskTargets)
+	}
+	for _, w := range words {
+		if !targetPattern.MatchString(w) {
+			return fmt.Errorf("run_task: target word %q is not a shell-safe argument ([A-Za-z0-9._/:@-]); separate several with spaces", w)
+		}
+		if len(words) > 1 && strings.HasPrefix(w, "-") {
+			return fmt.Errorf("run_task: target word %q is a flag; a target of several words takes operands only (use run for a test filter)", w)
+		}
+	}
+	return nil
+}
+
+// targetPattern bounds one {target} word to a shell-safe argument.
 var targetPattern = regexp.MustCompile(`^[A-Za-z0-9._/:@-]+$`)
 
 // runPattern bounds the {run} test-name filter (#538). The value is one argv
@@ -228,7 +264,7 @@ var runTaskSchema = json.RawMessage(`{
     },
     "target": {
       "type": "string",
-      "description": "Value for the {target} placeholder: one shell-safe argument; refused if the command has no {target}."
+      "description": "{target} value: shell-safe arguments, space-separated; refused if the command has no {target}."
     },
     "run": {
       "type": "string",
@@ -284,8 +320,8 @@ func (a runTaskArgs) validate() error {
 			"(lowercase letter first, then letters, digits, _ or -, max 32 characters); "+
 			"the built-ins are build, lint, test, e2e, verify", a.Slot)
 	}
-	if a.Target != "" && !targetPattern.MatchString(a.Target) {
-		return fmt.Errorf("run_task: target %q is not a single shell-safe argument ([A-Za-z0-9._/:@-])", a.Target)
+	if err := validateTaskTargets(a.Target); err != nil {
+		return err
 	}
 	if err := validateRunFilter("run_task: run", a.Run); err != nil {
 		return err

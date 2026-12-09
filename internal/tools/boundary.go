@@ -149,6 +149,9 @@ func (e WorkspaceBoundaryError) Error() string {
 			e.Path, e.ReadOnlyRoot,
 		)
 	}
+	if tmp := e.scratchRoot(); tmp != "" {
+		return tempBoundaryMessage(e.Workspace, e.Path, tmp)
+	}
 	msg := fmt.Sprintf(
 		"workspace boundary violation: this connection is pinned to %s; %s is in a different project. "+
 			// The file-read hint comes first so the re-pin remedy stays at the end of

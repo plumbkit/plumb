@@ -1743,7 +1743,7 @@ worse than none. Add your own `{target}` to those slots.
 
 ### `{run}` and `{verbose}` — a test-name filter and verbose output
 
-`{target}` fills one positional — in practice a package — so it cannot run one
+`{target}` fills positionals — in practice packages — so it cannot run one
 test, a pattern of tests, or show which tests were skipped. `run_task`'s `run`
 and `verbose` arguments (and `mutation_test`'s `test_run`) fill two more
 placeholders. Both follow `{target}`'s rule that an absent value adds nothing, so

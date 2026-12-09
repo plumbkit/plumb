@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +37,20 @@ func TestBuildTaskSteps_TargetWithoutPlaceholder(t *testing.T) {
 	tc := config.TasksConfig{Test: "go test -count=1 ./..."}
 	if _, err := buildTaskSteps(tc, "go", "test", "TestFoo"); err == nil {
 		t.Error("expected an error: a target was given but the command has no {target}")
+	}
+}
+
+// Several packages in one target reach the command as separate argv elements:
+// `go test ./a/ ./b/`, never `go test "./a/ ./b/"`, which go would read as one
+// package path with a space in it (PLAN-604).
+func TestSubstituteTarget_SeveralWordsAreSeparateArguments(t *testing.T) {
+	got, err := substituteTarget([]string{"go", "test", "-run", "X", "{target:./...}"}, "./a/  ./b/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"go", "test", "-run", "X", "./a/", "./b/"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("argv = %q, want %q", got, want)
 	}
 }
 
