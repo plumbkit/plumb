@@ -1539,8 +1539,8 @@ these servers are installed):
 | `kotlin` | `kotlin-lsp --stdio` (plumb appends `--system-path <dir>`) | `settings.gradle.kts`, `build.gradle.kts` |
 | `html` | `vscode-html-language-server --stdio` | weak: `index.html` |
 
-Go and Python are first-class; Java, Rust, Swift, Zig, and TypeScript/JavaScript
-are validated; HTML is experimental (see the status table under
+Go and Python are first-class; Java, Rust, Swift, Zig, TypeScript/JavaScript,
+Kotlin and HTML are validated (see the status table under
 *Validation levels* in [Adding an LSP Adapter](adding-an-lsp.md#validation-levels)).
 
 jdtls is heavyweight (~0.8–1.5 GB RSS); it defaults to `idle_timeout = "20m"` and

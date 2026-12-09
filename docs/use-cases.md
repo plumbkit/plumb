@@ -216,7 +216,7 @@ without editing. A workspace whose runner scopes by test name (`cargo test <filt
 project-specific flag gets its directories named and no command guessed.
 
 **The honest limit is granularity, not coverage.** Within a reached package, *every* test is
-counted — all 1,469 in `internal/tools`, not the handful that touch savings code. Nothing in the
+counted — all 1,469 the tool found under `internal/tools`, not the handful that touch savings code. Nothing in the
 index says which tests exercise which function, because a Go test never lives in the file it
 tests. So this narrows the run from 57 packages to 5; it does not narrow 4,784 tests to a
 handful, and a tool claiming otherwise would be guessing.

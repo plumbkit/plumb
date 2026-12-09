@@ -832,9 +832,9 @@ forced a shadowed method.
 
 - **Binary**: `vscode-html-language-server` — ships with
   `vscode-langservers-extracted` (`npm install -g vscode-langservers-extracted`).
-- **Status**: experimental — unit-tested with a mocked transport; the integration
-  test (`internal/lsp/adapters/html/`) skips until the binary is on the
-  validation machine.
+- **Status**: validated — 4.10.0 (vscode-langservers-extracted) passes both
+  integration tests (`internal/lsp/adapters/html/`), and CI installs the
+  binary (see the status table above).
 - **Root markers**: `index.html`, as a *weak* marker only.
 - **Workspace model**: the server has **no filesystem access** — it answers only
   from documents the client has opened.
