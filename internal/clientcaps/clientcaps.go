@@ -119,6 +119,18 @@ type Capabilities struct {
 	// safety.
 	DescriptionCapRunes int
 
+	// MaxResultTokens, when nonzero, is the client's limit on one tool result.
+	// Over it the client does not show the result: it saves it to a file, and
+	// the agent must leave plumb's tools to read it. The connection cuts a result
+	// to fit (tools.FitResultBudget, PLAN-613). Zero means unmeasured, and
+	// nothing is cut; the same evidence rule as DescriptionCapRunes.
+	//
+	// claude-code: 25,000 is MAX_MCP_OUTPUT_TOKENS's default, and spills were
+	// observed live at that size (a 79 KB HTML read; a 204 KB search). A user
+	// who raised the variable gets a cut result with a continuation note
+	// instead of the larger one: plumb cannot see the client's environment.
+	MaxResultTokens int
+
 	Tokeniser Family
 }
 
@@ -180,6 +192,7 @@ var registry = []Capabilities{
 		// DescriptionCapRunes: measured (PLAN-370) — see the field's doc comment
 		// for the live-truncation evidence.
 		DescriptionCapRunes: 2048,
+		MaxResultTokens:     25000,
 		Tokeniser:           FamilyClaude,
 	},
 	{

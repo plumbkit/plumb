@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/clientcaps"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/memory"
 	"github.com/plumbkit/plumb/internal/paths"
@@ -104,6 +106,9 @@ var mailboxSilentTools = map[string]bool{
 // other tool is untouched. The room is spent in order, hints and notice first, and
 // the message block gets what is left (see messageHintWithin).
 func (s *connSession) enrichToolOutput(ctx context.Context, name string, args json.RawMessage, text string) string {
+	// First, before anything is appended: a result over the client's own limit
+	// would be saved to a file the agent can only open outside plumb (PLAN-613).
+	text = s.fitClientResultLimit(name, text)
 	room := unboundedRoom
 	if r, bounded := tools.AppendRoom(name); bounded {
 		room = r
@@ -135,6 +140,21 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 		text += s.messageHintWithin(ctx, room)
 	}
 	return text
+}
+
+// fitClientResultLimit cuts text to the connected client's result limit, if
+// one is known (clientcaps.MaxResultTokens), and logs each cut so the rate can
+// be measured from the daemon log.
+func (s *connSession) fitClientResultLimit(name, text string) string {
+	caps := clientcaps.Lookup(s.view().clientName)
+	if caps.MaxResultTokens <= 0 {
+		return text
+	}
+	fitted, cut := tools.FitResultBudget(name, text, caps.Name, caps.MaxResultTokens)
+	if cut {
+		slog.Info("tool result cut to the client's result limit", "tool", name, "client", caps.Name, "bytes", len(text), "kept", len(fitted))
+	}
+	return fitted
 }
 
 // fitRoom clamps block to the room left (unboundedRoom for no limit) and spends it.
