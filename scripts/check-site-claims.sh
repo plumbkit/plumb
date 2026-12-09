@@ -40,7 +40,7 @@ fi
 # 2. Hero languages stat vs the extractor table. Each entry in
 # allExtractorCases declares exactly one constructor, so counting
 # constructors counts entries.
-claimed_langs=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">0<\/div><div class="l">languages.*/\1/p' "$SITE")
+claimed_langs=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">languages.*/\1/p' "$SITE")
 actual_langs=$(sed -n '/func allExtractorCases/,/^}/p' \
 	"$ROOT/internal/topology/extractors/treesitter/all_extractors_test.go" \
 	| grep -c 'func() topology.Extractor') || actual_langs=""
@@ -55,7 +55,7 @@ fi
 # is safe. Half-updated pages (grid bumped, stat not) are the drift shape
 # that recurred, so the three-way agreement is the point.
 docs_tools=$(sed -n 's/.*exposes \*\*\([0-9][0-9]*\)\*\* structured tools.*/\1/p' "$ROOT/docs/tools.md")
-site_tools=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">0<\/div><div class="l">structured tools.*/\1/p' "$SITE")
+site_tools=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">structured tools.*/\1/p' "$SITE")
 grid_sum=$(grep -o '×[0-9][0-9]*' "$SITE" | tr -d '×' | awk '{s+=$1} END {print s+0}')
 if [ -z "$docs_tools" ] || [ -z "$site_tools" ]; then
 	bail "could not read the tool count from docs/tools.md or the hero stats"
