@@ -284,6 +284,13 @@ func TestPrintChecksBranchesSubChecksUnderParent(t *testing.T) {
 	})
 
 	t.Run("an attention sub carries its fix at the detail column", func(t *testing.T) {
+		// The styling assertion below is about a terminal: into a pipe, as the
+		// capture is, doctor now prints plain text (PLAN-607). Force a truecolour
+		// terminal; colorprofile needs TERM as well as the force flag.
+		t.Setenv("CLICOLOR_FORCE", "1")
+		t.Setenv("TERM", "xterm-256color")
+		t.Setenv("COLORTERM", "truecolor")
+		t.Setenv("NO_COLOR", "")
 		raw, plain := capture([]checkResult{
 			{name: "Claude Desktop", ok: true, detail: "~/Library/Application Support/Claude/claude_desktop_config.json"},
 			{name: "Antigravity Desktop", ok: true, detail: "~/gemini/antigravity/mcp/plumb.json"},

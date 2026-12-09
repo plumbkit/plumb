@@ -156,28 +156,28 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		total, stats.FormatSavings(int(axes.Total())), clientcaps.ModelVersion, prevented)
 
 	// Structured Context Block
-	fmt.Println(render.ContextBox(
+	outPrintln(render.ContextBox(
 		fmt.Sprintf("%s\n%s",
 			render.ContractPath(ws),
 			tui.MutedStyle.Render(summaryLine),
 		),
 		tui.SepStyle,
 	))
-	fmt.Println()
+	outPrintln()
 
 	if statsFlagFailures {
 		return printStatsFailures(os.Stdout, db, filter, view)
 	}
 
 	// Tool summary table
-	fmt.Println("Tool Call Summary")
+	outPrintln("Tool Call Summary")
 	summaryTable, err := statsToolSummaryTable(db, filter, clientcaps.ModelVersion)
 	if err != nil {
 		return err
 	}
-	fmt.Println(summaryTable)
+	outPrintln(summaryTable)
 	if line, err := subsystemUsesLine(db, filter.Since, view.sinceSuffix()); err == nil {
-		fmt.Println(tui.MutedStyle.Render(line))
+		outPrintln(tui.MutedStyle.Render(line))
 	}
 
 	// Recent calls
@@ -186,7 +186,7 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("querying recent calls: %w", err)
 	}
 
-	fmt.Printf("\nRecent Calls (last %d)\n", statsFlagLimit)
+	outPrintf("\nRecent Calls (last %d)\n", statsFlagLimit)
 
 	const (
 		wSessID = 10 // 8 hex chars + 2 padding
@@ -196,8 +196,8 @@ func runStats(cmd *cobra.Command, _ []string) error {
 	wWhen, wTool, wName := calcRecentWidths(recent)
 
 	headerWidth := wWhen + wTool + wMs + 2 + wStatus + 2 + wSessID + 2 + wName
-	fmt.Println(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
-	fmt.Printf("%s%s%s  %s  %s  %s\n",
+	outPrintln(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
+	outPrintf("%s%s%s  %s  %s  %s\n",
 		render.PadRight(tui.HintStyle.Render("When"), wWhen),
 		render.PadRight(tui.HintStyle.Render("Tool"), wTool),
 		render.PadRight(tui.HintStyle.Render("ms"), wMs),
@@ -205,7 +205,7 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		render.PadRight(tui.HintStyle.Render("Session"), wSessID),
 		tui.HintStyle.Render("Name"),
 	)
-	fmt.Println(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
+	outPrintln(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
 
 	termWidth := 80
 	if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
@@ -329,9 +329,9 @@ func renderRecentCallRow(c stats.RecentCall, wWhen, wTool, wMs, wStatus, wSessID
 	status := centerStr(ok, wStatus)
 
 	if !c.Success {
-		fmt.Println(tui.WarnStyle.Render(when+tool+ms) + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
+		outPrintln(tui.WarnStyle.Render(when+tool+ms) + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
 	} else {
-		fmt.Println(when + tool + ms + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
+		outPrintln(when + tool + ms + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
 	}
 
 	if !c.Success && c.ErrorMsg != "" {
@@ -348,7 +348,7 @@ func renderRecentCallRow(c stats.RecentCall, wWhen, wTool, wMs, wStatus, wSessID
 				if i == 0 && j == 0 {
 					prefix = "↳ "
 				}
-				fmt.Printf("%*s%s\n", wWhen, "", tui.WarnStyle.Render(prefix+wl))
+				outPrintf("%*s%s\n", wWhen, "", tui.WarnStyle.Render(prefix+wl))
 			}
 		}
 	}

@@ -53,7 +53,7 @@ func runSetupPicker() error {
 		return fmt.Errorf("client picker: %w", err)
 	}
 	if !final.applied || pickerChanges(final.rows) == 0 {
-		fmt.Println("No changes — nothing selected.")
+		outPrintln("No changes — nothing selected.")
 		return nil
 	}
 
@@ -123,14 +123,14 @@ func applyPickerRows(rows []pickerRow, plumbBin string) {
 		}
 		failures = appendSetupFailures(failures, r.target.name, clientRows)
 	}
-	fmt.Println(t.Render())
+	outPrintln(t.Render())
 	for _, r := range rows {
 		if r.action == setupRegister {
 			printSkillsDriftHint(r.target)
 		}
 	}
 	for _, note := range skillNotes {
-		fmt.Printf("\n%s\n", note)
+		outPrintf("\n%s\n", note)
 	}
 	printSetupFailures(failures)
 }

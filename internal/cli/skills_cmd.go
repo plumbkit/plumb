@@ -115,7 +115,7 @@ func runSkillsStatus(_ *cobra.Command, _ []string) error {
 			t.Row(name, s.Name, statusStyle(state).Render(state), shown)
 		}
 	}
-	fmt.Println(t.Render())
+	outPrintln(t.Render())
 	return nil
 }
 
@@ -155,8 +155,8 @@ func runSkillsSync(dryRun bool, args []string, forceOverride ...bool) error {
 	}
 
 	if dryRun {
-		fmt.Println(tui.HintStyle.Render("● Check only — no changes will be written"))
-		fmt.Println()
+		outPrintln(tui.HintStyle.Render("● Check only — no changes will be written"))
+		outPrintln()
 	}
 
 	t := render.NewGroupedTable(tui.SepStyle, tui.HintStyle, "Client", "Skill", "Status", "Skills dir").MaxWidth(tableWidth(os.Stdout))
@@ -164,20 +164,20 @@ func runSkillsSync(dryRun bool, args []string, forceOverride ...bool) error {
 	for _, target := range targets {
 		syncClientGroup(t, &summaries, target, dryRun, forceConflicts)
 	}
-	fmt.Println(t.Render())
+	outPrintln(t.Render())
 	if len(summaries) > 0 {
-		fmt.Println()
-		fmt.Println(tui.HintStyle.Render("● Summary"))
-		fmt.Println()
+		outPrintln()
+		outPrintln(tui.HintStyle.Render("● Summary"))
+		outPrintln()
 		for _, s := range summaries {
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), s)
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), s)
 		}
 	}
 	if len(skips) > 0 {
-		fmt.Println()
+		outPrintln()
 	}
 	for _, s := range skips {
-		fmt.Println(tui.MutedStyle.Render(s))
+		outPrintln(tui.MutedStyle.Render(s))
 	}
 	return nil
 }
@@ -429,7 +429,7 @@ func referencesCurrent(dir, name string, refs []embeddedFile) bool {
 // Detection only — registering a client never writes skill files.
 func printSkillsDriftHint(t setupTarget) {
 	if _, drifted := skillsDrift(t); drifted {
-		fmt.Printf("\nSkills missing/outdated — run `plumb skills sync %s`.\n", t.use)
+		outPrintf("\nSkills missing/outdated — run `plumb skills sync %s`.\n", t.use)
 	}
 }
 

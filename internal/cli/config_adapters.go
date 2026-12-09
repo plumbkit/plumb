@@ -124,7 +124,7 @@ func adapterOrder(lsp map[string]config.LSPConfig) []string {
 // printAdaptersView renders the focused language-server adapter table for
 // `plumb config show --adapters`.
 func printAdaptersView(cfg config.Config) {
-	fmt.Printf("Language Server Adapters\n")
+	outPrintf("Language Server Adapters\n")
 
 	t := configShowTableBase().
 		Headers("Language", "Server", "Tier", "Eligible (this command)").
@@ -143,9 +143,9 @@ func printAdaptersView(cfg config.Config) {
 		t.Row(meta.display, lspCfg.Command, renderTier(meta.tier), renderAdapterAvailability(lspCfg))
 	}
 
-	fmt.Println(renderConfigShowTable(t))
-	fmt.Println(adapterLegend(active))
-	fmt.Println()
+	outPrintln(renderConfigShowTable(t))
+	outPrintln(adapterLegend(active))
+	outPrintln()
 }
 
 func renderTier(tier adapterTier) string {

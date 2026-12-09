@@ -45,8 +45,8 @@ func runSetupAll(cmd *cobra.Command, _ []string) error {
 	}
 
 	tui.RebuildStyles()
-	fmt.Println(tui.MutedStyle.Render("Current binary: " + plumbBin))
-	fmt.Println()
+	outPrintln(tui.MutedStyle.Render("Current binary: " + plumbBin))
+	outPrintln()
 
 	t := render.NewGroupedTable(tui.SepStyle, tui.HintStyle, "Client", "Status", "Config")
 	changed := 0
@@ -62,7 +62,7 @@ func runSetupAll(cmd *cobra.Command, _ []string) error {
 			t.Row(r.name, statusStyle(r.status).Render(r.status), render.ShortenPath(r.detail, setupPathWidth))
 		}
 	}
-	fmt.Println(t.Render())
+	outPrintln(t.Render())
 
 	printSetupAllSummary(changed, len(failures))
 	printSetupFailures(failures)
@@ -96,11 +96,11 @@ func bulkRegistersMissing() bool {
 func printSetupAllSummary(changed, failed int) {
 	switch {
 	case changed > 0:
-		fmt.Printf("\nUpdated %d client(s). Restart them to apply.\n", changed)
+		outPrintf("\nUpdated %d client(s). Restart them to apply.\n", changed)
 	case failed > 0:
-		fmt.Println("\nNo changes — every client plumb could read already has this binary registered.")
+		outPrintln("\nNo changes — every client plumb could read already has this binary registered.")
 	default:
-		fmt.Println("\nNo changes — every installed client already has this binary registered.")
+		outPrintln("\nNo changes — every installed client already has this binary registered.")
 	}
 }
 
@@ -135,9 +135,9 @@ func printSetupFailures(failures []setupFailure) {
 	if len(failures) == 0 {
 		return
 	}
-	fmt.Printf("\n%s\n", tui.WarnStyle.Render(fmt.Sprintf("%d error(s):", len(failures))))
+	outPrintf("\n%s\n", tui.WarnStyle.Render(fmt.Sprintf("%d error(s):", len(failures))))
 	for _, f := range failures {
-		fmt.Printf("  %s: %s\n", f.client, render.ContractHome(f.err.Error()))
+		outPrintf("  %s: %s\n", f.client, render.ContractHome(f.err.Error()))
 	}
 }
 

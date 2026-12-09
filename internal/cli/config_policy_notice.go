@@ -18,27 +18,27 @@ func printProjectPolicyNotice(ws string, st config.ProjectPolicyStatus) {
 		return
 	}
 	if st.Trusted {
-		fmt.Println(configShowOkStyle().Render(
+		outPrintln(configShowOkStyle().Render(
 			fmt.Sprintf("✓ this project's capability-granting config is trusted — %d key(s) in effect:", len(st.Spec))))
 		for _, line := range st.Spec.Describe() {
-			fmt.Println(configShowMutedStyle().Render("    " + line))
+			outPrintln(configShowMutedStyle().Render("    " + line))
 		}
 		if st.InheritedFrom != "" {
-			fmt.Println(configShowMutedStyle().Render(
+			outPrintln(configShowMutedStyle().Render(
 				"  the grant is shared from " + st.InheritedFrom + " — this is a linked git worktree of the same repository" +
 					"\n  with identical config; revoke it there with `plumb trust --revoke " + st.InheritedFrom + "`"))
 		}
-		fmt.Println()
+		outPrintln()
 		return
 	}
-	fmt.Println(configShowWarnStyle().Render(
+	outPrintln(configShowWarnStyle().Render(
 		fmt.Sprintf("! this project's .plumb/config.toml sets %d capability-granting key(s) that are NOT in effect —", len(st.Spec)) +
 			"\n  plumb ignores [git] and the exec-deciding [lsp.<lang>] fields from an untrusted project config" +
 			"\n  (a cloned repository ships one, and it would otherwise run its own argv on attach):"))
 	for _, line := range st.Spec.Describe() {
-		fmt.Println(configShowWarnStyle().Render("    " + line))
+		outPrintln(configShowWarnStyle().Render("    " + line))
 	}
-	fmt.Println(configShowWarnStyle().Render(
+	outPrintln(configShowWarnStyle().Render(
 		"  → run `plumb trust " + ws + "` to honour them; the values above are what you would be approving"))
-	fmt.Println()
+	outPrintln()
 }

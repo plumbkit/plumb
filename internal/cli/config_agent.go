@@ -49,7 +49,7 @@ func runConfigUnset(_ *cobra.Command, args []string) error {
 	// Best-effort: a running daemon re-applies project config so the revert is
 	// live at once; otherwise the per-session watcher picks it up within 30s.
 	_, _ = dialDaemonCtrl("reload-project " + root)
-	fmt.Printf("unset %s in %s\n", key, root)
+	outPrintf("unset %s in %s\n", key, root)
 	return nil
 }
 
@@ -65,13 +65,13 @@ func printAgentProvenance(workspace string) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	fmt.Printf("Agent-written keys (%s)\n", tui.WarnStyle.Render("provenance=agent"))
+	outPrintf("Agent-written keys (%s)\n", tui.WarnStyle.Render("provenance=agent"))
 	t := configShowTableBase().Headers("Key", "When", "Session")
 	for _, k := range keys {
 		e := prov[k]
 		t.Row(k, e.Timestamp.Format("2006-01-02 15:04"), e.SessionID)
 	}
-	fmt.Println(renderConfigShowTable(t))
-	fmt.Println("Revert with: plumb config unset <key> --workspace " + workspace)
-	fmt.Println()
+	outPrintln(renderConfigShowTable(t))
+	outPrintln("Revert with: plumb config unset <key> --workspace " + workspace)
+	outPrintln()
 }

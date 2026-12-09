@@ -236,25 +236,25 @@ func (r *hookReport) note(lines ...string) {
 // the reader is already looking, rather than only in --help.
 func (r *hookReport) render(skips []string, verbsOf *cobra.Command) {
 	if r.rows == 0 {
-		fmt.Println("No hook-capable clients to report on.")
+		outPrintln("No hook-capable clients to report on.")
 		return
 	}
-	fmt.Println(r.table.Render())
+	outPrintln(r.table.Render())
 	if verbsOf != nil {
 		printHookVerbs(verbsOf)
 	}
 	if len(r.notes) > 0 {
-		fmt.Println()
-		fmt.Println(tui.HintStyle.Render("● Notes"))
-		fmt.Println()
+		outPrintln()
+		outPrintln(tui.HintStyle.Render("● Notes"))
+		outPrintln()
 		for _, n := range dedupeStrings(r.notes) {
-			fmt.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(n))
+			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(n))
 		}
 	}
 	if len(skips) > 0 {
-		fmt.Println()
+		outPrintln()
 		for _, s := range skips {
-			fmt.Println(tui.MutedStyle.Render(s))
+			outPrintln(tui.MutedStyle.Render(s))
 		}
 	}
 }
@@ -286,14 +286,14 @@ func printHookVerbs(cmd *cobra.Command) {
 	if len(verbs) == 0 {
 		return
 	}
-	fmt.Println()
-	fmt.Println(tui.ItemStyle.Render("Available Commands:"))
+	outPrintln()
+	outPrintln(tui.ItemStyle.Render("Available Commands:"))
 	for _, c := range verbs {
 		name := fmt.Sprintf("  %-*s", width+2, c.Name())
-		fmt.Printf("%s%s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
+		outPrintf("%s%s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
 	}
-	fmt.Println()
-	fmt.Printf("%s\n", tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
+	outPrintln()
+	outPrintf("%s\n", tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
 }
 
 // dedupeStrings keeps the first occurrence of each line. Two clients installed

@@ -89,11 +89,11 @@ func runStatsHealth(ws string) error {
 		return fmt.Errorf("persisting health_daily: %w", err)
 	}
 
-	fmt.Println(render.ContextBox(
+	outPrintln(render.ContextBox(
 		fmt.Sprintf("%s\n%s", render.ContractPath(ws), tui.MutedStyle.Render("Health metrics for "+laneDefection.Day+" (UTC)")),
 		tui.SepStyle,
 	))
-	fmt.Println()
+	outPrintln()
 
 	renderLaneDefection(laneDefection)
 	renderSemanticErrorRates(semantic)
@@ -131,8 +131,8 @@ func persistHealthDaily(db *stats.DB, ws string, ld stats.LaneDefectionDay, sema
 }
 
 func renderLaneDefection(ld stats.LaneDefectionDay) {
-	fmt.Println("Lane-defection rate")
-	fmt.Println(tui.HintStyle.Render(
+	outPrintln("Lane-defection rate")
+	outPrintln(tui.HintStyle.Render(
 		"  of sessions that read a file (read_file/read_symbol/read_multiple_files — the denominator), the\n" +
 			"  share where a LATER write_file or transaction_apply call was refused because the file changed\n" +
 			"  on disk since that read (error_kind=unread_or_stale — both the guarded expected_mtime/sha path\n" +
@@ -143,16 +143,16 @@ func renderLaneDefection(ld stats.LaneDefectionDay) {
 			"  `calls` can't tell their \"changed since read\" apart from their separate \"never read\" refusal.\n" +
 			"  This is an APPROXIMATION. Trend matters, not the absolute."))
 	if ld.SessionsTotal == 0 {
-		fmt.Println("  no sessions read a file today")
+		outPrintln("  no sessions read a file today")
 	} else {
-		fmt.Printf("  %d / %d sessions flagged (%.1f%%)\n", ld.SessionsFlagged, ld.SessionsTotal, ld.Rate()*100)
+		outPrintf("  %d / %d sessions flagged (%.1f%%)\n", ld.SessionsFlagged, ld.SessionsTotal, ld.Rate()*100)
 	}
-	fmt.Println()
+	outPrintln()
 }
 
 func renderSemanticErrorRates(rates []stats.SemanticErrorRate) {
-	fmt.Println("Semantic-surface error rate (7-day rolling)")
-	fmt.Println(tui.HintStyle.Render(
+	outPrintln("Semantic-surface error rate (7-day rolling)")
+	outPrintln(tui.HintStyle.Render(
 		"  per-tool error rate across the LSP query/edit surface, since this is what's least used and least\n" +
 			"  reliable (worth-it strategy §1). `advertised` = pinned into a Claude Code connection's context on\n" +
 			"  every call (tools.PinnedTools, PLAN-355). `flagged` = advertised AND rate > read_file's own rate ×\n" +
@@ -160,8 +160,8 @@ func renderSemanticErrorRates(rates []stats.SemanticErrorRate) {
 			fmt.Sprintf("  are >= %d calls — below either floor the row shows \"insufficient sample\" instead of a\n", stats.MinSemanticToolCalls) +
 			"  verdict, since a rate from a handful of calls is noise, not signal."))
 	if len(rates) == 0 {
-		fmt.Println("  no semantic-tool calls in the last 7 days")
-		fmt.Println()
+		outPrintln("  no semantic-tool calls in the last 7 days")
+		outPrintln()
 		return
 	}
 	t := render.DottedTableBase(tui.SepStyle, tui.HintStyle).
@@ -170,8 +170,8 @@ func renderSemanticErrorRates(rates []stats.SemanticErrorRate) {
 		t.Row(s.Tool, strconv.FormatInt(s.Calls, 10), strconv.FormatInt(s.Errors, 10),
 			fmt.Sprintf("%.1f%%", s.Rate()*100), advertisedCell(s), flaggedCell(s))
 	}
-	fmt.Println(t.Render())
-	fmt.Println()
+	outPrintln(t.Render())
+	outPrintln()
 }
 
 // advertisedCell renders the Advertised column: "unknown" when the caller
@@ -201,16 +201,16 @@ func flaggedCell(s stats.SemanticErrorRate) string {
 }
 
 func renderNetEconomics(econ []stats.EconomicsDay) {
-	fmt.Println("Net economics per client (trended daily)")
-	fmt.Println(tui.HintStyle.Render(
+	outPrintln("Net economics per client (trended daily)")
+	outPrintln(tui.HintStyle.Render(
 		"  two of PLAN-367's three economics lines, netted to the current savings-model version only: the\n" +
 			"  estimated read savings and the guard-refusal count (stale/unread-write and dirty-file guards that\n" +
 			"  refused a call; a retried call counts once per refusal). The third line (the advertised tool\n" +
 			"  catalogue) is a live per-connection figure `plumb stats` itself cannot reconstruct after the fact,\n" +
 			"  so it is not trended here either — see internal/stats/health_economics.go."))
 	if len(econ) == 0 {
-		fmt.Println("  no calls recorded today")
-		fmt.Println()
+		outPrintln("  no calls recorded today")
+		outPrintln()
 		return
 	}
 	t := render.DottedTableBase(tui.SepStyle, tui.HintStyle).
@@ -222,8 +222,8 @@ func renderNetEconomics(econ []stats.EconomicsDay) {
 		}
 		t.Row(client, "~"+stats.FormatSavings(int(e.SavingsTokens)), strconv.FormatInt(e.GuardRefusals, 10))
 	}
-	fmt.Println(t.Render())
-	fmt.Println()
+	outPrintln(t.Render())
+	outPrintln()
 }
 
 func boolCell(b bool) string {

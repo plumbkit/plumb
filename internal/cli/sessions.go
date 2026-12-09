@@ -49,7 +49,7 @@ func runSessions(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("marshalling sessions: %w", err)
 		}
-		fmt.Println(string(out))
+		fmt.Println(string(out)) // machine-readable: never through the colour filter
 		return nil
 	}
 
@@ -76,9 +76,9 @@ func filterSessions(all []session.Info, includeAll bool) ([]session.Info, int) {
 func renderSessions(sessions []session.Info, hidden int) error {
 	if len(sessions) == 0 {
 		if hidden > 0 {
-			fmt.Printf("No sessions with a resolved workspace. (%d pending — use --all to show)\n", hidden)
+			outPrintf("No sessions with a resolved workspace. (%d pending — use --all to show)\n", hidden)
 		} else {
-			fmt.Println("No active sessions.")
+			outPrintln("No active sessions.")
 		}
 		return nil
 	}
@@ -103,10 +103,10 @@ func renderSessions(sessions []session.Info, hidden int) error {
 			s.StartedAt.Format("2006-01-02 15:04:05"),
 		)
 	}
-	fmt.Println(t.Render())
+	outPrintln(t.Render())
 
 	if hidden > 0 {
-		fmt.Printf("\n(%d session(s) hidden — pending workspace; use --all to show)\n", hidden)
+		outPrintf("\n(%d session(s) hidden — pending workspace; use --all to show)\n", hidden)
 	}
 	return nil
 }
