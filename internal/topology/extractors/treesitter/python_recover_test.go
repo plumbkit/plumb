@@ -313,6 +313,32 @@ func TestPython_RecoveryScopes(t *testing.T) {
 		want, never []string
 	}{
 		{
+			// A module-level `if` above the stray token, left whole under the
+			// ERROR, is not in the class above it: its defs stay functions.
+			name:  "a column-0 if under the error ends the class",
+			src:   "class C:\n    def m(self):\n        pass\n\nif X:\n    def f(): pass\n(\nelse:\n    def f(): pass\n",
+			want:  []string{"method m C.m", "function f f"},
+			never: []string{"method f C.f"},
+		},
+		{
+			name:  "a column-0 for under the error ends the class",
+			src:   "class C:\n    def m(self):\n        pass\n\nfor a in b:\n    def f(): pass\n(\nelse:\n    def f(): pass\n",
+			want:  []string{"method m C.m", "function f f"},
+			never: []string{"method f C.f"},
+		},
+		{
+			name:  "a class in a column-0 if is not nested in the class above",
+			src:   "class C:\n    def m(self):\n        pass\n\nif X:\n    class D:\n        def f(self): pass\n(\nelse:\n    pass\n",
+			want:  []string{"class D D", "method f D.f"},
+			never: []string{"class D C.D", "method f C.D.f"},
+		},
+		{
+			name:  "a column-0 if under the error ends the function",
+			src:   "def outer():\n    pass\n\nif X:\n    def f(): pass\n(\nelse:\n    def g(): pass\n",
+			want:  []string{"function f f"},
+			never: []string{"function f outer.f"},
+		},
+		{
 			// Cut loose inside an `if` of a class body, a def is still the
 			// class's method, as the clean parse has it.
 			name:  "an orphan inside a loose if is adopted",

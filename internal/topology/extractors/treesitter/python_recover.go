@@ -2,6 +2,7 @@ package treesitter
 
 import (
 	"bytes"
+	"strings"
 
 	tsg "github.com/odvcencio/gotreesitter"
 
@@ -159,21 +160,31 @@ func (w *pyWalk) closeLoose(col uint32) {
 
 // closeByStatement applies the dedent rule for a parsed statement: one that
 // stands in a block or the module at column c ends every scope indented at c
-// or deeper, even when the scope's own node ended earlier. An ERROR is not a
-// statement, a statement holding one may be the stray token itself (a "(" at
-// column 0 opens a parenthesised expression), and a comment does not dedent.
+// or deeper, even when the scope's own node ended earlier. So does an `if`,
+// `for`, `try` or other `*_statement` the recovery left whole as a direct
+// child of an ERROR: a module-level `if` above the stray token is one, and the
+// definitions in it are not the open class's. An ERROR is not a statement, a
+// statement holding one may be the stray token itself (a "(" at column 0 opens
+// a parenthesised expression), and a comment does not dedent.
 func (w *pyWalk) closeByStatement(n *tsg.Node) {
 	if len(w.openScopes) == 0 || n.HasErrorOrMissing() {
 		return
 	}
-	if n.Type(w.lang) == "comment" {
+	t := n.Type(w.lang)
+	if t == "comment" {
 		return
 	}
-	if p := n.Parent(); p != nil {
-		if t := p.Type(w.lang); t == "block" || t == "module" {
-			w.closeLoose(n.StartPoint().Column)
-		}
+	p := n.Parent()
+	if p == nil {
+		return
 	}
+	switch pt := p.Type(w.lang); {
+	case pt == "block" || pt == "module":
+	case pt == "ERROR" && strings.HasSuffix(t, "_statement"):
+	default:
+		return
+	}
+	w.closeLoose(n.StartPoint().Column)
 }
 
 // looseKeyword is "def" or "class" when n is that keyword, as a keyword token
@@ -273,7 +284,8 @@ func (w *pyWalk) openClass(n *tsg.Node, idx int64) {
 // cut from the body it was in by error recovery (one stray `(` before an
 // `else:` in a class does it), directly or inside an `if` or `for` that came
 // loose with it. It belongs to the nearest scope still open and indented less
-// than it (the caller has just closed the others, so a definition at column 0 finds none): a class's method, or a
+// than it (the caller has just closed the others, so a definition at column 0
+// finds none, nor one in a statement at column 0): a class's method, or a
 // function's local named under it as the clean parse names one.
 func (w *pyWalk) adoptOrphan(enclosingClass int64, inFunc bool) (owner int64, prefix string) {
 	k := len(w.openScopes)
