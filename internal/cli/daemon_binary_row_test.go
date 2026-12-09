@@ -35,6 +35,7 @@ func TestBinaryOnDiskRowFor(t *testing.T) {
 		{"no identity on this platform", exeSnapshot{path: "/x"}, now(fileIdentity{}), "unknown (this platform"},
 		{"no change time", exeSnapshot{path: "/x", id: fileIdentity{dev: 1, ino: 2}}, now(fileIdentity{dev: 1, ino: 2}), "unknown (this platform"},
 		{"unnamed at start", exeSnapshot{err: errors.New("cannot name this daemon's executable: no proc")}, now(was), "unknown (at start: cannot name"},
+		{"no snapshot handed over", exeSnapshot{}, now(was), "unknown (no start-up snapshot reached this session)"},
 	} {
 		if got := binaryOnDiskRowFor(c.snap, c.stat); !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q, want it to contain %q", c.name, got, c.want)

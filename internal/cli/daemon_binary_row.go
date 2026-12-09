@@ -27,8 +27,9 @@ type exeSnapshot struct {
 
 // snapshotExecutable takes the snapshot. It runs before the launch locks and
 // config load, so an install landing while the daemon starts up is caught:
-// what it records is the file exec loaded, give or take the few microseconds
-// before main.
+// what it records is the file exec loaded, unless a replacement lands in the
+// window before it runs: Go runtime start-up and command-line parsing, which
+// then reads "unchanged".
 func snapshotExecutable(exe func() (string, error), stat func(string) (fileIdentity, error)) exeSnapshot {
 	path, err := exe()
 	if err != nil {
@@ -76,6 +77,12 @@ func statFileIdentity(path string) (fileIdentity, error) {
 func binaryOnDiskRowFor(snap exeSnapshot, stat func(string) (fileIdentity, error)) string {
 	if snap.err != nil {
 		return fmt.Sprintf("unknown (at start: %v)", snap.err)
+	}
+	if snap.path == "" {
+		// The zero snapshot: handleConn never handed this session the one
+		// runDaemon took. Saying "this platform reports no file identity"
+		// would blame the platform for plumb's own wiring.
+		return "unknown (no start-up snapshot reached this session)"
 	}
 	if !snap.id.known() || snap.id.ctime == 0 {
 		return "unknown (this platform reports no file identity)"
