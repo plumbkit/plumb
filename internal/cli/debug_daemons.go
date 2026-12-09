@@ -85,9 +85,16 @@ func runDebugDaemons(out io.Writer) error {
 	report := daemons.Census(daemonCensusOptions())
 	verdict := report.Verdict()
 	states := daemonSocketStates(report)
-	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))
+	printDaemonCensus(out, report, verdict, states)
 	fmt.Fprint(out, renderLegacyBridges(liveLegacyBridges()))
 	return debugDaemonsExit(verdict, states)
+}
+
+// printDaemonCensus writes the styled census table, as plain text into a pipe
+// (PLAN-607). It is apart from runDebugDaemons so a test can check that
+// without censusing the host.
+func printDaemonCensus(out io.Writer, report daemons.Report, verdict daemons.Verdict, states []socketPathState) {
+	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))
 }
 
 // debugDaemonsExit is the exit rule. The report has already said what is wrong

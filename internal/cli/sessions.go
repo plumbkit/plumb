@@ -49,7 +49,7 @@ func runSessions(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("marshalling sessions: %w", err)
 		}
-		outPrintln(string(out))
+		fmt.Println(string(out)) // machine-readable: never through the colour filter
 		return nil
 	}
 

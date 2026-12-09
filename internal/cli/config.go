@@ -40,13 +40,13 @@ var configPrintCmd = &cobra.Command{
 			return err
 		}
 
-		// Use chroma to highlight TOML if stdout is a terminal, else just print it.
+		// Highlight TOML on a terminal, through colourOut so NO_COLOR strips it.
 		chromaStyle := "nord"
 		if p, ok := theme.Get(cfg.UI.Theme); ok && p.ChromaStyle != "" {
 			chromaStyle = p.ChromaStyle
 		}
 		if fileInfo, _ := os.Stdout.Stat(); (fileInfo.Mode() & os.ModeCharDevice) != 0 {
-			if err := quick.Highlight(os.Stdout, buf.String(), "toml", "terminal256", chromaStyle); err != nil {
+			if err := quick.Highlight(colourOut(os.Stdout), buf.String(), "toml", "terminal256", chromaStyle); err != nil {
 				outPrint(buf.String()) // fallback
 			}
 		} else {
