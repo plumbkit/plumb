@@ -263,3 +263,20 @@ func TestPython_RecoveryIgnoresErrorStatementsAndComments(t *testing.T) {
 		}
 	}
 }
+
+// A parsed statement at module level ends every class above it: a def the
+// error recovery leaves indented after one belongs to no class.
+func TestPython_ModuleStatementEndsTheClass(t *testing.T) {
+	got := pySyms(t, `class Base:
+    def m(self):
+        pass
+
+VALUE = 1
+(
+    def helper(self):
+        pass
+`)
+	if !strings.Contains(got, "function helper helper\n") {
+		t.Errorf("helper was adopted across a module-level statement:\n%s", got)
+	}
+}
