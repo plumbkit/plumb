@@ -121,6 +121,14 @@ func checkReadArgs(sub string, args []string) error {
 	return nil
 }
 
+// GitReadArgsAllowed reports whether the git tool's read tier accepts sub with
+// args, as far as its option refusals go. The lane hook asks it before
+// pointing an agent at the git tool, so it never hints a call the tool then
+// refuses (`git log --output=FILE`, `git diff --no-index`).
+func GitReadArgsAllowed(sub string, args []string) bool {
+	return checkReadArgs(sub, args) == nil
+}
+
 // refusedIn reports whether args carry r's option, as grammar reads them.
 func refusedIn(grammar gitOptionGrammar, args []string, r readRefusal) bool {
 	found := false

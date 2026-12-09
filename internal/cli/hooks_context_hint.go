@@ -189,20 +189,31 @@ func codexContextHintText(input codexHookInput, ask func(contextHintRequest) str
 var contextHintEvents = []string{"UserPromptSubmit", "SubagentStart"}
 
 // uninstallScope narrows an uninstall to some events; nil events is everything.
-type uninstallScope struct{ events []string }
+// owner, when set, replaces the target's ownership test: `--only lane` removes
+// the lane guard and never the identity stamp sharing its event.
+type uninstallScope struct {
+	name   string
+	events []string
+	owner  ownershipTest
+}
 
 func hooksUninstallScope(only string) (uninstallScope, error) {
 	switch only {
 	case "":
 		return uninstallScope{}, nil
 	case "context":
-		return uninstallScope{events: contextHintEvents}, nil
+		return uninstallScope{name: only, events: contextHintEvents}, nil
+	case "lane":
+		return uninstallScope{name: only, events: []string{laneHookEvent}, owner: laneHookOwned}, nil
 	}
-	return uninstallScope{}, fmt.Errorf("unknown --only %q: supported: context", only)
+	return uninstallScope{}, fmt.Errorf("unknown --only %q: supported: context, lane", only)
 }
 
 // ownership narrows an ownership test to the scope's events.
 func (u uninstallScope) ownership(ours ownershipTest) ownershipTest {
+	if u.owner != nil {
+		ours = u.owner
+	}
 	if u.events == nil {
 		return ours
 	}
@@ -219,6 +230,9 @@ func (u uninstallScope) states(all []hookState) []hookState {
 	}
 	var out []hookState
 	for _, s := range all {
+		if u.owner != nil && s.entry.owner == nil {
+			continue // --only lane lists the lane row, not the identity stamp beside it
+		}
 		if slices.Contains(u.events, s.entry.event) {
 			out = append(out, s)
 		}
