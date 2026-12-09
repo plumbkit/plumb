@@ -15,12 +15,15 @@ New here? Start with the [README](../README.md), then
 ## Get started
 
 - [**Getting Started**](getting-started.md) — install, connect your assistant, initialise a project, first session.
+- [**Use cases**](use-cases.md) — measured, reproducible comparisons of plumb's tools against native reads and searches, losses included.
+- [**Demos**](demos/README.md) — runnable scripts for two agents on one file and for daemon respawn.
 
 ## Reference
 
 - [**CLI Reference**](cli-reference.md) — every command, subcommand, and flag.
 - [**Configuration**](configuration.md) — all config sections, environment variables, and a sample `config.toml`.
 - [**Tools (MCP API)**](tools.md) — the 62 tools, with inputs and conventions.
+- [**Web UI**](web.md) — `plumb web`, the opt-in loopback dashboard: sections, security model, configuration.
 
 ## Concepts
 
@@ -29,6 +32,9 @@ New here? Start with the [README](../README.md), then
 - [**Token Efficiency**](token-efficiency.md) — how plumb keeps assistant context lean.
 - [**Cross-agent sharing**](tools.md#cross-agent-sharing-collab) — how concurrent agents see the writes peers made (as the daemon recorded them — a failed or refused write is shown marked, never as a landed change), message each other, and hand off findings; gating and defaults in the [`[collab]` config section](configuration.md#collab--cross-agent-sharing).
 - [**Threat model**](threat-model.md) — assets, trust boundaries, abuse cases, and what plumb deliberately does *not* defend against.
+- [**Project config trust**](project-config-trust.md) — why a repository's own `.plumb/config.toml` is untrusted, and exactly what it may and may not set.
+- [**Identity resume credentials**](identity-resume-credential-design.md) — the design note behind a replacement `plumb serve` keeping its session identity.
+- [**Roadmap**](roadmap.md) — what shipped under each planned theme, and the road to 1.0.
 
 ## Contributing
 

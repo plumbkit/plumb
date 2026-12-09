@@ -1,8 +1,15 @@
 # Plumb demos
 
 Small, self-contained scripts that show plumb's behaviour live. Each demo runs
-in an isolated throwaway HOME with its own daemon and workspace, never touches
-your real plumb state, and cleans up after itself.
+in an isolated throwaway HOME with its own daemon and workspace, and cleans up
+after itself.
+
+> **Run them where you have no plumb daemon.** Plumb keeps one daemon per
+> account, and a throwaway `HOME` does not make a second one welcome: on a
+> machine where you already run plumb, a demo may attach to your real daemon, or
+> be refused beside it, instead of starting its own. Use a container or a
+> disposable VM. `make docker-cleanroom` runs `two-agents-one-file.sh` in a clean
+> Debian image with no toolchain and fails if it does not pass.
 
 ## two-agents-one-file.sh
 
