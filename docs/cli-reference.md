@@ -36,6 +36,10 @@ language `none`.
 | [`plumb history`](#plumb-history) | Review the diffs of every file write plumb made |
 | [`plumb stats`](#plumb-stats) | Show tool-call statistics (alias: `status`) |
 | [`plumb trace`](#plumb-trace) | One session's tool calls in order, what each cost, and the patterns worth fixing |
+| [`plumb web`](#plumb-web) | Open the opt-in, loopback-only web UI |
+| [`plumb build` / `test` / `lint` / `e2e` / `verify`](#plumb-build--test--lint--e2e--verify) | Run the workspace's configured task command for that slot |
+| [`plumb task`](#plumb-task) | Run a task slot by name, including one this project defined |
+| [`plumb trust`](#plumb-trust) | Trust the commands and capability requests in this workspace's `.plumb/config.toml` |
 | [`plumb diagnostics`](#plumb-diagnostics) | Print LSP diagnostics (alias: `diag`, `diags`) |
 | [`plumb log-level`](#plumb-log-level) | Change the running daemon's log level |
 | [`plumb enable-lsp`](#plumb-enable-lsp) | Enable a language server in the running daemon without a restart |
@@ -181,7 +185,10 @@ plumb stop [--force]
 
 Stop the background daemon. The daemon is located in three stages: PID file →
 `lsof` on the socket → `pgrep -f "plumb daemon"`. The `pgrep` fallback covers
-binary upgrades that changed the socket/PID path.
+binary upgrades that changed the socket/PID path. It keeps only a daemon that
+holds a file under this environment's own runtime directory, so a stop in an
+isolated tree never reaches another account's or a test harness's daemon. It
+fails closed, and is inert on a host without `lsof`.
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -893,12 +900,23 @@ non-zero if any check fails. Sections:
   client rather than rows of their own; `--json` still lists them flat in the
   array, under their full "(extra profiles)"/"(tool surface)"/"(skills)"
   names.
+- **Agent Identity** — whether any live session sits on a shared connection that
+  is refusing unattributable state-changing calls, which is the usual reason
+  "the agents stopped being able to write" (fix: `plumb hooks install
+  claude-code`; see [`plumb hooks`](#plumb-hooks)).
 - **Configuration** — global and project `config.toml` parse cleanly. Its
   `capability trust` row reports the project's capability-granting keys with
   a head count line followed by one key per line — trusted when the project's
   grant is recorded, a warning with a `plumb trust` fix when the keys are
   being ignored and the global config's values are in force instead.
-- **Data** — the global stats database is readable.
+- **Dev Tools** — the external tools plumb itself shells out to: each analyser
+  `[quality]` configures (a missing binary or an unrecognised entry is a warning
+  only while `[quality]` is on, never a failure) and the clipboard helper the
+  dashboard's `c` key uses.
+- **Integrations** — the opt-in [`[rastro]`](configuration.md#rastro--rastro-associative-memory-integration)
+  integration: disabled, resolved, or enabled but missing.
+- **Data** — the global stats and write-history databases are readable (a
+  `history.db` written by a newer plumb fails, with an upgrade hint).
 - **Indexing** — when `[topology]` is enabled for the workspace, the topology index is present and healthy (passes when topology is disabled — the opt-in default). A *missing* or *corrupt* index fails; an index that exists but is still building (empty, all files skipped, or no symbols extracted yet) is reported as a non-fatal **warning** (`!`) so a freshly enabled workspace does not false-negative. Inspected strictly read-only (`mode=ro`) without starting an indexer or creating sidecar files; warnings and failures carry a fix hint.
 
 | Flag | Default | Effect |
@@ -1426,7 +1444,7 @@ at compile time (see [Versioning in AGENTS.md](../AGENTS.md)).
 A binary with no revision stamp prints exactly what plumb has always printed:
 
 ```
-plumb 0.16.3 (go1.26.4)
+plumb 0.30.1 (go1.27.4)
 ```
 
 A stamped binary extends that same single line with the abbreviated (12-char)
@@ -1435,9 +1453,9 @@ measured dirty, and not measurable — so `dirty` is never readable here without
 its `known` counterpart either:
 
 ```
-plumb 0.16.3 (go1.26.4, rev 4c6e4da9d8fa)         # measured, clean
-plumb 0.16.3 (go1.26.4, rev 4c6e4da9d8fa-dirty)   # measured, dirty
-plumb 0.16.3 (go1.26.4, rev 4c6e4da9d8fa-dirty?)  # could not be measured
+plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa)         # measured, clean
+plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa-dirty)   # measured, dirty
+plumb 0.30.1 (go1.27.4, rev 4c6e4da9d8fa-dirty?)  # could not be measured
 ```
 
 It stays one line on purpose — `make install` echoes `plumb version | tail -1`,
@@ -1447,12 +1465,12 @@ and assorted tooling scrapes the first line.
 
 ```json
 {
-  "version": "0.16.3",
+  "version": "0.30.1",
   "revision": "4c6e4da9d8fafc5ca36d762460caf6abf46c5ca6",
   "revision_known": true,
   "dirty": false,
   "dirty_known": true,
-  "go_version": "go1.26.4",
+  "go_version": "go1.27.4",
   "os": "darwin",
   "arch": "arm64",
   "build_channel": "dev"
@@ -1527,9 +1545,44 @@ plumb verify
 
 Run the configured [`[tasks.<lang>]`](configuration.md) command for the current
 workspace's primary language, streaming its output. `verify` runs the build slot
-then the test slot. `[target]` fills a `{target}` placeholder (a single shell-safe
-argument) in the stored command. A project-supplied command must be trusted first
-(`plumb trust`); the shipped defaults and global-config commands always run.
+then the test slot. `[target]` fills a `{target}` placeholder in the stored
+command: up to 32 space-separated words, each passed as its own shell-safe
+argument. A project-supplied command must be trusted first (`plumb trust`); the
+shipped defaults and global-config commands always run.
+
+---
+
+## `plumb task`
+
+```
+plumb task [slot] [target]
+```
+
+Run a task slot by name, which is how to run one a project defined itself
+(`[tasks.<lang>] deploy = "..."`) beyond the five fixed verbs above. It resolves,
+trusts and streams exactly as they do, and `run_task` accepts the same slot names.
+With no slot it lists the slots configured for the workspace's primary language.
+
+---
+
+## `plumb web`
+
+```
+plumb web [--no-open] [--port <n>]
+```
+
+Start the [web UI](web.md) and open it in the browser: an opt-in, loopback-only
+view of the daemon (dashboard, sessions, write history, memory, logs, settings).
+The daemon hosts it and starts first if it is not running. There is nothing to
+enable in config: the listener exists only after a `plumb web`, binds `127.0.0.1`
+behind a per-start token, and a second `plumb web` while it is up just re-prints
+the URL. Each successful launch is counted in `stats.db`'s `subsystem_uses`,
+which `plumb stats` reports.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--no-open` | `false` | Print the URL (token included) instead of opening a browser. |
+| `--port <n>` | `[web] port` (`8870`) | Loopback port to bind for this launch. It takes effect only when the listener is not already bound; to change the port of a running web UI, restart the daemon. |
 
 ---
 
