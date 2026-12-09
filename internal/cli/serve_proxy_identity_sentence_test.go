@@ -76,3 +76,20 @@ func TestReconnectNoteText_EstablishedIdentityIsNotCalledRestored(t *testing.T) 
 		t.Errorf("the note does not name the new identity: %q", got)
 	}
 }
+
+// A restored identity comes with its read tracking from the same durable
+// store, so the note no longer tells the agent to re-read every file before
+// editing it. The other outcomes keep that warning: the control half.
+func TestReconnectNoteText_RestoredDoesNotAskForReReads(t *testing.T) {
+	t.Parallel()
+	restored := reconnectNoteText("1.2.3", "1.2.3", true, reconnectOutcome{
+		instanceKnown: true, recovery: string(recoveryRestored), name: "pale-finch", sessionID: "4e58e4b2",
+	})
+	if strings.Contains(restored, "re-read a file before editing it") || !strings.Contains(restored, "Read tracking came back with it") {
+		t.Errorf("restored note: %q", restored)
+	}
+	degraded := reconnectNoteText("1.2.3", "1.2.3", true, reconnectOutcome{instanceKnown: true, recovery: string(recoveryDegraded)})
+	if !strings.Contains(degraded, "Read-tracking and caches were rebuilt") {
+		t.Errorf("a degraded identity must keep the full re-read warning: %q", degraded)
+	}
+}

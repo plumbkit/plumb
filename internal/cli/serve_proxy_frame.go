@@ -323,7 +323,9 @@ func (o reconnectOutcome) cause() string {
 	}
 }
 
-// tail states what became of the session's identity and its expendable state.
+// tail states what became of the session's identity and its expendable state:
+// briefly when the identity was restored (its store brought the rest back), in
+// full otherwise, when what survived is less certain.
 //
 // Identity and cached state are reported separately because they now behave
 // differently: the identity is durable and usually survives, while read
@@ -337,16 +339,26 @@ func (o reconnectOutcome) tail() string {
 	// connection that means the agent's OWN pin for an agent that set one, while an
 	// agent that only followed the connection's comes back wherever the connection
 	// is now (#529).
-	const state = " Read-tracking and caches were rebuilt: re-read a file before " +
-		"editing it (or pass dirty_ok:true for a file you wrote earlier this " +
-		"session). A workspace you set with session_start comes back if its " +
+	const pin = " A workspace you set with session_start comes back if its " +
 		"directory still resolves to itself: on a connection shared by several " +
 		"agents, an agent that set its own pin gets that pin back, while one that " +
 		"only followed the connection's pin comes back on whatever the connection " +
 		"holds now, which may be a different project. If you never set one, a " +
 		"relative path may resolve against a different project — confirm the pin " +
 		"before a relative-path write."
-	return " — " + o.identitySentence() + state
+	if recoveryOutcome(o.recovery) == recoveryRestored {
+		// A restored identity means the durable session store is on, and the
+		// daemon rehydrates read tracking from that same store (conn_persist.go;
+		// the daemon log shows it on ~80% of attaches). Telling this agent that
+		// read tracking was rebuilt, and to re-read every file, was false in
+		// that common case and cost a read per file it went on to edit.
+		return " — " + o.identitySentence() + " Read tracking came back with it and caches were rebuilt; " +
+			"if an edit is refused as unread, re-read that file." + pin
+	}
+	const reads = " Read-tracking and caches were rebuilt: re-read a file before " +
+		"editing it (or pass dirty_ok:true for a file you wrote earlier this " +
+		"session)."
+	return " — " + o.identitySentence() + reads + pin
 }
 
 // identitySentence reports the identity outcome, and says "unknown" rather than
