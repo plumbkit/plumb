@@ -190,8 +190,7 @@ func TestGlobalConfigWatcher_HoldsNoDescriptorOnDataFiles(t *testing.T) {
 	cfgPath := filepath.Join(gw.dir, gw.base)
 	for deadline := time.Now().Add(10 * time.Second); descriptorsOn(t, cfgPath) < 1; {
 		if time.Now().After(deadline) {
-			cancel()
-			<-done
+			stopGlobalWatcher(t, cancel, done)
 			t.Fatal("the global watcher never attached config.toml, so the absence checks below prove nothing")
 		}
 		time.Sleep(5 * time.Millisecond)

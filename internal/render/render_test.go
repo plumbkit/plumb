@@ -132,10 +132,10 @@ func TestShortenPath_NeverExceedsTheCap(t *testing.T) {
 		"~",
 		"",
 	}
-	for _, max := range []int{10, 20, 40, 60} {
+	for _, limit := range []int{10, 20, 40, 60} {
 		for _, p := range paths {
-			if got := render.ShortenPath(p, max); lipgloss.Width(got) > max {
-				t.Errorf("ShortenPath(%q, %d) = %q (%d columns) — over the cap", p, max, got, lipgloss.Width(got))
+			if got := render.ShortenPath(p, limit); lipgloss.Width(got) > limit {
+				t.Errorf("ShortenPath(%q, %d) = %q (%d columns) — over the cap", p, limit, got, lipgloss.Width(got))
 			}
 		}
 	}

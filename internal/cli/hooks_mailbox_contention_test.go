@@ -106,8 +106,7 @@ func TestHookMailbox_ColdLockedStoreIsUnavailableWithoutOpen(t *testing.T) {
 	case <-time.After(time.Second):
 		// Release the fixture before reporting failure so no test goroutine leaks.
 		_, _ = locker.Exec("ROLLBACK")
-		<-done
-		t.Error("hook opened SQLite and outlived its cancellation")
+		t.Errorf("hook opened SQLite and outlived its cancellation (it then returned %v)", <-done)
 	}
 	reply, err := world.registry.mailboxProbe(context.Background(), hookMailboxRequest{SessionID: "bob", Stop: true})
 	if err != nil || !reply.Notify || reply.Report.Count != 1 {
@@ -144,8 +143,7 @@ func TestHookMailbox_BusyPoolAllowsCompletion(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		world.pool.mu.Unlock()
-		<-done
-		t.Fatal("hook waited on the pool mutex past cancellation")
+		t.Fatalf("hook waited on the pool mutex past cancellation (it then returned %v)", <-done)
 	}
 }
 

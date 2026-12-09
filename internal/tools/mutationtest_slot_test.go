@@ -50,7 +50,14 @@ func TestMutationTest_RefusalNamesTheHolder(t *testing.T) {
 		_, err := holder.Execute(ctx, oneMutant(t, env.file))
 		done <- err
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	// Cancelled on purpose, so the holder's error is expected; it is logged
+	// rather than dropped, for a run that fails for some other reason.
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Logf("slot holder returned after cancellation: %v", err)
+		}
+	})
 	waitForFile(t, filepath.Join(env.root, "test-started"))
 
 	_, err := env.tool.Execute(context.Background(), oneMutant(t, env.file))
