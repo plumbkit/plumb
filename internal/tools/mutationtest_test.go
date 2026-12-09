@@ -555,7 +555,7 @@ func TestMutationTest_ArgValidation(t *testing.T) {
 				"mutants":     []map[string]any{{"file_path": "f", "old_string": "a", "new_string": "b"}},
 				"test_target": "-o /elsewhere ./pkg/",
 			},
-			"use test_run for a test filter",
+			`mutation_test: test_target word "-o" is a flag; a target of several words takes operands only (use test_run for a test filter)`,
 		},
 	}
 	tool := NewMutationTest(WriteDeps{}, nil)
