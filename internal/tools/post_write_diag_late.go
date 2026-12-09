@@ -15,6 +15,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -29,6 +30,10 @@ import (
 // maxLateFiles caps the files one trailer names; the rest wait for a later call.
 const maxLateFiles = 3
 
+// maxLateMessageBytes caps one error's message in the trailer (its first line):
+// the tools this rides on have no reserve for it, so its size is bounded here.
+const maxLateMessageBytes = 200
+
 // lateCandidate is a ledger entry whose file has been re-published since its
 // write, copied out so the file can be statted without the ledger's lock.
 type lateCandidate struct {
@@ -36,15 +41,21 @@ type lateCandidate struct {
 	verified []protocol.Diagnostic
 	stamp    fileStamp
 	wroteAt  time.Time
+	// baselined: the server had published for the file before the write, so
+	// verified is what the file had; otherwise an error found now may predate it.
+	baselined bool
 }
 
 // LateDiagnosticsNote sweeps the agent's ledger after a tool call and returns
 // the trailer naming errors earlier unconfirmed writes left behind, or "".
 // src is the session's diagnostics source; one that cannot give publish times
-// (a narrow test double) makes this a no-op. silent settles what it finds
-// without naming it: the diagnostics tool has just shown the agent the state.
-// nil-safe.
-func LateDiagnosticsNote(ctx context.Context, l *DiagLedger, src any, silent bool) string {
+// (a narrow test double) makes this a no-op. shown reports the files whose
+// state the call itself has just shown the agent (a diagnostics call): those
+// are settled without being named. nil shows nothing. nil-safe.
+//
+// Each entry is named only by the call that settles it, so two calls
+// finishing at once (parallel tool calls) never both name the same one.
+func LateDiagnosticsNote(ctx context.Context, l *DiagLedger, src any, shown func(uri string) bool) string {
 	if l == nil || l.empty() {
 		return ""
 	}
@@ -66,19 +77,24 @@ func LateDiagnosticsNote(ctx context.Context, l *DiagLedger, src any, silent boo
 			continue
 		}
 		late := lateErrors(c.verified, all[c.uri])
-		if len(late) > 0 && !silent {
-			if named == maxLateFiles {
-				continue // left in the ledger for a later call
-			}
-			named++
-			sb.WriteString(formatLateErrors(c, late))
+		if len(late) == 0 || (shown != nil && shown(c.uri)) {
+			l.settle(c)
+			continue
 		}
-		l.settle(c)
+		if named == maxLateFiles {
+			continue // left in the ledger for a later call
+		}
+		if !l.settle(c) {
+			continue // another call settled it first, or a newer write replaced it
+		}
+		named++
+		sb.WriteString(formatLateErrors(c, late))
 	}
 	if sb.Len() == 0 {
 		return ""
 	}
-	return "\n\n# plumb-diagnostics: errors appeared after earlier writes whose diagnostics were still pending:" + sb.String()
+	return "\n\n# plumb-diagnostics: errors reported after earlier writes whose diagnostics were still pending " +
+		"(likely from those writes, though a change elsewhere can cause one too):" + sb.String()
 }
 
 // empty reports whether the ledger holds nothing, without allocating.
@@ -97,21 +113,24 @@ func (l *DiagLedger) republished(times map[string]time.Time) []lateCandidate {
 	for _, uri := range slices.Sorted(maps.Keys(l.files)) {
 		f := l.files[uri]
 		if t, ok := times[uri]; ok && t.After(f.wroteAt) {
-			out = append(out, lateCandidate{uri: uri, verified: f.verified, stamp: f.stamp, wroteAt: f.wroteAt})
+			out = append(out, lateCandidate{uri: uri, verified: f.verified, stamp: f.stamp, wroteAt: f.wroteAt, baselined: f.baselined})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b lateCandidate) int { return a.wroteAt.Compare(b.wroteAt) })
 	return out
 }
 
-// settle forgets c's entry, unless another unconfirmed write to the file has
-// replaced it since it was copied out: that write's own sweep decides.
-func (l *DiagLedger) settle(c lateCandidate) {
+// settle forgets c's entry and reports whether it did: not when another
+// unconfirmed write to the file has replaced it since it was copied out (that
+// write's own sweep decides), nor when a concurrent sweep already settled it.
+func (l *DiagLedger) settle(c lateCandidate) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if f, ok := l.files[c.uri]; ok && f.wroteAt.Equal(c.wroteAt) {
 		delete(l.files, c.uri)
+		return true
 	}
+	return false
 }
 
 // lateErrors returns the errors in post that verified did not have, matched by
@@ -140,14 +159,61 @@ func lateErrors(verified, post []protocol.Diagnostic) []protocol.Diagnostic {
 // formatLateErrors names one file's late errors, capped at maxOwedLines.
 func formatLateErrors(c lateCandidate, late []protocol.Diagnostic) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "\n%s: %d %s since your write at %s:", paths.URIToPath(c.uri),
+	fmt.Fprintf(&sb, "\n%s: %d %s after your write at %s", paths.URIToPath(c.uri),
 		len(late), textfmt.Plural(len(late), "error", "errors"), c.wroteAt.Format("15:04:05"))
+	if !c.baselined {
+		sb.WriteString(" (the server had published nothing for this file before it, so some may predate it)")
+	}
+	sb.WriteString(":")
 	for i, d := range late {
 		if i == maxOwedLines {
 			fmt.Fprintf(&sb, "\n  …(+%d more — call diagnostics())", len(late)-maxOwedLines)
 			break
 		}
-		fmt.Fprintf(&sb, "\n  L%d: %s", d.Range.Start.Line+1, d.Message)
+		msg, _, _ := strings.Cut(d.Message, "\n")
+		fmt.Fprintf(&sb, "\n  L%d: %s", d.Range.Start.Line+1, textfmt.ClampBytes(msg, maxLateMessageBytes))
 	}
 	return sb.String()
+}
+
+// DiagnosticsCallShows is the shown argument for a diagnostics call with args:
+// every file when it named none (the whole workspace was shown), else the files
+// it named, resolved as the tool resolves them. nil when args cannot be read.
+func DiagnosticsCallShows(ctx context.Context, args json.RawMessage, ws WorkspaceFn, contested ContestedFn) func(uri string) bool {
+	var a struct {
+		URIs []string `json:"uris"`
+		URI  string   `json:"uri"`
+	}
+	if json.Unmarshal(args, &a) != nil {
+		return nil
+	}
+	if len(a.URIs) == 0 && a.URI != "" {
+		a.URIs = []string{a.URI}
+	}
+	if len(a.URIs) == 0 {
+		return func(string) bool { return true }
+	}
+	named := make(map[string]bool, len(a.URIs))
+	for _, u := range a.URIs {
+		if uri, err := toFileURIAnchored(ctx, u, ws, contested); err == nil {
+			named[uri] = true
+		}
+	}
+	return func(uri string) bool { return named[uri] }
+}
+
+// everPublished reports whether src has published diagnostics for uri at all.
+// true when it cannot tell, which keeps the plain wording.
+func everPublished(ctx context.Context, src postWriteDiagSource, uri string) bool {
+	var times map[string]time.Time
+	switch s := src.(type) {
+	case crossFileDiagSourceFor:
+		times = s.AllDiagnosticTimesFor(ctx)
+	case crossFileDiagSource:
+		times = s.AllDiagnosticTimes()
+	default:
+		return true
+	}
+	_, ok := times[uri]
+	return ok
 }

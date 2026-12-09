@@ -133,7 +133,11 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 	// to a bounded result's reserve would lose it; those entries wait for the
 	// next call instead.
 	if room < 0 && s.sessionInv != nil {
-		text += tools.LateDiagnosticsNote(ctx, s.owedDiagFor(ctx), s.sessionInv, name == "diagnostics")
+		var shown func(string) bool
+		if name == "diagnostics" { // it has just shown the agent those files' state
+			shown = tools.DiagnosticsCallShows(ctx, args, s.workspaceFor, s.pinContested)
+		}
+		text += tools.LateDiagnosticsNote(ctx, s.owedDiagFor(ctx), s.sessionInv, shown)
 	}
 	// A collaboration-policy change (PLAN-414) reaches the agent on its next
 	// result — including session_start, which the mailbox block below skips.

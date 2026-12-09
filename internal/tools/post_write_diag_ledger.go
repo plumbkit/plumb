@@ -54,6 +54,9 @@ type ledgerFile struct {
 	stamp    fileStamp             // the file as the last unconfirmed write left it
 	wroteAt  time.Time             // when the last unconfirmed write's wait gave up
 	seq      uint64
+	// baselined: the server had published for the file before the first
+	// unconfirmed write, so verified is the state it had, not a blank.
+	baselined bool
 }
 
 // fileStamp identifies a file's content cheaply: its modification time and
@@ -105,7 +108,7 @@ func (l *DiagLedger) pending(uri string, now fileStamp) (verified []protocol.Dia
 // file at stamp. pre is the write's own pre-write state, kept only when uri had
 // no unconfirmed write yet: the baseline never advances on a later write's
 // snapshot.
-func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic, stamp fileStamp) {
+func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic, stamp fileStamp, baselined bool) {
 	if l == nil {
 		return
 	}
@@ -122,7 +125,7 @@ func (l *DiagLedger) recordUnconfirmed(uri string, pre []protocol.Diagnostic, st
 	if len(l.files) >= maxLedgerFiles {
 		l.evictOldestLocked()
 	}
-	l.files[uri] = &ledgerFile{verified: pre, writes: 1, stamp: stamp, wroteAt: now, seq: l.seq}
+	l.files[uri] = &ledgerFile{verified: pre, writes: 1, stamp: stamp, wroteAt: now, seq: l.seq, baselined: baselined}
 }
 
 // Reset forgets every file, as the read and write trackers do when the agent's
@@ -178,7 +181,10 @@ func (d WriteDeps) settleLedger(ctx context.Context, uri string, baseline *diagB
 		l.confirm(uri)
 		return
 	}
-	l.recordUnconfirmed(uri, baseline.editedPre, stampOf(uri))
+	// The wait saw no fresh publish, so a publish time now predates the write:
+	// with none (and nothing cached), the server had said nothing about the file.
+	baselined := len(baseline.editedPre) > 0 || everPublished(ctx, d.Diag, uri)
+	l.recordUnconfirmed(uri, baseline.editedPre, stampOf(uri), baselined)
 }
 
 // owedErrors returns the errors in post that earlier unconfirmed writes left
