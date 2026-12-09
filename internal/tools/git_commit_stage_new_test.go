@@ -283,3 +283,23 @@ func TestGit_CommitStagesAGlobCharacterNameLiterally(t *testing.T) {
 		t.Errorf("a1.txt was not named and must stay untracked, got %q", got)
 	}
 }
+
+// When staging itself fails (here a held index.lock), the commit stops there,
+// names the files it was staging, and moves nothing: it must not go on to a
+// commit that would then report git's "did not match" for a file it never staged.
+func TestGit_CommitStopsWhenStagingTheNewFileFails(t *testing.T) {
+	requireGit(t)
+	dir := initTestRepo(t)
+	writeFile(t, filepath.Join(dir, "new_file.go"), "package x\n")
+	writeFile(t, filepath.Join(dir, ".git", "index.lock"), "")
+	before := gitOut(t, dir, "rev-parse", "HEAD")
+	_, err := callGit(t, commitTool(), map[string]any{
+		"subcommand": "commit", "message": "locked", "files": []string{"new_file.go"}, "repo": dir,
+	})
+	if err == nil || !strings.Contains(err.Error(), "staging the new file(s) new_file.go first failed") {
+		t.Fatalf("want the staging failure named, got %v", err)
+	}
+	if after := gitOut(t, dir, "rev-parse", "HEAD"); after != before {
+		t.Errorf("a failed staging must not move HEAD")
+	}
+}
