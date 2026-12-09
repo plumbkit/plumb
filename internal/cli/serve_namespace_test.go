@@ -109,3 +109,20 @@ func TestLegacyPumpNamespaceGuard(t *testing.T) {
 		t.Fatalf("a plain legacy serve was refused: %v", err)
 	}
 }
+
+// TestCaptureHandshake_DeclaresTheProxyBuild pins the call site that sends the
+// proxy's build at initialize: the version with its source revision, so
+// daemon_info can tell two builds of one version apart (PLAN-609). Not
+// parallel: it swaps the package's Provenance.
+func TestCaptureHandshake_DeclaresTheProxyBuild(t *testing.T) {
+	orig := Provenance
+	t.Cleanup(func() { Provenance = orig })
+	Provenance = func() BuildProvenance {
+		return BuildProvenance{Revision: "71e086a6c4f1aa00bb11cc22dd33ee44ff556677", RevisionKnown: true, DirtyKnown: true}
+	}
+	frame := newReconnectingProxy(proxyDeps{}).captureHandshake([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	want := `"` + mcp.MetaProxyVersionKey + `":"` + declaredProxyVersion(Version, Provenance()) + `"`
+	if !strings.Contains(string(frame), want) || !strings.Contains(want, "+71e086a6c4f1") {
+		t.Fatalf("captured initialize must declare %s, got: %s", want, frame)
+	}
+}

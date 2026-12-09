@@ -141,28 +141,30 @@ func (t *daemonInfo) WithProxyVersion(fn func() string) *daemonInfo {
 // release tag stamps "v0.30.1" and any other "0.30.1", so the same release read
 // as DIFFERS while two different off-tag builds read as matching. A proxy now
 // declares its source revision as semver build metadata ("0.30.1+71e086a6c4f1",
-// ".dirty" appended for a modified tree), and revisions decide whenever both
-// sides have one. Without them the v-normalised versions are compared, and a
+// ".dirty" appended for a modified tree, ".dirty-unknown" when the build could
+// not tell), and revisions decide whenever both sides have one, compared at
+// either abbreviation and in either case. Without them the v-normalised versions are compared, and a
 // match says the build itself is unverified.
-func proxyVersionRow(proxy, daemonVersion, daemonRev string, daemonDirty bool) string {
+func proxyVersionRow(proxy, daemonVersion string, daemon sourceRevision) string {
 	if proxy == "" {
 		return "unknown — no serve proxy declared one (a direct client, or a proxy older than this field)"
 	}
-	version, rev, _ := strings.Cut(proxy, "+")
-	rev, proxyDirty := strings.CutSuffix(rev, ".dirty")
 	const differs = " — DIFFERS from this daemon. A proxy-side change is not live in this " +
 		"session until `plumb serve` restarts, which a daemon restart does not do."
-	if rev != "" && daemonRev != "" {
-		daemonShort := daemonRev[:min(len(daemonRev), len(rev))]
-		if rev != daemonShort {
-			return fmt.Sprintf("%s built from %s%s (this daemon: %s)", version, rev, differs, daemonShort)
+	b := parseProxyBuild(proxy)
+	if b.rev != "" && isRevision(strings.ToLower(daemon.revision)) {
+		if !sameRevision(b.rev, daemon.revision) {
+			return fmt.Sprintf("%s built from %s%s (this daemon: %s)", b.version, b.rev, differs, daemon.revision)
 		}
-		if proxyDirty || daemonDirty {
-			return version + " built from " + rev + " (same commit as this daemon, but a build from a modified tree, so uncommitted edits may still differ)"
+		switch {
+		case b.dirty || daemon.dirtyKnown && daemon.dirty:
+			return b.version + " built from " + b.rev + " (same commit as this daemon, but a build from a modified tree, so uncommitted edits may still differ)"
+		case b.dirtyUnknown || !daemon.dirtyKnown:
+			return b.version + " built from " + b.rev + " (same commit as this daemon; whether either tree was modified is unknown, so uncommitted edits may still differ)"
 		}
-		return version + " built from " + rev + " (matches this daemon's build)"
+		return b.version + " built from " + b.rev + " (matches this daemon's build)"
 	}
-	if strings.TrimPrefix(version, "v") != strings.TrimPrefix(daemonVersion, "v") {
+	if ProxyBuildDiffers(proxy, daemonVersion, "") {
 		return proxy + differs
 	}
 	return proxy + " (same version as this daemon; build unverified, as one side carries no source revision)"
@@ -320,7 +322,7 @@ func (t *daemonInfo) Execute(ctx context.Context, _ json.RawMessage) (string, er
 		t.name(),
 		t.sessID(),
 		t.daemonVersion,
-		proxyVersionRow(t.proxyVersionOrEmpty(), t.daemonVersion, t.sourceRev.revision, t.sourceRev.dirty),
+		proxyVersionRow(t.proxyVersionOrEmpty(), t.daemonVersion, t.sourceRev),
 		t.sourceRev,
 		runtime.Version(),
 		runtime.GOOS,

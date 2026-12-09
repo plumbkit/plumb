@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/spf13/cobra"
@@ -198,11 +199,28 @@ func declaredProxyVersion(version string, p BuildProvenance) string {
 	if !p.RevisionKnown {
 		return version
 	}
+	// The version's own build metadata goes first: a Go pseudo-version from an
+	// unstamped build carries `+dirty`, and two `+` would hide the revision.
+	if i := strings.IndexByte(version, '+'); i >= 0 {
+		version = version[:i]
+	}
 	v := version + "+" + shortRevision(p.Revision)
-	if p.DirtyKnown && p.Dirty {
+	switch {
+	case !p.DirtyKnown:
+		v += ".dirty-unknown" // never read as clean (see BuildProvenance)
+	case p.Dirty:
 		v += ".dirty"
 	}
 	return v
+}
+
+// knownRevision is this binary's source revision, or "" when it carries none
+// (Provenance's RevisionKnown is false).
+func knownRevision() string {
+	if p := Provenance(); p.RevisionKnown {
+		return p.Revision
+	}
+	return ""
 }
 
 // shortRevision abbreviates a commit SHA to 12 characters — git's own modern

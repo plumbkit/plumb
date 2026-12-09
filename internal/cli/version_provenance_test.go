@@ -352,19 +352,24 @@ func TestDeclaredProxyVersion(t *testing.T) {
 	t.Parallel()
 
 	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
+	clean := BuildProvenance{Revision: rev, RevisionKnown: true, DirtyKnown: true}
 	tests := []struct {
-		name string
-		p    BuildProvenance
-		want string
+		name, version string
+		p             BuildProvenance
+		want          string
 	}{
-		{"unstamped", BuildProvenance{}, "0.30.1"},
-		{"revision", BuildProvenance{Revision: rev, RevisionKnown: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1"},
-		{"dirty", BuildProvenance{Revision: rev, RevisionKnown: true, Dirty: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1.dirty"},
-		{"dirtiness unknown", BuildProvenance{Revision: rev, RevisionKnown: true}, "0.30.1+71e086a6c4f1"},
-		{"revision not trusted", BuildProvenance{Revision: "none"}, "0.30.1"},
+		{"unstamped", "0.30.1", BuildProvenance{}, "0.30.1"},
+		{"revision", "0.30.1", clean, "0.30.1+71e086a6c4f1"},
+		{"dirty", "0.30.1", BuildProvenance{Revision: rev, RevisionKnown: true, Dirty: true, DirtyKnown: true}, "0.30.1+71e086a6c4f1.dirty"},
+		// Unknown must never read as clean (review of #764): it gets its own flag.
+		{"dirtiness unknown", "0.30.1", BuildProvenance{Revision: rev, RevisionKnown: true}, "0.30.1+71e086a6c4f1.dirty-unknown"},
+		{"revision not trusted", "0.30.1", BuildProvenance{Revision: "none"}, "0.30.1"},
+		// An unstamped Go build's pseudo-version already carries +dirty; a second
+		// + would make the revision unreadable (review of #764).
+		{"version with build metadata", "v0.30.2-0.20261209-98402fd3854b+dirty", clean, "v0.30.2-0.20261209-98402fd3854b+71e086a6c4f1"},
 	}
 	for _, tc := range tests {
-		if got := declaredProxyVersion("0.30.1", tc.p); got != tc.want {
+		if got := declaredProxyVersion(tc.version, tc.p); got != tc.want {
 			t.Errorf("%s: declaredProxyVersion = %q, want %q", tc.name, got, tc.want)
 		}
 	}

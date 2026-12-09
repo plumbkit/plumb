@@ -26,6 +26,7 @@ func TestProxyVersionRow(t *testing.T) {
 		proxy, daemon string
 		daemonRev     string
 		daemonDirty   bool
+		dirtyUnknown  bool     // the daemon's build could not tell whether its tree was modified
 		want          []string // substrings that must all be present
 		absent        []string
 	}{
@@ -111,10 +112,60 @@ func TestProxyVersionRow(t *testing.T) {
 			daemonRev: revA,
 			want:      []string{"DIFFERS"},
 		},
+		// Review of #764: the rest are the parsing and comparison edge cases.
+		{
+			name:      "a daemon revision shorter than the proxy's still matches",
+			proxy:     "0.30.1+71e086a6c4f1",
+			daemon:    "0.30.1",
+			daemonRev: revA[:7],
+			want:      []string{"matches this daemon's build"},
+			absent:    []string{"DIFFERS"},
+		},
+		{
+			name:      "upper-case hex is the same revision",
+			proxy:     "0.30.1+71E086A6C4F1",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"matches this daemon's build"},
+		},
+		{
+			// An unstamped Go build's pseudo-version carries its own +dirty.
+			name:      "the revision is the metadata after the last +",
+			proxy:     "v0.30.2-0.20261209-71e086a6c4f1+dirty+71e086a6c4f1.dirty",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"built from 71e086a6c4f1", "same commit"},
+			absent:    []string{"DIFFERS", "dirty+"},
+		},
+		{
+			name:   "metadata that is not a revision is not compared as one",
+			proxy:  "0.30.1+dirty",
+			daemon: "v0.30.1",
+			want:   []string{"same version", "build unverified"},
+			absent: []string{"DIFFERS"},
+		},
+		{
+			name:      "a proxy that could not tell its tree's state is not a clean match",
+			proxy:     "0.30.1+71e086a6c4f1.dirty-unknown",
+			daemon:    "0.30.1",
+			daemonRev: revA,
+			want:      []string{"same commit", "unknown"},
+			absent:    []string{"matches this daemon's build"},
+		},
+		{
+			name:         "a daemon that could not tell its tree's state is not a clean match",
+			proxy:        "0.30.1+71e086a6c4f1",
+			daemon:       "0.30.1",
+			daemonRev:    revA,
+			dirtyUnknown: true,
+			want:         []string{"same commit", "unknown"},
+			absent:       []string{"matches this daemon's build"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := proxyVersionRow(tc.proxy, tc.daemon, tc.daemonRev, tc.daemonDirty)
+			daemon := sourceRevision{revision: tc.daemonRev, dirty: tc.daemonDirty, dirtyKnown: !tc.dirtyUnknown}
+			got := proxyVersionRow(tc.proxy, tc.daemon, daemon)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("row %q missing %q", got, want)
@@ -174,10 +225,14 @@ func TestDaemonInfo_ReportsProxyVersion(t *testing.T) {
 // only the version string both builds share (PLAN-609).
 func TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn(t *testing.T) {
 	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
-	run := func(proxy string) string {
+	run := func(proxy string, dirty ...bool) string {
 		t.Helper()
+		isDirty, known := false, true
+		if len(dirty) == 2 {
+			isDirty, known = dirty[0], dirty[1]
+		}
 		out, err := NewDaemonInfo("sess-1", "swift-falcon", "0.30.1", time.Now()).
-			WithSourceRevision(rev, false, true).
+			WithSourceRevision(rev, isDirty, known).
 			WithProxyVersion(func() string { return proxy }).
 			Execute(context.Background(), json.RawMessage(`{}`))
 		if err != nil {
@@ -190,5 +245,13 @@ func TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn(t *testing.T) {
 	}
 	if out := run("v0.30.1+71e086a6c4f1"); !strings.Contains(out, "matches this daemon's build") {
 		t.Errorf("the same build must read as matching:\n%s", out)
+	}
+	// The daemon's own tree state reaches the row through Execute (review of
+	// #764: dropping it at the call site went unnoticed).
+	if out := run("0.30.1+71e086a6c4f1", true, true); !strings.Contains(out, "modified tree") {
+		t.Errorf("a daemon built from a modified tree must not read as a clean match:\n%s", out)
+	}
+	if out := run("0.30.1+71e086a6c4f1", false, false); !strings.Contains(out, "is unknown") {
+		t.Errorf("a daemon whose tree state is unknown must not read as a clean match:\n%s", out)
 	}
 }
