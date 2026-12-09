@@ -27,8 +27,18 @@ func TestHandleConn_CarriesTheExecutableSnapshotToDaemonInfo(t *testing.T) {
 	boot := daemonBoot{startedAt: time.Now(), exe: snapshotExecutable(func() (string, error) { return exe, nil }, statFileIdentity)}
 	store := config.NewStore(config.Defaults())
 	serverConn, clientConn := net.Pipe()
-	defer clientConn.Close()
-	go handleConn(context.Background(), serverConn, detectTestPool(), nil, nil, nil, store, nil, nil, nil, boot, newSharedBudgets(), newConnRegistry(), nil)
+	// Wait for the session to finish before the TempDir cleanup runs: its
+	// close unregisters the session under XDG_DATA_HOME, and a cleanup racing
+	// that write fails with "directory not empty".
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handleConn(context.Background(), serverConn, detectTestPool(), nil, nil, nil, store, nil, nil, nil, boot, newSharedBudgets(), newConnRegistry(), nil)
+	}()
+	defer func() {
+		_ = clientConn.Close()
+		<-done
+	}()
 
 	_ = clientConn.SetDeadline(time.Now().Add(20 * time.Second))
 	r := bufio.NewReader(clientConn)
