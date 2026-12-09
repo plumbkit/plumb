@@ -45,9 +45,8 @@ func TestGlobalConfigWatcher_ReloadsAFileWrittenBeforeTheWatch(t *testing.T) {
 	go func() { done <- gw.Run(ctx) }()
 	stopped := false
 	defer func() {
-		cancel()
 		if !stopped {
-			<-done
+			stopGlobalWatcher(t, cancel, done)
 		}
 	}()
 
@@ -81,10 +80,7 @@ func TestGlobalConfigWatcher_DeleteKeepsLoadedConfig(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- gw.Run(ctx) }()
-	defer func() {
-		cancel()
-		<-done
-	}()
+	defer stopGlobalWatcher(t, cancel, done)
 
 	if err := config.Save(func(c *config.Config) { c.Edits.Strict = true }); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -105,5 +101,16 @@ func TestGlobalConfigWatcher_DeleteKeepsLoadedConfig(t *testing.T) {
 	time.Sleep(2*configFileTick + 10*gw.debounce)
 	if !store.Current().Edits.Strict {
 		t.Fatal("deleting the global config.toml reloaded it: the live config was reset to defaults")
+	}
+}
+
+// stopGlobalWatcher cancels a globalConfigWatcher's Run and waits for it to
+// return. A cancelled Run returns nil, so any error is a shutdown fault the
+// test would otherwise discard.
+func stopGlobalWatcher(t *testing.T, cancel context.CancelFunc, done <-chan error) {
+	t.Helper()
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("global config watcher returned %v after cancellation, want nil", err)
 	}
 }

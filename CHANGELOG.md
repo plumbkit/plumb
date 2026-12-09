@@ -10,6 +10,15 @@
   charged about 3.4 KB it never sends and had 16 bytes left for the next tool.
   `full` (58 tools, 78,530 bytes today) keeps the 82,000-byte cap and `all`
   (81,984 bytes) gets its own at 86,000. Both remain ratchets, not settings.
+- **Dependencies are at their latest releases.** Go 1.27.5 (toolchain),
+  golang.org/x/sys 0.51.0, x/sync 0.25.0, bubbletea 2.3.0, modernc.org/libc
+  1.83.0 and the rest of the module graph; the web UI's svelte 5.60.2 and vite
+  8.4.2 with every in-range transitive refreshed and the committed bundle
+  rebuilt; Node 26.15.0 in CI; and golangci-lint 2.16.0. gotreesitter moves to
+  0.57.0 only: 0.58 and later change how a parse cut short by its time budget is
+  reported, and adapting to that is its own change. golangci-lint 2.16's errcheck
+  checks errors received from channels, so tests that discarded a watcher's or
+  hook's exit error now assert or report it.
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across

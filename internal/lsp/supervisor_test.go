@@ -161,8 +161,8 @@ func TestSupervisor_StartAsync_SlowOnStart(t *testing.T) {
 
 	// Not ready while OnStart is still running.
 	select {
-	case <-readyCh:
-		t.Fatal("became ready before OnStart returned")
+	case e := <-readyCh:
+		t.Fatalf("became ready before OnStart returned (readyCh delivered %v)", e)
 	case <-time.After(100 * time.Millisecond):
 	}
 

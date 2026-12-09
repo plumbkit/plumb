@@ -74,7 +74,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "26.12.0"
+          node-version: "26.15.0"
 
       - name: Install pinned clients
         run: npm install --global "@openai/codex@${CODEX_VERSION}" "opencode-ai@${OPENCODE_VERSION}"

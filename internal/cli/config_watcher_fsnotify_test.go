@@ -352,10 +352,7 @@ func TestGlobalConfigWatcher_RecreatesLostWatcher(t *testing.T) {
 	go func() { done <- gw.Run(ctx) }()
 	// Deferred, not t.Cleanup: Run must have closed its watcher before the
 	// temp dir it watches is removed.
-	defer func() {
-		cancel()
-		<-done
-	}()
+	defer stopGlobalWatcher(t, cancel, done)
 
 	first := nextWatcher(t, built)
 	gw.testErrs <- lostWatcherErr()
@@ -377,7 +374,7 @@ func TestGlobalConfigWatcher_RecreatesLostWatcher(t *testing.T) {
 	gw.testErrs <- lostWatcherErr()
 	select {
 	case err := <-done:
-		done <- err // let the deferred clean-up's receive complete
+		done <- nil // checked below; the deferred stop must not see it again
 		if !errors.Is(err, syscall.EBADF) {
 			t.Errorf("Run returned %v, want the lost-again EBADF", err)
 		}

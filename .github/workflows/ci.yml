@@ -31,11 +31,11 @@ permissions:
 
 env:
   # The single source of truth for the linter version. scripts/pre-commit reads
-  # it from this file and warns when the developer's binary disagrees, because
-  # the hook runs `golangci-lint run --fix` off PATH: a local binary NEWER than
-  # this pin silently reformats files to a standard CI does not ask for, and
-  # they ride along in whoever next runs `git add -A`.
-  GOLANGCI_LINT_VERSION: v2.14.0
+  # it from this file, prefers a pinned copy in the Go tool bin dirs over a
+  # mismatched one on PATH, and warns when only a mismatched one exists: a
+  # local binary NEWER than this pin reports findings CI does not, and fails
+  # commits over files they never touched (PLAN-604).
+  GOLANGCI_LINT_VERSION: v2.16.0
 
 jobs:
   # ── The gate: build + test + lint on both supported OSes. ──
@@ -226,7 +226,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "26.12.0"
+          node-version: "26.15.0"
           cache: npm
           cache-dependency-path: internal/web/ui/package-lock.json
       # npm audit resolves the tree from package-lock.json — no npm ci needed.
@@ -299,7 +299,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "26.12.0"
+          node-version: "26.15.0"
           cache: npm
           cache-dependency-path: internal/web/ui/package-lock.json
       - name: make web-ui
@@ -346,9 +346,9 @@ jobs:
         with:
           # Node is here only to install the npm-published language servers in
           # the step below. Kept in step with the other jobs in this file: Node
-          # 26.12.0 is the current stable release. Dependabot tracks the action
+          # 26.15.0 is the current stable release. Dependabot tracks the action
           # version, not this input, so update the pin with the build toolchain.
-          node-version: "26.12.0"
+          node-version: "26.15.0"
 
       - name: Put GOPATH/bin on PATH
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
