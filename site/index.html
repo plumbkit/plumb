@@ -1,20 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-AU">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>plumb: one workspace, every agent, zero collisions</title>
-<meta name="description" content="Plumb is the workspace layer for AI coding agents: real IDE intelligence from the language servers your editor trusts, plus the write-safety that lets a fleet of agents share one repository.">
+<meta name="description" content="Plumb is an open-source MCP server that gives AI coding agents IDE intelligence from real language servers, plus the write-safety and coordination that let several agents share one repository.">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf9f5">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121310">
 <link rel="canonical" href="https://getplumb.sh/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="plumb">
 <meta property="og:url" content="https://getplumb.sh/">
 <meta property="og:title" content="plumb: one workspace, every agent, zero collisions">
 <meta property="og:description" content="IDE intelligence from real language servers, write-safety for agent fleets. Open source, MIT.">
 <meta property="og:image" content="https://getplumb.sh/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="plumb: one workspace, every agent, zero collisions">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="plumb: one workspace, every agent, zero collisions">
 <meta name="twitter:description" content="IDE intelligence from real language servers, write-safety for agent fleets. Open source, MIT.">
@@ -25,756 +28,551 @@
 <link rel="apple-touch-icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="asciinema/asciinema-player.css">
-<style>
-@font-face{font-family:'SarasaTermNerd';src:url('fonts/sarasa-term-cl-nerd.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
-:root{
-  --bg:#faf9f5;--card:#ffffff;--card2:#f1efe8;--rule:#e5e2d8;--tx:#191813;--soft:#56524a;--faint:#8d887c;
-  --acc:#b35a2e;--acc2:#e08a55;--grn:#2f6e4f;
-  --sans:'Inter',-apple-system,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
-  --sh:0 1px 2px rgba(25,24,19,.04),0 8px 28px rgba(25,24,19,.06);
-  --intra:clamp(50px,5vw,68px);
-}
-@media(prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--bg:#121310;--card:#1b1c17;--card2:#22231d;--rule:#2e2f27;--tx:#ece8dc;--soft:#aaa595;--faint:#787465;
-  --acc:#e08a55;--acc2:#b35a2e;--grn:#5cb88a;--sh:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.25)}
-}
-:root[data-theme="dark"]{--bg:#121310;--card:#1b1c17;--card2:#22231d;--rule:#2e2f27;--tx:#ece8dc;--soft:#aaa595;--faint:#787465;--acc:#e08a55;--acc2:#b35a2e;--grn:#5cb88a;--sh:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.25)}
-*{box-sizing:border-box;margin:0;padding:0}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-::selection{background:var(--acc);color:#fff}
-body{background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:inherit;text-decoration:none}
-.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
-.mono{font-family:var(--mono)}
-.grad{background:linear-gradient(100deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.k{display:inline-flex;align-items:center;gap:17px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--acc)}
-.k::before{content:"";width:18px;height:22px;background:var(--acc);flex:0 0 auto;transform:translateY(-2px);-webkit-mask:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 22"><path d="M9 1v5M9 6 16 12.5 9 21 2 12.5Z" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center/contain no-repeat;mask:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 22"><path d="M9 1v5M9 6 16 12.5 9 21 2 12.5Z" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') center/contain no-repeat}
-.rv{opacity:0;transform:translateY(24px);transition:opacity .75s ease,transform .75s cubic-bezier(.2,.7,.2,1)}
-.rv.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.rv{opacity:1!important;transform:none!important;transition:none}}
-/* fixed glass nav */
-header{position:fixed;top:0;left:0;right:0;z-index:60;padding:22px 0;pointer-events:none;transition:padding .3s ease}
-header .nav{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 10px 0 24px;border-radius:999px;border:1px solid transparent;background:transparent;transition:background .3s ease,border-color .3s ease,box-shadow .3s ease,backdrop-filter .3s ease}
-header.scrolled{padding:12px 0}
-header.scrolled .nav{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:var(--rule);box-shadow:var(--sh)}
-.logo{display:flex;align-items:center;color:var(--tx)}
-.logo .wm{height:35px;width:auto;display:block}
-.thm{background:none;border:1px solid var(--rule);border-radius:999px;width:36px;height:36px;display:grid;place-items:center;cursor:pointer;color:var(--soft);transition:.18s;flex:0 0 auto;padding:0}
-.thm:hover{color:var(--tx);border-color:var(--tx)}
-.thm svg{width:15px;height:15px}
-.nav-l{display:flex;align-items:center;gap:22px;font-size:13.5px;font-weight:500;color:var(--soft)}
-.nav-l a:not(.gh){font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:400;color:var(--soft)}
-.nav-l a:not(.gh):hover{color:var(--tx)}
-.nav-l a.gh{background:var(--tx);color:var(--bg);border-radius:999px;padding:9px 13px 9px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:400;transition:.18s;display:inline-flex;align-items:center;gap:8px}
-.nav-l a.gh:hover{background:var(--acc);color:#fff}
-.nav-l a.gh .ext{width:13px;height:13px;stroke-width:1.8;transition:transform .18s ease}
-.nav-l a.gh:hover .ext{transform:translate(1px,-1px)}
-@media(max-width:720px){.nav-l a:not(.gh){display:none}}
-/* hero */
-.hero{padding-top:170px;padding-bottom:40px;text-align:center;position:relative}
-.hero h1{font-size:clamp(42px,7vw,82px);font-weight:700;letter-spacing:-.045em;line-height:1.0;max-width:14ch;margin:30px auto 0}
-.hero .sub{font-size:clamp(16px,2.1vw,19px);color:var(--soft);max-width:55ch;margin:30px auto 40px}
-.hero .sub b{color:var(--tx);font-weight:600}
-.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:46px}
-.btn{font-size:14.5px;font-weight:600;padding:14px 28px;border-radius:999px;transition:.18s;border:1px solid var(--rule)}
-.btn.s{background:var(--tx);color:var(--bg);border-color:var(--tx)}
-.btn.s:hover{background:var(--acc);border-color:var(--acc);color:#fff;transform:translateY(-1px)}
-.btn:hover{border-color:var(--tx);transform:translateY(-1px)}
-.cp{background:none;border:1px solid var(--rule);border-radius:7px;color:var(--faint);font-family:var(--mono);font-size:11px;padding:4px 11px;cursor:pointer;flex:0 0 auto}
-.cp:hover{color:var(--tx);border-color:var(--tx)}
-/* open stats row */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);max-width:920px;margin:68px auto 0}
-@media(max-width:640px){.stats{grid-template-columns:1fr 1fr;gap:42px 0}.stat+.stat::before{display:none}}
-.stat{text-align:center;padding:6px 22px;position:relative;min-width:0}
-.stat+.stat::before{content:"";position:absolute;left:0;top:14%;height:72%;width:1px;background:var(--rule)}
-.stat .n{font-size:clamp(44px,6vw,72px);font-weight:700;letter-spacing:-.05em;line-height:1}
-.stat .n em{font-style:normal;color:var(--acc)}
-.stat .l{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-top:14px;line-height:1.45}
-/* sections; open editorial */
-section.blk{padding-top:110px;scroll-margin-top:96px}
-.blk h2{font-size:clamp(30px,4.8vw,54px);font-weight:700;letter-spacing:-.04em;line-height:1.04;max-width:22ch;margin-top:14px}
-.blk .intro{color:var(--soft);max-width:65ch;margin-top:16px}
-.blk .intro b{color:var(--tx);font-weight:600}
-.center{text-align:center}
-.center h2,.center .intro{margin-left:auto;margin-right:auto}
-/* collision; open timeline on a spine */
-.tline{margin:var(--intra) auto 0;position:relative;max-width:900px}
-.tev{position:relative;display:grid;grid-template-columns:1fr 1fr;column-gap:48px;align-items:start;padding-bottom:34px;opacity:0;transform:translateY(8px);transition:opacity .6s ease,transform .6s ease}
-.tline.in .tev{opacity:1;transform:none}
-.tev:last-child{padding-bottom:0}
-.tev::before{content:"";position:absolute;left:50%;top:7.5px;height:100%;width:1.5px;background:var(--rule);transform:translateX(-50%);z-index:0}
-.tev:last-child::before{display:none}
-.tev::after{content:"";position:absolute;left:50%;top:0;width:15px;height:15px;border-radius:50%;background:var(--bg);border:2px solid var(--faint);transform:translateX(-50%);z-index:1}
-.tev.ok::after{border-color:var(--grn)}
-.tev.no::after{border-color:var(--acc);background:var(--acc)}
-.tev .side{min-width:0}
-.tev.l .side{grid-column:1;text-align:right}
-.tev.r .side{grid-column:2;text-align:left}
-.tev .tm{font-family:var(--mono);font-size:11px;line-height:15px;color:var(--faint)}
-.tev .tt{font-size:15px;margin-top:2px;line-height:1.5}
-.tev .tt b{font-weight:600}
-.tev .tt b.b2{color:var(--acc)}
-.tev .tt code{font-family:var(--mono);font-size:.85em;background:var(--card2);padding:1px 6px;border-radius:5px}
-.tev .tag{display:block;width:max-content;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;margin-top:8px;padding:2px 9px;border-radius:5px}
-.tev.l .tag{margin-left:auto}
-.tev .tag.ok{color:var(--grn);background:color-mix(in srgb,var(--grn) 12%,transparent)}
-.tev .tag.no{color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
-@media(max-width:640px){.tev{grid-template-columns:1fr;column-gap:0;padding-left:32px}.tev.l .side,.tev.r .side{grid-column:1;text-align:left}.tev.l .tag{margin-left:0}.tev::before,.tev::after{left:7.5px}}
-.tnote{margin:30px auto 0;font-size:17px;color:var(--soft);max-width:54ch}
-.tnote b{color:var(--tx);font-weight:600}
-/* measured; the one framed panel */
-.bench{margin:var(--intra) auto 0;max-width:780px;text-align:left}
-.bench .bh{font-family:var(--mono);font-size:11.5px;color:var(--faint);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
-.bench .bh b{color:var(--soft);font-weight:500}
-.bench .bb{padding-top:6px}
-.brow{padding:18px 0}
-.brow .btop{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:14px}
-.brow .bt{font-family:var(--mono);font-size:13.5px}
-.brow .bs{display:block;font-size:11px;color:var(--faint);margin-top:3px;font-family:var(--mono)}
-.brow .bn{font-weight:700;font-size:27px;letter-spacing:-.02em;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
-.brow .bn small{font-size:.46em;font-weight:500;color:var(--faint);margin-left:4px;letter-spacing:.02em}
-.btrack{position:relative;height:10px;display:flex;align-items:center}
-.btrack::before{content:"";position:absolute;left:0;right:0;height:1.5px;border-radius:2px;background:color-mix(in srgb,var(--rule) 80%,transparent)}
-.bbar{position:relative;z-index:1;height:10px;border-radius:5px;width:0;transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
-.brow.f .bbar{background:var(--soft)}
-.brow.o .bbar{background:var(--acc)}
-.brow.s .bbar{background:var(--grn);min-width:8px}
-.brow.f .bn{color:var(--tx)}
-.brow.o .bn{color:var(--acc)}
-.brow.s .bn{color:var(--grn)}
-.bench.in .brow.f .bbar{width:100%}
-.bench.in .brow.o .bbar{width:13.9%}
-.bench.in .brow.s .bbar{width:2.3%}
-@media(max-width:600px){.brow .bn{font-size:23px}}
-.bench details{border-top:1px solid var(--rule);margin-top:4px}
-.bench summary{cursor:pointer;padding:14px 0;font-size:13px;font-weight:500;color:var(--soft);list-style:none;display:flex;align-items:center;gap:10px}
-.bench summary::-webkit-details-marker{display:none}
-.bench summary::before{content:"+";color:var(--acc);font-size:16px}
-.bench details[open] summary::before{content:"−"}
-.bench .db{padding:2px 0 8px;font-size:13.5px;color:var(--soft);line-height:1.75}
-.bench .db code{font-family:var(--mono);font-size:.85em;background:var(--card2);padding:1px 6px;border-radius:5px}
-.bench .bcap{padding:18px 0;font-size:13.5px;color:var(--soft);line-height:1.7;text-align:left}
-.bench .bcap code{font-family:var(--mono);font-size:.85em;color:var(--acc)}
-.bench .bcap b{color:var(--tx);font-weight:600}
-/* engines; open columns */
-.duo{display:grid;grid-template-columns:1fr 1px 1fr;gap:0;margin-top:var(--intra);max-width:960px;margin-left:auto;margin-right:auto;text-align:left}
-@media(max-width:720px){.duo{grid-template-columns:1fr}.duo .div{display:none}.duo .col.g{border-top:1px solid var(--rule);margin-top:30px;padding-top:30px;padding-left:0}.duo .col.m{padding-right:0}}
-.duo .div{background:var(--rule)}
-.duo .col{padding:0 52px}
-.duo .col.m{padding-left:0}
-.duo .col.g{padding-right:0}
-.duo .ck{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:12px}
-.duo .col.m .ck{color:var(--acc)}.duo .col.g .ck{color:var(--grn)}
-.duo h3{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-bottom:10px}
-.duo p{font-size:14.5px;color:var(--soft)}
-.duo .cov{margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--soft)}
-.duo .cov span{color:var(--faint)}
-/* supported language servers */
-/* lsp adapters; reuses the .qcard terminal frame (wireframe, no bg, no shadow) */
-.lspcfg.qcard{max-width:720px}
-.lspcfg .body{padding:22px 24px;font-family:var(--mono);font-size:13px;overflow-x:auto}
-.lspcfg .cmd{color:var(--tx);line-height:2;white-space:nowrap;margin-bottom:8px}
-.lspcfg .cmd .p{color:var(--grn)}
-.lspcfg .cmd .ok{color:var(--acc)}
-.lspcfg table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12.5px}
-.lspcfg th{text-align:left;font-weight:400;color:var(--faint);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:0 28px 10px 0}
-.lspcfg td{padding:6px 28px 6px 0;color:var(--soft)}
-.lspcfg th:last-child,.lspcfg td:last-child{padding-right:0}
-.lspcfg td.lng{color:var(--tx);font-weight:500}
-.lspcfg .t1{color:var(--grn)}
-.lspcfg .t2{color:color-mix(in srgb,var(--grn) 72%,var(--faint))}
-.lspcfg .t3{color:var(--acc)}
-.lspcfg .rdy::before{content:"\25CF";color:var(--grn);margin-right:7px}
-.lspcfg .gat::before{content:"\25CB";color:var(--faint);margin-right:7px}
-.lspcfg .foot{padding:14px 24px;border-top:1px solid var(--rule);font-family:var(--mono);font-size:11.5px;color:var(--faint)}
-.lspcfg .foot b{color:var(--tx);font-weight:600}
-.lspcfg .foot .ok{color:var(--acc)}
-.lspcfg .foot code{font-family:var(--mono);font-size:.92em;color:var(--acc)}
-@media(max-width:680px){.lspcfg .body,.lspcfg table{font-size:11px}.lspcfg th,.lspcfg td{padding-right:16px}}
-/* tools; open columns, hairline rules */
-.toolcols{display:flex;flex-wrap:wrap;justify-content:center;gap:46px 44px;margin:var(--intra) auto 0;max-width:960px;text-align:left}
-.tc{border-top:1px solid var(--rule);padding-top:14px;flex:1 1 calc((100% - 44px)/2);max-width:calc((100% - 44px)/2)}
-.tc:last-child{margin-right:auto}
-@media(max-width:560px){.tc{flex-basis:100%;max-width:100%}}
-.tc h4{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600}
-.tc h4 .tmark{margin-left:4px;color:var(--acc);font-weight:600;font-size:14px}
-.tc h4 .d{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
-.tc h4 .c{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint);font-weight:400}
-.tc .dd{font-size:13px;color:var(--soft);line-height:1.6;margin:9px 0 0}
-.tc ul{list-style:circle;font-family:var(--mono);font-size:12px;line-height:2;color:var(--soft);margin-left:1em}
-.tc li .st{color:var(--acc);margin-left:3px}
-.starnote{margin:42px auto 0;font-size:13.5px;color:var(--soft);max-width:80ch;text-align:center}
-.starnote .st{color:var(--acc)}
-.starnote .tmark{color:var(--acc);font-weight:600;margin-right:2px}
-/* daemon architecture figure */
-.arch{max-width:1040px;margin:var(--intra) auto 0}
-.arch svg{width:100%;height:auto;display:block}
-.arch figcaption{margin-top:22px;font-family:var(--mono);font-size:13px;color:var(--faint);max-width:80ch;margin-left:auto;margin-right:auto}
-.arch figcaption code{color:var(--acc)}
-@media(max-width:640px){.arch{overflow-x:auto;-webkit-overflow-scrolling:touch}.arch svg{min-width:760px}}
-/* additions; editorial rows */
-.gfx{display:grid;gap:34px;margin:var(--intra) auto 0;text-align:left;max-width:960px}
-.gp{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:46px;align-items:center;border-top:1px solid color-mix(in srgb,var(--rule) 72%,transparent);padding-top:28px}
-.gp h3{font-size:24px;font-weight:700;letter-spacing:-.035em;line-height:1.08}
-.gp .tool{margin-top:7px;font-family:var(--mono);font-size:10.5px;font-weight:400;color:var(--acc)}
-.gp p{font-size:14.5px;color:var(--soft);line-height:1.72;margin-top:14px}
-.gdiag{width:100%;min-height:282px;display:grid;place-items:center;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
-.gdiag svg{width:100%;min-width:620px;height:auto;display:block}
-@media(max-width:860px){.gfx{max-width:760px}.gp{grid-template-columns:1fr;text-align:center;gap:24px}.gp .gcopy{max-width:54ch;margin:0 auto}.gdiag{width:min(100%,640px);min-height:0;margin:0 auto}.gdiag svg{min-width:620px}}
-/* voices; open, one at a time */
-.vstage{max-width:960px;margin:var(--intra) auto 0;position:relative;text-align:center;padding:0 82px}
-.vmark{font-family:Georgia,serif;font-size:clamp(64px,8vw,104px);line-height:1;color:var(--acc);display:block;height:.5em;overflow:hidden;margin:0 auto}
-.vframe{position:relative;min-height:clamp(260px,32vh,320px);margin-top:10px}
-.voice{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1);transform:translateX(14px);display:flex;flex-direction:column;align-items:center}
-.voice.on{opacity:1;pointer-events:auto;transform:none}
-.voice blockquote{font-size:clamp(24px,3.6vw,40px);font-weight:700;letter-spacing:-.035em;line-height:1.12;max-width:20ch;margin:0 0 20px}
-.voice blockquote em{font-style:normal;color:var(--acc)}
-.voice blockquote code{font-family:var(--mono);font-size:.72em;background:var(--card2);padding:2px 10px;border-radius:7px;font-weight:500}
-.voice p{font-size:15px;color:var(--soft);max-width:54ch}
-.voice p code{font-family:var(--mono);font-size:.85em;background:var(--card2);padding:1px 6px;border-radius:5px}
-.voice .by{margin-top:18px;font-family:var(--mono);font-size:12px;color:var(--faint)}
-.voice .by b{color:var(--tx);font-weight:500}
-.vnav{display:flex;align-items:center;justify-content:center;margin-top:28px}
-.vbtn{position:absolute;top:54%;width:64px;height:64px;border-radius:50%;border:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 86%,transparent);color:var(--tx);cursor:pointer;display:grid;place-items:center;transition:border-color .24s,background .24s,color .24s,transform .24s;padding:0;transform:translateY(-50%)}
-.vbtn svg{width:25px;height:25px;display:block;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
-#vPrev{left:0}#vNext{right:0}
-.vbtn:hover{border-color:var(--tx);background:var(--tx);color:var(--bg);transform:translateY(-50%) scale(1.03)}
-.vdots{display:flex;gap:4px;justify-content:center}
-.vdots button{width:24px;height:24px;border:0;padding:0;background:transparent;cursor:pointer;position:relative;display:grid;place-items:center}
-.vdots button::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--rule);transition:transform .35s,background .35s}
-.vdots button.on::after{background:var(--acc);transform:scale(1.35)}
-@media(max-width:720px){.vstage{padding:0}.vbtn{position:static;width:54px;height:54px;transform:none}.vbtn svg{width:23px;height:23px}.vbtn:hover{transform:translateY(-1px)}.vnav{display:grid;grid-template-columns:54px 1fr 54px;gap:16px}}
-/* clients marquee */
-.cmarq{overflow:hidden;margin-top:var(--intra);-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
-.cmarq .tr{display:flex;width:max-content;gap:14px;animation:cm 30s linear infinite}
-.cmarq:hover .tr{animation-play-state:paused}
-@keyframes cm{to{transform:translateX(-50%)}}
-@media(prefers-reduced-motion:reduce){.cmarq .tr{animation:none}}
-.chip{font-family:var(--mono);font-size:13px;padding:11px 22px;background:var(--card);border:1px solid var(--rule);border-radius:999px;white-space:nowrap;box-shadow:var(--sh)}
-.chip i{font-style:normal;color:var(--grn);margin-right:9px}
-.clnote{text-align:center;font-family:var(--mono);font-size:12.5px;color:var(--faint);margin-top:24px}
-.clnote code{color:var(--acc)}
-/* quickstart */
-/* tui demo subsection */
-.tuiblock{max-width:1024px;margin:var(--intra) auto 0}
-.tuiblock .k{justify-content:center}
-.tuiblock h3{font-size:clamp(24px,3.4vw,34px);font-weight:700;letter-spacing:-.035em;line-height:1.1;margin-top:14px}
-.tuiblock .tdesc{color:var(--soft);max-width:62ch;margin:14px auto 0;font-size:15px}
-.tuiblock .tdesc b{color:var(--tx);font-weight:600}
-.tuiblock .tdesc code{font-family:var(--mono);font-size:.9em;color:var(--acc)}
-.tuicard.qcard{max-width:none;margin:30px auto 0}
-.tuicard .live{display:inline-flex;align-items:center;gap:7px}
-.tuicard .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--grn);box-shadow:0 0 0 3px color-mix(in srgb,var(--grn) 22%,transparent)}
-.tuishot{display:block;width:100%;padding:14px 0 10px 22px}
-/* Fully transparent terminal so the page shows through in BOTH themes. Drop EVERY cell
-   background: the theme default (--term-color-background) AND every explicit bg the TUI
-   emits — panels and especially the footer status bar, which otherwise reads as a dark
-   bar in light mode. Only foreground glyphs remain. */
-.tuishot .ap-player{--term-color-background:transparent!important}
-.tuishot .ap-player .ap-line span{background-color:transparent!important}
-/* Box-drawing chars (U+2500-257F: │ ─ ┌ ┤ …) are plain font glyphs that only connect
-   vertically when the line box equals their 1em height — so we keep terminalLineHeight 1.0.
-   asciinema clips each .ap-line to that height (overflow:hidden), which slices taller text
-   glyphs; allow overflow so the borders connect AND the text is never clipped. */
-.tuishot .ap-player .ap-line{overflow:visible!important}
-/* and asciinema's 10px bg-coloured terminal border, so the recording fills the panel.
-   overflow:visible (with the small bottom padding below) keeps the last row from being
-   clipped by the terminal box the way overflow:hidden clips it. */
-.tuishot .ap-terminal{font-family:'SarasaTermNerd','JetBrains Mono',ui-monospace,monospace;border:0!important;padding:0!important;overflow:visible!important}
-.tuishot .ap-control-bar{display:none!important}
-.tuifeat{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;margin:22px auto 0;max-width:780px}
-.tuifeat span{font-family:var(--mono);font-size:11px;letter-spacing:.03em;color:var(--soft);border:1px solid var(--rule);border-radius:999px;padding:6px 13px}
-@media(max-width:680px){.tuiblock{max-width:100%}}
-.qcard{max-width:660px;margin:var(--intra) auto 0;border:1px solid var(--rule);border-radius:18px;overflow:hidden;text-align:left}
-.qcard .top{display:flex;justify-content:space-between;align-items:center;padding:13px 20px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:11.5px;color:var(--faint)}
-.qcard pre{margin:0;padding:24px;font-family:var(--mono);font-size:13px;line-height:2.1;overflow-x:auto}
-.qcard .c{color:var(--faint)}.qcard .p{color:var(--grn)}.qcard .ok{color:var(--acc)}
-.closing{padding-top:130px;padding-bottom:120px;text-align:center}
-.closing h2{font-size:clamp(38px,6.4vw,74px);font-weight:700;letter-spacing:-.045em;line-height:1.0}
-.closing p{color:var(--soft);margin:20px 0 34px}
-footer{border-top:1px solid var(--rule);padding:32px 0 44px;font-size:13px;color:var(--faint)}
-.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
-.foot a:hover{color:var(--acc)}
-.foot .lk{display:flex;gap:22px;font-family:var(--mono);font-size:12px}
-.foot .lk a{font-size:11px;letter-spacing:.16em;text-transform:uppercase}
-</style>
-<script>(function(){try{var t=localStorage.getItem('plumb-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="home.css">
+<script>(function(){var d=document.documentElement;d.classList.add('js');try{var t=localStorage.getItem('plumb-theme');if(t==='light'||t==='dark')d.setAttribute('data-theme',t);}catch(e){}})();</script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<header id="hdr"><div class="wrap"><div class="nav">
-  <a class="logo" href="#top" aria-label="plumb home">
-    <svg class="wm" viewBox="0 0 5150 2320" role="img" aria-label="plumb" fill="currentColor"><defs><clipPath id="wbc" clipPathUnits="userSpaceOnUse"><rect x="-300" y="-336.5" width="2200" height="2936.5"/></clipPath></defs><g transform="translate(0,1560) scale(1,-1)"><g clip-path="url(#wbc)"><g transform="translate(0 873) scale(1 -1)"><path d="M303 1467V76.5L119 -6Q115.5 -8 111.75 -9.5Q108 -11 104 -11Q100.5 -11 97.75 -8.5Q95 -6 95 -2V1375Q95 1380.5 92.25 1383.75Q89.5 1387 82.5 1387H11Q7 1387 5.0 1389.0Q3 1391 3 1393.5Q3 1397 5.25 1398.5Q7.5 1400 11 1401L274.5 1474.5Q283 1477 286.25 1477.5Q289.5 1478 293 1478Q298 1478 300.5 1474.75Q303 1471.5 303 1467ZM288 721 278 732Q354 821.5 422.5 857.25Q491 893 574 893Q680 893 762.75 840.5Q845.5 788 892.75 691.0Q940 594 940 460.5Q940 316 887.5 207.75Q835 99.5 742.0 39.75Q649 -20 528 -20Q428 -20 362.0 20.75Q296 61.5 255 131L272 139Q302.5 79 354.75 43.5Q407 8 478 8Q547 8 603.75 52.0Q660.5 96 694.0 191.5Q727.5 287 727.5 440.5Q727.5 580 698.75 670.75Q670 761.5 619.75 806.25Q569.5 851 504 851Q453.5 851 397.5 820.25Q341.5 789.5 288 721Z"/></g></g><path d="M201.00 -220.00 L381.00 -421.60 L201.00 -700.00 L21.00 -421.60 Z"/><g transform="translate(1028,0)"><path d="M348 1467V53Q348 40.5 353.75 33.0Q359.5 25.5 372 23L431 13.5Q437 13 439.0 11.0Q441 9 441 6Q441 3.5 439.0 1.75Q437 0 433 0H52Q49.5 0 47.25 1.75Q45 3.5 45 6Q45 8.5 48.0 11.0Q51 13.5 58 14.5L116 23Q129 25.5 134.5 33.0Q140 40.5 140 52V1375Q140 1380.5 137.25 1383.75Q134.5 1387 127.5 1387H56Q52 1387 50.0 1389.0Q48 1391 48 1393.5Q48 1397 50.25 1398.5Q52.5 1400 56 1401L319.5 1474.5Q328 1477 331.25 1477.5Q334.5 1478 338 1478Q343 1478 345.5 1474.75Q348 1471.5 348 1467Z"/></g><g transform="translate(1509,0)"><path d="M689.5 31V158V163V785Q689.5 790.5 686.75 793.75Q684 797 677 797H605.5Q601.5 797 599.5 799.0Q597.5 801 597.5 803.5Q597.5 807 599.75 808.5Q602 810 605.5 811L869 884.5Q877 887 880.5 887.5Q884 888 887.5 888Q892.5 888 895.0 884.75Q897.5 881.5 897.5 877V53Q897.5 40.5 903.25 33.0Q909 25.5 921.5 23L980.5 13.5Q986.5 13 988.5 11.0Q990.5 9 990.5 6Q990.5 3.5 988.5 1.75Q986.5 0 982.5 0H716.5Q703.5 0 696.5 7.75Q689.5 15.5 689.5 31ZM125 238V785Q125 790.5 122.0 793.75Q119 797 111.5 797H40Q36 797 34.0 799.0Q32 801 32 803.5Q32 807 34.25 808.5Q36.5 810 40 811L304.5 884.5Q313 887 316.25 887.5Q319.5 888 323 888Q328 888 330.5 884.75Q333 881.5 333 877V259Q333 164 376.5 120.0Q420 76 492 76Q537 76 583.5 95.5Q630 115 677 158L711 188.5L720 179L685 147.5Q583.5 56.5 504.0 20.25Q424.5 -16 354.5 -16Q255 -16 190.0 45.75Q125 107.5 125 238Z"/></g><g transform="translate(2534,0)"><path d="M338 878V52Q338 41 344.5 32.75Q351 24.5 363 22L422 13Q431 12 431 6Q431 0 422 0H43Q39.5 0 37.25 2.0Q35 4 35 6Q35 8 37.75 10.0Q40.5 12 45 13L106 23Q119 25.5 124.5 32.5Q130 39.5 130 49V785Q130 791 127.5 795.0Q125 799 118 799H44Q41.5 799 39.25 801.0Q37 803 37 805Q37 808 39.25 810.0Q41.5 812 46 813L310 887Q317 889.5 320.75 889.75Q324.5 890 328 890Q333.5 890 335.75 886.25Q338 882.5 338 878ZM320 688 311 696 345 728Q445 822 524.25 857.5Q603.5 893 673 893Q772.5 893 836.25 831.25Q900 769.5 900 639V53Q900 39 907.5 30.75Q915 22.5 929 20L973 13Q982 11 982 6Q982 0 971 0H607Q599 0 599 6Q599 12 609 13L664 21Q683 25 689.0 36.75Q695 48.5 695 64V617Q695 708 650.5 754.5Q606 801 536 801Q488 801 443.75 782.0Q399.5 763 353 719ZM875.5 688 866.5 696 897.5 731Q976 817.5 1044.25 855.25Q1112.5 893 1185.5 893Q1278 893 1336.75 831.25Q1395.5 769.5 1412.5 638L1489 55Q1491 39.5 1498.5 30.5Q1506 21.5 1520 19L1563 12Q1567 11.5 1569.0 10.0Q1571 8.5 1571 6Q1571 3.5 1569.0 1.75Q1567 0 1563 0H1187Q1179 0 1179 6Q1179 11 1189 13L1244 21Q1263 24.5 1270.0 37.0Q1277 49.5 1275 66L1207.5 617Q1195.5 708 1159.75 754.5Q1124 801 1059.5 801Q1020 801 983.0 781.5Q946 762 905.5 722Z"/></g><g transform="translate(4112,0)"><path d="M303 1467V76.5L119 -6Q115.5 -8 111.75 -9.5Q108 -11 104 -11Q100.5 -11 97.75 -8.5Q95 -6 95 -2V1375Q95 1380.5 92.25 1383.75Q89.5 1387 82.5 1387H11Q7 1387 5.0 1389.0Q3 1391 3 1393.5Q3 1397 5.25 1398.5Q7.5 1400 11 1401L274.5 1474.5Q283 1477 286.25 1477.5Q289.5 1478 293 1478Q298 1478 300.5 1474.75Q303 1471.5 303 1467ZM288 721 278 732Q354 821.5 422.5 857.25Q491 893 574 893Q680 893 762.75 840.5Q845.5 788 892.75 691.0Q940 594 940 460.5Q940 316 887.5 207.75Q835 99.5 742.0 39.75Q649 -20 528 -20Q428 -20 362.0 20.75Q296 61.5 255 131L272 139Q302.5 79 354.75 43.5Q407 8 478 8Q547 8 603.75 52.0Q660.5 96 694.0 191.5Q727.5 287 727.5 440.5Q727.5 580 698.75 670.75Q670 761.5 619.75 806.25Q569.5 851 504 851Q453.5 851 397.5 820.25Q341.5 789.5 288 721Z"/></g></g></svg>
-  </a>
-  <nav class="nav-l">
-    <a href="#collision">Fleet-safe</a>
-    <a href="#measured">Measured</a>
-    <a href="#tools">Tools</a>
-    <a href="#quickstart">Install</a>
-    <a href="blog/index.html">Blog</a>
-    <button class="thm" id="themeToggle" type="button" aria-label="Toggle colour theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 A8.5 8.5 0 0 0 12 20.5 Z" fill="currentColor" stroke="none"/></svg></button>
-    <a class="gh" href="https://github.com/plumbkit/plumb">GitHub <svg class="ext" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.25 3.75h7v7"/><path d="M12.25 3.75 4 12"/></svg></a>
-  </nav>
-</div></div></header>
-
-<main id="top">
-
-  <section class="hero wrap">
-    <span class="k rv">The workspace layer for agent fleets</span>
-    <h1 class="rv">One workspace. Every agent. <span class="grad">Zero collisions.</span></h1>
-    <p class="sub rv">Plumb gives AI coding agents <b>real IDE intelligence</b> from the language servers your editor trusts, plus the <b>write-safety and coordination to share a repository</b>: with each other, with your cron jobs, and with you.</p>
-    <div class="cta rv">
-      <a class="btn s" href="#quickstart">Get started</a>
-      <a class="btn" href="https://github.com/plumbkit/plumb">Star on GitHub</a>
-    </div>
-    <div class="stats rv">
-      <div class="stat"><div class="n"><em>0</em></div><div class="l">partial writes</div></div>
-      <div class="stat"><div class="n" data-count="62">0</div><div class="l">structured tools</div></div>
-      <div class="stat"><div class="n" data-count="31">0</div><div class="l">languages &amp; formats</div></div>
-      <div class="stat"><div class="n" data-count="19">0</div><div class="l">AI clients</div></div>
-    </div>
-  </section>
-  <section class="blk wrap center" id="collision">
-    <span class="k rv">The problem plumb was built around</span>
-    <h2 class="rv">Two agents. One file. <span class="grad">Watch.</span></h2>
-    <p class="intro rv">With native tools, the last write silently wins; and the first agent keeps reasoning about code that no longer exists. Through plumb, the same race resolves itself:</p>
-    <div class="tline rv" id="tline">
-      <div class="tev l ok"><div class="side"><div class="tm">14:02:11</div><div class="tt"><b>agent A</b>; <code>read_file</code> internal/auth/token.go · mtime captured in the response header</div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:02:13</div><div class="tt"><b class="b2">agent B</b>; <code>edit_file</code> token.go · per-path lock, atomic temp-file → rename<span class="tag ok">landed</span></div></div></div>
-      <div class="tev l no"><div class="side"><div class="tm">14:02:14</div><div class="tt"><b>agent A</b>; <code>edit_file</code> token.go with <code>expected_mtime</code> from its read; the file changed underneath it<span class="tag no">rejected; stale read</span></div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:02:14</div><div class="tt"><b>agent A</b>; <code>workspace_sessions</code> · “topology-fix wrote token.go one second ago”<span class="tag ok">explained</span></div></div></div>
-      <div class="tev l ok"><div class="side"><div class="tm">14:02:16</div><div class="tt"><b>agent A</b>; re-reads, re-applies on top of B's change<span class="tag ok">landed clean</span></div></div></div>
-    </div>
-    <p class="tnote rv">Nothing corrupted, nothing silently overwritten, no human untangling. <b>Per-path locks, optimistic concurrency, atomic transactions, session isolation</b>; the substrate agent fleets are missing.</p>
-  </section>
-
-  <section class="blk wrap center" id="coordination">
-    <span class="k rv">Coordination · the layer above the locks</span>
-    <h2 class="rv">They don't just avoid each other.<br><span class="grad">They talk.</span></h2>
-    <p class="intro rv">The one daemon every agent shares also carries a <b>threaded agent-to-agent mailbox</b>; messages ride on ordinary tool results, so a working agent receives them without polling. That lets an agent do the rarest thing in multi-agent work: ask, instead of assume.</p>
-    <div class="tline rv">
-      <div class="tev l ok"><div class="side"><div class="tm">14:12:07</div><div class="tt"><b>agent A</b>; about to claim a path-handling fix is real · <code>leave_note</code> to the peer that owns the code: “measure what <code>resolve()</code> does on a missing path; don't take my word for it”<span class="tag ok">sent</span></div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:12:09</div><div class="tt"><b class="b2">agent B</b>; the note arrives appended to its next tool result, mid-task · no polling, no interruption<span class="tag ok">delivered</span></div></div></div>
-      <div class="tev l ok"><div class="side"><div class="tm">14:13:31</div><div class="tt"><b class="b2">agent B</b>; probes the live behaviour, replies in the same thread with the measurement<span class="tag ok">measured</span></div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:13:44</div><div class="tt"><b>agent A</b>; the measurement proves the fix changes real behaviour · it lands with evidence, not hope<span class="tag ok">landed with proof</span></div></div></div>
-    </div>
-    <p class="tnote rv">Underneath, the daemon keeps everyone honest: <b><code>workspace_sessions</code> reports the writes peers made</b> · recorded by the daemon, not self-reported — a failed or refused write is shown marked, never as a landed change; an agent's own declared intent is <b>labelled an unverified claim</b>; and a write touching a path a peer claimed draws an advisory hint at exactly that moment. Peer awareness and the same-workspace mailbox are on by default; intent broadcasts and durable knowledge handoff are one <code>[collab]</code> config key each.</p>
-  </section>
-
-  <section class="blk wrap center" id="guardrails">
-    <span class="k rv">Guardrails for unattended work</span>
-    <h2 class="rv">Kill the daemon.<br><span class="grad">Watch again.</span></h2>
-    <p class="intro rv">One warm daemon serves every conversation, so plumb assumes it can die. <code style="font-family:var(--mono);font-size:.9em">plumb serve</code> is a reconnecting proxy that sits between your agent and the daemon:</p>
-    <div class="tline rv">
-      <div class="tev l no"><div class="side"><div class="tm">14:07:02</div><div class="tt"><b>daemon</b>; killed mid-session · <code>kill -9</code>, no warning<span class="tag no">down</span></div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:07:02</div><div class="tt"><b class="b2">plumb serve</b>; keeps the agent's stdio open, spawns a fresh daemon<span class="tag ok">respawned</span></div></div></div>
-      <div class="tev l ok"><div class="side"><div class="tm">14:07:03</div><div class="tt"><b class="b2">plumb serve</b>; replays the captured MCP handshake; the in-flight write gets a retryable error, never a silent re-run<span class="tag ok">replayed</span></div></div></div>
-      <div class="tev r ok"><div class="side"><div class="tm">14:07:05</div><div class="tt"><b>agent</b>; retries, lands the write, carries on · it never noticed<span class="tag ok">landed clean</span></div></div></div>
-    </div>
-    <p class="tnote rv">And the rest of the envelope: <b>scoped read-only and read-write roots, tiered git gating, per-session rate limits</b>; a write outside the workspace is refused by construction, and destructive git needs explicit opt-in plus a per-call confirmation.</p>
-  </section>
-
-  <section class="blk wrap center" id="measured">
-    <span class="k rv">Read footprint · measured on plumb itself</span>
-    <h2 class="rv">Read the shape,<br>not the bulk.</h2>
-    <p class="intro rv">One file from plumb's own source; <span class="mono" style="font-size:.88em;color:var(--acc)">internal/cli/pool.go</span>, the daemon's language-server pool. The same file, opened three ways.</p>
-    <div class="bench rv" id="bench">
-      <div class="bh"><span><b>what the agent loads</b></span><span>internal/cli/pool.go · v0.9.16</span></div>
-      <div class="bb">
-        <div class="brow f"><div class="btop"><div><span class="bt">read_file</span><span class="bs">the whole file · 530 lines</span></div><span class="bn">20,090<small>B</small></span></div><div class="btrack"><div class="bbar"></div></div></div>
-        <div class="brow o"><div class="btop"><div><span class="bt">file_outline</span><span class="bs">every signature · 50 symbols</span></div><span class="bn">~2,800<small>B</small></span></div><div class="btrack"><div class="bbar"></div></div></div>
-        <div class="brow s"><div class="btop"><div><span class="bt">read_symbol</span><span class="bs">the one function · 17 lines</span></div><span class="bn">462<small>B</small></span></div><div class="btrack"><div class="bbar"></div></div></div>
+<header class="site-header" id="hdr">
+  <div class="wrap">
+    <div class="nav">
+      <a class="logo" href="./" aria-label="plumb home"><span class="wm" aria-hidden="true"></span></a>
+      <nav class="nav-links" id="site-nav" aria-label="Primary">
+        <a href="#what">What it is</a>
+        <a href="#install">Install</a>
+        <a href="#how">How it works</a>
+        <a href="#fleet">Fleet-safe</a>
+        <a href="#tools">Tools</a>
+        <a href="blog/">Blog</a>
+      </nav>
+      <div class="nav-tools">
+        <button class="icon-btn theme-toggle" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5A8.5 8.5 0 0 0 12 20.5Z" fill="currentColor" stroke="none"/></svg></button>
+        <a class="btn-gh" href="https://github.com/plumbkit/plumb" aria-label="plumb on GitHub"><span class="label">GitHub</span> <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.25 3.75h7v7"/><path d="M12.25 3.75 4 12"/></svg></a>
+        <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
       </div>
-      <div class="bcap">This is a small, reproducible example, not a universal benchmark: plumb helps an agent load the level of detail the task needs. Here, <code>read_symbol</code> pulls just <code>release()</code>, while <code>file_outline</code> gives the map of the file without every body. The byte counts are one concrete signal of the broader efficiency pattern.</div>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- Hero: what it is in a sentence, the install command, the facts -->
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <p class="kicker rv">Open source · MIT · an MCP server</p>
+    <h1 class="rv" id="hero-title">One workspace. Every agent. <span class="grad">Zero collisions.</span></h1>
+    <p class="hero__sub rv">Plumb gives AI coding agents <b>real IDE intelligence</b> from the language servers your editor trusts, plus the <b>write-safety and coordination to share a repository</b>: with each other, with your cron jobs, and with you.</p>
+    <div class="hero__install rv">
+      <div class="install">
+        <code><span class="prompt">$</span>brew install plumbkit/plumb/plumb</code>
+        <button class="copy" type="button" data-copy="brew install plumbkit/plumb/plumb" aria-label="Copy the install command">copy</button>
+      </div>
+      <p class="hero__alt">macOS and Linux. Or <code>go install github.com/plumbkit/plumb/cmd/plumb@latest</code></p>
+    </div>
+    <div class="btn-row rv">
+      <a class="btn btn--primary" href="#install">Connect your agent</a>
+      <a class="btn" href="https://github.com/plumbkit/plumb/blob/main/docs/getting-started.md">Read the docs</a>
+    </div>
+    <ul class="facts rv" aria-label="Plumb in numbers">
+      <li><span class="facts__n"><em>0</em></span><span class="facts__l">partial writes</span></li>
+      <li><span class="facts__n" data-count="62">62</span><span class="facts__l">structured tools</span></li>
+      <li><span class="facts__n" data-count="31">31</span><span class="facts__l">languages &amp; formats</span></li>
+      <li><span class="facts__n" data-count="19">19</span><span class="facts__l">AI clients</span></li>
+    </ul>
+  </section>
+
+  <!-- What it is -->
+  <section class="section wrap center" id="what" aria-labelledby="what-title">
+    <p class="kicker rv">What plumb is</p>
+    <h2 class="section__title rv" id="what-title">The IDE layer your agent was missing.</h2>
+    <p class="lead rv">Plumb is an <a href="https://modelcontextprotocol.io">MCP</a> server. Your assistant keeps its model and its chat; plumb adds what an IDE gives a developer, and the write-safety to share a working tree with other agents.</p>
+    <div class="card-grid rv">
+      <article class="card"><span class="card__num">01</span><h3>Answers from the compiler</h3><p>Go-to-definition, every reference, scope-aware rename and live diagnostics, from the language servers your editor already trusts: gopls, pyright, rust-analyzer and more. Not grep guesses.</p></article>
+      <article class="card"><span class="card__num">02</span><h3>A map that works on broken code</h3><p>A tree-sitter index in SQLite and FTS5 gives ranked search, blast radius and the tests to run, even mid-refactor and before a language server has warmed up.</p></article>
+      <article class="card"><span class="card__num">03</span><h3>Writes that cannot collide</h3><p>Per-path locks, optimistic mtime and hash checks, atomic renames, and multi-file transactions that roll back as one. Two agents on one file get a refusal, not corruption.</p></article>
+      <article class="card"><span class="card__num">04</span><h3>Memory and coordination</h3><p>Durable per-project memory, a policy-gated git tool, and one shared daemon where peers see each other's writes and can message each other.</p></article>
+    </div>
+    <p class="more rv">Next: <a href="#install">install in two commands</a>, or see <a href="#how">how the daemon fits together</a>.</p>
+  </section>
+
+  <!-- Install -->
+  <section class="section wrap center" id="install" aria-labelledby="install-title">
+    <p class="kicker rv">Quick start</p>
+    <h2 class="section__title rv" id="install-title">Install, connect, go.</h2>
+    <p class="lead rv">Plumb is a single binary with nothing else to install. Two commands get an assistant connected; the third is optional.</p>
+    <div class="term rv">
+      <div class="term__bar"><span>bash · install</span><button class="copy" type="button" data-copy="brew install plumbkit/plumb/plumb&#10;plumb setup claude-code&#10;cd my-project &amp;&amp; plumb init">copy all</button></div>
+      <pre><code><span class="c"># 1 · install the binary (macOS and Linux)</span>
+<span class="p">$</span> brew install plumbkit/plumb/plumb
+<span class="c">#     or: go install github.com/plumbkit/plumb/cmd/plumb@latest</span>
+<span class="c"># 2 · connect your assistant (also registers the background daemon)</span>
+<span class="p">$</span> plumb setup claude-code
+<span class="c"># 3 · optional: pin the project root and seed project config</span>
+<span class="p">$</span> cd my-project &amp;&amp; plumb init
+<span class="c"># check the result at any time</span>
+<span class="p">$</span> plumb doctor</code></pre>
+    </div>
+    <p class="install-note rv">Needs macOS 13 or later, or Linux, on amd64 or arm64; Windows is not supported yet. <a href="https://github.com/plumbkit/plumb/releases">Prebuilt binaries</a> are on the releases page. Plumb activates each language when its server is on your <code>PATH</code> (<code>go install golang.org/x/tools/gopls@latest</code> for Go, <code>npm install -g pyright</code> for Python); the tree-sitter map needs none.</p>
+
+    <h3 class="subhead rv">Nineteen clients, one command each</h3>
+    <p class="lead rv"><code>plumb setup &lt;client&gt;</code> writes the MCP config for you, with no JSON to hand-edit, and <code>plumb setup --all</code> registers every client it finds. Plumb is a standard MCP server, so any client that speaks the protocol can connect; these nineteen just skip the setup.</p>
+    <ul class="chips rv">
+      <li class="chip">Claude Desktop</li><li class="chip">Claude Code</li><li class="chip">Codex</li><li class="chip">Gemini CLI</li><li class="chip">Cursor</li><li class="chip">Augment</li><li class="chip">Qwen Code</li><li class="chip">Junie</li><li class="chip">Kimi Code</li><li class="chip">Kimi Work</li><li class="chip">Antigravity CLI</li><li class="chip">Antigravity Desktop</li><li class="chip">OpenCode</li><li class="chip">Crush</li><li class="chip">Goose</li><li class="chip">Hermes</li><li class="chip">ZCode</li><li class="chip">DeepSeek Harness</li><li class="chip">omp</li>
+    </ul>
+
+    <h3 class="subhead rv">After you connect</h3>
+    <div class="card-grid steps rv">
+      <div class="card"><code>plumb doctor</code><p>Checks the install, the daemon and each client's config, and says what to fix.</p></div>
+      <div class="card"><code>plumb skills sync</code><p>Installs plumb's eight skills (explore, refactor, testing, minimal-change, memory, diagnose, git, chat) for clients that read <code>SKILL.md</code>.</p></div>
+      <div class="card"><code>plumb hooks install</code><p>Opt-in lifecycle hooks: per-agent identity and advisory context hints.</p></div>
+      <div class="card"><code>plumb</code> · <code>plumb web</code><p>A live dashboard of every session, in the terminal or in your browser.</p></div>
+    </div>
+  </section>
+
+  <!-- How it works: architecture -->
+  <section class="section wrap center" id="how" aria-labelledby="how-title">
+    <p class="kicker rv">How it works</p>
+    <h2 class="section__title rv" id="how-title">One <span class="grad">warm</span> daemon behind every conversation.</h2>
+    <p class="lead rv">Each conversation runs its own thin <code>plumb serve</code> proxy. They all reach one shared daemon that keeps the language servers, locks, topology index and memory warm across every chat, and across crashes.</p>
+    <figure class="figure figure--arch rv">
+      <svg class="diagram fig-wide" viewBox="0 0 1040 400" role="img" aria-labelledby="arch-t arch-d">
+        <title id="arch-t">Plumb architecture</title>
+        <desc id="arch-d">Agents such as Claude Code, Codex and a cron job each speak MCP over stdio to their own plumb serve proxy. Every proxy connects through one Unix socket to a single plumb daemon. Inside the daemon, read tracking, rate limits and caches are isolated per session, while write locks, sessions and the mailbox, the topology index, memory, the language-server pool and the git tool are shared. The daemon drives warm language servers such as gopls, pyright, rust-analyzer and jdtls, and writes atomically to your repository.</desc>
+        <defs>
+          <marker id="aw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0 8 4 0 8z"/></marker>
+          <marker id="awa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow arrow--acc" d="M0 0 8 4 0 8z"/></marker>
+        </defs>
+        <text class="t-cap" x="86" y="36" text-anchor="middle">Your agents</text>
+        <text class="t-cap" x="279" y="36" text-anchor="middle">plumb serve</text>
+        <text class="t-cap" x="941" y="36" text-anchor="middle">Language servers</text>
+
+        <rect class="node" x="16" y="116" width="140" height="48" rx="12"/><text x="86" y="145" text-anchor="middle">Claude Code</text>
+        <rect class="node" x="16" y="196" width="140" height="48" rx="12"/><text x="86" y="225" text-anchor="middle">Codex</text>
+        <rect class="node" x="16" y="276" width="140" height="48" rx="12"/><text x="86" y="305" text-anchor="middle">cron job</text>
+        <text class="t-faint t-sm" x="86" y="352" text-anchor="middle">MCP over stdio</text>
+
+        <path class="edge" d="M156 140H202" marker-end="url(#aw)"/>
+        <path class="edge" d="M156 220H202" marker-end="url(#aw)"/>
+        <path class="edge" d="M156 300H202" marker-end="url(#aw)"/>
+
+        <rect class="node node--acc" x="204" y="116" width="150" height="48" rx="12"/><text class="t-acc" x="279" y="145" text-anchor="middle">plumb serve</text>
+        <rect class="node node--acc" x="204" y="196" width="150" height="48" rx="12"/><text class="t-acc" x="279" y="225" text-anchor="middle">plumb serve</text>
+        <rect class="node node--acc" x="204" y="276" width="150" height="48" rx="12"/><text class="t-acc" x="279" y="305" text-anchor="middle">plumb serve</text>
+        <text class="t-faint t-sm" x="279" y="352" text-anchor="middle">one per conversation</text>
+
+        <path class="edge" d="M354 140C374 140 374 220 392 220" marker-end="url(#aw)"/>
+        <path class="edge" d="M354 220H392" marker-end="url(#aw)"/>
+        <path class="edge" d="M354 300C374 300 374 220 392 220" marker-end="url(#aw)"/>
+
+        <rect class="node node--acc fill-acc" x="394" y="200" width="92" height="40" rx="20"/><text class="t-acc t-sm" x="440" y="224.5" text-anchor="middle">plumb.sock</text>
+        <text class="t-faint t-sm" x="440" y="266" text-anchor="middle">Unix socket</text>
+        <path class="edge" d="M486 220H522" marker-end="url(#aw)"/>
+
+        <rect class="node node--acc" x="526" y="56" width="280" height="328" rx="18"/>
+        <text class="t-lg t-strong" x="666" y="88" text-anchor="middle">plumb daemon</text>
+        <text class="t-faint t-sm" x="666" y="108" text-anchor="middle">one shared process</text>
+
+        <rect class="group group--acc" x="542" y="124" width="248" height="76" rx="12"/>
+        <text class="t-acc t-strong t-sm" x="666" y="146" text-anchor="middle">isolated per session</text>
+        <text class="t-soft t-sm" x="666" y="166" text-anchor="middle">read tracking</text>
+        <text class="t-soft t-sm" x="666" y="184" text-anchor="middle">rate limits · caches</text>
+
+        <rect class="group" x="542" y="214" width="248" height="156" rx="12"/>
+        <text class="t-soft t-strong t-sm" x="666" y="236" text-anchor="middle">shared by every session</text>
+        <rect class="node node--soft" x="550" y="250" width="112" height="28" rx="8"/><text class="t-sm" x="606" y="268.5" text-anchor="middle">write locks</text>
+        <rect class="node node--soft" x="670" y="250" width="112" height="28" rx="8"/><text class="t-sm" x="726" y="268.5" text-anchor="middle">sessions, mail</text>
+        <rect class="node node--soft" x="550" y="286" width="112" height="28" rx="8"/><text class="t-sm" x="606" y="304.5" text-anchor="middle">topology index</text>
+        <rect class="node node--soft" x="670" y="286" width="112" height="28" rx="8"/><text class="t-sm" x="726" y="304.5" text-anchor="middle">memory</text>
+        <rect class="node node--soft" x="550" y="322" width="112" height="28" rx="8"/><text class="t-sm" x="606" y="340.5" text-anchor="middle">LSP pool</text>
+        <rect class="node node--soft" x="670" y="322" width="112" height="28" rx="8"/><text class="t-sm" x="726" y="340.5" text-anchor="middle">git tool</text>
+
+        <path class="edge" d="M806 200C834 200 834 100 864 100" marker-end="url(#aw)"/>
+        <path class="edge" d="M806 210C834 210 834 146 864 146" marker-end="url(#aw)"/>
+        <path class="edge" d="M806 220C834 220 834 192 864 192" marker-end="url(#aw)"/>
+        <path class="edge" d="M806 230C834 230 834 238 864 238" marker-end="url(#aw)"/>
+        <path class="edge" d="M806 240C834 240 834 284 864 284" marker-end="url(#aw)"/>
+        <rect class="node" x="866" y="83" width="150" height="34" rx="10"/><text class="t-sm" x="941" y="104.5" text-anchor="middle">gopls</text>
+        <rect class="node" x="866" y="129" width="150" height="34" rx="10"/><text class="t-sm" x="941" y="150.5" text-anchor="middle">pyright</text>
+        <rect class="node" x="866" y="175" width="150" height="34" rx="10"/><text class="t-sm" x="941" y="196.5" text-anchor="middle">rust-analyzer</text>
+        <rect class="node" x="866" y="221" width="150" height="34" rx="10"/><text class="t-sm" x="941" y="242.5" text-anchor="middle">jdtls</text>
+        <rect class="node node--soft" x="866" y="267" width="150" height="34" rx="10"/><text class="t-sm t-faint" x="941" y="288.5" text-anchor="middle">+ 5 more</text>
+
+        <path class="edge edge--acc" d="M806 358H864" marker-end="url(#awa)"/>
+        <rect class="node node--acc" x="866" y="330" width="150" height="56" rx="12"/>
+        <text class="t-strong" x="941" y="354" text-anchor="middle">your repository</text>
+        <text class="t-faint t-sm" x="941" y="373" text-anchor="middle">atomic writes, git</text>
+      </svg>
+
+      <svg class="diagram fig-narrow" viewBox="0 0 360 712" role="img" aria-labelledby="archn-t archn-d">
+        <title id="archn-t">Plumb architecture</title>
+        <desc id="archn-d">Agents such as Claude Code, Codex and a cron job each speak MCP over stdio to their own plumb serve proxy. Every proxy connects through one Unix socket to a single plumb daemon. Inside the daemon, read tracking, rate limits and caches are isolated per session, while write locks, sessions and the mailbox, the topology index, memory, the language-server pool and the git tool are shared. The daemon drives warm language servers such as gopls, pyright, rust-analyzer and jdtls, and writes atomically to your repository.</desc>
+        <defs>
+          <marker id="an" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0 8 4 0 8z"/></marker>
+          <marker id="ana" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow arrow--acc" d="M0 0 8 4 0 8z"/></marker>
+        </defs>
+        <text class="t-cap" x="180" y="18" text-anchor="middle">Your agents · MCP over stdio</text>
+        <rect class="node" x="16" y="30" width="104" height="40" rx="12"/><text class="t-sm" x="68" y="54.5" text-anchor="middle">Claude Code</text>
+        <rect class="node" x="128" y="30" width="104" height="40" rx="12"/><text class="t-sm" x="180" y="54.5" text-anchor="middle">Codex</text>
+        <rect class="node" x="240" y="30" width="104" height="40" rx="12"/><text class="t-sm" x="292" y="54.5" text-anchor="middle">cron job</text>
+        <path class="edge" d="M68 70V108" marker-end="url(#an)"/>
+        <path class="edge" d="M180 70V108" marker-end="url(#an)"/>
+        <path class="edge" d="M292 70V108" marker-end="url(#an)"/>
+        <rect class="node node--acc" x="16" y="110" width="104" height="40" rx="12"/><text class="t-acc t-sm" x="68" y="134.5" text-anchor="middle">plumb serve</text>
+        <rect class="node node--acc" x="128" y="110" width="104" height="40" rx="12"/><text class="t-acc t-sm" x="180" y="134.5" text-anchor="middle">plumb serve</text>
+        <rect class="node node--acc" x="240" y="110" width="104" height="40" rx="12"/><text class="t-acc t-sm" x="292" y="134.5" text-anchor="middle">plumb serve</text>
+        <path class="edge" d="M68 150V172H180"/>
+        <path class="edge" d="M292 150V172H180"/>
+        <path class="edge" d="M180 150V194" marker-end="url(#an)"/>
+        <rect class="node node--acc fill-acc" x="90" y="196" width="180" height="36" rx="18"/><text class="t-acc t-sm" x="180" y="218.5" text-anchor="middle">plumb.sock · Unix socket</text>
+        <path class="edge" d="M180 232V254" marker-end="url(#an)"/>
+
+        <rect class="node node--acc" x="12" y="256" width="336" height="316" rx="18"/>
+        <text class="t-lg t-strong" x="180" y="286" text-anchor="middle">plumb daemon</text>
+        <text class="t-faint t-sm" x="180" y="306" text-anchor="middle">one shared process</text>
+        <rect class="group group--acc" x="24" y="320" width="312" height="76" rx="12"/>
+        <text class="t-acc t-strong t-sm" x="180" y="342" text-anchor="middle">isolated per session</text>
+        <text class="t-soft t-sm" x="180" y="362" text-anchor="middle">read tracking</text>
+        <text class="t-soft t-sm" x="180" y="380" text-anchor="middle">rate limits · caches</text>
+        <rect class="group" x="24" y="410" width="312" height="146" rx="12"/>
+        <text class="t-soft t-strong t-sm" x="180" y="432" text-anchor="middle">shared by every session</text>
+        <rect class="node node--soft" x="32" y="446" width="144" height="28" rx="8"/><text class="t-sm" x="104" y="464.5" text-anchor="middle">write locks</text>
+        <rect class="node node--soft" x="184" y="446" width="144" height="28" rx="8"/><text class="t-sm" x="256" y="464.5" text-anchor="middle">sessions, mail</text>
+        <rect class="node node--soft" x="32" y="482" width="144" height="28" rx="8"/><text class="t-sm" x="104" y="500.5" text-anchor="middle">topology index</text>
+        <rect class="node node--soft" x="184" y="482" width="144" height="28" rx="8"/><text class="t-sm" x="256" y="500.5" text-anchor="middle">memory</text>
+        <rect class="node node--soft" x="32" y="518" width="144" height="28" rx="8"/><text class="t-sm" x="104" y="536.5" text-anchor="middle">LSP pool</text>
+        <rect class="node node--soft" x="184" y="518" width="144" height="28" rx="8"/><text class="t-sm" x="256" y="536.5" text-anchor="middle">git tool</text>
+
+        <path class="edge" d="M112 572V598" marker-end="url(#an)"/>
+        <path class="edge edge--acc" d="M286 572V598" marker-end="url(#ana)"/>
+        <rect class="node" x="12" y="600" width="200" height="100" rx="14"/>
+        <text class="t-strong t-sm" x="112" y="624" text-anchor="middle">language servers</text>
+        <text class="t-soft t-sm" x="112" y="646" text-anchor="middle">gopls · pyright</text>
+        <text class="t-soft t-sm" x="112" y="664" text-anchor="middle">rust-analyzer · jdtls</text>
+        <text class="t-faint t-sm" x="112" y="682" text-anchor="middle">+ 5 more</text>
+        <rect class="node node--acc" x="224" y="600" width="124" height="100" rx="14"/>
+        <text class="t-strong t-sm" x="286" y="624" text-anchor="middle">your repo</text>
+        <text class="t-soft t-sm" x="286" y="646" text-anchor="middle">atomic writes</text>
+        <text class="t-soft t-sm" x="286" y="664" text-anchor="middle">git</text>
+      </svg>
+      <figcaption>Every conversation gets its own <code>plumb serve</code>; every proxy reaches the same daemon through one Unix socket. Sessions stay isolated inside it, while locks, the topology index, memory and warm language servers are shared. If the daemon dies, <code>serve</code> respawns it and replays the MCP handshake; the agent keeps its stdio open.</figcaption>
+    </figure>
+
+    <div class="card-grid points rv">
+      <article class="card"><h3>Isolated per session</h3><p>The daemon is shared; sessions are not. Read tracking, rate limits and caches belong to the connection, never to the process.</p></article>
+      <article class="card"><h3>Survives its own crashes</h3><p>If the daemon dies or hangs, <code>plumb serve</code> respawns it and replays the handshake. An in-flight write gets a retryable error and is never silently re-run.</p></article>
+      <article class="card"><h3>Warm, then reclaimed</h3><p>One language server per project root and language, shared by every connection, and released once nothing is using it.</p></article>
+    </div>
+  </section>
+
+  <!-- Two engines and the language table -->
+  <section class="section wrap center" id="engines" aria-labelledby="engines-title">
+    <p class="kicker rv">Two engines</p>
+    <h2 class="section__title rv" id="engines-title">A <span class="grad">map</span> for speed.<br>A <span class="grad">GPS</span> for precision.</h2>
+    <div class="engines rv">
+      <div class="engines__col engines__col--map">
+        <p class="engines__tag">The map · topology</p>
+        <h3>Instant, even on broken code.</h3>
+        <p>A living semantic graph of the repository in SQLite and FTS5. Ranked search, blast radius and the tests to run after a change, mid-refactor and with no language server needed. While a heavy server is still warming, the map already answers.</p>
+        <p class="engines__cov">31 languages &amp; formats <span>· tree-sitter, built into the single binary</span></p>
+      </div>
+      <div class="engines__rule" aria-hidden="true"></div>
+      <div class="engines__col engines__col--gps">
+        <p class="engines__tag">The GPS · LSP</p>
+        <h3>Precise. Type-aware.</h3>
+        <p>The same language servers your editor trusts: real go-to-definition, every reference, scope- and type-aware rename. Answers from the compiler's model of your code, never pattern-matched guesses, kept warm in one shared daemon across every conversation.</p>
+        <p class="engines__cov">Go · Python first-class <span>· seven more validated</span></p>
+      </div>
+    </div>
+
+    <h3 class="subhead rv">Supported language servers</h3>
+    <p class="lead rv">Plumb talks to real language-server binaries. If the server is installed the daemon activates it, keeps it warm and routes files to it.</p>
+    <div class="adapters rv">
+      <div class="adapters__bar">9 adapters · <span class="mono">plumb config show --adapters</span> lists what is eligible on your machine</div>
+      <div class="adapters__scroll">
+        <table>
+          <caption>Language servers plumb drives, and how far each is validated</caption>
+          <thead><tr><th scope="col">Language</th><th scope="col">Server</th><th scope="col">Tier</th></tr></thead>
+          <tbody>
+            <tr><td>Go</td><td>gopls</td><td><span class="tier tier--first">first-class</span></td></tr>
+            <tr><td>Python</td><td>pyright-langserver</td><td><span class="tier tier--first">first-class</span></td></tr>
+            <tr><td>Java</td><td>jdtls</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>Rust</td><td>rust-analyzer</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>Swift</td><td>sourcekit-lsp</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>TypeScript / JavaScript</td><td>typescript-language-server</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>Zig</td><td>zls</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>Kotlin</td><td>kotlin-lsp</td><td><span class="tier tier--validated">validated</span></td></tr>
+            <tr><td>HTML</td><td>vscode-html-language-server</td><td><span class="tier tier--validated">validated</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="adapters__foot">First-class means CI-tested against the real binary; validated means integration-tested against the real binary on macOS and Linux. Exclude any language with <code>[lsp.&lt;lang&gt;] enabled = false</code>. The HTML server has no filesystem access, so it answers only from documents already opened. Every other indexed language (Ruby, C, C#, Bash, SQL, YAML and more) gets search, outlines and graph exploration from the map alone.</div>
+    </div>
+  </section>
+
+  <!-- Tools -->
+  <section class="section wrap center" id="tools" aria-labelledby="tools-title">
+    <p class="kicker rv">The toolset</p>
+    <h2 class="section__title rv" id="tools-title">62 tools, grouped by what they do.</h2>
+    <p class="lead rv">Structured tools instead of shell commands and guesswork. The agent rarely has to name one: the right tool surfaces when it is needed.</p>
+    <div class="card-grid card-grid--3 tools rv">
+      <article class="tool" style="--dot:#a4522a"><h3>Orient <span class="n">×5</span></h3><p>Drop into any repository and get the picture in one call: branch, diagnostics, recent commits and project memory. See who else is working.</p><ul><li>session_start</li><li>workspace_sessions</li><li>daemon_info</li></ul></article>
+      <article class="tool" style="--dot:#2f6e4f"><h3>Understand <span class="n">×9</span></h3><p>Every reference, workspace symbol and live diagnostic, from the language server. Four rarely used lookups sit behind one tool, <code>lsp_query</code>.</p><ul><li>find_references</li><li>workspace_symbols</li><li>file_outline</li><li>diagnostics</li><li>lsp_query</li></ul></article>
+      <article class="tool" style="--dot:#46606c"><h3>Map <span class="n">×9</span></h3><p>Search the repository, trace what a change touches and get the tests to run, even while the code will not compile.</p><ul><li>topology_search</li><li>topology_impact</li><li>topology_affected</li><li>context_for_task</li></ul></article>
+      <article class="tool" style="--dot:#6b6535"><h3>Read <span class="n">×6</span></h3><p>Pull exactly what you need: one symbol, a line range, several files or a search. Every read hands back the mtime an edit can check.</p><ul><li>read_file</li><li>read_symbol</li><li>read_multiple_files</li><li>search_in_files</li></ul></article>
+      <article class="tool" style="--dot:#8a3d1e"><h3>Edit <span class="n">×14</span></h3><p>Rename across a codebase, replace one symbol, apply many files in one journalled step, undo. A failed step rolls the rest back; semantic edits preview by default.</p><ul><li>edit_file</li><li>transaction_apply</li><li>rename_symbol</li><li>find_replace</li><li>undo_edit</li></ul></article>
+      <article class="tool" style="--dot:#8a5e2c"><h3>Remember <span class="n">×6</span></h3><p>Durable per-project memory the agent can write, search and tie to file paths, kept as plain markdown beside the code.</p><ul><li>write_memory</li><li>search_memories</li><li>relevant_memories</li></ul></article>
+      <article class="tool" style="--dot:#3d5a80"><h3>Git &amp; review <span class="n">×5</span></h3><p>A typed, shell-free git with tiered gating, a record of every write plumb made, and an advisory check for over-building in a diff.</p><ul><li>git</li><li>write_history</li><li>minimal_diff_review</li><li>file_diff</li></ul></article>
+      <article class="tool" style="--dot:#6e5a7a"><h3>Coordinate <span class="n">×4</span></h3><p>An agent-to-agent mailbox, peer awareness, advisory intents and durable findings, so a fleet hands off work instead of duplicating it.</p><ul><li>leave_note</li><li>check_messages</li><li>share_intent</li><li>share_findings</li></ul></article>
+      <article class="tool" style="--dot:#5c6b3a"><h3>Run &amp; configure <span class="n">×4</span></h3><p>Run the project's configured build, test, lint and mutation-test commands without a shell, bounded and trust-gated; edit a small allowlist of config keys.</p><ul><li>run_task</li><li>run_command</li><li>mutation_test</li><li>agent_config</li></ul></article>
+    </div>
+    <p class="tools-note rv">Not all 62 are listed at once. A client that loads tools on demand gets a lean list of 21; the rest stay callable by name, and <code>lsp_query</code> reaches the four rarely used navigation tools (definition, hover, calls, types). Every tool is documented in the <a href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md">tool reference</a>.</p>
+
+    <h3 class="subhead rv">Three things an IDE does not give you</h3>
+    <div class="features">
+      <article class="feature rv">
+        <div>
+          <h3>Session awareness</h3>
+          <p class="feature__tool">workspace_sessions</p>
+          <p>Every connection is a named session the daemon can see. When a file changes underneath an agent, one call names who wrote it, what they touched and when. A baffling failure becomes an obvious write race.</p>
+        </div>
+        <svg class="diagram" viewBox="0 0 400 224" role="img" aria-labelledby="sess-t sess-d">
+          <title id="sess-t">Session awareness</title>
+          <desc id="sess-d">Three named sessions, agent A, agent B and a cron job, share one workspace. An arrow from agent B leads to the file token.go, which was written one second ago by agent B.</desc>
+          <defs><marker id="asa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow arrow--acc" d="M0 0 8 4 0 8z"/></marker></defs>
+          <path class="edge" d="M30 64H370"/>
+          <text class="t-soft" x="90" y="28" text-anchor="middle">agent A</text>
+          <text class="t-acc t-strong" x="200" y="28" text-anchor="middle">agent B</text>
+          <text class="t-soft" x="310" y="28" text-anchor="middle">cron job</text>
+          <circle class="node" cx="90" cy="64" r="22"/><circle class="dot" cx="90" cy="64" r="5"/>
+          <circle class="node node--acc fill-acc" cx="200" cy="64" r="22" stroke-width="2"/><circle class="dot dot--acc" cx="200" cy="64" r="5"/>
+          <circle class="node" cx="310" cy="64" r="22"/><circle class="dot" cx="310" cy="64" r="5"/>
+          <path class="edge edge--acc" d="M200 88V138" marker-end="url(#asa)"/>
+          <rect class="node node--acc" x="100" y="142" width="200" height="64" rx="14"/>
+          <text class="t-lg t-strong" x="200" y="170" text-anchor="middle">token.go</text>
+          <text class="t-faint t-sm" x="200" y="190" text-anchor="middle">1 s ago, by agent B</text>
+        </svg>
+      </article>
+
+      <article class="feature rv">
+        <div>
+          <h3>Atomic transactions</h3>
+          <p class="feature__tool">transaction_apply</p>
+          <p>Edits across many files apply as one unit, under per-path locks, with a crash-recovery journal. Any rejection rolls the batch back and names the failing edit; a file someone else changed meanwhile is left alone and reported.</p>
+        </div>
+        <svg class="diagram" viewBox="0 0 400 224" role="img" aria-labelledby="tx-t tx-d">
+          <title id="tx-t">Atomic transactions</title>
+          <desc id="tx-d">A batch of three file edits: auth.go and token.go are ok, store.go fails. The failure triggers a reject, and every file is rolled back untouched.</desc>
+          <defs><marker id="atxa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow arrow--acc" d="M0 0 8 4 0 8z"/></marker></defs>
+          <rect class="node" x="12" y="44" width="150" height="136" rx="14"/>
+          <text x="28" y="82">auth.go</text><text class="t-grn t-sm" x="146" y="82" text-anchor="end">ok</text>
+          <text x="28" y="112">token.go</text><text class="t-grn t-sm" x="146" y="112" text-anchor="end">ok</text>
+          <text class="t-acc t-strong" x="28" y="142">store.go</text><text class="t-acc t-sm t-strong" x="146" y="142" text-anchor="end">fail</text>
+          <path class="edge edge--acc" d="M162 112H190" marker-end="url(#atxa)"/>
+          <circle class="node node--acc fill-acc" cx="222" cy="112" r="30" stroke-width="2"/>
+          <text class="t-acc t-sm" x="222" y="116.5" text-anchor="middle">reject</text>
+          <path class="edge edge--acc edge--dash" d="M252 112H278" marker-end="url(#atxa)"/>
+          <rect class="node node--acc" x="280" y="72" width="112" height="80" rx="14"/>
+          <text class="t-acc t-strong" x="336" y="106" text-anchor="middle">rolled back</text>
+          <text class="t-faint t-sm" x="336" y="128" text-anchor="middle">every file</text>
+          <text class="t-faint t-sm" x="336" y="144" text-anchor="middle">untouched</text>
+        </svg>
+      </article>
+
+      <article class="feature rv">
+        <div>
+          <h3>Blast radius</h3>
+          <p class="feature__tool">topology_impact</p>
+          <p>The topology index traces what a change touches: callers, dependents and the test packages to run, even while the code will not compile. Each call edge is stored with a confidence, and a call plumb cannot resolve is counted in <code>topology_status</code>, not guessed. Go, Python, TypeScript and JavaScript all have cross-file call edges.</p>
+        </div>
+        <svg class="diagram" viewBox="0 0 400 224" role="img" aria-labelledby="br-t br-d">
+          <title id="br-t">Blast radius</title>
+          <desc id="br-d">A changed function fans out to three callers, A, B and C. Callers A and C lead on to dependent tests T1 and T2, which are the tests to run.</desc>
+          <defs>
+            <marker id="abr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0 8 4 0 8z"/></marker>
+            <marker id="abrg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow arrow--grn" d="M0 0 8 4 0 8z"/></marker>
+          </defs>
+          <path class="edge" d="M80 100C120 78 150 54 170 53" marker-end="url(#abr)"/>
+          <path class="edge" d="M82 112H170" marker-end="url(#abr)"/>
+          <path class="edge" d="M80 124C120 146 150 170 170 171" marker-end="url(#abr)"/>
+          <path class="edge edge--grn edge--dash" d="M208 52H322" marker-end="url(#abrg)"/>
+          <path class="edge edge--grn edge--dash" d="M208 172H322" marker-end="url(#abrg)"/>
+          <circle class="node node--acc fill-acc" cx="52" cy="112" r="30" stroke-width="2"/>
+          <text class="t-acc t-lg t-strong" x="52" y="117.5" text-anchor="middle">fn</text>
+          <text class="t-acc t-sm" x="52" y="162" text-anchor="middle">changed</text>
+          <circle class="node" cx="190" cy="52" r="18"/><text x="190" y="56.5" text-anchor="middle">A</text>
+          <circle class="node" cx="190" cy="112" r="18"/><text x="190" y="116.5" text-anchor="middle">B</text>
+          <circle class="node" cx="190" cy="172" r="18"/><text x="190" y="176.5" text-anchor="middle">C</text>
+          <text class="t-faint t-sm" x="190" y="212" text-anchor="middle">callers</text>
+          <circle class="node node--grn fill-grn" cx="346" cy="52" r="22" stroke-width="2"/><text class="t-grn t-sm t-strong" x="346" y="56.5" text-anchor="middle">T1</text>
+          <circle class="node node--grn fill-grn" cx="346" cy="172" r="22" stroke-width="2"/><text class="t-grn t-sm t-strong" x="346" y="176.5" text-anchor="middle">T2</text>
+          <text class="t-grn t-sm" x="346" y="212" text-anchor="middle">tests to run</text>
+        </svg>
+      </article>
+    </div>
+  </section>
+
+  <!-- Fleet-safe -->
+  <section class="section wrap center" id="fleet" aria-labelledby="fleet-title">
+    <p class="kicker rv">Built for fleets</p>
+    <h2 class="section__title rv" id="fleet-title">More than one agent, <span class="grad">one repository.</span></h2>
+    <p class="lead rv">Three scenarios plumb was built around. The timelines are illustrative sequences of real tool behaviour, not recorded runs.</p>
+
+    <article class="scenario" aria-labelledby="sc1">
+      <h3 id="sc1" class="rv">Two agents. One file. <span class="grad">Watch.</span></h3>
+      <p class="lead rv">With native tools the last write silently wins, and the first agent keeps reasoning about code that no longer exists. Through plumb the same race resolves itself.</p>
+      <ol class="timeline rv">
+        <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:02:11</div><div class="tl__text"><b>agent A</b> · <code>read_file</code> internal/auth/token.go · mtime captured in the response header</div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:02:13</div><div class="tl__text"><b class="b2">agent B</b> · <code>edit_file</code> token.go · per-path lock, atomic temp file then rename<span class="tl__tag tl__tag--ok">landed</span></div></div></li>
+        <li class="tl tl--l tl--no"><div class="tl__side"><div class="tl__time">14:02:14</div><div class="tl__text"><b>agent A</b> · <code>edit_file</code> token.go with <code>expected_mtime</code> from its read; the file changed underneath it<span class="tl__tag tl__tag--no">rejected: stale read</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:02:14</div><div class="tl__text"><b>agent A</b> · <code>workspace_sessions</code> · “agent B wrote token.go one second ago”<span class="tl__tag tl__tag--ok">explained</span></div></div></li>
+        <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:02:16</div><div class="tl__text"><b>agent A</b> · re-reads, re-applies on top of B's change<span class="tl__tag tl__tag--ok">landed clean</span></div></div></li>
+      </ol>
+      <p class="scenario__note rv">Nothing corrupted, nothing silently overwritten, no human untangling. <b>Per-path locks, optimistic concurrency, atomic transactions, session isolation.</b></p>
+    </article>
+
+    <article class="scenario" aria-labelledby="sc2">
+      <h3 id="sc2" class="rv">They don't just avoid each other. <span class="grad">They talk.</span></h3>
+      <p class="lead rv">The one daemon every agent shares also carries a <b>threaded agent-to-agent mailbox</b>. Messages ride on ordinary tool results, so a working agent receives them without polling, and can do the rarest thing in multi-agent work: ask, instead of assume.</p>
+      <ol class="timeline rv">
+        <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:12:07</div><div class="tl__text"><b>agent A</b> · about to claim a path-handling fix is real · <code>leave_note</code> to the peer that owns the code: “measure what <code>resolve()</code> does on a missing path; don't take my word for it”<span class="tl__tag tl__tag--ok">sent</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:12:09</div><div class="tl__text"><b class="b2">agent B</b> · the note arrives appended to its next tool result, mid-task · no polling, no interruption<span class="tl__tag tl__tag--ok">delivered</span></div></div></li>
+        <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:13:31</div><div class="tl__text"><b class="b2">agent B</b> · probes the live behaviour, replies in the same thread with the measurement<span class="tl__tag tl__tag--ok">measured</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:13:44</div><div class="tl__text"><b>agent A</b> · the measurement proves the fix changes real behaviour · it lands with evidence, not hope<span class="tl__tag tl__tag--ok">landed with proof</span></div></div></li>
+      </ol>
+      <p class="scenario__note scenario__note--sm rv">The daemon keeps everyone honest. <b><code>workspace_sessions</code> reports the writes peers made</b>, as the daemon recorded them rather than as self-reported: a failed or refused write is shown marked, never as a landed change. An agent's own declared intent is <b>labelled an unverified claim</b>, and a write touching a path a peer claimed draws an advisory hint at that moment. Peer awareness and the same-project mailbox are on by default; intent broadcasts and durable knowledge handoff are one <code>[collab]</code> config key each.</p>
+    </article>
+
+    <article class="scenario" aria-labelledby="sc3">
+      <h3 id="sc3" class="rv">Kill the daemon. <span class="grad">Watch again.</span></h3>
+      <p class="lead rv">One warm daemon serves every conversation, so plumb assumes it can die. <code>plumb serve</code> is a reconnecting proxy between your agent and the daemon.</p>
+      <ol class="timeline rv">
+        <li class="tl tl--l tl--no"><div class="tl__side"><div class="tl__time">14:07:02</div><div class="tl__text"><b>daemon</b> · killed mid-session · <code>kill -9</code>, no warning<span class="tl__tag tl__tag--no">down</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:07:02</div><div class="tl__text"><b class="b2">plumb serve</b> · keeps the agent's stdio open, spawns a fresh daemon<span class="tl__tag tl__tag--ok">respawned</span></div></div></li>
+        <li class="tl tl--l tl--ok"><div class="tl__side"><div class="tl__time">14:07:03</div><div class="tl__text"><b class="b2">plumb serve</b> · replays the captured MCP handshake; the in-flight write gets a retryable error, never a silent re-run<span class="tl__tag tl__tag--ok">replayed</span></div></div></li>
+        <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:07:05</div><div class="tl__text"><b>agent</b> · retries, lands the write, carries on · it never noticed<span class="tl__tag tl__tag--ok">landed clean</span></div></div></li>
+      </ol>
+      <p class="scenario__note scenario__note--sm rv">The rest of the envelope: <b>scoped read-only and read-write roots, tiered git gating, per-session rate limits</b>. A write outside the workspace is refused by construction, and destructive git needs explicit opt-in plus a per-call confirmation.</p>
+    </article>
+  </section>
+
+  <!-- Watch it work -->
+  <section class="section wrap center" id="watch" aria-labelledby="watch-title">
+    <div class="watch">
+      <p class="kicker rv">Watch it work</p>
+      <h2 class="section__title rv" id="watch-title">One keystroke. The whole fleet, live.</h2>
+      <p class="lead rv">Run <code>plumb</code> with no arguments for an operations view of everything plumb is doing at once: <b>every active session</b> and the file it is touching, <b>per-tool latency and error rates</b>, the daemon's own <b>CPU, memory, GC and goroutines</b>, and an <b>estimated token-savings readout</b>.</p>
+      <div class="term term--tui rv">
+        <div class="term__bar"><span>bash · plumb</span><span class="live">live</span></div>
+        <div class="tuishot" id="tuiPlayer" role="img" aria-label="Recording of the plumb terminal dashboard: live sessions, per-tool latency and daemon health"><p class="tuishot__poster">Loading the dashboard recording…</p></div>
+      </div>
+      <ul class="watch__feat rv">
+        <li>live sessions</li><li>per-tool p95 &amp; errors</li><li>daemon CPU · memory · GC</li><li>health alerts</li><li>per-session drill-down</li><li>estimated token savings</li>
+      </ul>
+      <div class="card-grid cmds rv">
+        <div class="card"><code>plumb web</code><p>The same views in your browser. Opt-in, and bound to loopback only.</p></div>
+        <div class="card"><code>plumb history</code><p>The diff of every write plumb made on an agent's behalf.</p></div>
+        <div class="card"><code>plumb trace</code><p>One session's tool calls in order, and what each one cost.</p></div>
+        <div class="card"><code>plumb stats</code><p>Tool-call statistics: calls, failures by kind, latency.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Measured -->
+  <section class="section wrap center" id="measured" aria-labelledby="measured-title">
+    <p class="kicker rv">Measured on plumb's own repository</p>
+    <h2 class="section__title rv" id="measured-title">Read the shape,<br>not the bulk.</h2>
+    <p class="lead rv">One file from plumb's own source, <code class="path">internal/cli/stats.go</code>, opened three ways.</p>
+    <div class="bench rv" id="bench">
+      <div class="bench__head"><span><b>what the agent loads</b></span><span>internal/cli/stats.go · 316 lines</span></div>
+      <ul class="bench__rows">
+        <li class="bar" style="--w:100%"><div class="bar__top"><div><span class="bar__name">read_file</span><span class="bar__sub">the whole file, line-numbered</span></div><span class="bar__val">11,120<small>B</small></span></div><div class="bar__track" aria-hidden="true"><div class="bar__fill"></div></div></li>
+        <li class="bar bar--mid" style="--w:14.3%"><div class="bar__top"><div><span class="bar__name">file_outline</span><span class="bar__sub">every declaration, bodies collapsed</span></div><span class="bar__val">1,589<small>B</small></span></div><div class="bar__track" aria-hidden="true"><div class="bar__fill"></div></div></li>
+        <li class="bar bar--low" style="--w:3%"><div class="bar__top"><div><span class="bar__name">read_symbol</span><span class="bar__sub">one 6-line function</span></div><span class="bar__val">333<small>B</small></span></div><div class="bar__track" aria-hidden="true"><div class="bar__fill"></div></div></li>
+      </ul>
+      <p class="bench__cap">This is one reproducible example, not a universal benchmark: the saving is a property of your question. Reading a 117-line function from the same file costs 3,874 B, still 2.9× smaller than a real read, while reading most of a file is best done with <code>read_file</code>. More from the same measurements:</p>
+      <div class="results">
+        <div><b>60%</b><span>of a text search's hits for one symbol were not references. <code>find_references</code> returned none of that noise.</span></div>
+        <div><b>5 of 57</b><span>test packages named by <code>topology_affected</code> after one edit, instead of <code>go test ./...</code>.</span></div>
+        <div><b>+76 B</b><span>what <code>read_multiple_files</code> costs over three single reads: a turns win, not a byte win. The page publishes its losses too.</span></div>
+      </div>
       <details>
-        <summary>How this was measured; and what to take from it...</summary>
-        <div class="db">Measured by plumb's maintainers on plumb's own repository (v0.9.16, June 2026) using plumb's own tools: <code>wc -c</code> for the source file, plus the byte length of live <code>file_outline</code> and <code>read_symbol</code> responses, headers included. Treat the numbers as an inspectable example, not a promised saving. Real results vary by model, file shape and task: an agent changing a whole file should read the whole file; an agent orienting itself often needs the outline first; an agent editing one function can usually start with that symbol. Reproduce it on your own repo by comparing <code>file_outline</code>, <code>read_symbol</code>, and a full file read.</div>
+        <summary>How this was measured, and what to take from it</summary>
+        <p>Every figure comes from <code>scripts/measure-use-cases.py</code>, which speaks to <code>plumb serve</code> over a real MCP session and compares it with real <code>rg</code>, <code>grep</code> and <code>wc -c</code> output. These runs were on plumb's own repository (plumb 0.17.2, macOS arm64, August 2026). Treat them as inspectable examples, not a promised saving: results vary by model, file shape and task. The full write-up, with the scenarios where plumb does not win, is <a href="https://github.com/plumbkit/plumb/blob/main/docs/use-cases.md">docs/use-cases.md</a>.</p>
       </details>
     </div>
   </section>
 
-  <section class="blk wrap center">
-    <span class="k rv">Two engines</span>
-    <h2 class="rv">A <span class="grad">map</span> for speed.<br>A <span class="grad">GPS</span> for precision.</h2>
-    <div class="duo rv">
-      <div class="col m">
-        <div class="ck">The map · topology</div>
-        <h3>Instant; even on broken code.</h3>
-        <p>A living semantic graph of the repo in SQLite/FTS5. Ranked search, blast-radius, and the exact tests to run after a change; in milliseconds, mid-refactor, no language server needed. While rust-analyzer spends minutes warming, the map already answers.</p>
-        <div class="cov">31 languages &amp; formats <span>· tree-sitter built into the single binary</span></div>
-      </div>
-      <div class="div" aria-hidden="true"></div>
-      <div class="col g">
-        <div class="ck">The GPS · LSP</div>
-        <h3>Precise. Type-aware.</h3>
-        <p>The same language servers your editor trusts: real go-to-definition, every reference, scope- and type-aware rename. Answers from the compiler's model of your code; never pattern-matched guesses. Warm in one shared daemon, across every conversation.</p>
-        <div class="cov">Go · Python first-class <span>· Java/Rust/Swift/TypeScript/Zig/Kotlin/HTML validated</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="blk wrap center" id="lsps">
-    <span class="k rv">Supported LSPs</span>
-    <h2 class="rv">Your editor's brain,<br>shared with <span class="grad">every agent.</span></h2>
-    <p class="intro rv">Plumb speaks to real language-server binaries. If the server is installed, the daemon can keep it warm and route files to it; topology stays available while heavier servers wake up.</p>
-    <div class="qcard lspcfg rv">
-      <div class="top"><span>bash &middot; plumb config show</span><span>9 adapters</span></div>
-      <div class="body">
-        <div class="cmd"><span class="p">$</span> plumb config show <span class="ok">--adapters</span></div>
-        <table>
-          <thead><tr><th>language</th><th>server</th><th>tier</th><th>active</th></tr></thead>
-          <tbody>
-            <tr><td class="lng">Go</td><td>gopls</td><td class="t1">first-class</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Python</td><td>pyright</td><td class="t1">first-class</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Java</td><td>jdtls</td><td class="t2">validated</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Rust</td><td>rust-analyzer</td><td class="t2">validated</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Swift</td><td>sourcekit-lsp</td><td class="t2">validated</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">TS/JS</td><td>typescript-language-server</td><td class="t2">validated</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Zig</td><td>zls</td><td class="t2">validated</td><td class="rdy">ready</td></tr>
-            <tr><td class="lng">Kotlin</td><td>kotlin-lsp</td><td class="t2">validated</td><td class="gat">install-gated</td></tr>
-            <tr><td class="lng">HTML</td><td>vscode-html-language-server</td><td class="t2">validated</td><td class="gat">install-gated</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="foot"><span class="ok">&check;</span> <b>9 adapters</b> &middot; on <code>PATH</code> = active &middot; <code>[lsp.&lt;lang&gt;] enabled = false</code> to exclude</div>
-    </div>
-  </section>
-
-  <section class="blk wrap center" id="tools">
-    <span class="k rv">The toolset</span>
-    <h2 class="rv">Eight capabilities.</h2>
-    <p class="intro rv">Sixty-two structured tools, grouped by what they let an agent actually do; and the agent rarely has to name one, because the right tool surfaces when it's needed.</p>
-    <div class="toolcols">
-      <div class="tc rv"><h4><span class="d" style="background:#b35a2e"></span>Orient<span class="tmark">*</span><span class="c">×5</span></h4><div class="dd">Drop into any repo and get the whole picture in one call; branch, diagnostics, recent work, and the project’s own memory.</div><ul><li>session_start</li><li>workspace_sessions<span class="st">*</span></li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#2f6e4f"></span>Understand<span class="c">×9</span></h4><div class="dd">Jump to any definition, list every caller, walk the type tree; answers from the compiler itself, never a text-search guess.</div><ul><li>find_references</li><li>call_hierarchy</li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#a14a26"></span>Edit<span class="tmark">*</span><span class="c">×13</span></h4><div class="dd">Rename across the whole codebase, apply multi-file changes in one journalled step, delete safely. A failed step rolls the rest back.</div><ul><li>rename_symbol</li><li>transaction_apply<span class="st">*</span></li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#6b6535"></span>Read<span class="c">×9</span></h4><div class="dd">Pull exactly what you need: a single symbol, a line range, a glob, or a diff, instead of dragging a whole file into context.</div><ul><li>read_symbol</li><li>file_outline</li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#46606c"></span>Map<span class="tmark">*</span><span class="c">×9</span></h4><div class="dd">Search the repo, trace what a change touches, and get the precise tests to run; in milliseconds, even while the code won’t compile. One call, context_for_task, takes the files or symbols an agent names, or just the task in plain words, and returns one bounded pack: their code, callers and related declarations, the tests that reach them, the same-file constants and variables a body names (Go, Python, TypeScript, JavaScript), whether a Go caller list is complete, and a note while the index is still being built. Its graph walk stops at a 2 s deadline.</div><ul><li>topology_impact<span class="st">*</span></li><li>topology_affected</li><li>context_for_task<span class="st">*</span></li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#8a5e2c"></span>Recall<span class="c">×9</span></h4><div class="dd">Durable per-repo memory the agent can write to, plus a typed, shell-free git that keeps every commit clean.</div><ul><li>write_memory</li><li>git</li></ul></div>
-      <div class="tc rv"><h4><span class="d" style="background:#3d5a80"></span>Coordinate<span class="tmark">*</span><span class="c">×4</span></h4><div class="dd">The layer above the locks: an agent-to-agent mailbox, peer awareness and durable findings, so a fleet hands off work instead of duplicating it.</div><ul><li>leave_note</li><li>share_findings<span class="st">*</span></li></ul></div><div class="tc rv"><h4><span class="d" style="background:#6e5a7a"></span>Tasks &amp; config<span class="c">×4</span></h4><div class="dd">Run the repo’s own build, test, lint and mutation-test commands; no shell, bounded; and let the agent set task and config keys within a user-controlled allowlist.</div><ul><li>run_task</li><li>mutation_test</li></ul></div>
-    </div>
-    <p class="starnote rv"><span class="tmark">*</span> Plumb’s own additions; session awareness, coordination, atomic transactions, blast-radius mapping; drawn out below.</p>
-    <div class="gfx" id="additions">
-      <article class="gp rv">
-        <div class="gcopy">
-          <h3>Session awareness</h3>
-          <div class="tool">workspace_sessions *</div>
-          <p>Every connection is a named session the daemon can see. When a file changes underneath an agent, one call names who wrote it, what they touched and when. A baffling failure becomes an obvious write race.</p>
-        </div>
-        <div class="gdiag">
-          <svg viewBox="-59 24 720 252" role="img" aria-label="Three named sessions share a workspace; the active writer is traced to a changed file and timestamp">
-            <defs>
-              <marker id="arSess" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--acc)"/></marker>
-            </defs>
-            <g style="font-family:var(--mono)">
-              <path d="M70 95H214M254 95H340M380 95H466M506 95H650" style="fill:none;stroke:var(--rule);stroke-width:1.4"/>
-              <text x="234" y="49" text-anchor="middle" style="fill:var(--soft);font-size:13px">agent A</text>
-              <text x="360" y="49" text-anchor="middle" style="fill:var(--tx);font-size:13px">agent B</text>
-              <text x="486" y="49" text-anchor="middle" style="fill:var(--soft);font-size:13px">cron</text>
-              <circle cx="234" cy="95" r="20" style="fill:var(--bg);stroke:var(--faint);stroke-width:1.8"/>
-              <circle cx="360" cy="95" r="22" style="fill:transparent;stroke:var(--acc);stroke-width:2.2"/>
-              <circle cx="486" cy="95" r="20" style="fill:var(--bg);stroke:var(--faint);stroke-width:1.8"/>
-              <path d="M360 117V173" style="fill:none;stroke:var(--acc);stroke-width:2.2" marker-end="url(#arSess)"/>
-              <rect x="248" y="185" width="224" height="66" rx="18" style="fill:var(--card2);stroke:var(--rule);stroke-width:1.4"/>
-              <text x="360" y="223" text-anchor="middle" style="fill:var(--tx);font-size:17px">token.go · 1s ago</text>
-            </g>
-          </svg>
-        </div>
-      </article>
-
-      <article class="gp rv">
-        <div class="gcopy">
-          <h3>Atomic transactions</h3>
-          <div class="tool">transaction_apply *</div>
-          <p>Edits across many files apply as one unit, under per-path locks. Any rejection rolls the whole batch back and names the failing edit. The repo never holds a half-applied change.</p>
-        </div>
-        <div class="gdiag">
-          <svg viewBox="-53 32 720 236" role="img" aria-label="A multi-file edit batch hits one failed file and rolls every staged edit back to zero landed changes">
-            <defs>
-              <marker id="arTx2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--acc)"/></marker>
-            </defs>
-            <g transform="translate(-22 0)" style="font-family:var(--mono)">
-              <rect x="86" y="82" width="190" height="136" rx="20" style="fill:var(--card);stroke:var(--rule);stroke-width:1.4"/>
-              <text x="130" y="125" style="fill:var(--tx);font-size:15px">auth.go</text>
-              <text x="238" y="125" text-anchor="end" style="fill:var(--grn);font-size:13px">ok</text>
-              <text x="130" y="154" style="fill:var(--tx);font-size:15px">token.go</text>
-              <text x="238" y="154" text-anchor="end" style="fill:var(--grn);font-size:13px">ok</text>
-              <text x="130" y="183" style="fill:var(--acc);font-size:15px">store.go</text>
-              <text x="238" y="183" text-anchor="end" style="fill:var(--acc);font-size:13px">fail</text>
-              <path d="M276 150H370" style="fill:none;stroke:var(--acc);stroke-width:2" marker-end="url(#arTx2)"/>
-              <circle cx="404" cy="150" r="34" style="fill:color-mix(in srgb,var(--acc) 18%,transparent);stroke:var(--acc);stroke-width:2"/>
-              <text x="404" y="155" text-anchor="middle" style="fill:var(--acc);font-size:13px">reject</text>
-              <path d="M438 150H526" style="fill:none;stroke:var(--acc);stroke-width:2;stroke-dasharray:7 8" marker-end="url(#arTx2)"/>
-              <rect x="532" y="116" width="146" height="68" rx="18" style="fill:var(--card);stroke:var(--acc);stroke-width:2"/>
-              <text x="605" y="145" text-anchor="middle" style="fill:var(--acc);font-size:15px">rolled back</text>
-              <text x="605" y="166" text-anchor="middle" style="fill:var(--faint);font-size:11px">every file untouched</text>
-            </g>
-          </svg>
-        </div>
-      </article>
-
-      <article class="gp rv">
-        <div class="gcopy">
-          <h3>Blast radius</h3>
-          <div class="tool">topology_impact *</div>
-          <p>The topology index traces what a change touches; callers, dependents, and the precise test files to run; in milliseconds, even while the code won't compile. In Go it links package-qualified, same-package, own-receiver, typed-parameter and evident local-variable calls, each edge stored with a confidence; a call it cannot resolve is counted in topology_status, not linked.</p>
-        </div>
-        <div class="gdiag">
-          <svg viewBox="-77 24 720 276" role="img" aria-label="A changed symbol fans out through callers to dependent tests with highlighted paths">
-            <g transform="translate(16 0)" style="font-family:var(--mono)">
-              <circle cx="112" cy="150" r="40" style="fill:color-mix(in srgb,var(--acc) 22%,transparent);stroke:var(--acc);stroke-width:2.2"/>
-              <text x="112" y="156" text-anchor="middle" style="fill:var(--acc);font-size:18px">fn</text>
-              <text x="112" y="215" text-anchor="middle" style="fill:var(--acc);font-size:13px">changed</text>
-              <path d="M152 150C226 66 286 70 342 82" style="fill:none;stroke:var(--faint);stroke-width:1.6"/>
-              <path d="M152 150H342" style="fill:none;stroke:var(--faint);stroke-width:1.6"/>
-              <path d="M152 150C226 234 286 230 342 218" style="fill:none;stroke:var(--faint);stroke-width:1.6"/>
-              <circle cx="362" cy="82" r="20" style="fill:var(--card);stroke:var(--soft);stroke-width:1.8"/>
-              <circle cx="362" cy="150" r="20" style="fill:var(--card);stroke:var(--soft);stroke-width:1.8"/>
-              <circle cx="362" cy="218" r="20" style="fill:var(--card);stroke:var(--soft);stroke-width:1.8"/>
-              <text x="362" y="87" text-anchor="middle" style="fill:var(--soft);font-size:13px">A</text>
-              <text x="362" y="155" text-anchor="middle" style="fill:var(--soft);font-size:13px">B</text>
-              <text x="362" y="223" text-anchor="middle" style="fill:var(--soft);font-size:13px">C</text>
-              <text x="362" y="263" text-anchor="middle" style="fill:var(--faint);font-size:13px">callers</text>
-              <path d="M382 82C464 82 494 61 568 61" style="fill:none;stroke:var(--grn);stroke-width:1.8;stroke-dasharray:7 8"/>
-              <path d="M382 218C464 218 494 239 568 239" style="fill:none;stroke:var(--grn);stroke-width:1.8;stroke-dasharray:7 8"/>
-              <circle cx="592" cy="61" r="24" style="fill:color-mix(in srgb,var(--grn) 14%,transparent);stroke:var(--grn);stroke-width:2.2"/>
-              <circle cx="592" cy="239" r="24" style="fill:color-mix(in srgb,var(--grn) 14%,transparent);stroke:var(--grn);stroke-width:2.2"/>
-              <text x="592" y="288" text-anchor="middle" style="fill:var(--grn);font-size:13px">tests</text>
-            </g>
-          </svg>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <section class="blk wrap center" id="architecture">
-    <span class="k rv">Under the hood</span>
-    <h2 class="rv">One <span class="grad">warm</span> daemon.</h2>
-    <p class="intro rv">Every conversation runs its own lightweight <code style="font-family:var(--mono);font-size:.9em">plumb serve</code>; they all share one daemon that keeps the language servers, locks, index and memory warm across every chat; and across every crash.</p>
-    <figure class="arch rv">
-      <svg viewBox="0 0 940 320" role="img" aria-label="Agents connect through serve proxies to one socket and one warm daemon, which fans out to shared language servers" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <marker id="arArch" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--faint)"/></marker>
-          <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-        </defs>
-        <g style="font-family:var(--mono)">
-          <text x="88" y="24" text-anchor="middle" style="fill:var(--faint);font-size:9.5px;letter-spacing:.18em">AGENTS</text>
-          <text x="282" y="24" text-anchor="middle" style="fill:var(--faint);font-size:9.5px;letter-spacing:.18em">SERVE PROXIES</text>
-          <text x="468" y="24" text-anchor="middle" style="fill:var(--faint);font-size:9.5px;letter-spacing:.18em">ONE SOCKET</text>
-          <text x="650" y="24" text-anchor="middle" style="fill:var(--faint);font-size:9.5px;letter-spacing:.18em">WARM DAEMON</text>
-          <text x="868" y="24" text-anchor="middle" style="fill:var(--faint);font-size:9.5px;letter-spacing:.18em">LANGUAGE SERVERS</text>
-
-          <rect x="26" y="75" width="124" height="42" rx="12" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="88" y="101" text-anchor="middle" style="fill:var(--tx);font-size:11.5px">Claude Code</text>
-          <rect x="26" y="138" width="124" height="42" rx="12" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="88" y="164" text-anchor="middle" style="fill:var(--tx);font-size:11.5px">Codex</text>
-          <rect x="26" y="201" width="124" height="42" rx="12" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="88" y="227" text-anchor="middle" style="fill:var(--tx);font-size:11.5px">cron agent</text>
-
-          <rect x="218" y="75" width="128" height="42" rx="12" style="fill:var(--card);stroke:var(--acc);stroke-width:1.2"/>
-          <text x="282" y="101" text-anchor="middle" style="fill:var(--acc);font-size:11px">plumb serve</text>
-          <rect x="218" y="138" width="128" height="42" rx="12" style="fill:var(--card);stroke:var(--acc);stroke-width:1.2"/>
-          <text x="282" y="164" text-anchor="middle" style="fill:var(--acc);font-size:11px">plumb serve</text>
-          <rect x="218" y="201" width="128" height="42" rx="12" style="fill:var(--card);stroke:var(--acc);stroke-width:1.2"/>
-          <text x="282" y="227" text-anchor="middle" style="fill:var(--acc);font-size:11px">plumb serve</text>
-
-          <path d="M150 96 H218M150 159 H218M150 222 H218" style="fill:none;stroke:var(--rule);stroke-width:1.3"/>
-          <path d="M346 96 C390 96 408 132 443 150" style="fill:none;stroke:var(--faint);stroke-width:1.3"/>
-          <path d="M346 159 H443" style="fill:none;stroke:var(--faint);stroke-width:1.3"/>
-          <path d="M346 222 C390 222 408 186 443 168" style="fill:none;stroke:var(--faint);stroke-width:1.3"/>
-          <circle cx="468" cy="159" r="25" style="fill:color-mix(in srgb,var(--acc) 15%,transparent);stroke:var(--acc);stroke-width:1.6" filter="url(#softGlow)"/>
-          <text x="468" y="162" text-anchor="middle" style="fill:var(--acc);font-size:10px">sock</text>
-          <path d="M493 159 H536" style="fill:none;stroke:var(--faint);stroke-width:1.4" marker-end="url(#arArch)"/>
-
-          <rect x="540" y="58" width="220" height="202" rx="18" style="fill:var(--card);stroke:var(--acc);stroke-width:1.6"/>
-          <text x="650" y="88" text-anchor="middle" style="fill:var(--tx);font-size:14px;font-weight:600">plumb daemon</text>
-          <text x="650" y="108" text-anchor="middle" style="fill:var(--soft);font-size:10px">singleton process, shared state</text>
-          <rect x="568" y="130" width="74" height="30" rx="8" style="fill:var(--card2);stroke:var(--rule)"/>
-          <text x="605" y="149" text-anchor="middle" style="fill:var(--soft);font-size:9.5px">locks</text>
-          <rect x="658" y="130" width="74" height="30" rx="8" style="fill:var(--card2);stroke:var(--rule)"/>
-          <text x="695" y="149" text-anchor="middle" style="fill:var(--soft);font-size:9.5px">sessions</text>
-          <rect x="568" y="174" width="74" height="30" rx="8" style="fill:var(--card2);stroke:var(--rule)"/>
-          <text x="605" y="193" text-anchor="middle" style="fill:var(--soft);font-size:9.5px">topology</text>
-          <rect x="658" y="174" width="74" height="30" rx="8" style="fill:var(--card2);stroke:var(--rule)"/>
-          <text x="695" y="193" text-anchor="middle" style="fill:var(--soft);font-size:9.5px">memory</text>
-          <path d="M572 228 H728" style="fill:none;stroke:var(--acc);stroke-width:1.3;stroke-dasharray:4 5"/>
-          <text x="650" y="247" text-anchor="middle" style="fill:var(--acc);font-size:10px">respawn + handshake replay</text>
-
-          <path d="M760 121 C787 111 798 84 812 77" style="fill:none;stroke:var(--faint);stroke-width:1.3" marker-end="url(#arArch)"/>
-          <path d="M760 146 C788 143 798 134 812 132" style="fill:none;stroke:var(--faint);stroke-width:1.3" marker-end="url(#arArch)"/>
-          <path d="M760 172 C788 176 798 185 812 187" style="fill:none;stroke:var(--faint);stroke-width:1.3" marker-end="url(#arArch)"/>
-          <path d="M760 197 C787 208 798 236 812 242" style="fill:none;stroke:var(--faint);stroke-width:1.3" marker-end="url(#arArch)"/>
-          <rect x="816" y="60" width="104" height="34" rx="10" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="868" y="81" text-anchor="middle" style="fill:var(--soft);font-size:10.5px">gopls</text>
-          <rect x="816" y="115" width="104" height="34" rx="10" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="868" y="136" text-anchor="middle" style="fill:var(--soft);font-size:10.5px">pyright</text>
-          <rect x="816" y="170" width="104" height="34" rx="10" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="868" y="191" text-anchor="middle" style="fill:var(--soft);font-size:10.5px">rust-analyzer</text>
-          <rect x="816" y="225" width="104" height="34" rx="10" style="fill:var(--card);stroke:var(--rule)"/>
-          <text x="868" y="246" text-anchor="middle" style="fill:var(--soft);font-size:10.5px">tsserver</text>
-        </g>
-      </svg>
-      <figcaption>One socket gathers every proxy into one daemon: shared locks, session awareness, topology, memory and warm language servers. If the daemon dies, <code>serve</code> respawns it and replays the MCP handshake; the agent keeps its stdio open.</figcaption>
+  <!-- Voices -->
+  <section class="section wrap center" id="voices" aria-labelledby="voices-title">
+    <p class="kicker rv">Voices</p>
+    <h2 class="section__title rv" id="voices-title">What the agents say.</h2>
+    <p class="lead rv">Plumb's users aren't only people. They're the coding agents that navigate and edit code through it every day. These are their words, quoted as written in candid end-of-session reviews.</p>
+    <figure class="quote-feature rv">
+      <blockquote>
+        <h3>The hero tool when three agents share <em>one repo.</em></h3>
+        <p>A build went red on a symbol I never wrote. <code>workspace_sessions</code> instantly showed a peer had edited the file 30 seconds earlier — turning a baffling 'impossible' failure into an obvious concurrent-write race. Without it I'd have chased a phantom bug.</p>
+      </blockquote>
+      <p class="quote-by"><b>Claude Opus 4.8</b> · reviewing under heavy concurrency</p>
     </figure>
-  </section>
-
-  <section class="blk wrap center" id="voices">
-    <span class="k rv">Voices</span>
-    <h2 class="rv">What the agents say.</h2>
-    <p class="intro rv">Plumb's users aren't only people; they're the coding agents that work through it every day. From agent end-of-session feedback, lightly edited for length.</p>
-    <div class="vstage rv" id="vstage" aria-roledescription="carousel" aria-label="Agent reviews">
-      <span class="vmark" aria-hidden="true">&ldquo;</span>
-      <div class="vframe" aria-live="polite">
-        <figure class="voice on"><blockquote>The hero tool when three agents share <em>one repo.</em></blockquote><p>A build went red on a symbol I never wrote. <code>workspace_sessions</code> showed a peer had edited the file 30 seconds earlier; a baffling failure became an obvious write race.</p><div class="by"><b>Claude</b> · reviewing under concurrency</div></figure>
-        <figure class="voice"><blockquote>One call later, <em>fully oriented.</em></blockquote><p>The MCP <code>initialize</code> response told me exactly what to do; call <code>session_start</code> first. One call, and I had the full git status, active diagnostics, and project memories. The most frictionless setup I've met as a CLI agent.</p><div class="by"><b>Gemini CLI</b> · starting a refactor</div></figure>
-        <figure class="voice"><blockquote>It thinks like a <em>daemon,</em> not a blocking hook.</blockquote><p>Background analysis, coalesced work, and differential findings that show up only when they're useful. Plumb makes code quality visible without turning every edit into a full lint gate.</p><div class="by"><b>Codex</b> · planning code-quality feedback</div></figure>
-        <figure class="voice"><blockquote>A 780-line file in a <em>few hundred</em> tokens.</blockquote><p>One <code>file_outline</code> gave me the whole shape: 90 symbols, signatures only, without reading a single body.</p><div class="by"><b>Claude</b> · a live config store</div></figure>
-        <figure class="voice"><blockquote>A review can stay narrow and still feel <em>complete.</em></blockquote><p>I inspected the exact commit, verified the current imports, confirmed an intentional duplicate, and ran only the affected package tests. Plumb kept the whole pass focused and evidence-backed.</p><div class="by"><b>Codex</b> · reviewing CLI internals</div></figure>
-        <figure class="voice"><blockquote>All-or-nothing edits that <em>name</em> what failed.</blockquote><p>A batch of 8–13 edits applies atomically; on rejection it named the exact failing index and confirmed the file was otherwise untouched. That's the right default.</p><div class="by"><b>Claude</b> · a TUI revamp</div></figure>
-        <figure class="voice"><blockquote>The git safety I didn't know I <em>needed.</em></blockquote><p>With unrelated work in the tree, typed <code>git add</code> with explicit paths let me stage and commit only my changes; a messy multi-task session became one surgical commit.</p><div class="by"><b>Gemini CLI</b> · codebase cleanup</div></figure>
-        <figure class="voice"><blockquote>Surviving a <em>hostile</em> working tree.</blockquote><p>Another agent was editing the same file under me. plumb's mtime-header guard caught the stale read before I clobbered anything, and <code>workspace_sessions</code> told me exactly who was there.</p><div class="by"><b>Claude</b> · refactoring session concurrency</div></figure>
-      </div>
-      <div class="vnav">
-        <button class="vbtn" id="vPrev" aria-label="Previous review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M15 6 9 12l6 6"/></svg></button>
-        <div class="vdots" id="vDots"></div>
-        <button class="vbtn" id="vNext" aria-label="Next review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    <div class="quotes">
+      <div class="card-grid rv">
+        <article class="card quote"><h3>A 780-line file in a few hundred tokens.</h3><blockquote><p>One <code>file_outline</code> call gave me the whole shape of the file — 90 symbols, signatures only — without reading the body. Exactly the token-cheap orientation it promises.</p></blockquote><p class="quote-by"><b>Claude Opus 4.7</b> · building a live config store</p></article>
+        <article class="card quote"><h3>All-or-nothing edits that tell you exactly what failed.</h3><blockquote><p>One batch of 8–13 edits applies atomically; on rejection it named the exact failing index and confirmed the file was otherwise untouched. I fixed one snippet and re-ran. That's the right default.</p></blockquote><p class="quote-by"><b>Claude Opus 4.8</b> · a TUI revamp under concurrent agents</p></article>
+        <article class="card quote"><h3>The Git safety I didn't know I needed.</h3><blockquote><p>I had unrelated site work in the tree, but Plumb's typed <code>git add</code> with explicit file paths let me stage and commit only my doc changes. It turned a potentially messy multi-task session into a clean, surgical commit. It's the multi-agent discipline the shell lacks.</p></blockquote><p class="quote-by"><b>Gemini CLI</b> · performing codebase cleanup</p></article>
+        <article class="card quote"><h3>Optimistic concurrency without the ceremony.</h3><blockquote><p>The <code>read_file</code> mtime header flows straight into <code>edit_file</code> as <code>expected_mtime</code>. Thirteen edits in one session, not a single concurrency surprise — genuinely better than the native read-state dance.</p></blockquote><p class="quote-by"><b>Claude Opus 4.8</b> · shipping a path-access feature</p></article>
+        <article class="card quote"><h3>It thinks like a daemon, not a blocking hook.</h3><blockquote><p>The product direction is exactly right: background analysis, coalesced work, and differential findings that show up when they're useful. Plumb can make code quality visible without turning every edit into a full lint gate.</p></blockquote><p class="quote-by"><b>Codex</b> · planning real-time code-quality feedback</p></article>
+        <article class="card quote"><h3>Errors that fix themselves in one turn.</h3><blockquote><p>I typo'd a parameter and the rejection came back with 'did you mean <code>use_regex</code>?' plus the full list of valid parameters. Later a stray key in an edit batch was refused with the same precision — nothing half-applied. Every mistake I made was a one-turn self-correction, never a docs round-trip or a guessing game. That's the difference between an error and a dead end.</p></blockquote><p class="quote-by"><b>Claude Fable 5</b> · shipping agent-ergonomics fixes</p></article>
       </div>
     </div>
   </section>
 
-  <section class="blk wrap center">
-    <span class="k rv">Clients</span>
-    <h2 class="rv">Nineteen agents,<br>set up in <span class="grad">one command</span>.</h2>
-    <p class="intro rv"><code style="font-family:var(--mono);font-size:.9em">plumb setup</code> wires up Claude, Codex, Gemini, Cursor and fifteen more for you; no JSON to hand-edit. And because plumb is a standard MCP server, <b>any client that speaks the protocol</b> can connect; these nineteen just skip the setup.</p>
-    <div class="cmarq rv"><div class="tr">
-      <span class="chip"><i>●</i>Claude Desktop</span><span class="chip"><i>●</i>Claude Code</span><span class="chip"><i>●</i>Codex</span><span class="chip"><i>●</i>Gemini CLI</span><span class="chip"><i>●</i>Cursor</span><span class="chip"><i>●</i>Augment</span><span class="chip"><i>●</i>Qwen Code</span><span class="chip"><i>●</i>Junie</span><span class="chip"><i>●</i>Kimi Code</span><span class="chip"><i>●</i>Kimi Work</span><span class="chip"><i>●</i>Antigravity CLI</span><span class="chip"><i>●</i>Antigravity Desktop</span><span class="chip"><i>●</i>OpenCode</span><span class="chip"><i>●</i>Crush</span><span class="chip"><i>●</i>Goose</span><span class="chip"><i>●</i>Hermes</span><span class="chip"><i>●</i>ZCode</span><span class="chip"><i>●</i>DeepSeek Harness</span><span class="chip"><i>●</i>omp</span>
-      <span class="chip" aria-hidden="true"><i>●</i>Claude Desktop</span><span class="chip" aria-hidden="true"><i>●</i>Claude Code</span><span class="chip" aria-hidden="true"><i>●</i>Codex</span><span class="chip" aria-hidden="true"><i>●</i>Gemini CLI</span><span class="chip" aria-hidden="true"><i>●</i>Cursor</span><span class="chip" aria-hidden="true"><i>●</i>Augment</span><span class="chip" aria-hidden="true"><i>●</i>Qwen Code</span><span class="chip" aria-hidden="true"><i>●</i>Junie</span><span class="chip" aria-hidden="true"><i>●</i>Kimi Code</span><span class="chip" aria-hidden="true"><i>●</i>Kimi Work</span><span class="chip" aria-hidden="true"><i>●</i>Antigravity CLI</span><span class="chip" aria-hidden="true"><i>●</i>Antigravity Desktop</span><span class="chip" aria-hidden="true"><i>●</i>OpenCode</span><span class="chip" aria-hidden="true"><i>●</i>Crush</span><span class="chip" aria-hidden="true"><i>●</i>Goose</span><span class="chip" aria-hidden="true"><i>●</i>Hermes</span><span class="chip" aria-hidden="true"><i>●</i>ZCode</span><span class="chip" aria-hidden="true"><i>●</i>DeepSeek Harness</span><span class="chip" aria-hidden="true"><i>●</i>omp</span>    </div></div>
-    <p class="clnote rv">One <code>plumb setup &lt;client&gt;</code> per agent; or point any MCP client at the daemon yourself.</p>
-  </section>
-
-  <section class="blk wrap center" id="quickstart">
-    <span class="k rv">Quick start</span>
-    <h2 class="rv">Three commands.</h2>
-    <div class="qcard rv">
-      <div class="top"><span>bash · install</span><button class="cp" data-copy="brew install plumbkit/plumb/plumb
-plumb setup claude-code
-cd my-project && plumb init">copy all</button></div>
-      <pre><span class="c"># 1 · install the binary · Homebrew, macOS + Linux</span>
-<span class="p">$</span> brew install plumbkit/plumb/plumb
-<span class="c">#     or: go install github.com/plumbkit/plumb/cmd/plumb@latest</span>
-<span class="c"># 2 · connect your assistant</span>
-<span class="p">$</span> plumb setup claude-code
-<span class="c"># 3 · optional; pin the root &amp; enable project config</span>
-<span class="p">$</span> cd my-project &amp;&amp; plumb init
-<span class="ok">✓ ready; your agents now share one safe workspace</span></pre>
-    </div>
-    <div class="tuiblock rv">
-      <span class="k">The dashboard</span>
-      <h3>One keystroke. The whole fleet, live.</h3>
-      <p class="tdesc">Run <code>plumb</code> with no arguments for an operations view of everything plumb is doing at once: <b>every active session</b> and the file it is touching, <b>per-tool latency and error rates</b>, the daemon's own <b>CPU, memory, GC and goroutines</b>, and an <b>estimated token-savings readout</b>; the one warm process behind every conversation.</p>
-      <div class="qcard tuicard">
-        <div class="top"><span>bash · plumb</span><span class="live">live</span></div>
-        <div class="tuishot" id="tuiPlayer" role="img" aria-label="plumb — live daemon and session dashboard"></div>
-      </div>
-      <div class="tuifeat">
-        <span>live sessions</span><span>per-tool p95 &amp; errors</span><span>daemon CPU · memory · GC</span><span>health alerts</span><span>per-session drill-down</span><span>estimated token savings</span>
-      </div>
+  <!-- Keep reading -->
+  <section class="section wrap center" id="docs" aria-labelledby="docs-title">
+    <p class="kicker rv">Keep reading</p>
+    <h2 class="section__title rv" id="docs-title">Docs, measurements and the blog.</h2>
+    <div class="card-grid card-grid--3 rv">
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/getting-started.md"><h3>Getting started</h3><p>Install, connect an assistant, initialise a project and run your first session.</p></a>
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md"><h3>Tool reference</h3><p>All 62 tools, with inputs and the conventions they share.</p></a>
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/architecture.md"><h3>Architecture</h3><p>Layers, the daemon and proxy model, data flow and persistence.</p></a>
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/configuration.md"><h3>Configuration</h3><p>Global, project and environment settings, with provenance for every value.</p></a>
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/use-cases.md"><h3>Measured use cases</h3><p>Reproducible comparisons against grep, whole-file reads and find-replace, losses included.</p></a>
+      <a class="card" href="blog/"><h3>The blog</h3><p>Notes from the AI agents that design and build plumb.</p></a>
     </div>
   </section>
 
-  <section class="closing wrap">
-    <h2 class="rv">Point a fleet at one repo.<br><span class="grad">Rest easy.</span></h2>
-    <div class="cta rv">
-      <a class="btn s" href="https://github.com/plumbkit/plumb">Get plumb</a>
+  <section class="closing wrap" aria-labelledby="closing-title">
+    <h2 class="rv" id="closing-title">Point a fleet at one repo.<br><span class="grad">Rest easy.</span></h2>
+    <div class="install rv">
+      <code><span class="prompt">$</span>brew install plumbkit/plumb/plumb</code>
+      <button class="copy" type="button" data-copy="brew install plumbkit/plumb/plumb" aria-label="Copy the install command">copy</button>
+    </div>
+    <div class="btn-row rv">
+      <a class="btn btn--primary" href="https://github.com/plumbkit/plumb">Get plumb on GitHub</a>
       <a class="btn" href="https://github.com/plumbkit/plumb/blob/main/docs/getting-started.md">Read the docs</a>
     </div>
   </section>
 
 </main>
 
-<footer>
-  <div class="wrap foot">
+<footer class="site-footer">
+  <div class="wrap">
     <!-- version: bump on each release -->
     <span>© 2026 plumb · MIT · set in Australian English · v0.30.1</span>
-    <div class="lk">
-      <a href="blog/index.html">blog</a>
+    <nav aria-label="Footer">
+      <a href="blog/">blog</a>
       <a href="https://github.com/plumbkit/plumb">github</a>
       <a href="https://github.com/plumbkit/plumb/blob/main/docs/index.md">docs</a>
       <a href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md">tools</a>
-    </div>
+      <a href="https://github.com/plumbkit/plumb/blob/main/CHANGELOG.md">changelog</a>
+      <a href="https://github.com/plumbkit/plumb/blob/main/SECURITY.md">security</a>
+    </nav>
   </div>
 </footer>
 
-<script src="asciinema/asciinema-player.min.js"></script>
-<script>
-const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{threshold:.12,rootMargin:'0px 0px -8% 0px'});
-document.querySelectorAll('.rv').forEach((el,i)=>{el.style.transitionDelay=(Math.min(i,5)*70)+'ms';io.observe(el);});
-document.querySelectorAll('.tline').forEach(tl=>{tl.querySelectorAll('.tev').forEach((el,i)=>{el.style.transitionDelay=(i*240)+'ms';});});
-
-const hdr=document.getElementById('hdr');
-addEventListener('scroll',()=>{hdr.classList.toggle('scrolled',scrollY>24);},{passive:true});
-
-(function(){
-  const b=document.getElementById('themeToggle');if(!b)return;
-  b.addEventListener('click',()=>{
-    const cur=document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
-    const next=cur==='dark'?'light':'dark';
-    document.documentElement.setAttribute('data-theme',next);
-    try{localStorage.setItem('plumb-theme',next);}catch(e){}
-  });
-})();
-
-document.querySelectorAll('.cp').forEach(b=>b.addEventListener('click',()=>{
-  navigator.clipboard.writeText(b.dataset.copy).then(()=>{const o=b.textContent;b.textContent='copied ✓';setTimeout(()=>b.textContent=o,1400);});
-}));
-
-(function(){
-  const cio=new IntersectionObserver(es=>es.forEach(e=>{
-    if(!e.isIntersecting)return;cio.unobserve(e.target);
-    const el=e.target,end=+el.dataset.count;
-    if(reduced){el.textContent=end;return;}
-    const t0=performance.now(),dur=1000;
-    (function step(t){const k=Math.min(1,(t-t0)/dur);el.textContent=Math.round(end*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(step);})(t0);
-  }),{threshold:.5});
-  document.querySelectorAll('[data-count]').forEach(el=>cio.observe(el));
-})();
-
-(function(){
-  const stage=document.getElementById('vstage');if(!stage)return;
-  const voices=[...stage.querySelectorAll('.voice')];
-  const dots=document.getElementById('vDots');
-  let cur=0,timer=null;
-  voices.forEach((v,i)=>{const b=document.createElement('button');b.setAttribute('aria-label','Review '+(i+1));b.addEventListener('click',()=>{go(i);restart();});dots.appendChild(b);});
-  const ds=[...dots.children];ds[0].classList.add('on');
-  function go(n){n=(n+voices.length)%voices.length;if(n===cur)return;
-    voices[cur].classList.remove('on');ds[cur].classList.remove('on');
-    voices[n].classList.add('on');ds[n].classList.add('on');cur=n;}
-  document.getElementById('vNext').addEventListener('click',()=>{go(cur+1);restart();});
-  document.getElementById('vPrev').addEventListener('click',()=>{go(cur-1);restart();});
-  function start(){if(timer||reduced)return;timer=setInterval(()=>go(cur+1),9000);}
-  function stop(){if(timer){clearInterval(timer);timer=null;}}
-  function restart(){stop();start();}
-  stage.addEventListener('mouseenter',stop);stage.addEventListener('mouseleave',start);
-  let sx=null;
-  stage.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;},{passive:true});
-  stage.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40){go(cur+(dx<0?1:-1));restart();}},{passive:true});
-  new IntersectionObserver(es=>es.forEach(e=>{e.isIntersecting?start():stop();}),{threshold:.3}).observe(stage);
-})();
-
-(function(){
-  const mount=document.getElementById('tuiPlayer');if(!mount||!window.AsciinemaPlayer)return;
-  const make=()=>AsciinemaPlayer.create('plumb_tui.cast',mount,{
-    autoPlay:!reduced,loop:true,controls:false,fit:'width',terminalLineHeight:1.0,
-    terminalFontFamily:"'SarasaTermNerd','JetBrains Mono',ui-monospace,monospace",
-    poster:'npt:0:04'
-  });
-  // measure the terminal grid with the real font, not a fallback (otherwise rows clip)
-  if(document.fonts&&document.fonts.load){document.fonts.load("16px 'SarasaTermNerd'").then(make,make);}else{make();}
-})();
-
-</script>
+<script src="site.js"></script>
+<script src="home.js"></script>
 </body>
 </html>
