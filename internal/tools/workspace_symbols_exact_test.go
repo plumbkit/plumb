@@ -28,6 +28,9 @@ func TestWorkspaceSymbols_NamesExactly(t *testing.T) {
 		{"foo(a:b:)", "FOO", true},
 		{"Box.foo(a:)", "Box.foo(a:)", true},
 		{"Box.foo(a:)", "foo", true},
+		{"Box.foo(a:)", "Box.foo", true},
+		{"pkg.Box.foo(a:)", "box.FOO", true},
+		{"Box.foo(a:)", "ox.foo", false},
 		{"(anonymous)", "anonymous", false},
 		{"(anonymous)", "", false}, // an empty query names nothing exactly
 	} {

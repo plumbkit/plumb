@@ -306,11 +306,22 @@ func formatWorkspaceSymbols(query string, syms []protocol.SymbolInformation) str
 // `foo` for Swift's `foo(a:)`), by its whole name, or by a qualified tail of
 // it (`Server.Start`).
 func namesExactly(name, query string) bool {
-	if strings.EqualFold(symbolShortName(name), query) || strings.EqualFold(name, query) {
+	if strings.EqualFold(symbolShortName(name), query) {
 		return true
 	}
+	if qualifiedTail(name, query) {
+		return true
+	}
+	// Box.foo names Box.foo(a:), as foo does.
+	i := strings.IndexByte(name, '(')
+	return i > 0 && qualifiedTail(name[:i], query)
+}
+
+// qualifiedTail reports whether query is name, or a dotted tail of it, case
+// ignored.
+func qualifiedTail(name, query string) bool {
 	n := len(name) - len(query)
-	return n > 0 && name[n-1] == '.' && strings.EqualFold(name[n:], query)
+	return n >= 0 && (n == 0 || name[n-1] == '.') && strings.EqualFold(name[n:], query)
 }
 
 // symbolShortName is a symbol's own name without its package or receiver
