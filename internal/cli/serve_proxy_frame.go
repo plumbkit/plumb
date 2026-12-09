@@ -348,11 +348,14 @@ func (o reconnectOutcome) tail() string {
 		"before a relative-path write."
 	if recoveryOutcome(o.recovery) == recoveryRestored {
 		// A restored identity means the durable session store is on, and the
-		// daemon rehydrates read tracking from that same store (conn_persist.go;
-		// the daemon log shows it on ~80% of attaches). Telling this agent that
-		// read tracking was rebuilt, and to re-read every file, was false in
-		// that common case and cost a read per file it went on to edit.
-		return " — " + o.identitySentence() + " Read tracking came back with it and caches were rebuilt; " +
+		// daemon rehydrates read tracking from that same store (conn_persist.go
+		// rehydrateReads). Not always all of it: reads are pruned after
+		// [session] persist_state_ttl_minutes while the identity row is kept, and
+		// they are keyed by workspace root. So the note says which reads come
+		// back instead of telling the agent to re-read every file, which was
+		// wrong for the common case and cost a read per file it then edited.
+		return " — " + o.identitySentence() + " Read tracking came back for files read within " +
+			"[session] persist_state_ttl_minutes in this workspace, and caches were rebuilt; " +
 			"if an edit is refused as unread, re-read that file." + pin
 	}
 	const reads = " Read-tracking and caches were rebuilt: re-read a file before " +
