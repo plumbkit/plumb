@@ -39,7 +39,7 @@
 #       that same version is date-stamped at the TARGET REF'S TIP. This is PR #404
 #       (2026-08-22), where the guard printed "OK (39 added line(s), all under
 #       ## 0.17.2 (unreleased))" over an entry sitting inside a released section, and
-#       a reviewer rather than CI caught it (plumb-ops PLAN-399).
+#       a reviewer rather than CI caught it.
 #
 # Why the BASE's first heading and not the new file's: when the diff range spans a
 # release cut, the old unreleased heading is no longer topmost, but entries added

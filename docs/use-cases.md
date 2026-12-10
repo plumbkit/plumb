@@ -35,7 +35,7 @@ Five honest results, correctness and coordination first:
   **2.9×** smaller here, depending on how much of the file that function is. **Batching reads is
   the other side of that coin: a turns win, not a token one** — `read_multiple_files` still costs
   more bytes than reading the same files one at a time (**76 bytes** over, down from a **1.32×**
-  loss before PLAN-357), but the gap is now small and honest, not padded by a decorative separator
+  loss before the fix), but the gap is now small and honest, not padded by a decorative separator
   or a wrong byte count. It buys one round trip instead of three and, as of that same fix,
   edit-safety parity with `read_file` under strict mode — it no longer trades a batch read for a
   broken next edit.
@@ -378,7 +378,7 @@ three separate `read_file` calls, for one round trip instead of three.** That nu
 times while this page was being kept honest — including once backwards, on a review round that
 caught a real correctness bug in the byte-saving itself:
 
-- **691 → 109 bytes** (PLAN-13-era fix). The batching-specific framing used to include three
+- **691 → 109 bytes** (an early fix). The batching-specific framing used to include three
   horizontal-rule separators — `strings.Repeat("─", 60)`, and U+2500 is *three* bytes in UTF-8, so
   each rule cost 180 — seventeen percent of the response spent on a decorative line the `###`
   heading already made redundant. Removing it, and a byte count that was simply wrong (it

@@ -2,7 +2,7 @@
   "fixture": "shop",
   "schema": "contextpack-cases/v1",
   "notes": [
-    "Gold is authored from the fixture source alone, before any context_for_task code exists, and must be independently reviewed before it is hashed into the PLAN-462 gate manifest.",
+    "Gold is authored from the fixture source alone, before any context_for_task code exists, and must be independently reviewed before it is hashed into the gate manifest.",
     "Symbol ids are '<path>::<selector>' with Go methods as '(*Recv).Method' or 'Recv.Method'. The harness maps them to index nodes through topology.ResolveNodes with a path hint.",
     "mode 'known-seed' measures packing capacity from explicit seeds. Mode 'discovery' starts from a file seed plus task prose, and the gold includes symbols outside the seed files (residual).",
     "required_labels are truthful-partial disclosures the pack must carry. forbidden lists content or behaviour the pack must never contain.",

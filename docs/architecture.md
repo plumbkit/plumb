@@ -672,7 +672,7 @@ CREATE TABLE tool_calls (
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
     call_id               TEXT    NOT NULL DEFAULT '',
-    namespace             TEXT    NOT NULL DEFAULT '', -- PLAN-520; '' is the default namespace
+    namespace             TEXT    NOT NULL DEFAULT '', -- '' is the default namespace
     phases_json           TEXT    NOT NULL DEFAULT ''  -- v25: {"phase": ms} from internal/callphase; '' when nothing was timed
 );
 CREATE INDEX idx_tc_tool      ON tool_calls(tool);

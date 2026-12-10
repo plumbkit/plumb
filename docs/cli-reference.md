@@ -1213,9 +1213,9 @@ counted at all, because `calls` can't tell their "changed since read" apart from
 their own "never read" refusal), **semantic-surface
 error rate** (a 7-day rolling per-tool error rate over the LSP query/edit surface,
 flagged only when the tool is advertised — pinned into a Claude Code connection's
-context, PLAN-355 — AND both its own sample and the `read_file` baseline sample
+context — AND both its own sample and the `read_file` baseline sample
 are large enough to trust), and **net economics per client** (the estimated read
-savings and guard-refusal count, trended per day per client; the third PLAN-367
+savings and guard-refusal count, trended per day per client; the third
 line, the advertised tool catalogue, is a live per-connection figure this offline
 view has no access to, the same reason the default view above omits it too).
 `--health` always covers today and has no recent-calls list or failure breakdown

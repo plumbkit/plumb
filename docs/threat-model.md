@@ -564,7 +564,7 @@ do anything the user can.
 
 **Mailbox addressing.** A session *name* is not an identity: names come from a
 pool of a few thousand, and `rename_session` lets a live session take any free
-one. (An ended session used to reserve nothing at all. Since PLAN-426 its name
+one. (An ended session used to reserve nothing at all. Now its name
 stays reserved while its durable identity record survives — which is retained
 indefinitely — so the pool of genuinely free names shrinks over time. That
 narrows the window below rather than closing it, and a name is still not an
@@ -622,7 +622,7 @@ bound rows: consent to receive mail is not a licence to read other agents'
 exchanges.
 
 Residuals of the change, all bounded. (a) Bound rows written to the daemon
-store before PLAN-574 were gated by consent at delivery; they are now read by
+store before mail followed the agent were gated by consent at delivery; they are now read by
 identity alone, so revoking `cross_project` no longer hides bound mail already
 written. Such rows were addressed to that identity, and they expire at their
 TTL. (b) The `max_exchanges` budget carried into the other store counts the

@@ -108,7 +108,7 @@ brews:
     install: |
       bin.install "plumb"
     # No post_install. The account's daemon starts from a launch profile in the
-    # user's home (PLAN-518, PLAN-528), and a formula's post-install step can
+    # user's home, and a formula's post-install step can
     # never write there: Homebrew runs it sandboxed, on macOS with a throwaway
     # HOME (so the profile it wrote was discarded) and on Linux with the home
     # not writable (so the install failed). `plumb setup`, which every user runs

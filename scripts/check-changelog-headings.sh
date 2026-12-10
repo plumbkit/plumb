@@ -26,7 +26,7 @@ if [ -n "$dupes" ]; then
 	echo ""
 	echo "Each version must have exactly one '## <version>' heading. Merge the"
 	echo "sections by hand — do not just delete one, entries under both may be"
-	echo "real (see plumb-ops board card PLAN-313 for a worked example)."
+	echo "real."
 	exit 1
 fi
 

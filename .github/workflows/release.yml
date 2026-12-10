@@ -102,8 +102,8 @@ jobs:
           esac
 
   # The macOS binaries goreleaser is about to build are CGO_ENABLED=0, and that
-  # build once shipped a file watcher that dropped the daemon's SQLite locks
-  # (PLAN-488). Branch protection makes CI run these tests on main, but nothing
+  # build once shipped a file watcher that dropped the daemon's SQLite locks.
+  # Branch protection makes CI run these tests on main, but nothing
   # stops a tag landing on a commit CI never saw. So the release runs them
   # itself, from the tagged commit, on both shipped architectures. Gated on a
   # tag push exactly like goreleaser, so it can never be skipped when goreleaser

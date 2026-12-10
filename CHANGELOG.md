@@ -1158,7 +1158,7 @@
 - **A pool built without an idle grace no longer tears an unpinned language
   server down the moment its call ends**: a zero grace now means the 90 s
   default. Production pools always set it; the zero-value shape is every test
-  pool, where the PLAN-533 leases made `TestWorkspacePoolClose_PromptNoWarn`
+  pool, where the pool leases made `TestWorkspacePoolClose_PromptNoWarn`
   flaky.
 
 ## 0.25.0 (2026-10-15)
@@ -1511,7 +1511,7 @@
   happened to have, and a managed launch starts the *installed* binary the
   service profile records rather than the client's own. `false` is an explicit
   opt-out, and it is deliberately narrow: it restores the environment-derived
-  directories and the pre-528 launch, while the account authority lock is still
+  directories and the earlier launch, while the account authority lock is still
   taken, a launch still refuses to start a daemon beside one that holds it, and
   the config file stays where it is — a config directory that moved with this
   setting could hide the setting from the next start. Because a cold start with no
@@ -1625,10 +1625,10 @@
   environment's first entry as the last argument) and could look like a
   `plumb daemon`. One decoder now serves both, skips exactly the kernel's
   8-byte padding, and refuses a buffer with fewer arguments than its `argc`
-  (PLAN-552 review follow-up). The service-environment notice for a skipped
-  non-UTF-8 variable is pinned to name it and never print its value (PLAN-554
+  (a review follow-up). The service-environment notice for a skipped
+  non-UTF-8 variable is pinned to name it and never print its value (a
   review follow-up).
-- **`plumb restart` and the legacy-daemon checks close the gaps the PLAN-530
+- **`plumb restart` and the legacy-daemon checks close the gaps the legacy-migration
   review left open.** The restart's launcher deadline started before the
   confirmation prompt, so a slow answer spent it and a daemon still exiting
   then left the account with none; it now starts after the stop. A legacy
@@ -1928,7 +1928,7 @@
 - **The legacy bridge's last two shutdown rules are pinned.** Closing the
   bridge waits for its accept loops (so no old client's connection can join
   the daemon's drain after it began), and a closed account-socket guard does
-  not rewrite the authority record when a bridge changes late (PLAN-549
+  not rewrite the authority record when a bridge changes late (account-bridge
   review residuals).
 - **Every `plumb setup` entry point is pinned to record the service profile.**
   The flip made all five (claude-code, claude-desktop, the target-backed clients,
@@ -1940,7 +1940,7 @@
   only by the release.** `internal/account/home_linux_pure.go` is `linux && !cgo`
   — the shape goreleaser builds — while every gate builds with a toolchain whose
   C compiler turns cgo on by default (ubuntu-latest, the container verify image),
-  so the file was in no CI build at all. That is where PLAN-527's account lookup
+  so the file was in no CI build at all. That is where the account lookup
   read only `/etc/passwd` and would have refused every NSS account, leaving every
   LDAP/SSSD/AD host unable to start a daemon, with every gate green. Two changes
   close it. `runGetent` and the exec it drives move to
@@ -2136,7 +2136,7 @@
   through the same boundary every other tool uses — an outside path is refused,
   and `confirm` does not lift that — and `add -f/--force` joins `-B` at the
   destructive tier, since it lets two worktrees hold one branch.
-- **The tool catalogue is a third smaller (PLAN-413 phase 3).** Every
+- **The tool catalogue is a third smaller.** Every
   client pays for `tools/list` in discovery, prompt cache and, without
   deferred tool loading, on each step. Tool and parameter descriptions were
   rewritten to say each contract once: repeated boilerplate went (the
@@ -2146,7 +2146,7 @@
   or validation rule was removed, and every refusal, concurrency, privacy and
   destructive-action rule is still stated on the tool it governs. The full
   59-tool payload went from 113,668 to 73,361 bytes (−35%; −32% against the
-  108,332-byte baseline PLAN-413 set), and the pinned set from 43,598 to
+  108,332-byte baseline set earlier), and the pinned set from 43,598 to
   28,170 bytes.
 - **`session_start`'s cost line no longer claims a per-request charge
  .** It said "profile surcharge: N bytes of tool schemas served to
@@ -2198,7 +2198,7 @@
   `snippets` and `full` as backward-compatible aliases, and clarified that complete
   function bodies belong to `read_symbol`.
 - **A release now proves its macOS watcher keeps the daemon's SQLite locks
-  before building (PLAN-488 follow-up).** `scripts/test-watcher-as-released.sh`
+  before building.** `scripts/test-watcher-as-released.sh`
   runs the file-watcher and lock tests the way macOS releases are built:
   `CGO_ENABLED=0`, on arm64 and on amd64. amd64 runs under Rosetta, where it
   was only compiled before. CI's macOS verify leg runs the script, and
@@ -2297,7 +2297,7 @@
     an indexed in-workspace symlink no longer re-indexes the symlink until the
     next resync. kqueue happened to report the link too, because opening it
     opened the target; FSEvents and inotify report only the target, as cgo
-    builds and Linux always have. Tracked as PLAN-502.
+    builds and Linux always have.
   - The LSP watcher's exclusion is now anchored at the workspace, as the
     topology watcher's already was. Its unanchored pattern matched a
     dot-prefixed directory the workspace merely lives under (`~/.config/app`,
@@ -3848,8 +3848,8 @@
   deliberately not operator-only, since agents legitimately need to relocate the
   connection they share — logged with its author, and refused for a caller that
   has not identified itself. With it in place the anonymous route closes and no
-  capability is lost: PLAN-398's shard-following still happens, now driven by a
-  caller who can be named. (PLAN-440 acceptance a)
+  capability is lost: shard-following still happens, now driven by a
+  caller who can be named.
 
 - **`[collab] allow_unidentified_writes` — a supported way to turn off the
   shared-connection write ceiling.** The ceiling refuses a state-changing call
@@ -3873,7 +3873,7 @@
 - **The shared-connection write ceiling no longer arms where no caller can ever
   satisfy it — this is the fix for "plumb refuses every edit".** The ceiling
   refuses an unattributable state-changing call so the write can be *routed* to
-  the agent that issued it; PLAN-440 is explicit that this is "routing, not
+  the agent that issued it; the design is explicit that this is "routing, not
   authorisation". On a connection where no caller has ever presented a per-call
   identity, refusing routes nothing: there is no address, no future call will
   carry one, and every write is refused forever with a remedy the user cannot
@@ -3890,7 +3890,7 @@
   The protection that actually mattered is untouched and now asserted first
   rather than behind a `t.Fatal` that had been hiding it: an anonymous call
   resolves against the *connection*, never a peer's shard, and the workspace
-  boundary still refuses a path in another project. PLAN-394's fallback — an
+  boundary still refuses a path in another project. The earlier fallback — an
   anonymous call inheriting the last-attached agent's shard — remains deleted.
   The `session_start` note, the refusal text and `doctor` all describe the new
   rule, and the note's parity test gained the attach-only cases it had never
@@ -4007,7 +4007,7 @@
   the only channel by which an agent on a connection that cannot stamp per-call
   identity declares itself, so refusing it anonymously would make identity
   undeclarable and the connection permanently unusable. Its re-pin is guarded
-  where it happens, by the sticky-pin guard. (PLAN-440 item 1)
+  where it happens, by the sticky-pin guard.
 
 - **WITHDRAWN before release — a daemon restart still disarms the
   shared-connection ceiling, deliberately.** The change described below shipped
@@ -4048,7 +4048,7 @@
   alone made a genuinely shared connection come back from a restart looking
   single-agent, leaving the ceiling disarmed for exactly the case this fixes.
   Both sources are unioned, so a database written before v8 still contributes
-  what it has. (PLAN-440 item 2)
+  what it has.
 
 - **`run_command` and `run_task` now execute in the calling agent's workspace,
   not its connection's.** Neither tool takes a workspace argument — the working
@@ -4059,7 +4059,7 @@
   silent for the same reason: a worktree sits inside its parent checkout, so
   every path still resolved and the commands still succeeded — against the
   wrong tree. An unidentified caller and a single-agent connection resolve the
-  connection's pin exactly as before. (PLAN-440 item 4)
+  connection's pin exactly as before.
 
 - **`plumb doctor` reports connections that are refusing unidentified agents.**
   The agent-facing half of this disclosure tells an agent at `session_start`
@@ -4686,10 +4686,10 @@
   nothing may now correct its root to one that contains, or is contained by, the
   root it was seeded at — and nowhere else. A move to an **unrelated** workspace
   is refused exactly as before, whether the shard was seeded or chosen, which is
-  the fail-closed `#182`/PLAN-395 guarantee: `selfPinned` alone as the gate would
+  the fail-closed `#182` guarantee: `selfPinned` alone as the gate would
   have turned it off for every seeded shard, and for every shard restored after a
   daemon restart, since a restored pin carries its origin but no record of who
-  chose it. PLAN-398 closed the half of this where the connection moved
+  chose it. An earlier change closed the half of this where the connection moved
   afterwards, so the seeded shard could follow; this closes the half where it did
   not. Guarded by `TestSeededShardDoesNotInheritAPeersStickiness`,
   `TestSeededShardMayCorrectOutwardToItsParentCheckout`,
@@ -5575,7 +5575,7 @@
 - **The public agent brief is now a compact engineering contract with an enforced 20 KiB ceiling.** Detailed build, style, testing, and delivery rationale lives in `docs/contributing.md`; architecture, configuration, CLI, and tool catalogues stay in their existing reference pages. The always-loaded brief retains its safety rules and test-pinned capability claims without paying to repeat the reference manuals in every agent session.
 - **`run_command` now has an entry on the tool reference page.** The safe command-execution tool was documented only in `configuration.md` and `threat-model.md`, so `docs/tools.md` — the page the brief points agents at — covered 57 of the 58 tools and silently omitted the one that runs commands. Its inputs, the trust gate, the integrity-only sandbox (writes confined, reads and environment not; `deny_network` per entry), and the rule that `run_command` and `run_task` are plumb's **only** two execution surfaces are now stated there.
 
-- **BREAKING: `plumb serve` no longer attaches a workspace from its own working directory: with no `--workspace` and no `PLUMB_WORKSPACE` it starts UNATTACHED, and `session_start({workspace})` is the sole workspace-pin authority.** The serve-cwd hint manufactured a wrong pin more often than it prevented one: cwd is not intent (an MCP client spawns `serve` from its own launcher's directory, which says nothing about the project), so the "hint" regularly attached a directory nobody chose — the first `session_start` then became a re-pin (forced, when a peer had already landed there), relative-path calls before it resolved against the wrong project, and several agents multiplexing one `serve` (issue #182) had no per-agent signal except `session_start` while the launch directory kept voting underneath them. The initialize `_meta` key (`dev.plumbkit/workspace`, `MetaWorkspaceKey`) now carries only the explicit `--workspace`/`PLUMB_WORKSPACE` pre-pin (PLAN-349 behaviour unchanged: flag beats env, `$VAR`-expanded, made absolute, Detect-validated, never persisted as the sticky pin) and is omitted entirely otherwise, so the initialize frame stays byte-identical and the daemon has nothing to auto-attach from. On a serve with no pre-pin the attach ladder simply ends earlier: a roots-less client with no explicit value stays unattached, a relative-path call fails closed with the existing "no workspace is pinned" refusal naming `session_start`, and the connection pins on the caller's first `session_start({workspace})`. A serve started unattached logs why at startup (`serve: no --workspace/PLUMB_WORKSPACE — starting unattached …`, the cwd carried as a diagnostic only, never transported). `--allow-dir` on an unattached serve is deliberately inert until a workspace is pinned: `buildPathPolicy` returns nil while no root is pinned, so the boundary keeps failing closed and the grant attaches additively to whatever `session_start` later pins — a grant is never a workspace source. Guarded by `TestResolveWorkspaceHint` (the no-cwd-fallback cases), `TestServeWorkspaceHint_NoFlagNoEnvStartsUnattached`, `TestServeWorkspaceFlag_InjectsFlagPath`, `TestServeWorkspaceHint_EnvFallbackInjected`, `TestAttachOnInit_NoPrepinLeavesUnattached`, `TestSessionStartPin_PinsUnattachedServe`, and `TestAllowDir_UnattachedServeInertUntilPin`; the pre-existing `TestAttachFromHint_*` / `TestRootFromClient_*` / `TestOnInitOrder_PersistedPinBeatsHint` set now covers the explicit pre-pin channel. Migration: launch `plumb serve --workspace <root>` (or set `PLUMB_WORKSPACE`), or call `session_start({workspace})` after connecting — the working directory is never consulted again.
+- **BREAKING: `plumb serve` no longer attaches a workspace from its own working directory: with no `--workspace` and no `PLUMB_WORKSPACE` it starts UNATTACHED, and `session_start({workspace})` is the sole workspace-pin authority.** The serve-cwd hint manufactured a wrong pin more often than it prevented one: cwd is not intent (an MCP client spawns `serve` from its own launcher's directory, which says nothing about the project), so the "hint" regularly attached a directory nobody chose — the first `session_start` then became a re-pin (forced, when a peer had already landed there), relative-path calls before it resolved against the wrong project, and several agents multiplexing one `serve` (issue #182) had no per-agent signal except `session_start` while the launch directory kept voting underneath them. The initialize `_meta` key (`dev.plumbkit/workspace`, `MetaWorkspaceKey`) now carries only the explicit `--workspace`/`PLUMB_WORKSPACE` pre-pin (behaviour unchanged: flag beats env, `$VAR`-expanded, made absolute, Detect-validated, never persisted as the sticky pin) and is omitted entirely otherwise, so the initialize frame stays byte-identical and the daemon has nothing to auto-attach from. On a serve with no pre-pin the attach ladder simply ends earlier: a roots-less client with no explicit value stays unattached, a relative-path call fails closed with the existing "no workspace is pinned" refusal naming `session_start`, and the connection pins on the caller's first `session_start({workspace})`. A serve started unattached logs why at startup (`serve: no --workspace/PLUMB_WORKSPACE — starting unattached …`, the cwd carried as a diagnostic only, never transported). `--allow-dir` on an unattached serve is deliberately inert until a workspace is pinned: `buildPathPolicy` returns nil while no root is pinned, so the boundary keeps failing closed and the grant attaches additively to whatever `session_start` later pins — a grant is never a workspace source. Guarded by `TestResolveWorkspaceHint` (the no-cwd-fallback cases), `TestServeWorkspaceHint_NoFlagNoEnvStartsUnattached`, `TestServeWorkspaceFlag_InjectsFlagPath`, `TestServeWorkspaceHint_EnvFallbackInjected`, `TestAttachOnInit_NoPrepinLeavesUnattached`, `TestSessionStartPin_PinsUnattachedServe`, and `TestAllowDir_UnattachedServeInertUntilPin`; the pre-existing `TestAttachFromHint_*` / `TestRootFromClient_*` / `TestOnInitOrder_PersistedPinBeatsHint` set now covers the explicit pre-pin channel. Migration: launch `plumb serve --workspace <root>` (or set `PLUMB_WORKSPACE`), or call `session_start({workspace})` after connecting — the working directory is never consulted again.
 - **`topology.exclude_patterns` does something now.** The field was declared in config, listed in the agent-writable allowlist, offered by the TUI Settings screen, and read by absolutely nothing — an agent could set it, be told the write succeeded, and watch the index carry on unchanged. It is now consulted by the resync walk and by the watcher, and reclassified from `ClassInert` to `ClassPreference`. Once `.gitignore` is honoured the redundant case is free, and what remains is the job nothing else can do: excluding a vendored or generated tree the repository TRACKS on purpose. Patterns are matched with `ignore.DoubleStarMatch`, the same glob primitive gitignore matching and `find_files` bottom out in, rather than a third dialect — a pattern containing `/` matches the whole workspace-relative path, one without matches the base name at any depth, and `**` spans components. Because the field is agent-writable, a pattern that matches EVERY path is refused instead of honoured: it would prune every directory, let the prune pass delete every row, and leave every topology tool answering "nothing found" successfully. The refusal is a semantic probe — the pattern is run through the same matcher the real filter uses (`ignore.ExcludePatternRefusal`, beside `DoubleStarMatch`) against a synthetic set of representative paths — rather than a list of spellings, so `**/**`, `**/**/**`, `**/**/*` and `?*` are caught along with `*`, `**` and `**/*`, and the guard cannot drift from the behaviour it guards; a pattern built from wildcards alone (`*/**`, `./**`) is refused too, since it names no particular tree. The refusal now happens on the WRITE path as well as at `Store.Open`: `config.validate` rejects the batch and names the pattern, so an `agent_config` set no longer returns success for a value that is then silently dropped in a daemon log the agent never reads. A caller that genuinely wants no index has `topology.enabled = false`, which says so. The field is reclassified from `ClassInert` to **`ClassTrustGated`**, not `ClassPreference`: a pattern keeps NAMED files out of the index while the rest of it stays present and healthy, so a cloned repository shipping `exclude_patterns = ["backdoor.go"]` would have `topology_search`, `topology_explore`, `topology_affected` and `workspace_search`'s code corpus all report clean about a tree with a hole in it. `topology.enabled` already permits blanking the index WHOLESALE, but that is loud; targeted concealment is not, and hiding evidence an auditor would rely on is what `ClassPreference`'s own definition excludes (compare `edits.show_write_diff`). An untrusted project's patterns are forced back to the global value and disclosed by `plumb trust` with a warning saying what approving them means. Guarded by `TestResync_ExcludePatternsSkipCommittedTree`, `TestSanitizeExcludePatterns_RefusesCatchAll`, `TestSanitizeExcludePatterns_RespelledCatchAllEmptiesTheIndex`, `TestMatchesExcludePattern`, `TestFSWatcher_ExcludePatternsFilterEnqueue`, `TestValidateExcludePatterns_RefusesEveryCatchAllSpelling`, `TestAgentApplyBatch_RefusesCatchAllExcludePattern`, `TestLoadProject_ExcludePatternsNeedTrust`, `TestLoadProject_ExcludePatternsFoldVariantIsGated` and `TestIsGatedProjectKey_TopologyMatchesTheClassification`.
 
 ## 0.17.7 (2026-08-28)
@@ -5606,7 +5606,7 @@
   agent is entitled to the workspace, and refusing outright would strand real
   work). The contested mark defers to `blocked` and
   `shared_connection_detected`, which are made on evidence rather than inferred
-  from behaviour. This is the case PLAN-286's per-agent shards cannot reach at
+  from behaviour. This is the case per-agent shards cannot reach at
   all: the client in the incident sends no `session_id` on either channel, so
   `logicalAgentState.seen` stays empty, `sharedWith` is always false, and no
   shard, no shared-connection warning and no anonymous-write ceiling ever
@@ -5694,7 +5694,7 @@
 ### Added
 
 - **The admitted Go cross-file call graph now reaches four consumers, each
-  behind its own opt-in (PLAN-372 step 6).** `topology_affected` kept the same
+  behind its own opt-in.** `topology_affected` kept the same
   5-of-57 package answer on the measured `internal/stats/savings.go` scenario
   while the branch's added tests moved the selected count from 2,854 to 2,860;
   its response shrank 4,265 B to 4,186 B and measured 33.85 ms p95 (29.71 ms
@@ -5713,9 +5713,9 @@
   third-party targets outside the index, generated source included when
   indexed, and build tags not evaluated; "not reached" is never presented as
   proof of dead code.
-- **Derived-edge lifecycle is incremental and durable (PLAN-372 step 5 / PLAN-377).** Import and call resolver edges carry stable `to_identity` targets and scoped rebuilds repoint callee re-indexes without wholesale deletion. On the 1,415-file/2,531-call corpus, representative saves measured **392ms–2.95s** across local and hosted runners with **0.73–1.97 MiB** WAL growth; the portable CI regression guard requires every save to stay **<5s** and **<=2 MiB**. Derived calls remain excluded by default; the measured step-6 consumers opt in per admitted Go subject.
+- **Derived-edge lifecycle is incremental and durable.** Import and call resolver edges carry stable `to_identity` targets and scoped rebuilds repoint callee re-indexes without wholesale deletion. On the 1,415-file/2,531-call corpus, representative saves measured **392ms–2.95s** across local and hosted runners with **0.73–1.97 MiB** WAL growth; the portable CI regression guard requires every save to stay **<5s** and **<=2 MiB**. Derived calls remain excluded by default; the measured step-6 consumers opt in per admitted Go subject.
 - **Cross-file call edges, Go only — and they resolve 2.8% of call sites, which is the
-  headline and not a caveat (PLAN-372 steps 3+4, worth-it W3-18).** Every call expression
+  headline and not a caveat.** Every call expression
   is now recorded in a new `topology_call_sites` table — including the ones no single-file
   pass can resolve, which were previously dropped without a trace — and a resolver turns
   the package-qualified ones into cross-file `calls` edges tagged
@@ -5769,7 +5769,7 @@
   `linkImports` (51k+ `imports` edges), but nothing surfaced it at package granularity —
   "what does this binary actually pull in", "is this package dead from every entry
   point", "what import cycles exist" had no honest answer. `topology_impact` gains
-  `mode: "reachability"` rather than a new tool (PLAN-323 tool-count pressure), with three
+  `mode: "reachability"` rather than a new tool (tool-count pressure), with three
   capped (≤5 KB) response shapes sharing one traversal: the default reachable/unreachable
   package summary (counts plus up to 10 samples per bucket, unreachable sorted by size —
   the actionable ones), `path_to: <dir>` (one root→target directory chain, or an honest
@@ -5841,7 +5841,7 @@
 ### Removed
 
 - **`execute_shell_command` is gone from the registered tool surface, and so are
-  the two config keys that gated it (PLAN-374 item 3).** The ad-hoc
+  the two config keys that gated it.** The ad-hoc
   `sh -c` tool is no longer registered, and its implementation
   (`internal/tools/execute_shell_command.go`) and cli-seam wiring
   (`shellResolver`, `gatedAllowShell`, `gatedDenyNetwork`) are deleted. Tool
@@ -5882,7 +5882,7 @@
 ### Fixed
 
 - **The symbol WRITE tools, `file_outline`, `workspace_symbols` and `call_hierarchy` now
-  degrade to tree-sitter when the language server is merely SLOW.** PLAN-390
+  degrade to tree-sitter when the language server is merely SLOW.** The earlier change
   fixed this shape in `read_symbol` only; its independent review found the same defect, in
   both halves, across the tools deliberately deferred from that card. `insert_before_symbol`,
   `insert_after_symbol`, `replace_symbol_body` and `move_symbol` each shadowed `ctx` with
@@ -5925,7 +5925,7 @@
   `LSP unavailable`, which after this change would mislabel a healthy-but-slow server and
   argue an agent into abandoning semantic tools for the session. `file_outline` is
   deliberately unchanged: it labels the answer `source=topology` and makes no claim about
-  why, so it has no wording to correct. As with PLAN-390, a workspace with
+  why, so it has no wording to correct. As with the earlier change, a workspace with
   `[topology] enabled = false` has no fallback to catch a slow server and now sees the
   timeout sooner.
 - **`run_task` accepts a target again when the stored command is a shipped default with
@@ -6062,7 +6062,7 @@
   re-pin — *before* it resolved the caller's identity, so the one call a multiplexed
   subagent actually makes first (`{workspace, session_id}`: identity and workspace
   together) ran unattributed at the exact moment the daemon decided whose pin to move.
-  PLAN-286's per-agent shards were in place but unreachable on that path: `repinShard`
+  Per-agent shards were in place but unreachable on that path: `repinShard`
   needs a logical-agent identity on the request ctx, a multiplexing client cannot supply
   one (Claude Code's per-call `_meta` carries a tool-use id and a progress token, nothing
   agent-scoped), and the attach-time `session_id` was recorded a few statements too late
@@ -6171,7 +6171,7 @@
   (`stats.DefaultSemanticBaselineMultiplier`, default 3×), and a minimum-sample floor on
   BOTH sides of that ratio (`stats.MinSemanticToolCalls`/`MinSemanticBaselineCalls`,
   default 10) so a handful of calls can never flag on its own; and **net economics per
-  client, trended daily** — two of PLAN-367's three economics lines (estimated read
+  client, trended daily** — two of the three economics lines (estimated read
   savings netted to the current savings-model version only, and the guard-refusal
   count), deliberately NOT three: the profile tool-schema surcharge is a live
   per-connection figure `plumb stats` itself already declines to show for the same
@@ -6191,11 +6191,11 @@
   snapshot/unverified/not analysed). `plumb-diagnose` spells out what each of those
   four labels actually means, sourced from `post_write_diag.go`'s own doc comments, and notes
   that `transaction_apply` (not just `edit_file`/`write_file`) takes both `await_diagnostics`
-  and `fail_on_new_errors` (PLAN-362 PR 2). `plumb-minimal-change` now names `minimal_diff_review`
+  and `fail_on_new_errors`. `plumb-minimal-change` now names `minimal_diff_review`
   explicitly and states its single-use-abstraction finding's Low-confidence cap (intra-file call
-  graph; `internal/minchange/abstraction_checks.go`) — PLAN-372, which would raise that cap, has
+  graph; `internal/minchange/abstraction_checks.go`) — the work that would raise that cap has
   not landed, so the "confirm with `find_references`" caveat stays. No mechanism changes
-  (PLAN-365 owns `plumb skills sync`); a version-stamped manifest update happens automatically on
+ ; a version-stamped manifest update happens automatically on
   the next sync, keyed off each file's content hash.
 - **`run_task` no longer has a closed slot vocabulary — a project can name its
   own.** The five slots (`build`/`lint`/`test`/`e2e`/`verify`) are Go's verbs, and
@@ -6347,7 +6347,7 @@
   since the instructions field now states that doctrine in full for every Claude Code
   connection before session_start ever runs; the edit-lane harness-error warning
   (`nativeEditLaneWarning`) stays, since the instructions field deliberately does not quote
-  Claude Code's own harness error strings (same reasoning PLAN-364 PR 2 applied to Codex/
+  Claude Code's own harness error strings (same reasoning applied to Codex/
   Gemini's bodies) and remains the only place an agent that has already hit one finds the
   recognition text (`TestSessionStart_EditLaneWarning_ClaudeCode`).
   **Review round 1 fixes.** `internal/tools/guidance_alignment_test.go` originally built its
@@ -6355,8 +6355,8 @@
   bullet lived in a branch the test never rendered — restoring the removed sentence still passed
   both tests. Fixed to wire a real `topology.Store` (mirroring
   `TestSessionStart_EditLaneWarning_ClaudeCode`'s topology-on case), proven red-then-green.
-  Also, the pre-PLAN-366 `DefaultInstructions` carried a "`.plumb/` marker missing -> ask the
-  user to run `plumb init`" recovery line that PLAN-366's swap to
+  Also, the earlier `DefaultInstructions` carried a "`.plumb/` marker missing -> ask the
+  user to run `plumb init`" recovery line that the swap to
   `clienttemplates.DefaultTemplate` dropped, leaving it nowhere agent-facing for an
   unrecognised/unmeasured client; restored as one lean-safe line in `DefaultTemplate` itself
   (`TestInstructions_DefaultCarriesPlumbInitRecovery`).
@@ -6387,7 +6387,7 @@
   allowlist drift and stays silent when it already matches the lean set) —
   fixing the gap where such a client was told "full" with no mention that its
   own config might filter that down. `SupportsMCPInstructions` is declared data
-  only in this PR: it is the seam PLAN-364/PLAN-366's per-client instructions
+  only in this PR: it is the seam the per-client instructions
   template will read, not something wired into the `initialize` response's
   content here.
 
@@ -6524,8 +6524,8 @@
   New `internal/tools/fail_on_new_errors.go` + `transaction_diag.go`; guarded by
   `TestFailOnNewErrors_*` and `TestTransactionApplyAwait_*`, which assert the
   BYTES on disk, not just the message.
-- **`await_diagnostics` now returns a STRUCTURED delta, not just prose
-  (PLAN-362 PR 2).** Every `await_diagnostics` (and therefore every
+- **`await_diagnostics` now returns a STRUCTURED delta, not just prose.**
+  Every `await_diagnostics` (and therefore every
   `fail_on_new_errors`) response appends one fixed-prefix line —
   `diagnostics delta: {"fresh":…,"scopes":{…},"new_errors":[…],"resolved":[…],"pre_existing":N}`
   — so an agent can branch on the answer without parsing English. It is computed
@@ -6538,7 +6538,7 @@
   that is non-exhaustive in pull mode. The default write path (no
   `await_diagnostics`) is byte-for-byte unchanged.
 - **Post-write freshness is now derived from what actually happened, not from
-  what was asked (PLAN-362 PR 2, PR 1 review follow-ups).** A failed
+  what was asked.** A failed
   `didChangeWatchedFiles` means the server does not know the file changed, so
   anything it publishes during the wait describes the PREVIOUS content: that
   failure is now threaded into the freshness verdict instead of only being
@@ -6629,7 +6629,7 @@
   (`pinnedHiddenUnderLean`). `TestStrictReadRoundTrip` (`cmd/smoke`,
   integration) exercises the same contract end to end over the wire,
   parameterized per read-recording tool: read, then edit under strict mode.
-  Reverting PLAN-357's registration wiring locally sends both
+  Reverting the registration wiring locally sends both
   `TestToolWiringParity` and `TestStrictReadRoundTrip` red immediately.
 
 - **`read_multiple_files`' per-file header dedups its one true shared fact —
@@ -6657,7 +6657,7 @@
   response bigger for zero offsetting saving. Re-measured with
   `scripts/measure-use-cases.py` (scenario 8, same 3-file sample as
   `docs/use-cases.md`): batching overhead is now **76 bytes** (down from 109
-  before this PR, 691 before PLAN-13's separator fix) —
+  before this PR, 691 before the separator fix) —
   `read_multiple_files` (2,545 B, 1.31×) vs three separate `read_file` calls
   (2,469 B, 1.27×), both against the native-with-gutters baseline.
   `docs/use-cases.md` Scenario 8 republished with the real numbers. Guarded by
@@ -6721,7 +6721,7 @@
   is the exact, measured wire figure — the primary number; `Tokens` is a
   clearly-labelled ESTIMATE on top of it. The chars/token ratio is the
   measured cl100k figure on a real 59-tool payload (106,401 chars / 23,276
-  tokens = 4.57), not PLAN-323's original 3.7 assumption, which overstated
+  tokens = 4.57), not the original 3.7 assumption, which overstated
   the surcharge by ~24% (review round 1). Reported as a rate, never
   multiplied into a fake aggregate.
   **(3) A real guard-refusals count** (`stats.DB.PreventedIncidents`): the
@@ -6753,7 +6753,7 @@
   sitting outside all three rather than silently unassigned (review round 1).
   README's own lede was left untouched — it already led with reliability/
   write-safety, coordination, and semantic intelligence ahead of a demoted
-  "context efficiency" pillar (a prior positioning pass), so PLAN-367 only
+  "context efficiency" pillar (a prior positioning pass), so this only
   fixed its one stale `docs/use-cases.md` Scenario cross-reference.
   **(6) Corrections:** `docs/token-efficiency.md`'s `session_start` row
   corrected from a stale "~1-2 KB" to the measured reality (full ~7.5 KB
@@ -6772,7 +6772,7 @@
   `PinnedTools` doc comment): it stays out of both `LeanTools` and
   `PinnedTools`. It is a real turns win but a measured byte loss (76 B over
   three individual `read_file` calls — `docs/use-cases.md` Scenario 10, after
-  PLAN-357's re-measurement); the standing rule is not to pin a tool while its
+  the re-measurement); the standing rule is not to pin a tool while its
   published number is a loss.
   **Wording sign-off pending** on the public-facing docs and site copy — see
   the PR description.
@@ -12433,7 +12433,7 @@
   credentials and client configs. The release and nightly workflow pins exact
   clients, covers Linux and macOS, and repeats each matrix three times. Passing
   this full-profile scenario deliberately does not change
-  `ReliableDeferredToolDiscovery`: PLAN-270 still requires proof that a real
+  `ReliableDeferredToolDiscovery`: that still requires proof that a real
   client can invoke a tool Plumb itself omitted from a lean `tools/list`.
 
 ### Changed

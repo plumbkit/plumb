@@ -10,7 +10,7 @@ on:
   # main-breaking regression in the asserted paths could sit undetected until
   # the next PR that happens to touch a filtered path. That is exactly how the
   # unattached-serve wave left TestRawMCPDeterministicScenario red on main for
-  # a day, found only by an unrelated PR (PLAN-424, PRs #434/#435).
+  # a day, found only by an unrelated PR (PRs #434/#435).
   push:
     branches: [main]
   pull_request:

@@ -4,7 +4,7 @@
 # Rosetta 2).
 #
 # Why: release binaries are CGO_ENABLED=0, while `make verify` on a Mac builds
-# with cgo, so it never runs the watcher users actually get. PLAN-488: in
+# with cgo, so it never runs the watcher users actually get. In
 # CGO_ENABLED=0 builds the old watcher backend (kqueue) opened every file in the
 # workspace, .plumb's SQLite databases included, and dropped their fcntl locks
 # whenever a watcher stopped. These tests hold a real lock and probe it from a

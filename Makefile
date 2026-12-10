@@ -110,7 +110,7 @@ test: $(TESTCACHE)
 # while being exactly the build that ships: .goreleaser.yml sets CGO_ENABLED=0.
 #
 # That blind spot is not hypothetical. It hid a blocking defect in
-# home_linux_pure.go — PLAN-527's account lookup read only /etc/passwd and would
+# home_linux_pure.go — the account lookup read only /etc/passwd and would
 # have refused every NSS account, so no LDAP/SSSD/AD host could start a daemon,
 # shipped on merge. The gate that would have caught it is the gate that compiles
 # the file, which is why this target is a build before it is a test.
