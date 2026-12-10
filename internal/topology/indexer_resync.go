@@ -171,9 +171,9 @@ func (idx *Indexer) processResyncChanged(ctx context.Context) (bool, error) {
 	}
 	changed = changed || pruned
 	// A full resync builds a large transient working set (file reads, parse
-	// trees, node/edge slices). Release the pooled parse arena to the GC, then
-	// hand the freed pages back to the OS so RSS and HeapSys settle to steady
-	// state instead of lingering at the walk's peak.
+	// trees, node/edge slices). Collect it and hand the freed pages back to the
+	// OS so RSS and HeapSys settle to steady state instead of lingering at the
+	// walk's peak.
 	idx.reclaimFn()
 	return changed, nil
 }

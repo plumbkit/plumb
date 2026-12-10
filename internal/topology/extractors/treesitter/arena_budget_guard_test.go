@@ -23,86 +23,103 @@ func largeMarkdown(targetKB int) []byte {
 	return []byte(b.String())
 }
 
-// parseMarkdownRuntime parses src under the given GOT_PARSE_MEMORY_BUDGET_MB and
-// returns gotreesitter's own accounting for that parse.
+// parseMarkdownBudget parses src under the given GOT_PARSE_MEMORY_BUDGET_MB and
+// returns the tree. The caller releases it.
 //
-// The library's ParseRuntime is the measurement, deliberately, rather than a
-// runtime.MemStats delta around the call. Both MemoryBudgetBytes and
-// ArenaBytesAllocated are computed by the parser from the parse itself, so they
-// are identical run to run and machine to machine; a HeapInuse delta is a
-// sample of the Go heap at two instants and moves with GC timing, core count
-// and whatever else the process has done. See the note on the test below.
-func parseMarkdownRuntime(t *testing.T, src []byte, budgetMB string) tsg.ParseRuntime {
+// The parse's own accounting is the measurement, deliberately, rather than a
+// runtime.MemStats delta around the call. MemoryBudgetBytes and the stop reason
+// are computed by the parser, so they are identical run to run and machine to
+// machine; a HeapInuse delta is a sample of the Go heap at two instants and moves
+// with GC timing, core count and whatever else the process has done.
+// gotreesitter 1.0 reads the variable at each parse, so no cache needs resetting.
+func parseMarkdownBudget(t *testing.T, src []byte, budgetMB string) *tsg.Tree {
 	t.Helper()
 	t.Setenv("GOT_PARSE_MEMORY_BUDGET_MB", budgetMB)
-	tsg.ResetParseEnvConfigCacheForTests()
-	t.Cleanup(tsg.ResetParseEnvConfigCacheForTests)
-
 	tree, err := tsg.NewParser(grammars.MarkdownLanguage()).Parse(src)
 	if err != nil || tree == nil {
 		t.Fatalf("parse markdown: tree=%v err=%v", tree, err)
 	}
-	defer tree.Release()
-	return tree.ParseRuntime()
+	t.Cleanup(tree.Release)
+	return tree
 }
 
 // TestParseMemoryBudgetBoundsLargeMarkdown is the regression guard for the daemon
-// memory work: a per-parse memory budget must actually reach the parser and must
-// bound the transient arena of a large GLR-heavy file.
+// memory work: a per-parse memory budget must reach the parser and must stop a
+// large GLR-heavy file at that budget rather than let its arena grow.
 //
-// It asserts two things, both from gotreesitter's own per-parse accounting:
+// It asserts, from gotreesitter's own per-parse accounting:
 //
-//  1. the budget REACHES the parser — MemoryBudgetBytes echoes the env var, so a
-//     release that stops honouring GOT_PARSE_MEMORY_BUDGET_MB fails here;
-//  2. the budget BOUNDS the arena — ArenaBytesAllocated stays within it.
+//  1. the CONTROL: with no budget the document parses to the end, so a stop below
+//     is the budget's doing and the document does need more than the budget;
+//  2. the budget REACHES the parser: MemoryBudgetBytes echoes the variable;
+//  3. the budget BOUNDS the arena: the parse stops with ParseStopMemoryBudget and
+//     its arena sits at the budget, not above it.
 //
 // History, so this is not "simplified" back into a trap. The original guard
-// compared two runtime.MemStats HeapInuse deltas, budgeted versus unbudgeted,
-// and skipped itself unless the unbudgeted parse exceeded an absolute 200 MB.
-// That made it environment-dependent in both directions: it SKIPPED silently on
-// machines where the unbudgeted parse came in under the threshold (which is what
-// it had been doing on CI), and once a library change pushed the unbudgeted
-// figure over the line it FAILED on CI while passing locally, because a HeapInuse
-// delta is not comparable across machines. A guard that is skipped is not a
-// guard, and one that fails only on the runner cannot be diagnosed. Both
-// assertions below are exact and machine-independent; neither can skip.
+// compared two runtime.MemStats HeapInuse deltas and skipped itself below an
+// absolute 200 MB, so it passed by skipping on CI and failed on CI once a
+// library change moved the figure, because a HeapInuse delta is not comparable
+// across machines. The version after it bounded ArenaBytesAllocated by the
+// budget, which stopped proving anything with gotreesitter 1.0: a parse that
+// runs to the end reports 368 there whatever it used, so a bound on it passes
+// with the budget ignored. A parse STOPPED by the budget reports the arena it
+// had when it stopped, which is what the bound below reads.
 func TestParseMemoryBudgetBoundsLargeMarkdown(t *testing.T) {
-	const budgetMB = 128
+	const budgetMB = 4
 	src := largeMarkdown(300)
 
-	rt := parseMarkdownRuntime(t, src, "128")
+	control := parseMarkdownBudget(t, src, "0")
+	if control.ParseStoppedEarly() {
+		t.Fatalf("with no budget the %d KB control stopped (%s); the document must parse to the end for the stop below to mean anything",
+			len(src)/1024, control.ParseStopReason())
+	}
 
-	t.Logf("large markdown (%d KB): MemoryBudgetBytes=%d (%d MiB), ArenaBytesAllocated=%d (%d MiB), stop=%q",
+	tree := parseMarkdownBudget(t, src, "4")
+	rt := tree.ParseRuntime()
+	t.Logf("large markdown (%d KB): MemoryBudgetBytes=%d (%d MiB), ArenaBytesAllocated=%d (%d MiB), stop=%q source=%q",
 		len(src)/1024, rt.MemoryBudgetBytes, rt.MemoryBudgetBytes/mib,
-		rt.ArenaBytesAllocated, rt.ArenaBytesAllocated/mib, rt.MemoryBudgetStopSource)
+		rt.ArenaBytesAllocated, rt.ArenaBytesAllocated/mib, tree.ParseStopReason(), rt.MemoryBudgetStopSource)
 
 	if want := int64(budgetMB) * mib; rt.MemoryBudgetBytes != want {
 		t.Fatalf("GOT_PARSE_MEMORY_BUDGET_MB not applied: MemoryBudgetBytes=%d, want %d — "+
 			"the per-parse budget did not reach the parser, so nothing bounds the daemon's transient arena",
 			rt.MemoryBudgetBytes, want)
 	}
-
-	// Guard the accounting itself: a release that stopped populating this field
-	// would otherwise satisfy the bound below by reporting zero.
-	if rt.ArenaBytesAllocated <= 0 {
-		t.Fatalf("ArenaBytesAllocated=%d — the parse reported no arena accounting, so the bound below proves nothing",
-			rt.ArenaBytesAllocated)
+	if tree.ParseStopReason() != tsg.ParseStopMemoryBudget {
+		t.Fatalf("a %d MiB budget did not stop the parse: stop reason %q, want %q",
+			budgetMB, tree.ParseStopReason(), tsg.ParseStopMemoryBudget)
 	}
-
-	if rt.ArenaBytesAllocated > rt.MemoryBudgetBytes {
-		t.Fatalf("budget did not bound the parse: arena=%d bytes (%d MiB) exceeds budget=%d bytes (%d MiB)",
+	if rt.ArenaBytesAllocated <= 0 || rt.ArenaBytesAllocated > rt.MemoryBudgetBytes {
+		t.Fatalf("budget did not bound the parse: arena=%d bytes (%d MiB), budget=%d bytes (%d MiB)",
 			rt.ArenaBytesAllocated, rt.ArenaBytesAllocated/mib, rt.MemoryBudgetBytes, rt.MemoryBudgetBytes/mib)
+	}
+}
+
+// TestParseMemoryBudgetLetsALargeDocumentComplete pins the other side of the
+// budget: plumb's default (128 MiB) must not cut a Markdown file that is within
+// the per-grammar size cap. The same parse stops at 16 MiB and completes at
+// 32 MiB, so the default has a wide margin and a library change that made the
+// grammar several times hungrier would show up here before it silently emptied
+// large documents from the index.
+func TestParseMemoryBudgetLetsALargeDocumentComplete(t *testing.T) {
+	src := largeMarkdown(250)
+	tree := parseMarkdownBudget(t, src, "128")
+	if tree.ParseStoppedEarly() {
+		t.Fatalf("a %d KB Markdown file stopped under the default 128 MiB budget (%s)", len(src)/1024, tree.ParseStopReason())
+	}
+	if tree.RootNode().HasError() {
+		t.Fatalf("a %d KB Markdown file parsed with errors under the default budget", len(src)/1024)
 	}
 }
 
 // TestParseMemoryBudgetTracksTheConfiguredValue pins the wiring itself: a
 // DIFFERENT budget must produce a different MemoryBudgetBytes. Without this, the
-// assertion above could be satisfied by a parser that hardcoded 128 MiB and
+// assertion above could be satisfied by a parser that hardcoded one budget and
 // ignored the environment entirely.
 func TestParseMemoryBudgetTracksTheConfiguredValue(t *testing.T) {
 	src := largeMarkdown(50)
 	for _, mb := range []int64{16, 64} {
-		rt := parseMarkdownRuntime(t, src, itoa(mb))
+		rt := parseMarkdownBudget(t, src, itoa(mb)).ParseRuntime()
 		if want := mb * mib; rt.MemoryBudgetBytes != want {
 			t.Errorf("GOT_PARSE_MEMORY_BUDGET_MB=%d: MemoryBudgetBytes=%d, want %d", mb, rt.MemoryBudgetBytes, want)
 		}

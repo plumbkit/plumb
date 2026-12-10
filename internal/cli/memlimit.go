@@ -32,9 +32,9 @@ const defaultDaemonMemLimit int64 = 1 << 30 // 1 GiB
 const defaultParseMemoryBudgetMB = "128"
 
 // applyParseMemoryBudget sets a default per-parse memory budget for the bundled
-// tree-sitter engine unless the operator already configured one. It must run
-// before the first parse: gotreesitter memoises the env value with a sync.Once,
-// so a later change would not take effect.
+// tree-sitter engine unless the operator already configured one. gotreesitter
+// reads the variable at each parse; a value set in the environment is a fixed
+// budget, where an unset one lets the budget grow with the size of the source.
 func applyParseMemoryBudget() {
 	const envKey = "GOT_PARSE_MEMORY_BUDGET_MB"
 	if _, ok := os.LookupEnv(envKey); ok {

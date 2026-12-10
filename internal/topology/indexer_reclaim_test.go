@@ -13,14 +13,14 @@ import (
 )
 
 // TestIndexer_IdleReclaim_TrickleDrainsArenaPool is the regression guard for the
-// daemon memory-retention bug: gotreesitter's parse-arena pool is a package-global
-// strong-reference free-list, so a parsed file's high-water-mark arena stays
-// resident until the pool is explicitly drained. The only steady-state drain used
-// to be the per-cycle burst gate (shouldReclaimAfterBurst, >= 64 files in one
-// cycle); a realistic workload of single-file edits never tripped it, and with a
-// live file watcher the periodic resync is suppressed, so ~150 MB of pooled arenas
-// sat resident on an otherwise idle daemon. The idle-reclaim timer must drain the
-// pool once the queue goes quiet, even for a trickle that never bursts.
+// daemon memory-retention bug: a parsed file's memory stayed resident on an
+// otherwise idle daemon until something returned it to the OS. The only
+// steady-state reclaim used to be the per-cycle burst gate
+// (shouldReclaimAfterBurst, >= 64 files in one cycle); a realistic workload of
+// single-file edits never tripped it, and with a live file watcher the periodic
+// resync is suppressed, so about 150 MB of parse memory sat resident. The
+// idle-reclaim timer must call reclaimFn once the queue goes quiet, even for a
+// trickle that never bursts.
 func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	dir := t.TempDir()
 	db, err := openDB(filepath.Join(dir, ".plumb", "topology.db"))
