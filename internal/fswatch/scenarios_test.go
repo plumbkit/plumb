@@ -405,8 +405,16 @@ func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	skipOnWindows(t, "hard links and mode bits behave differently on Windows")
 	root := t.TempDir()
 	orig := filepath.Join(root, "orig.go")
-	if err := os.WriteFile(orig, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
+	// The chmod goes to a file the link leaves alone. Linking changes orig's
+	// inode metadata (its link count), which FSEvents reports as the same kind of
+	// change as a chmod: a chmod of orig right after could be folded into that
+	// event, already counted, and never reported on its own (seen on a loaded
+	// macOS runner and reproduced under load, PLAN-617).
+	mode := filepath.Join(root, "mode.go")
+	for _, p := range []string{orig, mode} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c := startWatcher(t, root, Options{Cooldown: 30 * time.Millisecond})
 	hard := filepath.Join(root, "hard.go")
@@ -416,11 +424,11 @@ func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	if !waitFor(func() bool { return c.count(hard, 0) > 0 }, 15*time.Second) {
 		t.Errorf("a hard link was not reported; got %v", c.snapshot())
 	}
-	before := c.count(orig, 0)
-	if err := os.Chmod(orig, 0o600); err != nil {
+	before := c.count(mode, 0)
+	if err := os.Chmod(mode, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !waitFor(func() bool { return c.count(orig, 0) > before }, 15*time.Second) {
+	if !waitFor(func() bool { return c.count(mode, 0) > before }, 15*time.Second) {
 		t.Errorf("a permission change was not reported; got %v", c.snapshot())
 	}
 }
