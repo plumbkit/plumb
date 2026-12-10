@@ -401,15 +401,18 @@ func TestWatcher_TreeRemoved(t *testing.T) {
 	}
 }
 
+// TestWatcher_HardLinkAndChmod: a new hard link is reported, and so is a
+// permission change. The two halves touch different files and are independent.
 func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	skipOnWindows(t, "hard links and mode bits behave differently on Windows")
 	root := t.TempDir()
 	orig := filepath.Join(root, "orig.go")
-	// The chmod goes to a file the link leaves alone. Linking changes orig's
-	// inode metadata (its link count), which FSEvents reports as the same kind of
-	// change as a chmod: a chmod of orig right after could be folded into that
-	// event, already counted, and never reported on its own (seen on a loaded
-	// macOS runner and reproduced under load, PLAN-617).
+	// The chmod goes to a file the link leaves alone. A chmod of orig right
+	// after the link was sometimes never reported: once on a loaded macOS
+	// runner, and once in 300 runs under CPU load (PLAN-617). The suspected
+	// cause is FSEvents folding it into the link's change to orig, which the
+	// backend maps to the same Chmod op. A raw-stream probe did not confirm it,
+	// so the test avoids the question rather than relying on the explanation.
 	mode := filepath.Join(root, "mode.go")
 	for _, p := range []string{orig, mode} {
 		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
