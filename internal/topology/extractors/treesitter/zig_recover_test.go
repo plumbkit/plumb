@@ -96,6 +96,15 @@ func TestZig_RecoversDeclarationsAfterASyntaxError(t *testing.T) {
 		t.Fatalf("fixture no longer reads as loose tokens under an ERROR (%v): find a new one", shape)
 	}
 	nodes, edges := zigExtractSrc(t, zigFlatErrorSrc)
+	seen := map[string]int{}
+	for _, n := range nodes {
+		seen[string(n.Kind)+"|"+n.Name]++
+	}
+	for k, c := range seen {
+		if c != 1 {
+			t.Errorf("%s recorded %d times", k, c)
+		}
+	}
 	for _, want := range []struct {
 		kind topology.NodeKind
 		name string
@@ -219,6 +228,25 @@ pub const after: Config = .{
 	for _, n := range nodes {
 		if n.Name == "local" || n.Name == "scratch" {
 			t.Errorf("a local was recovered as %s %s", n.Kind, n.Name)
+		}
+	}
+}
+
+// An @import among the loose tokens is an import, as in the typed walk, and
+// not a constant named after the binding.
+func TestZig_RecoversAnImportAfterASyntaxError(t *testing.T) {
+	src := zigFlatErrorSrc + "\npub const util = @import(\"util.zig\");\n"
+	if shape := zigTreeShape(t, src); !shape["assignment_expression"] || !shape["pub"] {
+		t.Fatalf("fixture no longer reads as loose tokens under an ERROR (%v): find a new one", shape)
+	}
+	nodes, _ := zigExtractSrc(t, src)
+	imp := zigNode(t, nodes, topology.KindImport, "util.zig")
+	if got := src[imp.StartByte:imp.EndByte]; got != "pub const util = @import(\"util.zig\");" {
+		t.Errorf("import span %q", got)
+	}
+	for _, n := range nodes {
+		if n.Name == "util" {
+			t.Errorf("the import is also recorded as %s util", n.Kind)
 		}
 	}
 }
