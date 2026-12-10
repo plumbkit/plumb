@@ -25,7 +25,7 @@
 
   <!-- launch claim -->
   <text x="100" y="468" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#ece8dc">One workspace. Every agent.</text>
-  <text x="100" y="522" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#e08a55">Zero collisions.</text>
+  <text x="100" y="522" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#e08a55">No silent overwrites.</text>
 
   <!-- footer strip · mono -->
   <text x="100" y="570" font-family="JetBrains Mono, ui-monospace, monospace" font-size="18" fill="#aaa595">real language servers · concurrency-safe edits · open source, MIT</text>
