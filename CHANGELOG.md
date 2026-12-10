@@ -250,9 +250,9 @@
   now parses through the C-faithful port. A file without an error yields the
   same symbols as on 0.59.0 (75,791 over 1,768 files in 24 languages, apart from
   the Objective-C change below), and a file with one syntax error recovers as
-  before in Python (98.2% of 292
-  standard-library files' symbols with three stray `(` lines each, 91.7% over 60
-  files broken half-way) and Kotlin (83.5% over 118 files; 0.57.0: 60.0%). The
+  before in Python (98.2% of 292 standard-library files' symbols with three
+  stray `(` lines each, 91.7% over 60 files broken half-way) and Kotlin (83.5%
+  over 118 files; 0.57.0: 60.0%). The
   arena calls plumb used (`DrainArenaPools`, the arena profile) are gone: freed
   parse pages go back to a pool upstream trims itself (128 MiB at most, a page
   dropped after 30 s idle), so the idle reclaim now only returns the pages the

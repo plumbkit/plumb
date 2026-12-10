@@ -47,11 +47,11 @@ func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	select {
 	case <-reclaims:
 	case <-time.After(5 * time.Second):
-		t.Fatal("startup resync did not reclaim the arena pool")
+		t.Fatal("startup resync did not reclaim parse memory")
 	}
 
 	// A single-file edit is a trickle: it never trips the per-cycle burst gate,
-	// so before this fix the pooled arenas would sit resident indefinitely.
+	// so before this fix the parse memory would sit resident indefinitely.
 	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte("package p\n\nfunc B() {}\n"), 0o644); err != nil {
 		t.Fatalf("write b.go: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	case <-reclaims:
 		// Success: the trickle's idle window fired a reclaim.
 	case <-time.After(5 * time.Second):
-		t.Fatal("idle-reclaim did not drain the arena pool after a single-file edit")
+		t.Fatal("idle-reclaim did not reclaim parse memory after a single-file edit")
 	}
 }
 
@@ -93,7 +93,7 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 	select {
 	case <-reclaims:
 	case <-time.After(5 * time.Second):
-		t.Fatal("startup resync did not reclaim the arena pool")
+		t.Fatal("startup resync did not reclaim parse memory")
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte("package p\n\nfunc B() {}\n"), 0o644); err != nil {
@@ -103,7 +103,7 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 
 	select {
 	case <-reclaims:
-		t.Fatal("idle-reclaim fired with idleReclaim=0: a trickle must not drain the pool when disabled")
+		t.Fatal("idle-reclaim fired with idleReclaim=0: a trickle must not reclaim when disabled")
 	case <-time.After(250 * time.Millisecond):
 		// Success: no reclaim while disabled.
 	}
@@ -111,8 +111,8 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 
 // TestRunQueueCycle_ReclaimedReturn locks the bool contract that drives the
 // idle-drain cancellation in backgroundWorker: runQueueCycle reports true only
-// when it actually reclaimed the arena pool — a burst, or a *successful* resync
-// (both drain) — and false otherwise. The failed-resync case is the key one: a
+// when it actually reclaimed parse memory — a burst, or a *successful* resync
+// (both reclaim) — and false otherwise. The failed-resync case is the key one: a
 // resync that errors at the walk/prune step never reached processResync's final
 // drain, so it must NOT credit a reclaim, or the worker would cancel the
 // idle-reclaim backstop without anything having been freed.
