@@ -347,7 +347,7 @@ func formatDiagnosticsWithTimes(byURI map[string][]protocol.Diagnostic, times ma
 		total += len(byURI[uri])
 	}
 	if total == 0 {
-		return "No issues found — all tracked files are clean."
+		return cleanVerdict(uris)
 	}
 
 	// Identify files with errors whose mtime is newer than the diagnostic timestamp.
@@ -409,7 +409,7 @@ func formatDiagnostics(byURI map[string][]protocol.Diagnostic) string {
 	}
 
 	if total == 0 {
-		return "No issues found — all tracked files are clean."
+		return cleanVerdict(uris)
 	}
 
 	fmt.Fprintf(&sb, "%d issue(s) across %d file(s)\n", total, len(byURI))

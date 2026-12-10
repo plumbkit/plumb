@@ -136,6 +136,46 @@ func containsLang(ls []Language, name string) bool {
 	return false
 }
 
+// HasChecker is true exactly where a language names an adapter, and false for a
+// recognised language without one and for a type the registry does not know.
+func TestHasChecker(t *testing.T) {
+	cases := map[string]bool{
+		"main.go":         true,
+		"app.py":          true,
+		"index.ts":        true,
+		"Component.tsx":   true,
+		"site/index.html": true,
+		"lib/core.rs":     true,
+		"src/App.svelte":  false, // recognised, uncovered, no adapter
+		"App.vue":         false,
+		"README.md":       false, // recognised and indexed, but no adapter
+		"package.json":    false,
+		"scripts/run.sh":  false,
+		"go.mod":          false, // not a registered language: no claim either way
+		"logo.png":        false,
+	}
+	for path, want := range cases {
+		if got := HasChecker(path); got != want {
+			t.Errorf("HasChecker(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// The helper must agree with the registry it reads: for every language, a file
+// with one of its extensions has a checker exactly when it names an adapter.
+func TestHasChecker_AgreesWithTheRegistry(t *testing.T) {
+	for _, l := range All() {
+		for _, e := range l.Extensions {
+			if !strings.HasPrefix(e, ".") {
+				continue
+			}
+			if got, want := HasChecker("file"+e), l.LSPAdapter != ""; got != want {
+				t.Errorf("%s (%s): HasChecker = %v, adapter %q", l.Name, e, got, l.LSPAdapter)
+			}
+		}
+	}
+}
+
 // TestRegistryConsistency guards the registry invariants: non-empty names and
 // dot-prefixed, unambiguously-owned extensions.
 func TestRegistryConsistency(t *testing.T) {

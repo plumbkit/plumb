@@ -683,6 +683,25 @@
   results under `internal/lsp/protocol/testdata/initialize`, and
   `TestRoutingProxy_CapabilitiesForFollowsTheFilesServer`.
 
+- **`diagnostics` no longer says "all tracked files are clean" about files
+  nothing checks, and `file_outline` no longer says `source=lsp` for an outline
+  nothing produced.** A language with no language server or checker reports
+  nothing because nothing looked, which read exactly like a clean file. When any
+  tracked file is of such a language (svelte, vue, markdown, json, yaml, shell
+  and the other registered languages with no adapter), a clean verdict now
+  names what was and was not checked, for example `No issues found — clean (Go);
+  not checked: svelte (2 files), because plumb has no language server or checker
+  for that language.`; when nothing tracked is checked it says `No verdict`
+  instead of `No issues found`. A tracked set whose files all have a checker
+  keeps the text it always had, and a file type plumb does not recognise at all
+  (`go.mod`) counts toward neither side, so an ordinary Go workspace is
+  unchanged. `file_outline` on a svelte or vue file used to head an empty outline
+  `source=lsp` while the note beneath it said plumb has no extractor for the
+  language; the header now says `source=none` there, and keeps `source=lsp`
+  whenever a server did return symbols. No tool description or schema changed.
+  Guarded by `TestDiagnostics_CleanVerdict*`, `TestHasChecker*` and
+  `TestFileOutline_UncoveredLanguageNeverSaysSourceLSP`.
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed
