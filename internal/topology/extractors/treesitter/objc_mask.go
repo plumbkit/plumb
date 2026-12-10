@@ -20,10 +20,8 @@ import (
 // shape); any other line ends it unmasked.
 //
 // Recovery is not monotone, so Extract parses both ways when the mask changed
-// anything and keeps the walk with more symbols: over 1,400 Apple headers the
-// mask alone recovered many files but cost a few, and taking the better of
-// the two cost none. Only files the mask touched pay for
-// the second parse.
+// anything and merges the two walks (extractMasked): over 1,400 Apple headers
+// the mask alone recovered many files but cost a few.
 //
 // Masking keeps every offset, line and column, so the nodes still point into
 // the real file; only the macro names themselves, which are not symbols, go.
@@ -147,42 +145,13 @@ func isCommentLine(t []byte) bool {
 	return bytes.HasPrefix(t, []byte("//")) || bytes.HasPrefix(t, []byte("/*")) || t[0] == '*'
 }
 
-// plainFoundMore reports whether the plain walk holds more symbols the masked
-// walk lacks than the other way round. A plain symbol named after a masked
-// macro does not count: that is the macro misread as a declaration, the very
-// thing the mask removes. Nor does any plain-only variable with a macro's name
-// (ALL_CAPS_WITH_UNDERSCORE), wherever it sits: typically a line the mask
-// kept, such as `API_AVAILABLE(...) NS_SWIFT_SENDABLE` above an interface
-// (review of #781).
-func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool {
-	key := func(n topology.Node) string { return string(n.Kind) + "|" + n.Qualified }
-	inPlain := make(map[string]bool, len(plain))
-	for _, n := range plain {
-		inPlain[key(n)] = true
-	}
-	inMasked := make(map[string]bool, len(masked))
-	for _, n := range masked {
-		inMasked[key(n)] = true
-	}
-	plainOnly, maskedOnly := 0, 0
-	for _, n := range plain {
-		if !inMasked[key(n)] && !macros[n.Name] && !misreadMacro(n) {
-			plainOnly++
-		}
-	}
-	for _, n := range masked {
-		if !inPlain[key(n)] {
-			maskedOnly++
-		}
-	}
-	return plainOnly > maskedOnly
-}
-
-// misreadMacro reports a variable whose name has a macro's shape: upper case,
-// digits and underscores only, with at least one underscore. Such a name is an
-// annotation macro the grammar took for a declarator, not a variable.
+// misreadMacro reports a variable or constant whose name has a macro's shape:
+// upper case, digits and underscores only, with at least one underscore. Such
+// a name is an annotation macro the grammar took for a declarator, not a
+// variable: typically a line the mask kept, such as
+// `API_AVAILABLE(...) NS_SWIFT_SENDABLE` above an interface.
 func misreadMacro(n topology.Node) bool {
-	if n.Kind != topology.KindVariable || n.Name == "" {
+	if n.Kind != topology.KindVariable && n.Kind != topology.KindConstant || n.Name == "" {
 		return false
 	}
 	end, underscore := scanMacroName([]byte(n.Name), 0)

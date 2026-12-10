@@ -245,6 +245,53 @@
 - **Source comments, tests and docs no longer cite private tracker IDs.** Each
   reference now says what the change was, and a test in `internal/arch` keeps
   such IDs out of the repository.
+- **gotreesitter 1.0.0-rc.2 (from 0.59.0), with Objective-C and Zig recovery
+  closed over it.** Upstream removed its legacy parser engine, so every grammar
+  now parses through the C-faithful port. A file without an error yields the
+  same symbols as on 0.59.0 (75,791 over 1,768 files in 24 languages, apart from
+  the Objective-C change below), and a file with one syntax error recovers as
+  before in Python (98.2% of 292 standard-library files' symbols with three
+  stray `(` lines each, 91.7% over 60 files broken half-way) and Kotlin (83.5%
+  over 118 files; 0.57.0: 60.0%). The
+  arena calls plumb used (`DrainArenaPools`, the arena profile) are gone: freed
+  parse pages go back to a pool upstream trims itself (128 MiB at most, a page
+  dropped after 30 s idle), so the idle reclaim now only returns the pages the
+  pool has already dropped to the operating system, and the allocation guards
+  count bytes allocated per parse where they used to read the arena profile. The
+  parse memory budget is read at each parse, and a 300 KB Markdown file needs 16
+  to 32 MiB under it.
+
+  Three recovery gaps are closed on the new parser. In Objective-C a long
+  annotation ending a declaration (`@property … BOOL x
+  API_DEPRECATED_WITH_REPLACEMENT("…", macos(10.15, 13.0), ios(14.0, 16.0))
+  API_UNAVAILABLE(tvos);`) made the grammar name the property after the macro or
+  stop reading the enclosing `@protocol` as one, and that one line cost Metal's
+  `MTLDevice.h` its whole protocol, about 130 symbols. Such trailing annotations
+  are now blanked before the parse (the availability macros the grammar reads
+  cleanly stay). The plain and masked parses of a file are also merged rather
+  than one picked: a plain parse with one stray symbol used to win the pick and
+  drop the masked parse's other interfaces, as in GameKit's
+  `GKTurnBasedMatchmakerViewController.h`. The masked parse is kept whole and
+  the plain parse adds only what the grammar reads reliably and the masked
+  parse lacks: a class, type or import, and a method or property of a class the
+  plain parse holds. A method that lost its class (read as its bare selector), a
+  selector with an annotation macro in it, a macro read as a variable and a
+  member on a line the masked parse already reads are left out, so no
+  declaration is reported twice. Over 1,400 Apple SDK headers 42,435 symbols
+  become 43,554 (0.57.0: 40,089), of which 4 are the same kind, name and line as
+  another (0.59.0: 3; 0.57.0: 12). Most of the gain is the trailing-annotation
+  mask (the merge adds 48 declarations across 22 files): `MTLDevice.h` 136
+  become 242 (0.57.0: 208) and `GKTurnBasedMatchmakerViewController.h` 14 become
+  20 (0.57.0: 19).
+  `CIFilterBuiltins.h` reads as 12 symbols unmasked because of one bare
+  `NS_ASSUME_NONNULL_BEGIN` line, and as 1,070 through the mask (0.57.0: 872).
+  In Zig, after a stray `(` the grammar reads the file-scope `const` and `var`
+  declarations that follow as loose tokens under one ERROR, and the walk lost
+  them; it now recovers those that start in column 0 and end in `;`, with their
+  full span, and a recovered type keeps its `///` doc comment so that
+  `move_symbol` carries it along. Over 685 standard-library files with one stray
+  `(` at each of three places, 92.35% of the symbols were kept before and
+  92.99% are now (0.57.0: 90.65%).
 
 ### Added
 
@@ -307,6 +354,23 @@
   tool call.
 
 ### Fixed
+
+- **A `.h` that declares Objective-C is indexed as Objective-C.** The index
+  chose a file's language from its extension alone, so every `.h` went to the C
+  extractor, which finds no class, protocol or method: it read
+  `@interface Widget : NSObject` and `- (void)spin;` as nothing or as stray
+  functions and variables. A `.h` with a line that starts `@interface`,
+  `@protocol`, `@implementation`, `@class` or `@import` (outside a comment) now
+  goes to the Objective-C extractor and its symbols are filed under language
+  `objc`; a header without one, `.c`, `.hpp` and `.cc` files are unchanged. Over
+  1,400 Apple SDK headers 1,233 are routed, and the index holds 42,065 symbols
+  where it held 13,564, among them 2,406 classes and 12,671 methods (there were
+  none); 136 headers that gave no symbol now give some. The check found 35
+  Objective-C headers among 41,315 from the system, Zig, LLVM, Go modules and
+  Homebrew (all Objective-C or guarded by `__OBJC__`) and no plain C or C++
+  header; reading a file for the check took 20 ms at most. The index version
+  moves to 10, so an existing index rebuilds on first attach to replace the
+  rows it holds for those headers.
 
 - **CI reruns a job that GitHub never gave a runner.** GitHub's hosted macOS
   arm64 pool sometimes leaves a job unpicked until it is cancelled 15-30

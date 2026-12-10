@@ -7,8 +7,6 @@ import (
 	"runtime/debug"
 	"sync"
 	"time"
-
-	tsg "github.com/odvcencio/gotreesitter"
 )
 
 // The indexer is split across files by concern, all in package topology:
@@ -80,14 +78,14 @@ type Indexer struct {
 	// the index next goes idle. Only the background worker goroutine touches it.
 	catchUpQueued bool
 
-	// idleReclaim is the debounce delay before draining the parse-arena pool once
-	// the queue goes quiet. A steady trickle of single-file edits never trips the
-	// per-cycle burst gate (shouldReclaimAfterBurst), so without this the pooled
-	// high-water-mark arenas would sit resident on an otherwise idle daemon. 0
-	// disables idle reclamation.
+	// idleReclaim is the debounce delay before returning freed parse memory to the
+	// OS once the queue goes quiet. A steady trickle of single-file edits never
+	// trips the per-cycle burst gate (shouldReclaimAfterBurst), so without this the
+	// memory of a large parse would stay resident on an otherwise idle daemon
+	// until the next burst or resync. 0 disables idle reclamation.
 	idleReclaim time.Duration
-	// reclaimFn releases pooled parse arenas to the GC and returns freed pages to
-	// the OS. A struct field so tests can observe it; production uses drainArenas.
+	// reclaimFn returns freed memory to the OS. A struct field so tests can
+	// observe it; production uses drainArenas.
 	reclaimFn func()
 
 	// retryBase and retryMax bound the failure-retry backoff: a cycle that ends
@@ -107,7 +105,7 @@ type Indexer struct {
 }
 
 // defaultIdleReclaim is the debounce window after the indexer goes quiet before
-// it drains the pooled parse arenas. Long enough that an active edit loop's
+// it returns freed parse memory to the OS. Long enough that an active edit loop's
 // brief pauses do not each pay a stop-the-world GC, short enough that a daemon
 // left idle settles back to its lean resident set promptly.
 const defaultIdleReclaim = 30 * time.Second
@@ -121,12 +119,14 @@ const (
 	defaultRetryMax  = 30 * time.Minute
 )
 
-// drainArenas releases gotreesitter's pooled parse arenas to the GC and hands the
-// freed pages back to the OS. The arena pools are package-global strong-reference
-// free-lists, so without an explicit drain a single large parse leaves a
-// high-water-mark arena (tens of MB) resident until the process exits.
+// drainArenas collects the garbage a parse leaves and hands the freed pages
+// back to the OS. gotreesitter keeps the pages of a released tree in a pool of
+// its own, holds at most 128 MiB there, drops a page after 30 s idle on its own
+// timer, and has no call that empties it (v0.59's DrainArenaPools no longer
+// reached that pool, which a measured 110 MiB of released trees outlived). So a
+// single large parse does not pin a high-water-mark arena for good, and what
+// this adds is the return of the pages the pool has already dropped.
 func drainArenas() {
-	tsg.DrainArenaPools()
 	debug.FreeOSMemory()
 }
 
@@ -252,9 +252,9 @@ func (idx *Indexer) backgroundWorker() {
 		tickC = ticker.C
 	}
 
-	// Idle-reclaim timer: once the queue goes quiet for idleReclaim, drain the
-	// pooled parse arenas so a steady trickle of single-file edits — which never
-	// trips the per-cycle burst gate — cannot leave high-water-mark arenas
+	// Idle-reclaim timer: once the queue goes quiet for idleReclaim, return freed
+	// parse memory to the OS so a steady trickle of single-file edits — which
+	// never trips the per-cycle burst gate — cannot leave a large parse's memory
 	// resident on an otherwise idle daemon. Created stopped; armed only after a
 	// queue cycle that did not already reclaim.
 	idleTimer := time.NewTimer(time.Hour)
@@ -354,8 +354,8 @@ func nextRetryDelay(prev, base, limit time.Duration) time.Duration {
 // when one was flagged by Enqueue after a queue overflow, so dropped per-file
 // updates cannot leave the index permanently stale. The indexer state is set to
 // error or idle based on the combined outcome. It reports whether it reclaimed
-// the parse-arena pool — true after a large enough burst or a successful resync
-// (both drain the pool) — so the caller can cancel a pending idle drain.
+// parse memory — true after a large enough burst or a successful resync (both
+// call reclaimFn) — so the caller can cancel a pending idle reclaim.
 func (idx *Indexer) runQueueCycle(initial indexOp) bool {
 	ops := idx.drain(initial)
 	idx.setState("running", "")
@@ -414,7 +414,7 @@ func (idx *Indexer) runQueueCycle(initial indexOp) bool {
 		}
 		idx.setState("idle", "")
 	}
-	// A successful resync drained the arena pool as its final step.
+	// A successful resync reclaimed parse memory as its final step.
 	reclaimed := resynced
 	if shouldReclaimAfterBurst(len(ops)) {
 		// A coalesced burst (git checkout, a formatter) left a large transient
@@ -513,11 +513,11 @@ func (idx *Indexer) rebuildDerived(changes indexChanges) error {
 
 // reclaimAfterOps is the burst size at which runQueueCycle reclaims transient
 // parse memory. Below it the cost of a forced GC + FreeOSMemory outweighs the
-// at-most-one pooled arena a small edit leaves behind.
+// small amount of parse memory a few edits leave behind.
 const reclaimAfterOps = 64
 
 // shouldReclaimAfterBurst reports whether a queue cycle processed enough files to
-// warrant draining the parse-arena pool and returning pages to the OS.
+// warrant returning freed parse memory to the OS.
 func shouldReclaimAfterBurst(n int) bool {
 	return n >= reclaimAfterOps
 }

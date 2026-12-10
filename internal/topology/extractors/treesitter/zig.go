@@ -76,6 +76,8 @@ func (w *zigWalk) walk(n *tsg.Node, enclosingType int64, inFunc bool) {
 		w.walkChildren(n, -1, true)
 	case "test_declaration":
 		w.addTest(n)
+	case "ERROR":
+		w.walkError(n, enclosingType, inFunc)
 	default:
 		w.walkChildren(n, enclosingType, inFunc)
 	}
@@ -192,6 +194,13 @@ func zigIsComment(typ string) bool { return typ == "comment" }
 // the no-doc sentinel, and `//! header` above `/// doc` keeps just the `///`.
 func zigDocSpan(decl *tsg.Node, lang *tsg.Language, src []byte) (start, end int) {
 	start, end = docSpanBefore(decl, lang, src, zigIsComment)
+	return trimContainerDoc(src, start, end)
+}
+
+// trimContainerDoc drops the leading `//!` lines of the comment run
+// src[start:end] (see zigDocSpan), and returns the no-doc sentinel when nothing
+// is left.
+func trimContainerDoc(src []byte, start, end int) (int, int) {
 	for start < end && bytes.HasPrefix(bytes.TrimLeft(src[start:end], " \t"), []byte("//!")) {
 		nl := bytes.IndexByte(src[start:end], '\n')
 		if nl < 0 {

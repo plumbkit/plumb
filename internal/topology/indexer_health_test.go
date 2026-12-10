@@ -66,7 +66,7 @@ func TestIndexer_FailedCycleRetriesUntilItRecovers(t *testing.T) {
 	idx := newIndexer(dir, db, []Extractor{&minimalExtractor{}}, 512*1024, 0)
 	idx.retryBase = 20 * time.Millisecond
 	idx.retryMax = 80 * time.Millisecond
-	// A full resync drains the arena pool as its last step, and the per-file
+	// A full resync reclaims parse memory as its last step, and the per-file
 	// half of each retry succeeds under this fault, so reclaims count retries.
 	var resyncs atomic.Int64
 	idx.reclaimFn = func() { resyncs.Add(1) }

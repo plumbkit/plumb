@@ -26,8 +26,9 @@ func NewObjC() *ObjCExtractor {
 
 func (e *ObjCExtractor) Language() string { return "objc" }
 
-// Extensions covers implementation files only: a `.h` is claimed by the C extractor,
-// since both languages use it and nothing inside says which.
+// Extensions covers implementation files only: a `.h` is claimed by the C extractor
+// by its path, since both languages use it. The indexer hands the Objective-C
+// extractor a `.h` whose content declares Objective-C (topology.refineExtractor).
 func (e *ObjCExtractor) Extensions() []string { return []string{".m", ".mm"} }
 
 // Extract returns Objective-C's declarations: `@interface`, `@implementation` and
@@ -41,19 +42,7 @@ func (e *ObjCExtractor) Extensions() []string { return []string{".m", ".mm"} }
 // (never descending into a method body suppresses them), block literals bound to a
 // local, `@required`/`@optional` (markers, not symbols).
 func (e *ObjCExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
-	masked := maskBareMacroLines(src)
-	if len(src) == 0 || &masked[0] == &src[0] {
-		return e.extract(ctx, relPath, src)
-	}
-	// Recovery is not monotone (see maskBareMacroLines): both are walked and
-	// the masked walk is kept unless the plain one found more that it lacks
-	// (plainFoundMore).
-	nodes, edges, err := e.extract(ctx, relPath, masked)
-	plainNodes, plainEdges, plainErr := e.extract(ctx, relPath, src)
-	if err != nil || plainErr == nil && plainFoundMore(plainNodes, nodes, maskedWords(src, masked)) {
-		return plainNodes, plainEdges, plainErr
-	}
-	return nodes, edges, nil
+	return e.extractMasked(ctx, relPath, src)
 }
 
 // extract is one parse and walk of src.

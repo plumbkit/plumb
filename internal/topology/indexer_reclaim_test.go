@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,14 +14,14 @@ import (
 )
 
 // TestIndexer_IdleReclaim_TrickleDrainsArenaPool is the regression guard for the
-// daemon memory-retention bug: gotreesitter's parse-arena pool is a package-global
-// strong-reference free-list, so a parsed file's high-water-mark arena stays
-// resident until the pool is explicitly drained. The only steady-state drain used
-// to be the per-cycle burst gate (shouldReclaimAfterBurst, >= 64 files in one
-// cycle); a realistic workload of single-file edits never tripped it, and with a
-// live file watcher the periodic resync is suppressed, so ~150 MB of pooled arenas
-// sat resident on an otherwise idle daemon. The idle-reclaim timer must drain the
-// pool once the queue goes quiet, even for a trickle that never bursts.
+// daemon memory-retention bug: a parsed file's memory stayed resident on an
+// otherwise idle daemon until something returned it to the OS. The only
+// steady-state reclaim used to be the per-cycle burst gate
+// (shouldReclaimAfterBurst, >= 64 files in one cycle); a realistic workload of
+// single-file edits never tripped it, and with a live file watcher the periodic
+// resync is suppressed, so about 150 MB of parse memory sat resident. The
+// idle-reclaim timer must call reclaimFn once the queue goes quiet, even for a
+// trickle that never bursts.
 func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	dir := t.TempDir()
 	db, err := openDB(filepath.Join(dir, ".plumb", "topology.db"))
@@ -46,11 +47,11 @@ func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	select {
 	case <-reclaims:
 	case <-time.After(5 * time.Second):
-		t.Fatal("startup resync did not reclaim the arena pool")
+		t.Fatal("startup resync did not reclaim parse memory")
 	}
 
 	// A single-file edit is a trickle: it never trips the per-cycle burst gate,
-	// so before this fix the pooled arenas would sit resident indefinitely.
+	// so before this fix the parse memory would sit resident indefinitely.
 	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte("package p\n\nfunc B() {}\n"), 0o644); err != nil {
 		t.Fatalf("write b.go: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestIndexer_IdleReclaim_TrickleDrainsArenaPool(t *testing.T) {
 	case <-reclaims:
 		// Success: the trickle's idle window fired a reclaim.
 	case <-time.After(5 * time.Second):
-		t.Fatal("idle-reclaim did not drain the arena pool after a single-file edit")
+		t.Fatal("idle-reclaim did not reclaim parse memory after a single-file edit")
 	}
 }
 
@@ -92,7 +93,7 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 	select {
 	case <-reclaims:
 	case <-time.After(5 * time.Second):
-		t.Fatal("startup resync did not reclaim the arena pool")
+		t.Fatal("startup resync did not reclaim parse memory")
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte("package p\n\nfunc B() {}\n"), 0o644); err != nil {
@@ -102,7 +103,7 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 
 	select {
 	case <-reclaims:
-		t.Fatal("idle-reclaim fired with idleReclaim=0: a trickle must not drain the pool when disabled")
+		t.Fatal("idle-reclaim fired with idleReclaim=0: a trickle must not reclaim when disabled")
 	case <-time.After(250 * time.Millisecond):
 		// Success: no reclaim while disabled.
 	}
@@ -110,8 +111,8 @@ func TestIndexer_IdleReclaim_DisabledByZero(t *testing.T) {
 
 // TestRunQueueCycle_ReclaimedReturn locks the bool contract that drives the
 // idle-drain cancellation in backgroundWorker: runQueueCycle reports true only
-// when it actually reclaimed the arena pool — a burst, or a *successful* resync
-// (both drain) — and false otherwise. The failed-resync case is the key one: a
+// when it actually reclaimed parse memory — a burst, or a *successful* resync
+// (both reclaim) — and false otherwise. The failed-resync case is the key one: a
 // resync that errors at the walk/prune step never reached processResync's final
 // drain, so it must NOT credit a reclaim, or the worker would cancel the
 // idle-reclaim backstop without anything having been freed.
@@ -267,4 +268,26 @@ func waitForReclaims(t *testing.T, n *atomic.Int64, want int64) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %d reclaim(s), got %d", want, n.Load())
+}
+
+// reclaimSink keeps the garbage below reachable until the test drops it.
+var reclaimSink []byte
+
+// drainArenas has one effect: freed heap goes back to the OS. A heap that
+// held 96 MiB of garbage must show most of it released afterwards, which it
+// does not when the call is a no-op (the background scavenger returns pages
+// far more slowly than that).
+func TestDrainArenas_ReturnsFreedHeapToTheOS(t *testing.T) {
+	reclaimSink = make([]byte, 96<<20)
+	for i := 0; i < len(reclaimSink); i += 4096 {
+		reclaimSink[i] = 1
+	}
+	reclaimSink = nil
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	drainArenas()
+	runtime.ReadMemStats(&after)
+	if got := after.HeapReleased - before.HeapReleased; got < 48<<20 {
+		t.Errorf("drainArenas released %d MiB of a 96 MiB heap of garbage, want at least 48", got>>20)
+	}
 }

@@ -188,7 +188,12 @@ CREATE TABLE IF NOT EXISTS topology_embeddings (
 //	    without the bump its rows would keep no sites and unqualified names, whose
 //	    shared identities the cross-file edge restore cannot tell apart. Same
 //	    reasoning as 2.
-const SchemaVersion = 9
+//	10 — a `.h` that declares Objective-C is read by the Objective-C extractor
+//	    (refineExtractor), where C's had read it as functions and variables with
+//	    no classes or methods. An unchanged file is never re-extracted, so
+//	    without the bump its rows would keep language 'c' and the misread
+//	    symbols. Same reasoning as 2.
+const SchemaVersion = 10
 
 // topologyTables are the topology tables/virtual tables, listed so the version
 // gate can DROP them in dependency order (children before parents). The

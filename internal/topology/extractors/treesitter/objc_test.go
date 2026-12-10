@@ -117,7 +117,8 @@ func TestObjc_LanguageAndExtensions(t *testing.T) {
 	if e.Language() != "objc" {
 		t.Fatalf("Language() = %q", e.Language())
 	}
-	// A `.h` is C's, deliberately: nothing in the file says which language it is.
+	// A `.h` is C's by path; the indexer reroutes one whose content declares
+	// Objective-C (topology.refineExtractor).
 	if got := strings.Join(e.Extensions(), ","); got != ".m,.mm" {
 		t.Fatalf("Extensions() = %q", got)
 	}
