@@ -189,7 +189,8 @@ func gwTool(env map[string]string) *Git {
 
 // --- the acceptance: the worktree commit lands with no shell fallback --------
 
-// TestGit_CommitInAWorktreeOutsideTheEnclosingGoWorkLands is the first of two related defects.
+// TestGit_CommitInAWorktreeOutsideTheEnclosingGoWorkLands is the acceptance test
+// for the first of two related defects.
 // The pre-commit hook is a real `go build ./...`; before the fix it died with
 // "directory prefix . does not contain modules listed in go.work" and the only
 // way through was `export GOWORK=off && git commit` in a shell.

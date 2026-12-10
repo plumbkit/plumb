@@ -817,8 +817,7 @@
   says so. An untrusted project config may now **narrow** `[git]`
   (`allow_* = false`, extra `protected_branches`) but still never opens a tier.
   `session_start` and `plumb config show` name where inherited tiers came from.
-  A project config is now read only as a regular file of at most 1 MiB
- .
+  A project config is now read only as a regular file of at most 1 MiB.
 
 - Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
 - The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
@@ -1655,8 +1654,7 @@
   remedy, the launch no longer hands the base to the daemon as its
   `XDG_RUNTIME_DIR`, and the rest of the profile still applies. The docs also name `plumb web`
   as the third command that starts a daemon (they said two), and the
-  `--attach-only` rule "takes no lock, not even briefly" is pinned by a test
- .
+  `--attach-only` rule "takes no lock, not even briefly" is pinned by a test.
 - **`plumb stop` removes only its own stale pid file, and finds a legacy daemon
   in every legacy location.** It unlinked the pid file whenever the pid it had
   read was gone, so a daemon that published its own pid file in between lost
@@ -2046,8 +2044,8 @@
   every step, and its `tool-select` is broken headless. The Kimi test is a
   tripwire that fails when an upstream fix lands, so the matrix gets
   re-measured.
-- **A byte budget for the whole tool catalogue, and `make tool-sizes`
- .** Both budgets now measure the `tools/list` result a real
+- **A byte budget for the whole tool catalogue, and `make tool-sizes`.**
+  Both budgets now measure the `tools/list` result a real
   `mcp.Server` serves to the largest client (identity argument declared on
   every schema, `alwaysLoad` `_meta` on pinned tools), not just
   name + description + schema. `TestCatalogueBudget` caps the full 59-tool
@@ -2091,8 +2089,8 @@
   verifier; this affects only the opt-in semantic-search embedding clients,
   plumb's one outbound HTTPS path. `GODEBUG=x509sslcertoverrideplatform=0`
   restores the old behaviour.
-- **`check_messages` says whether each unread note's recipient can still read it
- .** The receipt of your own unread notes said only "still unread", so
+- **`check_messages` says whether each unread note's recipient can still read it.**
+  The receipt of your own unread notes said only "still unread", so
   a sender could not tell a busy peer from one whose session had ended — and a
   note bound to an ended session expires unread however long you wait. Each row now
   adds the recipient's state: the session it is bound to is live; it has ended and
@@ -2151,8 +2149,8 @@
   59-tool payload went from 113,668 to 73,361 bytes (−35%; −32% against the
   108,332-byte baseline set earlier), and the pinned set from 43,598 to
   28,170 bytes.
-- **`session_start`'s cost line no longer claims a per-request charge
- .** It said "profile surcharge: N bytes of tool schemas served to
+- **`session_start`'s cost line no longer claims a per-request charge.**
+  It said "profile surcharge: N bytes of tool schemas served to
   this client per request". That figure is the size of the catalogue plumb
   ADVERTISES, not what a model is billed: a client that defers tool loading
   (Codex, Kimi Code's `tool-select`) or caches the prompt pays far less, and
@@ -2338,8 +2336,8 @@
     indexing may still be in progress": the read-only open is lazy and the
     status census ignores query errors. The status read now probes the schema
     first. Damage confined to a data page still reads as a partial census.
-- **`plumb mail` answers in a sandbox that cannot open the session-registry lock
- .** Listing live sessions took the registry's exclusive lock, whose
+- **`plumb mail` answers in a sandbox that cannot open the session-registry lock.**
+  Listing live sessions took the registry's exclusive lock, whose
   open needs write access to the data directory, so a harness that denies those
   writes got "operation not permitted" and no answer at all, although every
   session file it needed was readable. A read-only caller now falls back to
@@ -2375,8 +2373,8 @@
   bytes, or the hash when the file is too large to carry. A stat-only side reports
   no digest at all, rather than the empty input's hash, which would be a digest
   nobody computed.
-- **`edit_file`'s near-match hint no longer prints a sensitive path's content
- .** When `old_string` was not found, the hint rendered the file's
+- **`edit_file`'s near-match hint no longer prints a sensitive path's content.**
+  When `old_string` was not found, the hint rendered the file's
   current lines (the `+` side of a labelled diff) — for a path matching
   `[history] sensitive_globs` too, so an error response was a way around the
   withholding the write response applies. The hint now asks the same resolver
@@ -6048,8 +6046,8 @@
   shortened attempt, so a language server that would have answered between 15s and 30s
   now errors where it previously succeeded — every language plumb ships an adapter for
   has topology on by default, and those get a fallback answer sooner instead.
-- **The `integration (macos-latest)` job no longer fails on a cold gopls
- .** `TestStrictReadRoundTrip/read_symbol` is the only subtest that touches a
+- **The `integration (macos-latest)` job no longer fails on a cold gopls.**
+  `TestStrictReadRoundTrip/read_symbol` is the only subtest that touches a
   `.go` file, so it is the only LSP-backed call, and `session_start` deliberately does not
   wait for gopls — the whole cold start landed inside it. Its 20s client budget sat BELOW
   the 30s server-side `[lsp_query]` deadline, so the client abandoned the request before
@@ -6197,8 +6195,8 @@
   and `fail_on_new_errors`. `plumb-minimal-change` now names `minimal_diff_review`
   explicitly and states its single-use-abstraction finding's Low-confidence cap (intra-file call
   graph; `internal/minchange/abstraction_checks.go`) — the work that would raise that cap has
-  not landed, so the "confirm with `find_references`" caveat stays. No mechanism changes
- ; a version-stamped manifest update happens automatically on
+  not landed, so the "confirm with `find_references`" caveat stays. No mechanism changes;
+  a version-stamped manifest update happens automatically on
   the next sync, keyed off each file's content hash.
 - **`run_task` no longer has a closed slot vocabulary — a project can name its
   own.** The five slots (`build`/`lint`/`test`/`e2e`/`verify`) are Go's verbs, and
@@ -6327,8 +6325,8 @@
 - **MCP `initialize` instructions aligned with the managed brief.**
   `internal/mcp`'s `initialize` response `instructions` field previously carried its own,
   separately authored text (session_start-first orientation) — different substance from what
-  `plumb setup <client>` writes into the managed AGENTS.md/CLAUDE.md/GEMINI.md block
- . Two policy sources with different content is how an agent ends up ignoring both,
+  `plumb setup <client>` writes into the managed AGENTS.md/CLAUDE.md/GEMINI.md block.
+  Two policy sources with different content is how an agent ends up ignoring both,
   so this aligns them onto one shared source: the per-client bodies (`internal/setup.
   ClientTemplates`) moved to a new Foundation-layer package, `internal/clienttemplates`
   (`internal/arch`'s layering rule forbids Transport-layer `internal/mcp` from importing
@@ -6994,8 +6992,8 @@
 
 ### Testing
 
-- **The `max_results`-as-node-budget regression finally has a synthetic test
- .** `7568173c` fixed a real recall failure — a widely-imported
+- **The `max_results`-as-node-budget regression finally has a synthetic test.**
+  `7568173c` fixed a real recall failure — a widely-imported
   package reported FEWER dependents the wider its fan-out, measured at 2 of 9
   packages for `internal/config/config.go` — but shipped verified only against
   the live index, because cross-file import edges would not materialise in a

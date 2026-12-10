@@ -535,7 +535,7 @@ func TestDaemonSocketResults(t *testing.T) {
 }
 
 // TestSocketPathState_NotesAnIdentityLessRecord pins that a record
-// with a socket and no identity — what a older daemon writes — must not silence
+// with a socket and no identity — what an older daemon writes — must not silence
 // the reader. It is a note, never a fault (the file may well be that daemon's
 // socket), and it says so when the census found the publisher does NOT hold it.
 func TestSocketPathState_NotesAnIdentityLessRecord(t *testing.T) {

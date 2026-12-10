@@ -455,7 +455,7 @@ const sharedIdentityRemedy = "every call must carry its agent's identity. On Cla
 // Shared is consulted at all, since a stamped call short-circuits before it —
 // sharedWith("") reduces to len(seen) > 1, which is exactly refuse's own
 // predicate. A named method rather than a closure so the parity is testable;
-// The standing lesson is that a gate nobody derives a test from
+// the standing lesson is that a gate nobody derives a test from
 // is a gate that silently loses coverage.
 func (s *connSession) stampChannelState(ctx context.Context) tools.StampChannelState {
 	id := mcp.LogicalAgentFromCtx(ctx)

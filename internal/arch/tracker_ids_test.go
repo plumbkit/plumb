@@ -131,9 +131,11 @@ func trackerIDsInTree(t *testing.T, root string) []string {
 }
 
 // TestNoPrivateTrackerIDs keeps private tracker IDs out of the repository. The
-// two controls come first and run the same matcher over in-memory text, so a
-// scan that quietly matched nothing (a changed pattern, a skipped tree) cannot
-// pass for a clean repository.
+// controls come first: the matcher over in-memory text, and the whole walk over
+// a small temporary tree with an exact expected hit list. So a scan that
+// quietly matched nothing (a changed pattern, a walk that skips every
+// directory, drops its hits or treats every file as binary) cannot pass for a
+// clean repository.
 func TestNoPrivateTrackerIDs(t *testing.T) {
 	// Built at runtime so this file does not itself contain a match.
 	id := "PLAN" + "-123"
@@ -166,6 +168,34 @@ func TestNoPrivateTrackerIDs(t *testing.T) {
 		}
 		if looksBinary([]byte("plain text " + id)) {
 			t.Fatal("text without a NUL byte must not be treated as binary")
+		}
+	})
+
+	t.Run("control: the tree walk finds IDs and honours its skips", func(t *testing.T) {
+		root := t.TempDir()
+		files := map[string]string{
+			"a.go":                         "package a\n// the " + id + " fix\n",
+			"clean.md":                     "# nothing to see\n",
+			"sub/c.txt":                    id + " in a nested file\n",
+			"node_modules/dep/x.js":        "// " + id + " in someone else's code\n",
+			"internal/web/ui/dist/app.js":  "/* " + id + " in a generated bundle */\n",
+			".claude/worktrees/w/other.go": "// " + id + " in another checkout\n",
+			"bin.dat":                      "\x00\x01binary " + id + "\n",
+		}
+		for rel, body := range files {
+			p := filepath.Join(root, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := trackerIDsInTree(t, root)
+		want := []string{"a.go:2", "sub/c.txt:1"}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("hits = %v, want exactly %v: the walk must report IDs in scanned files and skip"+
+				" node_modules, the web bundle, agent worktrees and binary files", got, want)
 		}
 	})
 

@@ -199,8 +199,8 @@ const worktreeTargetOriginal = "answer = 42\nlabel = keep\n"
 
 // --- the acceptance: a worktree's mutants run the worktree's tests -----------
 
-// TestMutationTest_AWorktreeMutantRunsTheWorktreesTests is the second of two related defects,
-// both directions in ONE fixture. Two mutants in the worktree: `42`→`43` is
+// TestMutationTest_AWorktreeMutantRunsTheWorktreesTests is the acceptance test for
+// the second of two related defects, both directions in ONE fixture. Two mutants in the worktree: `42`→`43` is
 // covered by the worktree's test and must read KILLED; `keep`→`other` is covered
 // by nothing and must still read SURVIVED. The main checkout's test passes
 // unconditionally, so the run that used to happen (main's tests, against a file
