@@ -36,8 +36,8 @@ func TestDocToolCountMatchesRegistry(t *testing.T) {
 		// saying "all 59" through a 59 → 58 fold: an unpinned restatement is one
 		// nobody is told about.
 		{"docs/cli-reference.md", fmt.Sprintf("instead of all %d", n)},
-		{"site/index.html", fmt.Sprintf(`data-count="%d">0</div><div class="l">structured tools`, n)},
-		{"site/index.html", titleWord(n) + " structured tools"},
+		{"site/index.html", fmt.Sprintf(`data-count="%d">%d</span><span class="facts__l">structured`, n, n)},
+		{"site/index.html", fmt.Sprintf("%d tools, grouped by what they do", n)},
 	}
 	for _, c := range checks {
 		assertFileContains(t, root, c.path, c.needle, n)
@@ -181,16 +181,8 @@ func assertFileContains(t *testing.T, root, rel, needle string, n int) {
 	}
 }
 
-// titleWord renders n as a capitalised English word ("Fifty-three"), matching the
-// website's prose. Falls back to digits outside [0,99].
-func titleWord(n int) string {
-	w := numberToWords(n)
-	if w == "" {
-		return w
-	}
-	return strings.ToUpper(w[:1]) + w[1:]
-}
-
+// numberToWords renders n as a lower-case English word ("fifty-three"),
+// matching the brief's prose. Falls back to digits outside [0,99].
 func numberToWords(n int) string {
 	ones := []string{
 		"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",

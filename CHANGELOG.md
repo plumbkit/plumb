@@ -65,6 +65,22 @@
   missing; the topology page names the two languages with no extractor yet;
   and the web, roadmap, getting-started, troubleshooting and contributing pages
   drop commands, paths and claims that no longer exist.
+- **The website matches the product, and its styles are shared.** The landing
+  page now follows install, how it works, then why agents like it, and states
+  the current 62 tools (21 in the lean list, and four rarely used ones reached
+  through `lsp_query`), nine language servers and nineteen clients. Every
+  figure on it traces to the repository, and the claims it could not trace were
+  dropped. The architecture figure is redrawn as accessible inline SVG
+  (`plumb serve` proxies, one shared daemon, per-session isolation). One
+  `site/styles.css` now serves the landing
+  page, the 404 page and the blog, so the blog template no longer carries its
+  own copy of the rules; keyboard focus, WCAG AA contrast, reduced motion and a
+  no-script fallback are covered throughout. Inter and JetBrains Mono are now
+  served from the site itself, so a visit no longer contacts Google Fonts, and
+  `scripts/check-site-claims.sh` also checks the counts the page restates in
+  prose (tools, languages, clients, the lean list, the tools behind
+  `lsp_query`, skills, adapters), and fails when a restatement it checks is no
+  longer found rather than passing with nothing checked.
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across

@@ -5,13 +5,16 @@
 # review, then again in PR #429) before a guard existed. The web ui freshness
 # check cannot see them because they are claims-VS-CODE drift, not stale-file
 # drift: the site is current, it just says something the code no longer does.
-# See plumb-ops board card PLAN-420. Five greppable pairs, no rendering:
+# Greppable pairs, no rendering:
 #
 #   1. footer version stamp vs the VERSION file
 #   2. hero languages count vs the extractor-case table
 #   3. tool-grid ×N sums vs docs/tools.md and vs the site's own tool stat
 #   4. no Validated adapter described as experimental/beta in site copy
 #   5. no phantom CLI subcommand in code-context site copy
+#   6. counts the page restates in prose (tools, languages, clients, the lean
+#      list, the tools behind lsp_query, skills, adapters), each of which must
+#      still be found
 #
 # Runs from make verify, not the pre-commit hook: check 5 shells out to the
 # module once, and the hook must stay fast.
@@ -40,7 +43,7 @@ fi
 # 2. Hero languages stat vs the extractor table. Each entry in
 # allExtractorCases declares exactly one constructor, so counting
 # constructors counts entries.
-claimed_langs=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">0<\/div><div class="l">languages.*/\1/p' "$SITE")
+claimed_langs=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">languages.*/\1/p' "$SITE")
 actual_langs=$(sed -n '/func allExtractorCases/,/^}/p' \
 	"$ROOT/internal/topology/extractors/treesitter/all_extractors_test.go" \
 	| grep -c 'func() topology.Extractor') || actual_langs=""
@@ -55,7 +58,7 @@ fi
 # is safe. Half-updated pages (grid bumped, stat not) are the drift shape
 # that recurred, so the three-way agreement is the point.
 docs_tools=$(sed -n 's/.*exposes \*\*\([0-9][0-9]*\)\*\* structured tools.*/\1/p' "$ROOT/docs/tools.md")
-site_tools=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">0<\/div><div class="l">structured tools.*/\1/p' "$SITE")
+site_tools=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">structured tools.*/\1/p' "$SITE")
 grid_sum=$(grep -o '×[0-9][0-9]*' "$SITE" | tr -d '×' | awk '{s+=$1} END {print s+0}')
 if [ -z "$docs_tools" ] || [ -z "$site_tools" ]; then
 	bail "could not read the tool count from docs/tools.md or the hero stats"
@@ -80,8 +83,11 @@ done
 # introduced by <code>, a backtick, or a $ prompt are claims about the CLI;
 # prose ("plumb gives agents…") is deliberately out of scope.
 # NO_COLOR plus an ANSI strip: cobra's help is colourised on a tty and the
-# colour prefixes would otherwise corrupt the command column.
-allowed=$(cd "$ROOT" && NO_COLOR=1 go run ./cmd/plumb --help 2>/dev/null \
+# colour prefixes would otherwise corrupt the command column. GOWORK=off: this
+# script only ever asks about the checkout it lives in, and an enclosing
+# go.work that lists a different copy of this module (a worktree under the
+# plumb-ops superproject) made `go run` refuse, which read as "not buildable".
+allowed=$(cd "$ROOT" && GOWORK=off NO_COLOR=1 go run ./cmd/plumb --help 2>/dev/null \
 	| sed "s/$(printf '\033')\\[[0-9;]*m//g" \
 	| sed -n '/^Available Commands:/,/^$/p' \
 	| awk 'NF > 1 && $1 != "Available" {print $1}' | sort -u)
@@ -96,6 +102,71 @@ for verb in $mentions; do
 		bail "site copy references 'plumb $verb' — no such subcommand"
 	fi
 done
+
+# 6. Restated counts. The page repeats its figures in prose ("62 tools,
+# grouped", "All 62 tools", "Nineteen clients", "a lean list of 21", "9
+# adapters"), and a review that changed each one by hand found the guard still
+# printed OK: only the hero stats were checked. Each restatement is compared
+# with the source the hero or the code gives, and each pattern must match at
+# least once: a reworded claim ("a lean list: 22", "nine adapters") would
+# otherwise slip past a loop with nothing to loop over.
+words="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five"
+
+# restated WHAT WANT ERE — every number ERE finds in the page must be WANT.
+restated() {
+	got=$(grep -oE "$3" "$SITE" | grep -oE '[0-9]+') || got=""
+	if [ -z "$got" ]; then
+		bail "no restatement of $1 found (pattern '$3'): reworded? update this check with it"
+		return
+	fi
+	for n in $got; do
+		[ "$n" = "$2" ] || bail "site copy restates $1 as $n; the source says $2"
+	done
+}
+# restated_word WHAT WANT ERE — the same for a number spelled out as the first
+# word of each match ("eight skills").
+restated_word() {
+	got=$(grep -oiE "$3" "$SITE" | awk '{print tolower($1)}') || got=""
+	if [ -z "$got" ]; then
+		bail "no restatement of $1 found (pattern '$3'): reworded? update this check with it"
+		return
+	fi
+	for w in $got; do
+		n=$(echo "$words" | awk -v w="$w" '{for (i = 1; i <= NF; i++) if ($i == w) print i - 1}')
+		[ "$n" = "$2" ] || bail "site copy says '$w' for $1; the source says $2"
+	done
+}
+
+# One pattern per phrase: an alternation would let one phrase vanish while the
+# others still match.
+restated "the tool count (tools, grouped)" "$grid_sum" '[0-9]+ tools, grouped'
+restated "the tool count (All N tools)" "$grid_sum" 'All [0-9]+ tools'
+restated "the tool count (Not all N)" "$grid_sum" 'Not all [0-9]+'
+restated "the languages count" "$actual_langs" '[0-9]+ languages &amp; formats'
+site_clients=$(sed -n 's/.*data-count="\([0-9][0-9]*\)">[0-9]*<\/span><span class="facts__l">AI clients.*/\1/p' "$SITE")
+chips=$(grep -o '<li class="chip">' "$SITE" | grep -c .) || chips=0
+if [ -z "$site_clients" ]; then
+	bail "no AI clients count found in the hero stats"
+elif [ "$site_clients" != "$chips" ]; then
+	bail "AI clients stat $site_clients != $chips client chips"
+fi
+restated_word "the clients heading" "$chips" '[A-Za-z-]+ clients, one command each'
+lean=$(sed -n '/^var LeanTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tools/profile.go" | grep -c '": *true') || lean=""
+restated "the lean list" "$lean" 'lean list of [0-9]+'
+hidden=$(sed -n '/^var DefaultHiddenTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tools/profile.go" | grep -c '": *true') || hidden=""
+restated_word "the tools behind lsp_query" "$hidden" '[A-Za-z-]+ rarely used'
+skills=$(find "$ROOT/internal/cli/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | grep -c .) || skills=""
+restated_word "the skills count" "$skills" '[A-Za-z-]+ skills \(explore'
+adapters=$(find "$ROOT/internal/lsp/adapters" -mindepth 1 -maxdepth 1 -type d ! -name base | grep -c .) || adapters=""
+restated "the adapter count" "$adapters" '[0-9]+ adapters'
+# "Go · Python first-class · seven more validated": the named ones plus the
+# rest must be every adapter.
+first=$(sed -n 's/.*engines__cov">\([^<]*\) first-class.*/\1/p' "$SITE" | head -1 | awk -F'·' '{print NF}')
+if [ -z "$first" ]; then
+	bail "no first-class adapter line found (looked for 'engines__cov\">… first-class')"
+else
+	restated_word "the other validated adapters" "$((adapters - first))" '[A-Za-z-]+ more validated'
+fi
 
 if [ "$fail" -ne 0 ]; then
 	echo "check-site-claims: site copy has drifted from the code — fix the claims above" >&2
