@@ -245,6 +245,45 @@
 - **Source comments, tests and docs no longer cite private tracker IDs.** Each
   reference now says what the change was, and a test in `internal/arch` keeps
   such IDs out of the repository.
+- **gotreesitter 1.0.0-rc.2 (from 0.59.0), with Objective-C and Zig recovery
+  closed over it.** Upstream removed its legacy parser engine, so every grammar
+  now parses through the C-faithful port. A file without an error yields the
+  same symbols as on 0.59.0 (75,791 over 1,768 files in 24 languages, apart from
+  the Objective-C change below), and a file with one syntax error recovers as
+  before in Python (98.2% of 292
+  standard-library files' symbols with three stray `(` lines each, 91.7% over 60
+  files broken half-way) and Kotlin (83.5% over 118 files; 0.57.0: 60.0%). The
+  arena calls plumb used (`DrainArenaPools`, the arena profile) are gone: freed
+  parse pages go back to a pool upstream trims itself (128 MiB at most, a page
+  dropped after 30 s idle), so the idle reclaim now only returns the pages the
+  pool has already dropped to the operating system, and the allocation guards
+  count bytes allocated per parse where they used to read the arena profile. The
+  parse memory budget is read at each parse, and a 300 KB Markdown file needs 16
+  to 32 MiB under it.
+
+  Three recovery gaps are closed on the new parser. In Objective-C a long
+  annotation ending a declaration (`@property … BOOL x
+  API_DEPRECATED_WITH_REPLACEMENT("…", macos(10.15, 13.0), ios(14.0, 16.0))
+  API_UNAVAILABLE(tvos);`) made the grammar name the property after the macro or
+  stop reading the enclosing `@protocol` as one, and that one line cost Metal's
+  `MTLDevice.h` its whole protocol, about 130 symbols. Such trailing annotations
+  are now blanked before the parse (the availability macros the grammar reads
+  cleanly stay). The plain and masked parses of a file are also merged rather
+  than one picked: a plain parse with one stray symbol used to win the pick and
+  drop the masked parse's other interfaces, as in GameKit's
+  `GKTurnBasedMatchmakerViewController.h`, and now the declarations only one
+  parse found are added to the other's, macros misread as variables left out.
+  Over 1,400 Apple SDK headers 42,435 symbols become 44,339 (0.57.0: 40,089),
+  `MTLDevice.h` 136 become 242 (0.57.0: 208) and
+  `GKTurnBasedMatchmakerViewController.h` 14 become 20 (0.57.0: 19).
+  `CIFilterBuiltins.h` reads as 12 symbols unmasked because of one bare
+  `NS_ASSUME_NONNULL_BEGIN` line, and as 1,070 through the mask (0.57.0: 872).
+  In Zig, after a stray `(` the grammar reads the file-scope `const` and `var`
+  declarations that follow as loose tokens under one ERROR, and the walk lost
+  them; it now recovers those that start in column 0 and end in `;`, with their
+  full span. Over 685 standard-library files with one stray `(` at each of three
+  places, 92.35% of the symbols were kept before and 92.99% are now (0.57.0:
+  90.65%).
 
 ### Added
 
