@@ -291,6 +291,14 @@
 
 ### Fixed
 
+- **CI reruns a job that GitHub never gave a runner.** GitHub's hosted macOS
+  arm64 pool sometimes leaves a job unpicked until it is cancelled 15-30
+  minutes later ("not acquired by Runner"), which left a required check red
+  until someone reran it; 19 of 100 CI runs measured in December 2026 lost a
+  job this way. A `workflow_run` workflow now reruns the failed jobs of the
+  newest CI run for a branch when one of its jobs carries that annotation, up
+  to the third attempt. A run a newer push superseded is left alone.
+
 - **The reconnect note no longer tells an agent whose identity was restored to
   re-read every file.** It said read tracking was rebuilt and to re-read a
   file before editing it. A restored identity means the durable session store

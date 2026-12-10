@@ -1,0 +1,72 @@
+name: Rerun starved jobs
+
+# GitHub's hosted macOS arm64 pool is capacity-constrained. When no runner
+# picks a job up, GitHub cancels it 15-30 minutes later with the annotation
+# "The job was not acquired by Runner of type hosted even after multiple
+# attempts", and the required check stays red until someone reruns it. Over
+# 100 CI runs measured in December 2026, 19 lost a job this way.
+#
+# This workflow reruns the failed jobs of a CI run when, and only when, at
+# least one of its cancelled jobs carries that annotation. A job cancelled for
+# any other reason (a superseded push, a manual cancel) has no such
+# annotation and is left alone. It stops after the third attempt so a long
+# outage cannot loop.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    if: >-
+      github.event.workflow_run.conclusion == 'cancelled' ||
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun if a job was never picked up by a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          if [ "$ATTEMPT" -ge 3 ]; then
+            echo "attempt $ATTEMPT: not rerunning again"
+            exit 0
+          fi
+          # A newer push to the same branch supersedes this run (ci.yml cancels
+          # in progress per ref). Rerunning the stale run would spend the scarce
+          # macOS runners on an old commit and could cancel the live run through
+          # that same concurrency group, so only the newest run is retried.
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+              -f branch="$HEAD_BRANCH" -f event="$EVENT" -F per_page=1 -q '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "run $RUN_ID is superseded by run $newest on $HEAD_BRANCH: not rerunning"
+            exit 0
+          fi
+          # Assigned first so a failed listing fails the step instead of
+          # reading as "no starved job" (set -e does not reach a for list).
+          cancelled=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
+              -q '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          starved=""
+          for job in $cancelled; do
+            notes=$(gh api "repos/$REPO/check-runs/$job/annotations" -q '.[].message')
+            if grep -q 'not acquired by Runner' <<< "$notes"; then
+              starved="$starved $job"
+            fi
+          done
+          if [ -z "$starved" ]; then
+            echo "no starved job in run $RUN_ID attempt $ATTEMPT"
+            exit 0
+          fi
+          echo "starved jobs:$starved; rerunning the failed jobs of run $RUN_ID"
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed
