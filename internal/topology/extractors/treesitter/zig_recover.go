@@ -10,7 +10,7 @@ import (
 
 // zigVisibility are the tokens that may precede `const`/`var` in a declaration
 // and belong to it.
-var zigVisibility = map[string]bool{"pub": true, "export": true, "extern": true, "threadlocal": true, "comptime": true}
+var zigVisibility = map[string]bool{"pub": true, "export": true, "threadlocal": true}
 
 // walkError walks an ERROR node's children in document order. After a syntax
 // error the grammar can read the rest of a Zig file as a flat ERROR whose

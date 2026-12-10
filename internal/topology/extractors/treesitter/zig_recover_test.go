@@ -281,6 +281,16 @@ func TestZig_RecoveryLeavesLooseTokensInsideAFunctionBody(t *testing.T) {
 	}
 }
 
+// threadlocal belongs to the declaration it precedes.
+func TestZig_RecoveredDeclarationStartsAtItsThreadlocal(t *testing.T) {
+	src := zigFlatErrorSrc + "\nthreadlocal var tl: u32 = 0;\n\npub const z = 1;\n"
+	nodes, _ := zigExtractSrc(t, src)
+	n := zigNode(t, nodes, topology.KindVariable, "tl")
+	if got := src[n.StartByte:n.EndByte]; got != "threadlocal var tl: u32 = 0;" {
+		t.Errorf("span %q", got)
+	}
+}
+
 // A head split over two lines is one label; the declaration starts on the
 // first of them.
 func TestZig_RecoversADeclarationWhoseHeadSpansLines(t *testing.T) {
@@ -311,6 +321,7 @@ func TestZig_RecoveryLeavesWhatItCannotRead(t *testing.T) {
 		{"a compound assignment", zigFlatErrorSrc + "\npub const bad += 1;\n\npub const z = 2;\n", []string{"bad"}, []string{"z"}},
 		{"a quoted name in the run", zigFlatErrorSrc + "\npub const @\"my var\": u8 = 2;\n\npub const z = 1;\n", []string{"@\"my var\"", "my var"}, []string{"z"}},
 		{"loose field labels", "const std = @import(\"std\");\n\n(\n\nfield: u8,\nother: u8,\n\nconst z = 2;\n", []string{"field", "other"}, []string{"z"}},
+		{"a word before the head", "const std = @import(\"std\");\n\n(\n\nfoo const late: u8 = 1;\n\nconst z = 2;\n", []string{"late"}, []string{"z"}},
 		{"a label that is a number", "const std = @import(\"std\");\n\n(\n\nconst 7: u8 = 2;\n\nconst z = 1;\n", []string{"7"}, []string{"z"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
