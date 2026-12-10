@@ -482,3 +482,29 @@ func TestZig_RecoveredDocSpanNeedsATokenAbove(t *testing.T) {
 		t.Fatal("fixture has no ERROR under the root: find a new one")
 	}
 }
+
+// Only an assignment_expression is the head's value: a typed declaration has an
+// `=` and two named children as well, and is not read as one. The tokens are put
+// together by hand, as the grammar does not produce this shape in a file; the
+// recovery of the same head over an assignment_expression is the control, in
+// TestZig_RecoversDeclarationsAfterASyntaxError.
+func TestZig_RecoveryReadsOnlyAnAssignmentAsAHeadsValue(t *testing.T) {
+	src := []byte("const x = 1;\nconst y = 2;\n")
+	lang := NewZig().lang.get()
+	_, _, err := extractWith(context.Background(), lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
+		decls := root.Children()
+		if len(decls) != 2 || decls[1].Type(lang) != "variable_declaration" {
+			t.Fatalf("fixture no longer reads as two typed declarations: find a new one")
+		}
+		head, typed := decls[0].Children()[0], decls[1]
+		semi := typed.Children()[len(typed.Children())-1]
+		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: map[string]int64{}}
+		if used := w.recoverDecl([]*tsg.Node{head, typed, semi}, 0); used != 0 || len(w.nodes) != 0 {
+			t.Errorf("a %s was read as an assignment: used %d, nodes %s", typed.Type(lang), used, objcSummary(w.nodes))
+		}
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

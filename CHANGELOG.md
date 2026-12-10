@@ -271,19 +271,27 @@
   cleanly stay). The plain and masked parses of a file are also merged rather
   than one picked: a plain parse with one stray symbol used to win the pick and
   drop the masked parse's other interfaces, as in GameKit's
-  `GKTurnBasedMatchmakerViewController.h`, and now the declarations only one
-  parse found are added to the other's, macros misread as variables left out.
-  Over 1,400 Apple SDK headers 42,435 symbols become 44,339 (0.57.0: 40,089),
-  `MTLDevice.h` 136 become 242 (0.57.0: 208) and
-  `GKTurnBasedMatchmakerViewController.h` 14 become 20 (0.57.0: 19).
+  `GKTurnBasedMatchmakerViewController.h`. The masked parse is kept whole and
+  the plain parse adds only what the grammar reads reliably and the masked
+  parse lacks: a class, type or import, and a method or property of a class the
+  plain parse holds. A method that lost its class (read as its bare selector), a
+  selector with an annotation macro in it, a macro read as a variable and a
+  member on a line the masked parse already reads are left out, so no
+  declaration is reported twice. Over 1,400 Apple SDK headers 42,435 symbols
+  become 43,554 (0.57.0: 40,089), of which 4 are the same kind, name and line as
+  another (0.59.0: 3; 0.57.0: 12). Most of the gain is the trailing-annotation
+  mask (the merge adds 48 declarations across 22 files): `MTLDevice.h` 136
+  become 242 (0.57.0: 208) and `GKTurnBasedMatchmakerViewController.h` 14 become
+  20 (0.57.0: 19).
   `CIFilterBuiltins.h` reads as 12 symbols unmasked because of one bare
   `NS_ASSUME_NONNULL_BEGIN` line, and as 1,070 through the mask (0.57.0: 872).
   In Zig, after a stray `(` the grammar reads the file-scope `const` and `var`
   declarations that follow as loose tokens under one ERROR, and the walk lost
   them; it now recovers those that start in column 0 and end in `;`, with their
-  full span. Over 685 standard-library files with one stray `(` at each of three
-  places, 92.35% of the symbols were kept before and 92.99% are now (0.57.0:
-  90.65%).
+  full span, and a recovered type keeps its `///` doc comment so that
+  `move_symbol` carries it along. Over 685 standard-library files with one stray
+  `(` at each of three places, 92.35% of the symbols were kept before and
+  92.99% are now (0.57.0: 90.65%).
 
 ### Added
 
