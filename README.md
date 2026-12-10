@@ -23,7 +23,7 @@ LLM agents usually work by reading whole files into the context window — token
 ### 1. Reliability & write-safety
 Leaving an agent to edit a codebase for an hour is only viable if writes can't corrupt files and a crash can't wedge your session.
 
-- **Atomic I/O** — every write is staged in a temp file and renamed into place. No partial writes, ever. Symlink-aware, CRLF-tolerant.
+- **Atomic I/O** — every write is staged in a temp file and renamed into place, so a write lands whole or not at all. Symlink-aware, CRLF-tolerant.
 - **Per-path locking** — the daemon serialises concurrent writes to the same file across every session and chat window. No races.
 - **Multi-file transactions** — apply edits across dozens of files with a crash-recovery journal and verified rollback if any step fails; a file someone else changed meanwhile is left alone and reported, never overwritten.
 - **Crash-resilient daemon** — `plumb serve` is a reconnecting proxy. If the daemon crashes or hangs, it respawns one and replays the handshake; the agent never notices. In-flight writes are never silently re-run.

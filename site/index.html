@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>plumb: one workspace, every agent, zero collisions</title>
+<title>plumb: one workspace, every agent, no silent overwrites</title>
 <meta name="description" content="Plumb is an open-source MCP server that gives AI coding agents IDE intelligence from real language servers, plus the write-safety and coordination that let several agents share one repository.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf9f5">
@@ -12,17 +12,17 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="plumb">
 <meta property="og:url" content="https://getplumb.sh/">
-<meta property="og:title" content="plumb: one workspace, every agent, zero collisions">
+<meta property="og:title" content="plumb: one workspace, every agent, no silent overwrites">
 <meta property="og:description" content="IDE intelligence from real language servers, write-safety for agent fleets. Open source, MIT.">
 <meta property="og:image" content="https://getplumb.sh/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="plumb: one workspace, every agent, zero collisions">
+<meta property="og:image:alt" content="plumb: one workspace, every agent, no silent overwrites">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="plumb: one workspace, every agent, zero collisions">
+<meta name="twitter:title" content="plumb: one workspace, every agent, no silent overwrites">
 <meta name="twitter:description" content="IDE intelligence from real language servers, write-safety for agent fleets. Open source, MIT.">
 <meta name="twitter:image" content="https://getplumb.sh/og-image.png">
-<meta name="twitter:image:alt" content="plumb: one workspace, every agent, zero collisions">
+<meta name="twitter:image:alt" content="plumb: one workspace, every agent, no silent overwrites">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="favicon.png">
@@ -60,7 +60,7 @@
   <!-- Hero: what it is in a sentence, the install command, the facts -->
   <section class="hero wrap" aria-labelledby="hero-title">
     <p class="kicker rv">Open source · MIT · an MCP server</p>
-    <h1 class="rv" id="hero-title">One workspace. Every agent. <span class="grad">Zero collisions.</span></h1>
+    <h1 class="rv" id="hero-title">One workspace.<br> Every agent.<br> <span class="grad">No silent overwrites.</span></h1>
     <p class="hero__sub rv">Plumb gives AI coding agents <b>real IDE intelligence</b> from the language servers your editor trusts, plus the <b>write-safety and coordination to share a repository</b>: with each other, with your cron jobs, and with you.</p>
     <div class="hero__install rv">
       <div class="install">
@@ -74,7 +74,7 @@
       <a class="btn" href="https://github.com/plumbkit/plumb/blob/main/docs/getting-started.md">Read the docs</a>
     </div>
     <ul class="facts rv" aria-label="Plumb in numbers">
-      <li><span class="facts__n"><em>0</em></span><span class="facts__l">partial writes</span></li>
+      <li><span class="facts__n"><em>1</em></span><span class="facts__l">shared daemon</span></li>
       <li><span class="facts__n" data-count="62">62</span><span class="facts__l">structured tools</span></li>
       <li><span class="facts__n" data-count="31">31</span><span class="facts__l">languages &amp; formats</span></li>
       <li><span class="facts__n" data-count="19">19</span><span class="facts__l">AI clients</span></li>
@@ -556,7 +556,7 @@
 
 <footer class="site-footer">
   <div class="wrap">
-    <!-- version: bump on each release -->
+    <!-- version: the site deploy writes the latest release tag here -->
     <span>© 2026 plumb · MIT · set in Australian English · v0.30.1</span>
     <nav aria-label="Footer">
       <a href="blog/">blog</a>

@@ -7,7 +7,7 @@
 # drift: the site is current, it just says something the code no longer does.
 # Greppable pairs, no rendering:
 #
-#   1. footer version stamp vs the VERSION file
+#   1. the footer carries the version stamp the site deploy rewrites
 #   2. hero languages count vs the extractor-case table
 #   3. tool-grid ×N sums vs docs/tools.md and vs the site's own tool stat
 #   4. no Validated adapter described as experimental/beta in site copy
@@ -29,15 +29,14 @@ bail() {
 	fail=1
 }
 
-# 1. Footer stamp vs VERSION. The footer line is the only version-shaped
-# string in the page today; anchor to its wording so a stray version in
-# prose cannot mask a stale stamp. This is the claim that has drifted twice.
-version=$(tr -d '[:space:]' < "$ROOT/VERSION")
-stamp=$(sed -n 's/.*set in Australian English · v\([0-9][0-9.]*\)<\/span>.*/\1/p' "$SITE")
+# 1. Footer stamp. It drifted twice while it was bumped by hand, so the site
+# deploy (.github/workflows/pages.yml) now writes the latest release tag into
+# it and fails if it cannot. What is checked here is that the markup the
+# deploy rewrites is still present: anchored to its wording, with a
+# vMAJOR.MINOR.PATCH value, so a stray version in prose cannot stand in.
+stamp=$(sed -n 's/.*set in Australian English · v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)<\/span>.*/\1/p' "$SITE")
 if [ -z "$stamp" ]; then
-	bail "no footer version stamp (looked for 'set in Australian English · v…')"
-elif [ "$stamp" != "$version" ]; then
-	bail "footer stamp v$stamp != VERSION $version — the stamp is bumped by hand per release"
+	bail "no footer version stamp (looked for 'set in Australian English · vX.Y.Z</span>', which the site deploy rewrites)"
 fi
 
 # 2. Hero languages stat vs the extractor table. Each entry in
@@ -172,4 +171,4 @@ if [ "$fail" -ne 0 ]; then
 	echo "check-site-claims: site copy has drifted from the code — fix the claims above" >&2
 	exit 1
 fi
-echo "check-site-claims: OK (stamp $version, $claimed_langs languages, $grid_sum tools, $(printf '%s\n' "$mentions" | grep -c . || true) command mentions)"
+echo "check-site-claims: OK (footer stamp v$stamp present, $claimed_langs languages, $grid_sum tools, $(printf '%s\n' "$mentions" | grep -c . || true) command mentions)"

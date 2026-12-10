@@ -10,7 +10,7 @@
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 1;
-  max-width: 14ch;
+  max-width: 20ch;
   margin: var(--space-5) auto 0;
 }
 .hero__sub { max-width: 56ch; margin: var(--space-5) auto var(--space-6); color: var(--soft); font-size: clamp(1rem, 2.1vw, 1.1875rem); }

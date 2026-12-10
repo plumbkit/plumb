@@ -6,6 +6,12 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+  # Redeploy after a release so the footer names it. A release that the
+  # Release workflow publishes with its own token raises no `release` event
+  # for other workflows, so this listens for that workflow finishing instead.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 # Least-privilege token scoped for a Pages deployment.
@@ -21,6 +27,12 @@ concurrency:
 
 jobs:
   deploy:
+    # After a Release run, deploy unless it was cancelled: a run that published
+    # the release and then failed a later step (the tap push, the MCP registry)
+    # still needs the footer updated, and the stamp reads the latest published
+    # release rather than this run's tag, so a run that published nothing only
+    # restamps the version already shown.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -47,6 +59,27 @@ jobs:
         run: |
           pip install -r scripts/requirements.txt
           python3 scripts/build-blog.py
+
+      # The footer names the latest published release. It is written here, at
+      # deploy time, rather than by hand, so it cannot go stale. The latest
+      # release excludes pre-releases.
+      - name: Stamp the latest release into the footer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$REPO/releases/latest" -q .tag_name)
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::unexpected latest release tag '$tag'"
+            exit 1
+          fi
+          sed -i -E "s/(set in Australian English · )v[0-9]+\.[0-9]+\.[0-9]+/\1${tag}/" site/index.html
+          if ! grep -q "set in Australian English · ${tag}<" site/index.html; then
+            echo "::error::the footer version was not stamped; check its markup in site/index.html"
+            exit 1
+          fi
+          echo "footer version: $tag"
 
       # The rest of the site is static — published verbatim alongside the built blog.
       - uses: actions/upload-pages-artifact@v5
