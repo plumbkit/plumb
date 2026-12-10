@@ -77,6 +77,11 @@ type diagBaseline struct {
 	// editedPre stays the live snapshot, so this write's own delta is unchanged.
 	verifiedPre []protocol.Diagnostic
 	owedWrites  int
+	// published: the server had published for the file before this write
+	// (editedPre non-empty, or a publish time on record). Read here, before
+	// the write, because a publish landing after the wait would date from
+	// after it. Set only when an owed ledger is wired.
+	published bool
 }
 
 // newDiagBaseline snapshots the current workspace error state. Returns nil (a

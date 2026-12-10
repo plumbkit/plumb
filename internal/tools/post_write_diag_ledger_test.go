@@ -259,7 +259,7 @@ func TestDiagLedger_Bounded(t *testing.T) {
 	l := NewDiagLedger()
 	st := fileStamp{modNano: 1, size: 1}
 	for i := range maxLedgerFiles + 1 {
-		l.recordUnconfirmed(fmt.Sprintf("file:///f%d.go", i), nil, st)
+		l.recordUnconfirmed(fmt.Sprintf("file:///f%d.go", i), nil, st, true)
 	}
 	if _, _, ok := l.pending("file:///f0.go", st); ok {
 		t.Error("the file waiting longest is evicted past the bound")
@@ -268,7 +268,7 @@ func TestDiagLedger_Bounded(t *testing.T) {
 		t.Error("the newest file is kept")
 	}
 	var nilLedger *DiagLedger
-	nilLedger.recordUnconfirmed("x", nil, st)
+	nilLedger.recordUnconfirmed("x", nil, st, true)
 	nilLedger.confirm("x")
 	nilLedger.Reset()
 	if _, _, ok := nilLedger.pending("x", st); ok {
@@ -282,7 +282,7 @@ func TestDiagLedger_Bounded(t *testing.T) {
 func TestDiagLedger_StampAndReset(t *testing.T) {
 	l := NewDiagLedger()
 	left, other := fileStamp{modNano: 10, size: 4}, fileStamp{modNano: 11, size: 4}
-	l.recordUnconfirmed("file:///a.go", nil, left)
+	l.recordUnconfirmed("file:///a.go", nil, left, true)
 	if _, _, ok := l.pending("file:///a.go", left); !ok {
 		t.Fatal("an unchanged file keeps its entry")
 	}
@@ -292,11 +292,11 @@ func TestDiagLedger_StampAndReset(t *testing.T) {
 	if _, _, ok := l.pending("file:///a.go", left); ok {
 		t.Error("a mismatch drops the entry for good")
 	}
-	l.recordUnconfirmed("file:///gone.go", nil, fileStamp{})
+	l.recordUnconfirmed("file:///gone.go", nil, fileStamp{}, true)
 	if _, _, ok := l.pending("file:///gone.go", fileStamp{}); ok {
 		t.Error("an entry with no stamp is never trusted")
 	}
-	l.recordUnconfirmed("file:///b.go", nil, left)
+	l.recordUnconfirmed("file:///b.go", nil, left, true)
 	ResetForWorkspaceMove(NewReadTracker(), NewWriteTracker(), NewUndoStore(), l)
 	if _, _, ok := l.pending("file:///b.go", left); ok {
 		t.Error("a workspace move forgets every owed entry")

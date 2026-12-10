@@ -128,6 +128,17 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 	// returns, so it still rides on EVERY tool call rather than only the
 	// path-bearing ones the hints are restricted to.
 	text += fitRoom(s.pathHints(ctx, name, args), &room)
+	// Errors an earlier unconfirmed write left behind (PLAN-612). Only where the
+	// result is unbounded: the sweep settles what it names, so a trailer clamped
+	// to a bounded result's reserve would lose it; those entries wait for the
+	// next call instead.
+	if room < 0 && s.sessionInv != nil {
+		var shown func(string) bool
+		if name == "diagnostics" { // it has just shown the agent those files' state
+			shown = tools.DiagnosticsCallShows(ctx, args, s.workspaceFor, s.pinContested)
+		}
+		text += tools.LateDiagnosticsNote(ctx, s.owedDiagFor(ctx), s.sessionInv, shown)
+	}
 	// A collaboration-policy change (PLAN-414) reaches the agent on its next
 	// result — including session_start, which the mailbox block below skips.
 	// Read-and-clear is safe here: it sits between the read-only hints (a panic
