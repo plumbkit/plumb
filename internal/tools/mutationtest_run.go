@@ -179,6 +179,11 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 
 	release := lockPath(tgt.path)
 	defer release()
+	// The restore advances the file's mtime, and read_file would then report
+	// plumb's own SHA-verified restore as a peer's edit of a file this session
+	// wrote. Taken under the path lock, so no plumb write can slip in between.
+	writes := t.deps.writes(ctx)
+	before := writes.unchangedAt(tgt.path)
 
 	mutated, reason := mutateContent(string(tgt.original), tgt.spec)
 	if reason != "" {
@@ -193,12 +198,20 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		res.reason = err.Error()
 		return res, nil
 	}
-	if _, err := safeWrite(tgt.path, []byte(mutated), tgt.mode); err != nil {
+	wrote, err := safeWrite(tgt.path, []byte(mutated), tgt.mode)
+	if err != nil {
 		clearMutantJournal(tgt.path) // nothing was mutated, so there is nothing to sweep
 		res.outcome = MutationInvalid
 		res.reason = fmt.Sprintf("could not write the mutant: %v", err)
 		return res, nil
 	}
+	// The mutant's own mtime: a file that no longer carries it at restore time
+	// was edited by something outside plumb while the mutant was on disk (a
+	// test script, an editor). The restore overwrites that edit, so it must
+	// not be re-recorded as plumb's own: read_file's warning is the only trace.
+	// Taken from the write itself, not a later stat, so an edit landing just
+	// after the write is not mistaken for the mutant.
+	mutantAt := wrote.written.mtime.UnixNano()
 	// From here the file on disk is mutated: nothing may return without the
 	// deferred restore running — except a test standing in for the process
 	// being killed in this window (mutationKillWindowHook), which is the one
@@ -207,7 +220,11 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		if mutationKillWindowHook != nil && mutationKillWindowHook() {
 			return
 		}
+		untouched := statMtime(lockPathKey(tgt.path)) == mutantAt
 		restoreErr = t.restore(ctx, tgt)
+		if restoreErr == nil && untouched {
+			writes.rerecord(before, changedSince(before))
+		}
 	}()
 	t.announce(ctx, tgt.path)
 

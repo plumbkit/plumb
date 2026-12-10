@@ -136,6 +136,24 @@ func (w *WriteTracker) unchangedUnder(root string) map[string]int64 {
 	return out
 }
 
+// unchangedAt is unchangedUnder for one file: the before-image of an operation
+// plumb runs on that path alone (mutation_test's mutate-and-restore). Empty when
+// plumb has not written the file this session, or when it already changed since.
+// nil-safe (nil).
+func (w *WriteTracker) unchangedAt(path string) map[string]int64 {
+	if w == nil {
+		return nil
+	}
+	key := lockPathKey(path)
+	w.mu.Lock()
+	recorded, ok := w.written[key]
+	w.mu.Unlock()
+	if !ok || statMtime(key) != recorded {
+		return nil
+	}
+	return map[string]int64{key: recorded}
+}
+
 // changedSince returns each path in before (from unchangedUnder) whose mtime
 // has moved since, with its current mtime — the candidates for re-recording
 // once the caller has decided which of those changes were its own.
