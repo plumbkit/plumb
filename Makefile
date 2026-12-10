@@ -312,7 +312,7 @@ check-changelog-headings-test:
 	./scripts/check-changelog-headings-test.sh
 
 # check-site-claims fails when site copy's claims drift from the code they
-# describe — footer stamp vs VERSION, hero counts vs the extractor table,
+# describe — the footer stamp the deploy rewrites, hero counts vs the extractor table,
 # tool-grid sums vs docs, adapter tiers vs the status table, and phantom
 # subcommands. The same three drifts were fixed twice (June review, PR #429)
 # before a guard existed. See scripts/check-site-claims.sh.

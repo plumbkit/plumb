@@ -7,14 +7,15 @@
 - **The site and README claim what plumb guarantees, and the footer version
   stamps itself.**
   - The headline "Zero collisions" becomes "No silent overwrites". Plumb does
-    not prevent two agents from colliding; it refuses a write made against a
-    stale read and tells the agent.
+    not prevent two agents from colliding: through plumb's write tools, a
+    write that carries its read's `expected_mtime` or `expected_sha` is
+    refused when the file changed since, and a bare edit is flagged.
   - The "0 partial writes" figure is replaced: it was a design property
     dressed as a measurement. The README's "No partial writes, ever" now
     says a write lands whole or not at all.
   - The footer version is no longer bumped by hand. It drifted twice that way.
     The site deploy writes the latest release tag into it, fails if it
-    cannot, and redeploys when a release finishes. `check-site-claims` now
+    cannot, and redeploys after a Release run that was not cancelled. `check-site-claims` now
     checks that the stamp markup the deploy rewrites is present.
 
 - **`edit_file` range mode can insert.** `end_line: start_line - 1` is an

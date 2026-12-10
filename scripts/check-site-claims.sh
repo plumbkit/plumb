@@ -34,7 +34,6 @@ bail() {
 # it and fails if it cannot. What is checked here is that the markup the
 # deploy rewrites is still present: anchored to its wording, with a
 # vMAJOR.MINOR.PATCH value, so a stray version in prose cannot stand in.
-version=$(tr -d '[:space:]' < "$ROOT/VERSION")
 stamp=$(sed -n 's/.*set in Australian English · v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)<\/span>.*/\1/p' "$SITE")
 if [ -z "$stamp" ]; then
 	bail "no footer version stamp (looked for 'set in Australian English · vX.Y.Z</span>', which the site deploy rewrites)"
@@ -172,4 +171,4 @@ if [ "$fail" -ne 0 ]; then
 	echo "check-site-claims: site copy has drifted from the code — fix the claims above" >&2
 	exit 1
 fi
-echo "check-site-claims: OK (stamp $version, $claimed_langs languages, $grid_sum tools, $(printf '%s\n' "$mentions" | grep -c . || true) command mentions)"
+echo "check-site-claims: OK (footer stamp v$stamp present, $claimed_langs languages, $grid_sum tools, $(printf '%s\n' "$mentions" | grep -c . || true) command mentions)"

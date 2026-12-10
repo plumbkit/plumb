@@ -27,7 +27,12 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # After a Release run, deploy unless it was cancelled: a run that published
+    # the release and then failed a later step (the tap push, the MCP registry)
+    # still needs the footer updated, and the stamp reads the latest published
+    # release rather than this run's tag, so a run that published nothing only
+    # restamps the version already shown.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
