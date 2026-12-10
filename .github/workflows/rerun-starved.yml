@@ -34,15 +34,31 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
         run: |
           set -euo pipefail
           if [ "$ATTEMPT" -ge 3 ]; then
             echo "attempt $ATTEMPT: not rerunning again"
             exit 0
           fi
+          # A newer push to the same branch supersedes this run (ci.yml cancels
+          # in progress per ref). Rerunning the stale run would spend the scarce
+          # macOS runners on an old commit and could cancel the live run through
+          # that same concurrency group, so only the newest run is retried.
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+              -f branch="$HEAD_BRANCH" -f event="$EVENT" -F per_page=1 -q '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "run $RUN_ID is superseded by run $newest on $HEAD_BRANCH: not rerunning"
+            exit 0
+          fi
+          # Assigned first so a failed listing fails the step instead of
+          # reading as "no starved job" (set -e does not reach a for list).
+          cancelled=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
+              -q '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
           starved=""
-          for job in $(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
-              -q '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id'); do
+          for job in $cancelled; do
             notes=$(gh api "repos/$REPO/check-runs/$job/annotations" -q '.[].message')
             if grep -q 'not acquired by Runner' <<< "$notes"; then
               starved="$starved $job"
