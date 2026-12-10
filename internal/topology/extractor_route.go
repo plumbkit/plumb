@@ -60,9 +60,10 @@ func looksLikeObjC(src []byte) bool {
 	return false
 }
 
-// codeAfterComments returns what follows the comments that open line, and
-// whether a block comment is still open at its end. inBlock is whether one was
-// open at its start. A line holding only a comment returns nothing.
+// codeAfterComments returns what follows the block comments that open line, and
+// whether one is still open at its end. inBlock is whether one was open at its
+// start. A `//` comment is returned as it stands: no directive starts with `//`,
+// so the caller finds nothing in it.
 func codeAfterComments(line []byte, inBlock bool) (code []byte, stillInBlock bool) {
 	for {
 		if inBlock {
@@ -73,15 +74,11 @@ func codeAfterComments(line []byte, inBlock bool) (code []byte, stillInBlock boo
 			line, inBlock = line[end+2:], false
 			continue
 		}
-		line = bytes.TrimLeft(line, " \t\r")
-		switch {
-		case bytes.HasPrefix(line, []byte("/*")):
-			line, inBlock = line[2:], true
-		case bytes.HasPrefix(line, []byte("//")):
-			return nil, false
-		default:
+		line = bytes.TrimLeft(line, " \t")
+		if !bytes.HasPrefix(line, []byte("/*")) {
 			return line, false
 		}
+		line, inBlock = line[2:], true
 	}
 }
 

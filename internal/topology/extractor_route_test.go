@@ -23,6 +23,7 @@ func TestLooksLikeObjC(t *testing.T) {
 		{"carriage returns", "typedef int Handle;\r\n@interface Widget : NSObject\r\n@end\r\n", true},
 		{"after a one-line comment", "/* Widgets. */ @interface Widget : NSObject\n@end\n", true},
 		{"after a block comment that ends on its line", "/* Widgets.\n   More. */ @interface Widget : NSObject\n@end\n", true},
+		{"a block comment closed on its own line", "/* a */\n@interface Widget\n@end\n", true},
 		{"line after a block comment", "/* Widgets.\n@class Doc\n*/\n@class Widget;\n", true},
 		{"directive that ends the file", "int x;\n@interface", true},
 
@@ -34,6 +35,8 @@ func TestLooksLikeObjC(t *testing.T) {
 		{"a line comment", "// @interface Widget\nvoid draw(void);\n", false},
 		{"a line comment after a block one", "/* c */ // @interface Widget\nvoid draw(void);\n", false},
 		{"a longer word", "@interfaces\n@classify Widget\n@protocols\n", false},
+		{"a word that goes on in capitals, digits or underscores", "@interfaceX\n@protocol9\n@class_\n@importFoo\n", false},
+		{"a block comment opener that shares its star", "/*/ @interface Widget\n*/\nvoid draw(void);\n", false},
 		{"not at the start of a line", "#define NAME(x) @interface x\nconst char *s = \"@interface\";\n", false},
 		{"an at sign alone", "@\n@ interface\n", false},
 		{"assembler comments", "@ saved registers\n@ end of the routine\n", false},
@@ -92,6 +95,19 @@ func TestRefineExtractor(t *testing.T) {
 			}
 			t.Errorf("%s: extractor = %s, want %s", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Only C's choice is corrected: a registry that gives a `.h` to another language
+// keeps it there.
+func TestRefineExtractor_LeavesAnotherLanguagesHeader(t *testing.T) {
+	exts := []Extractor{
+		langStub{"cpp", []string{".h", ".hpp"}},
+		langStub{"c", []string{".c"}},
+		langStub{"objc", []string{".m", ".mm"}},
+	}
+	if ex := refineExtractor(findExtractor("Widget.h", exts), "Widget.h", []byte(objcHeader), exts); ex == nil || ex.Language() != "cpp" {
+		t.Errorf("a header another extractor claims is left with it, got %v", ex)
 	}
 }
 
