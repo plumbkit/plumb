@@ -76,6 +76,8 @@ func (w *zigWalk) walk(n *tsg.Node, enclosingType int64, inFunc bool) {
 		w.walkChildren(n, -1, true)
 	case "test_declaration":
 		w.addTest(n)
+	case "ERROR":
+		w.walkError(n, enclosingType, inFunc)
 	default:
 		w.walkChildren(n, enclosingType, inFunc)
 	}
