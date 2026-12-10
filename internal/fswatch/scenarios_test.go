@@ -401,12 +401,23 @@ func TestWatcher_TreeRemoved(t *testing.T) {
 	}
 }
 
+// TestWatcher_HardLinkAndChmod: a new hard link is reported, and so is a
+// permission change. The two halves touch different files and are independent.
 func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	skipOnWindows(t, "hard links and mode bits behave differently on Windows")
 	root := t.TempDir()
 	orig := filepath.Join(root, "orig.go")
-	if err := os.WriteFile(orig, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
+	// The chmod goes to a file the link leaves alone. A chmod of orig right
+	// after the link was sometimes never reported: once on a loaded macOS
+	// runner, and once in 300 runs under CPU load (PLAN-617). The suspected
+	// cause is FSEvents folding it into the link's change to orig, which the
+	// backend maps to the same Chmod op. A raw-stream probe did not confirm it,
+	// so the test avoids the question rather than relying on the explanation.
+	mode := filepath.Join(root, "mode.go")
+	for _, p := range []string{orig, mode} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c := startWatcher(t, root, Options{Cooldown: 30 * time.Millisecond})
 	hard := filepath.Join(root, "hard.go")
@@ -416,11 +427,11 @@ func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	if !waitFor(func() bool { return c.count(hard, 0) > 0 }, 15*time.Second) {
 		t.Errorf("a hard link was not reported; got %v", c.snapshot())
 	}
-	before := c.count(orig, 0)
-	if err := os.Chmod(orig, 0o600); err != nil {
+	before := c.count(mode, 0)
+	if err := os.Chmod(mode, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !waitFor(func() bool { return c.count(orig, 0) > before }, 15*time.Second) {
+	if !waitFor(func() bool { return c.count(mode, 0) > before }, 15*time.Second) {
 		t.Errorf("a permission change was not reported; got %v", c.snapshot())
 	}
 }
