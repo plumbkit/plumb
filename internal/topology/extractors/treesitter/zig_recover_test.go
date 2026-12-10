@@ -252,6 +252,49 @@ func TestZig_RecoveryLeavesLocalsLeftAsLooseTokens(t *testing.T) {
 	}
 }
 
+// The tokens that make a function's locals are not recovered whatever they
+// look like: a body's declarations are locals, as in the typed walk. The same
+// tree walked as file scope is the control, which recovers them.
+func TestZig_RecoveryLeavesLooseTokensInsideAFunctionBody(t *testing.T) {
+	lang := NewZig().lang.get()
+	for _, tc := range []struct {
+		inFunc bool
+		want   int
+	}{{false, 6}, {true, 0}} {
+		_, _, err := extractWith(context.Background(), lang, []byte(zigFlatErrorSrc), func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
+			w := &zigWalk{lang: lang, src: []byte(zigFlatErrorSrc), path: "src/x.zig", funcIdx: map[string]int64{}}
+			w.walk(root, -1, tc.inFunc)
+			recovered := 0
+			for _, n := range w.nodes {
+				if n.Name == "second" || n.Name == "third" || n.Name == "counter" || n.Name == "Fourth" || n.Name == "sixth" || n.Name == "value" {
+					recovered++
+				}
+			}
+			if recovered != tc.want {
+				t.Errorf("inFunc=%v: %d of the loose declarations recorded, want %d (%s)", tc.inFunc, recovered, tc.want, objcSummary(w.nodes))
+			}
+			return nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A head split over two lines is one label; the declaration starts on the
+// first of them.
+func TestZig_RecoversADeclarationWhoseHeadSpansLines(t *testing.T) {
+	src := "const std = @import(\"std\");\n\n(\n\npub const\nlate: u8 = 1;\n\nconst z = 2;\n"
+	nodes, _ := zigExtractSrc(t, src)
+	n := zigNode(t, nodes, topology.KindConstant, "late")
+	if got := src[n.StartByte:n.EndByte]; got != "pub const\nlate: u8 = 1;" {
+		t.Errorf("span %q", got)
+	}
+	if n.StartLine != 5 || n.EndLine != 6 {
+		t.Errorf("lines %d-%d, want 5-6", n.StartLine, n.EndLine)
+	}
+}
+
 // A declaration the recovery cannot read whole is left alone, and the
 // declarations before it keep their extent.
 func TestZig_RecoveryLeavesWhatItCannotRead(t *testing.T) {
@@ -265,6 +308,9 @@ func TestZig_RecoveryLeavesWhatItCannotRead(t *testing.T) {
 		{"a comma ends it", zigFlatErrorSrc + "\npub const t = 5,\n\npub const u = 6;\n", []string{"t"}, []string{"u"}},
 		{"an import with no string target", zigFlatErrorSrc + "\npub const root = @import(foo);\n\npub const next = 2;\n", []string{"root"}, []string{"next"}},
 		{"a quoted name", "const std = @import(\"std\");\n\n(\n\nconst @\"my var\": u8 = 2;\n\nconst z = 1;\n", []string{"@\"my var\"", "my var"}, []string{"z"}},
+		{"a compound assignment", zigFlatErrorSrc + "\npub const bad += 1;\n\npub const z = 2;\n", []string{"bad"}, []string{"z"}},
+		{"a quoted name in the run", zigFlatErrorSrc + "\npub const @\"my var\": u8 = 2;\n\npub const z = 1;\n", []string{"@\"my var\"", "my var"}, []string{"z"}},
+		{"loose field labels", "const std = @import(\"std\");\n\n(\n\nfield: u8,\nother: u8,\n\nconst z = 2;\n", []string{"field", "other"}, []string{"z"}},
 		{"a label that is a number", "const std = @import(\"std\");\n\n(\n\nconst 7: u8 = 2;\n\nconst z = 1;\n", []string{"7"}, []string{"z"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

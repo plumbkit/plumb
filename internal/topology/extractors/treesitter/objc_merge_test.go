@@ -67,6 +67,7 @@ func TestMergeWalks_TakesOnlyWhatIsReliable(t *testing.T) {
 		{"free variable", mergeNode(topology.KindVariable, "end", "end"), false},
 		{"free constant", mergeNode(topology.KindConstant, "kLimit", "kLimit"), false},
 		{"function", mergeNode(topology.KindFunction, "NS_ENUM", "NS_ENUM"), false},
+		{"all-capitals property without an underscore", mergeNode(topology.KindVariable, "READY", "Widget.READY"), true},
 		{"macro-shaped property", mergeNode(topology.KindVariable, "NS_SWIFT_SENDABLE", "Widget.NS_SWIFT_SENDABLE"), false},
 		{"macro-shaped constant property", mergeNode(topology.KindConstant, "API_UNAVAILABLE", "Widget.API_UNAVAILABLE"), false},
 		{"a masked macro as a method", mergeNode(topology.KindMethod, "WK_SWIFT_ASYNC", "-[Widget WK_SWIFT_ASYNC]"), false},
@@ -75,6 +76,20 @@ func TestMergeWalks_TakesOnlyWhatIsReliable(t *testing.T) {
 		if taken := len(got) == 2; taken != tc.want {
 			t.Errorf("%s: taken = %v, want %v (%s)", tc.name, taken, tc.want, objcSummary(got))
 		}
+	}
+}
+
+// A parse that fails is an error, not an empty file: the masked parse failing
+// returns the plain parse's error (a cancelled context fails both).
+func TestObjc_ExtractReportsAParseThatFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	src := []byte("NS_ASSUME_NONNULL_BEGIN\n@interface Widget : NSObject\n@end\n")
+	if string(maskBareMacroLines(src)) == string(src) {
+		t.Fatal("fixture is not changed by the mask: the masked parse is not what is under test")
+	}
+	if _, _, err := NewObjC().Extract(ctx, "Widget.h", src); err == nil {
+		t.Error("a cancelled context returned no error")
 	}
 }
 

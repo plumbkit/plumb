@@ -24,9 +24,6 @@ func (e *ObjCExtractor) extractMasked(ctx context.Context, relPath string, src [
 	if err != nil {
 		return plainNodes, plainEdges, plainErr
 	}
-	if plainErr != nil {
-		return nodes, edges, nil
-	}
 	nodes, edges = mergeWalks(nodes, edges, plainNodes, plainEdges, maskedWords(src, masked))
 	return nodes, edges, nil
 }
