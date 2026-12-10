@@ -223,14 +223,7 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 		}
 		result = appendXcodeHint(fmt.Sprintf("No symbols found matching %q.", a.Query), "", t.xcode)
 	} else {
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "Found %d symbol(s) matching %q:\n\n", len(syms), a.Query)
-		for _, s := range syms {
-			fmt.Fprintf(&sb, "- %s (%s) at %s:%d\n",
-				s.Name, symbolKindName(s.Kind),
-				s.Location.URI, s.Location.Range.Start.Line+1)
-		}
-		result = sb.String()
+		result = formatWorkspaceSymbols(a.Query, syms)
 	}
 	if worktreeHits > 0 {
 		result += fmt.Sprintf("\n(%d match(es) inside linked git worktrees under the workspace left out: "+
@@ -260,6 +253,87 @@ func keepWorkspaceSymbols(syms []protocol.SymbolInformation, ws string) (kept []
 		}
 	}
 	return kept, worktreeHits
+}
+
+// maxWorkspaceSymbols caps the listed matches. Language servers match fuzzily,
+// so a precise query ("hibernateEntry") came back as 516 matches and 65 KB, the
+// one wanted on the first line and the rest noise an agent cannot use.
+const maxWorkspaceSymbols = 50
+
+// formatWorkspaceSymbols lists syms, exact-name matches first and then in the
+// server's own order (its ranking), capped at maxWorkspaceSymbols with a count
+// of what was left out.
+func formatWorkspaceSymbols(query string, syms []protocol.SymbolInformation) string {
+	ordered := make([]protocol.SymbolInformation, 0, len(syms))
+	for _, s := range syms {
+		if namesExactly(s.Name, query) {
+			ordered = append(ordered, s)
+		}
+	}
+	exact := len(ordered)
+	for _, s := range syms {
+		if !namesExactly(s.Name, query) {
+			ordered = append(ordered, s)
+		}
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Found %d symbol(s) matching %q", len(syms), query)
+	if exact > 0 {
+		fmt.Fprintf(&sb, " (%d named exactly %q, listed first)", exact, query)
+	}
+	sb.WriteString(":\n\n")
+	shown := ordered
+	if len(shown) > maxWorkspaceSymbols {
+		shown = shown[:maxWorkspaceSymbols]
+	}
+	for _, s := range shown {
+		fmt.Fprintf(&sb, "- %s (%s) at %s:%d\n",
+			s.Name, symbolKindName(s.Kind),
+			s.Location.URI, s.Location.Range.Start.Line+1)
+	}
+	if rest := len(ordered) - len(shown); rest > 0 {
+		what := "fuzzy match(es)"
+		if exactLeft := exact - len(shown); exactLeft > 0 {
+			what = fmt.Sprintf("match(es), %d of them named exactly,", exactLeft)
+		}
+		fmt.Fprintf(&sb, "\n(%d more %s not listed: use a more specific query, or pass uri to search one file.)\n", rest, what)
+	}
+	return sb.String()
+}
+
+// namesExactly reports whether a symbol is the one query names, ignoring case
+// as the search itself does: by its own name (`Start` for `pkg.Server.Start`,
+// `foo` for Swift's `foo(a:)`), by its whole name, or by a qualified tail of
+// it (`Server.Start`).
+func namesExactly(name, query string) bool {
+	if strings.EqualFold(symbolShortName(name), query) {
+		return true
+	}
+	if qualifiedTail(name, query) {
+		return true
+	}
+	// Box.foo names Box.foo(a:), as foo does.
+	i := strings.IndexByte(name, '(')
+	return i > 0 && qualifiedTail(name[:i], query)
+}
+
+// qualifiedTail reports whether query is name, or a dotted tail of it, case
+// ignored.
+func qualifiedTail(name, query string) bool {
+	n := len(name) - len(query)
+	return n >= 0 && (n == 0 || name[n-1] == '.') && strings.EqualFold(name[n:], query)
+}
+
+// symbolShortName is a symbol's own name without its package or receiver
+// qualifier: gopls answers "pkg.Type.Method" and "Type.Method".
+func symbolShortName(name string) string {
+	if i := strings.IndexByte(name, '('); i > 0 {
+		name = name[:i] // Swift's foo(a:b:)
+	}
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		return name[i+1:]
+	}
+	return name
 }
 
 // inFile serves the uri-scoped mode: a single-document symbol search over the

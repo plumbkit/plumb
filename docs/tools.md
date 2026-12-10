@@ -505,8 +505,12 @@ route it to those files).
 
 ### `workspace_symbols`
 Search symbols by name across the **entire workspace** via the LSP index;
-stdlib/dependency hits are filtered out. Prefer over text search for name
-lookups. Pass `uri` to restrict the same search to a **single document** — a
+stdlib/dependency hits are filtered out. Matches the query names exactly (by
+own name, whole name or dotted tail, case ignored) are listed first; the
+language server's list stops at 50 with a count of the matches left out. When
+the index answers instead (the server errored, timed out or found nothing), up
+to 100 index hits are listed. Prefer over text search for name lookups. Pass
+`uri` to restrict the same search to a **single document** — a
 case-insensitive substring match over that file's symbol tree, children
 included. **Inputs:** `query` (string, required), `uri` (string, optional —
 absolute path, `file://` URI, or workspace-relative path; omit it for the
