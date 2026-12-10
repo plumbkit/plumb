@@ -1501,6 +1501,18 @@ write-rate-limit slot. Output is capped (200 lines for `log`/`blame`, 100 KiB
 overall); `add` and `commit` return a concise summary (staged file count, or
 `<short-hash> <subject>`) rather than raw git output.
 
+A `commit` with `files` also stages the named files that are **new** (untracked
+and not git-ignored), because a path-limited commit cannot match a file git has
+never seen; the result then adds `staged N new file(s) before committing: <paths>`.
+Only the exact paths named are staged: never a directory, a pattern, or an
+unnamed file. A call naming a path that does not exist is still refused with
+nothing staged. If the commit then fails within the call (a hook, including
+one that reformats the file, the ref guard, an unstageable sibling path), the
+files it staged are unstaged again and the error says so: the index is left as
+it was. If git fails after the commit landed, the index is left as the commit
+made it and the error says so; a commit still running when the call detaches
+(below) is not unstaged if it later fails.
+
 **Slow writes do not outlive the call.** A write- or destructive-tier call still
 waiting after `[git] detach_after` (default 45 s, below the usual MCP client
 call timeout) returns a success result saying the operation is **still running
