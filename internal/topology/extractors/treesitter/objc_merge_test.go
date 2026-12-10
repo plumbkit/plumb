@@ -2,14 +2,20 @@ package treesitter
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-func mergeNode(kind topology.NodeKind, name, qualified string) topology.Node {
-	return topology.Node{Kind: kind, Name: name, Qualified: qualified}
+// mergeNode is a node on the given line, or on none when line is left out.
+func mergeNode(kind topology.NodeKind, name, qualified string, line ...int) topology.Node {
+	n := topology.Node{Kind: kind, Name: name, Qualified: qualified}
+	if len(line) > 0 {
+		n.StartLine = line[0]
+	}
+	return n
 }
 
 func contains(from, to int64) topology.Edge {
@@ -21,8 +27,8 @@ func contains(from, to int64) topology.Edge {
 // are kept now, with the edge that ties the late one to its class.
 func TestMergeWalks_TieKeepsBothSides(t *testing.T) {
 	widget := mergeNode(topology.KindClass, "Widget", "Widget")
-	primary := []topology.Node{widget, mergeNode(topology.KindMethod, "spin", "-[Widget spin]")}
-	other := []topology.Node{widget, mergeNode(topology.KindMethod, "stop", "-[Widget stop]")}
+	primary := []topology.Node{widget, mergeNode(topology.KindMethod, "spin", "-[Widget spin]", 2)}
+	other := []topology.Node{widget, mergeNode(topology.KindMethod, "stop", "-[Widget stop]", 3)}
 	nodes, edges := mergeWalks(primary, []topology.Edge{contains(0, 1)}, other, []topology.Edge{contains(0, 1)}, nil)
 	if got := objcSummary(nodes); got != "class:Widget method:spin method:stop" {
 		t.Fatalf("nodes = %s", got)
@@ -71,10 +77,100 @@ func TestMergeWalks_TakesOnlyWhatIsReliable(t *testing.T) {
 		{"macro-shaped property", mergeNode(topology.KindVariable, "NS_SWIFT_SENDABLE", "Widget.NS_SWIFT_SENDABLE"), false},
 		{"macro-shaped constant property", mergeNode(topology.KindConstant, "API_UNAVAILABLE", "Widget.API_UNAVAILABLE"), false},
 		{"a masked macro as a method", mergeNode(topology.KindMethod, "WK_SWIFT_ASYNC", "-[Widget WK_SWIFT_ASYNC]"), false},
+		{"test method", mergeNode(topology.KindTest, "testSpin", "-[Widget testSpin]"), true},
+		{"class method", mergeNode(topology.KindMethod, "make", "+[Widget make]"), true},
+		{"method of an unknown class", mergeNode(topology.KindMethod, "stop", "-[Other stop]"), false},
+		{"method that has lost its class (a)", mergeNode(topology.KindMethod, "initWithSettings:", "initWithSettings:"), false},
+		{"selector with a masked annotation in it (b)", mergeNode(topology.KindMethod, "initWithFormat:API_DEPRECATED_WITH_REPLACEMENT:initWithFormatDescription:", "-[Widget initWithFormat:API_DEPRECATED_WITH_REPLACEMENT:initWithFormatDescription:]"), false},
+		{"selector with a macro-shaped part (c)", mergeNode(topology.KindMethod, "run:completion:NS_SWIFT_ASYNC_NAME:run:x:", "-[Widget run:completion:NS_SWIFT_ASYNC_NAME:run:x:]"), false},
+		{"selector with a masked word as a part", mergeNode(topology.KindMethod, "run:WK_SWIFT_ASYNC:", "-[Widget run:WK_SWIFT_ASYNC:]"), false},
+		{"free variable named like a class", mergeNode(topology.KindVariable, "Widget", "Widget"), false},
 	} {
 		got, _ := mergeWalks([]topology.Node{widget}, nil, []topology.Node{widget, tc.n}, nil, map[string]bool{"WK_SWIFT_ASYNC": true})
 		if taken := len(got) == 2; taken != tc.want {
 			t.Errorf("%s: taken = %v, want %v (%s)", tc.name, taken, tc.want, objcSummary(got))
+		}
+	}
+}
+
+// A name the mask blanked is the grammar's misreading even when it has no
+// macro's shape (no underscore): the same member is taken when the mask left
+// it alone.
+func TestMergeWalks_LeavesWhatTheMaskBlanked(t *testing.T) {
+	widget := mergeNode(topology.KindClass, "Widget", "Widget")
+	member := mergeNode(topology.KindVariable, "DEPRECATED", "Widget.DEPRECATED")
+	selector := mergeNode(topology.KindMethod, "run:DEPRECATED:", "-[Widget run:DEPRECATED:]")
+	for _, n := range []topology.Node{member, selector} {
+		got, _ := mergeWalks([]topology.Node{widget}, nil, []topology.Node{widget, n}, nil, nil)
+		if len(got) != 2 {
+			t.Errorf("%s without a mask is not taken: %s", n.Qualified, objcSummary(got))
+		}
+		got, _ = mergeWalks([]topology.Node{widget}, nil, []topology.Node{widget, n}, nil, map[string]bool{"DEPRECATED": true})
+		if len(got) != 1 {
+			t.Errorf("%s is a word the mask blanked and is taken: %s", n.Qualified, objcSummary(got))
+		}
+	}
+}
+
+// A member on a line where the primary holds one of its kind is that
+// declaration under another name: another owner, or a property one walk reads
+// as a constant and the other as a variable. A member on a line the primary
+// has none on is taken, and so is a second member on a line the primary
+// leaves empty only once.
+func TestMergeWalks_LeavesAMemberOnALineThePrimaryHolds(t *testing.T) {
+	class := func(name string) topology.Node { return mergeNode(topology.KindClass, name, name) }
+	for _, tc := range []struct {
+		name    string
+		primary topology.Node
+		other   topology.Node
+		want    int
+	}{
+		{"method of another owner", mergeNode(topology.KindMethod, "spin", "-[Widget spin]", 4), mergeNode(topology.KindMethod, "spin", "-[Gadget spin]", 4), 0},
+		{"method on another line", mergeNode(topology.KindMethod, "spin", "-[Widget spin]", 4), mergeNode(topology.KindMethod, "spin", "-[Gadget spin]", 5), 1},
+		{"test beside a method", mergeNode(topology.KindMethod, "testSpin", "-[Widget testSpin]", 4), mergeNode(topology.KindTest, "testSpin", "-[Gadget testSpin]", 4), 0},
+		{"method beside a test", mergeNode(topology.KindTest, "testSpin", "-[Widget testSpin]", 4), mergeNode(topology.KindMethod, "testSpin", "-[Gadget testSpin]", 4), 0},
+		{"variable beside a constant", mergeNode(topology.KindConstant, "size", "Widget.size", 3), mergeNode(topology.KindVariable, "size", "Gadget.size", 3), 0},
+		{"constant beside a variable", mergeNode(topology.KindVariable, "size", "Widget.size", 3), mergeNode(topology.KindConstant, "size", "Gadget.size", 3), 0},
+		{"property on another line", mergeNode(topology.KindConstant, "size", "Widget.size", 3), mergeNode(topology.KindVariable, "size", "Gadget.size", 4), 1},
+		{"method beside a property", mergeNode(topology.KindVariable, "spin", "Widget.spin", 4), mergeNode(topology.KindMethod, "spin", "-[Gadget spin]", 4), 1},
+	} {
+		primary := []topology.Node{class("Widget"), tc.primary}
+		other := []topology.Node{class("Widget"), class("Gadget"), tc.other}
+		got, _ := mergeWalks(primary, nil, other, nil, nil)
+		if added := len(got) - len(primary) - 1; added != tc.want {
+			t.Errorf("%s: %d added besides the class, want %d (%s)", tc.name, added, tc.want, objcSummary(got))
+		}
+	}
+}
+
+// What the other walk found twice on one line is taken once.
+func TestMergeWalks_TakesAMemberOncePerLine(t *testing.T) {
+	widget := mergeNode(topology.KindClass, "Widget", "Widget")
+	a := mergeNode(topology.KindMethod, "spin", "-[Widget spin]", 4)
+	b := mergeNode(topology.KindMethod, "spin", "+[Widget spin]", 4)
+	got, _ := mergeWalks([]topology.Node{widget}, nil, []topology.Node{widget, a, b}, nil, nil)
+	if len(got) != 2 {
+		t.Errorf("want the class and one method: %s", objcSummary(got))
+	}
+}
+
+func TestMethodOwner(t *testing.T) {
+	for qualified, want := range map[string]string{
+		"-[Widget spin]":            "Widget",
+		"+[Widget make]":            "Widget",
+		"-[Widget(Extras) spin]":    "Widget(Extras)",
+		"-[Widget run:completion:]": "Widget",
+		"initWithSettings:":         "",
+		"spin":                      "",
+		"-[Widget":                  "",
+		"-[ spin]":                  "",
+		"-Widget spin]":             "",
+		"[Widget spin]":             "",
+		"":                          "",
+		"-[]":                       "",
+	} {
+		if got := methodOwner(qualified); got != want {
+			t.Errorf("methodOwner(%q) = %q, want %q", qualified, got, want)
 		}
 	}
 }
@@ -115,8 +211,8 @@ func TestMergeWalks_TakesThePropertiesOfAnOwnerItAdds(t *testing.T) {
 // that was not taken goes with it.
 func TestMergeWalks_EdgesFollowTheirNodes(t *testing.T) {
 	widget := mergeNode(topology.KindClass, "Widget", "Widget")
-	spin := mergeNode(topology.KindMethod, "spin", "-[Widget spin]")
-	stop := mergeNode(topology.KindMethod, "stop", "-[Widget stop]")
+	spin := mergeNode(topology.KindMethod, "spin", "-[Widget spin]", 2)
+	stop := mergeNode(topology.KindMethod, "stop", "-[Widget stop]", 3)
 	junk := mergeNode(topology.KindFunction, "NS_ENUM", "NS_ENUM")
 	call := topology.Edge{FromID: 2, ToID: 1, Kind: topology.EdgeCalls, Confidence: 0.5, Source: "extractor"}
 	toJunk := contains(0, 3)
@@ -174,5 +270,94 @@ func TestObjc_PlainWalkWithAStraySymbolDoesNotCostTheMaskedWalksClasses(t *testi
 	}
 	if objcHas(got, topology.KindVariable, "end") {
 		t.Errorf("the stray symbol is reported: %s", objcSummary(got))
+	}
+}
+
+// symbolLines lists each symbol as `kind qualified@line`, one entry per node,
+// so a symbol reported twice reads twice.
+func symbolLines(nodes []topology.Node) []string {
+	out := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, fmt.Sprintf("%s %s@%d", n.Kind, n.Qualified, n.StartLine))
+	}
+	return out
+}
+
+// Extract takes what only the unmasked parse found: here the typedef after a
+// doc comment, which the masked parse drops along with the rest of the file
+// below the method (and which the unmasked parse reads, while it loses the
+// interface). Extract's output is where the merge is observed.
+func TestObjc_ExtractTakesWhatOnlyThePlainParseFound(t *testing.T) {
+	src := []byte(strings.Join([]string{
+		"NS_ASSUME_NONNULL_BEGIN",
+		"",
+		"@interface Widget : NSObject",
+		"- (void)spin;",
+		"/// How the widget is held.",
+		"typedef NS_OPTIONS(NSUInteger, WidgetOptions) {",
+		"    WidgetOptionsNone = 0,",
+		"};",
+		"@end",
+		"",
+		"NS_ASSUME_NONNULL_END",
+		"",
+	}, "\n"))
+	e := NewObjC()
+	masked, _, _ := e.extract(context.Background(), "Widget.h", maskTrailingAttributes(maskBareMacroLines(src)))
+	plain, _, _ := e.extract(context.Background(), "Widget.h", src)
+	if objcHas(masked, topology.KindType, "WidgetOptions") || !objcHas(plain, topology.KindType, "WidgetOptions") {
+		t.Fatalf("fixture no longer has a typedef only the plain parse reads: find a new one\nmasked: %s\nplain:  %s", objcSummary(masked), objcSummary(plain))
+	}
+	nodes, _, err := e.Extract(context.Background(), "Widget.h", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(symbolLines(nodes), ", "), "class Widget@3, method -[Widget spin]@4, type WidgetOptions@6"; got != want {
+		t.Errorf("symbols = %s, want %s", got, want)
+	}
+}
+
+// The unmasked parse names the same declarations differently when it loses
+// their class, or reads an annotation as a part of the selector. Those are
+// the masked walk's declarations, and Extract reports each once.
+func TestObjc_ExtractReportsEachDeclarationOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			"class lost, with an annotation macro on a later method",
+			"@interface Widget : NSObject <NSSecureCoding> {\n}\n" +
+				"- (nullable instancetype)initWithSettings:(NSDictionary<NSString *, id> *)settings;\n" +
+				"- (instancetype)initWithFormat:(CMAudioFormatDescriptionRef)d API_DEPRECATED_WITH_REPLACEMENT(\"initWithFormatDescription:\", macos(10.11, 27.0), ios(9.0, 27.0));\n" +
+				"@end\n",
+			"class Widget@1, method -[Widget initWithSettings:]@3, method -[Widget initWithFormat:]@4",
+		},
+		{
+			"annotation read as a part of the selector",
+			"@interface Widget : NSObject {\n}\n- (void)spin;\n" +
+				"- (instancetype)initWithFormat:(id)d API_DEPRECATED_WITH_REPLACEMENT(\"initWithFormatDescription:\", macos(10.11, 27.0));\n" +
+				"@end\n",
+			"class Widget@1, method -[Widget spin]@3, method -[Widget initWithFormat:]@4",
+		},
+		{
+			"annotation on a class extension's method",
+			"@interface Widget ()\n- (void)run:(id)x completion:(void (^)(void))c NS_SWIFT_ASYNC_NAME(run(x:));\n@end\n",
+			"class Widget@1, method -[Widget run:completion:]@2",
+		},
+	} {
+		src := []byte(tc.src)
+		masked := maskTrailingAttributes(maskBareMacroLines(src))
+		if string(masked) == tc.src {
+			t.Fatalf("%s: the mask leaves the fixture alone, so the plain walk is not merged", tc.name)
+		}
+		nodes, _, err := NewObjC().Extract(context.Background(), "Widget.m", src)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := strings.Join(symbolLines(nodes), ", "); got != tc.want {
+			t.Errorf("%s: symbols = %s, want %s", tc.name, got, tc.want)
+		}
 	}
 }
