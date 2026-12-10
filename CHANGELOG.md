@@ -228,6 +228,9 @@
   files under 200 KB without an injected error the output is unchanged except
   for `test/test_compile.py`, which 0.59 cannot parse cleanly and where tests
   and methods regain their class.
+- **Source comments, tests and docs no longer cite private tracker IDs.** Each
+  reference now says what the change was, and a test in `internal/arch` keeps
+  such IDs out of the repository.
 
 ### Added
 

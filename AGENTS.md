@@ -68,6 +68,7 @@ Full schemas live in `tools/list` and [`docs/tools.md`](docs/tools.md). Use the 
 - Do real wiring in constructors, not `init()`. Add no globals beyond the documented TUI styles and intentional tool locks.
 - Comments explain non-obvious why. Keep production files near 600 lines, tests near 900, and first-party non-test functions at cyclomatic complexity 15 or below.
 - Every `//nolint` needs an inline reason. Re-review deliberately rejected linters before enabling one.
+- Never cite private tracker IDs (`PLAN-NNN`) in code, comments, tests or docs; describe the change or cite a public PR or issue. `internal/arch` fails on any.
 
 Detailed rules and exceptions live in [`docs/contributing.md`](docs/contributing.md#code-style-essentials); TUI code uses Bubble Tea/Lip Gloss/Bubbles v2 only.
 
