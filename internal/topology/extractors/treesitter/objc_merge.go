@@ -46,9 +46,6 @@ func mergeWalks(primary []topology.Node, primaryEdges []topology.Edge, other []t
 	owners := map[string]bool{}
 	for i, n := range primary {
 		unmatched[walkKey(n)] = append(unmatched[walkKey(n)], int64(i))
-		if isOwner(n) {
-			owners[n.Qualified] = true
-		}
 	}
 	for _, n := range other {
 		if isOwner(n) {

@@ -78,18 +78,20 @@ func TestMergeWalks_TakesOnlyWhatIsReliable(t *testing.T) {
 	}
 }
 
-// A property of a class only the other walk found comes with it: the class is
-// what makes the property reliable.
-func TestMergeWalks_TakesThePropertiesOfAClassItAdds(t *testing.T) {
+// A property of a class or protocol only the other walk found comes with it:
+// the owner is what makes the property reliable.
+func TestMergeWalks_TakesThePropertiesOfAnOwnerItAdds(t *testing.T) {
 	widget := mergeNode(topology.KindClass, "Widget", "Widget")
-	gadget := mergeNode(topology.KindClass, "Gadget", "Gadget")
-	ready := mergeNode(topology.KindVariable, "ready", "Gadget.ready")
-	got, edges := mergeWalks([]topology.Node{widget}, nil, []topology.Node{gadget, ready}, []topology.Edge{contains(0, 1)}, nil)
-	if objcSummary(got) != "class:Widget class:Gadget variable:ready" {
-		t.Errorf("nodes = %s", objcSummary(got))
-	}
-	if len(edges) != 1 || edges[0] != contains(1, 2) {
-		t.Errorf("edges = %+v, want the class to contain the property", edges)
+	for _, kind := range []topology.NodeKind{topology.KindClass, topology.KindType} {
+		owner := mergeNode(kind, "Gadget", "Gadget")
+		ready := mergeNode(topology.KindVariable, "ready", "Gadget.ready")
+		got, edges := mergeWalks([]topology.Node{widget}, nil, []topology.Node{owner, ready}, []topology.Edge{contains(0, 1)}, nil)
+		if want := string(kind) + ":Gadget"; objcSummary(got) != "class:Widget "+want+" variable:ready" {
+			t.Errorf("%s owner: nodes = %s", kind, objcSummary(got))
+		}
+		if len(edges) != 1 || edges[0] != contains(1, 2) {
+			t.Errorf("%s owner: edges = %+v, want the owner to contain the property", kind, edges)
+		}
 	}
 }
 
@@ -103,9 +105,10 @@ func TestMergeWalks_EdgesFollowTheirNodes(t *testing.T) {
 	junk := mergeNode(topology.KindFunction, "NS_ENUM", "NS_ENUM")
 	call := topology.Edge{FromID: 2, ToID: 1, Kind: topology.EdgeCalls, Confidence: 0.5, Source: "extractor"}
 	toJunk := contains(0, 3)
+	fromAdded := topology.Edge{FromID: 2, ToID: 3, Kind: topology.EdgeCalls, Confidence: 0.5, Source: "extractor"}
 	_, edges := mergeWalks(
 		[]topology.Node{widget, spin}, []topology.Edge{contains(0, 1)},
-		[]topology.Node{widget, spin, stop, junk}, []topology.Edge{contains(0, 1), contains(0, 2), call, toJunk}, nil)
+		[]topology.Node{widget, spin, stop, junk}, []topology.Edge{contains(0, 1), contains(0, 2), call, toJunk, fromAdded}, nil)
 	want := []topology.Edge{
 		contains(0, 1), contains(0, 2),
 		{FromID: 2, ToID: 1, Kind: topology.EdgeCalls, Confidence: 0.5, Source: "extractor"},
