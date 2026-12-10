@@ -26,8 +26,9 @@ func NewObjC() *ObjCExtractor {
 
 func (e *ObjCExtractor) Language() string { return "objc" }
 
-// Extensions covers implementation files only: a `.h` is claimed by the C extractor,
-// since both languages use it and nothing inside says which.
+// Extensions covers implementation files only: a `.h` is claimed by the C extractor
+// by its path, since both languages use it. The indexer hands the Objective-C
+// extractor a `.h` whose content declares Objective-C (topology.refineExtractor).
 func (e *ObjCExtractor) Extensions() []string { return []string{".m", ".mm"} }
 
 // Extract returns Objective-C's declarations: `@interface`, `@implementation` and

@@ -355,6 +355,23 @@
 
 ### Fixed
 
+- **A `.h` that declares Objective-C is indexed as Objective-C.** The index
+  chose a file's language from its extension alone, so every `.h` went to the C
+  extractor, which finds no class, protocol or method: it read
+  `@interface Widget : NSObject` and `- (void)spin;` as nothing or as stray
+  functions and variables. A `.h` with a line that starts `@interface`,
+  `@protocol`, `@implementation`, `@class` or `@import` (outside a comment) now
+  goes to the Objective-C extractor and its symbols are filed under language
+  `objc`; a header without one, `.c`, `.hpp` and `.cc` files are unchanged. Over
+  1,400 Apple SDK headers 1,233 are routed, and the index holds 42,065 symbols
+  where it held 13,564, among them 2,406 classes and 12,671 methods (there were
+  none); 136 headers that gave no symbol now give some. The check found 35
+  Objective-C headers among 41,315 from the system, Zig, LLVM, Go modules and
+  Homebrew (all Objective-C or guarded by `__OBJC__`) and no plain C or C++
+  header; reading a file for the check took 20 ms at most. The index version
+  moves to 10, so an existing index rebuilds on first attach to replace the
+  rows it holds for those headers.
+
 - **CI reruns a job that GitHub never gave a runner.** GitHub's hosted macOS
   arm64 pool sometimes leaves a job unpicked until it is cancelled 15-30
   minutes later ("not acquired by Runner"), which left a required check red

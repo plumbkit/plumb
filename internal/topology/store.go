@@ -293,6 +293,7 @@ func (s *Store) ExtractSource(ctx context.Context, relPath string, src []byte) (
 	if ex == nil {
 		return nil, nil
 	}
+	ex = refineExtractor(ex, rel, src, s.idx.extractors)
 	out, err := s.idx.extractFile(ctx, ex, rel, src)
 	return out.nodes, err
 }

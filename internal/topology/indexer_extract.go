@@ -126,8 +126,10 @@ func (idx *Indexer) isStale(relPath string, info os.FileInfo, hash string) (stal
 }
 
 // readAndHash resolves the extractor for relPath, reads the file, and hashes its
-// content. The parse is deliberately not run here so processUpsert can discard an
-// unchanged file (the common case on a full resync) without paying the parse. When
+// content. The extractor is the one the path names, refined by the content for a
+// `.h` that declares Objective-C (refineExtractor). The parse is deliberately not
+// run here so processUpsert can discard an unchanged file (the common case on a
+// full resync) without paying the parse. When
 // no extractor matches it returns a nil extractor and an empty hash — preserving
 // the behaviour where such a file is recorded with zero symbols so the staleness
 // check never re-attempts it.
@@ -148,6 +150,7 @@ func (idx *Indexer) readAndHash(absPath, relPath string) (src []byte, ex Extract
 	if err != nil {
 		return nil, nil, "", "", err
 	}
+	ex = refineExtractor(ex, relPath, src, idx.extractors)
 	h := sha256.Sum256(src)
 	return src, ex, ex.Language(), hex.EncodeToString(h[:]), nil
 }
