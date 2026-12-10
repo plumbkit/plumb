@@ -853,7 +853,7 @@ source exclusion is anchored at the workspace root and must let those two
 filenames through (`watchExcludeRegexFor`, `internal/topology/watcher.go`).
 
 **Lifecycle.** `topology.db` is a *rebuildable* index, versioned by `PRAGMA
-user_version` (`topology.SchemaVersion`, currently 9). When the on-disk version is older the indexer DROPs
+user_version` (`topology.SchemaVersion`, currently 10). When the on-disk version is older the indexer DROPs
 and recreates every table rather than migrating — the working tree is the source
 of truth, so the resync that runs at each attach repopulates it. `topology.db`
 (and its `-wal`/`-shm` siblings) is auto-added to `<workspace>/.plumb/.gitignore`.
