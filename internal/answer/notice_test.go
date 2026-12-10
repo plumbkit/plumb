@@ -107,6 +107,8 @@ func TestLead_ClampsNumbersThatCannotBeTrue(t *testing.T) {
 	}{
 		{"a total below what was shown is raised to it", Cut{Unit: "hits", Shown: 9, Total: 4}, "9 of 9 hits shown"},
 		{"a negative shown count is zero", Cut{Unit: "hits", Shown: -3, Total: 4}, "0 of 4 hits shown"},
+		{"a total of zero is a count, raised to what was shown", Cut{Unit: "hits", Shown: 5, Total: 0}, "5 of 5 hits shown"},
+		{"a negative total is the unknown one, and reads as a floor", Cut{Unit: "hits", Shown: 5, Total: -1}, "5 of 5+ hits shown"},
 		{"more bytes shown than exist is the whole", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 5000, TotalBytes: 2048}, "(2.0 KiB of 2.0 KiB)"},
 		{"no total size, no size parenthesis", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 5000}, "1 of 2 hits shown. More"},
 		{"a size beside a total size", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 512, TotalBytes: 2048}, "(512 B of 2.0 KiB)"},
