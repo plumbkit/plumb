@@ -111,8 +111,11 @@ func (w *zigWalk) addRecovered(first, last, assign, value *tsg.Node, name string
 		w.addContainerFields(value, idx, value.Type(w.lang) == "enum_declaration")
 		w.walkChildren(value, idx, false)
 	case value.Type(w.lang) == "builtin_function" && w.isImport(value):
+		before := len(w.nodes)
 		w.addImport(value, assign)
-		w.respan(int64(len(w.nodes)-1), first, last)
+		if len(w.nodes) > before { // not when the target is no string, as in the typed walk
+			w.respan(int64(before), first, last)
+		}
 	default:
 		kind := topology.KindVariable
 		if isConst {

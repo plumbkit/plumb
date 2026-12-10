@@ -162,6 +162,9 @@ func TestZig_RecoveredDeclarationSpan(t *testing.T) {
 		if n.EndLine != 1+strings.Count(zigFlatErrorSrc[:n.EndByte], "\n") {
 			t.Errorf("%s: end line %d does not match the span", tc.name, n.EndLine)
 		}
+		if wantCol := n.EndByte - strings.LastIndex(zigFlatErrorSrc[:n.EndByte], "\n") - 1; n.EndCol != wantCol {
+			t.Errorf("%s: end column %d, want %d", tc.name, n.EndCol, wantCol)
+		}
 	}
 }
 
@@ -230,6 +233,80 @@ pub const after: Config = .{
 			t.Errorf("a local was recovered as %s %s", n.Kind, n.Name)
 		}
 	}
+}
+
+// A stray `(` inside a function can leave its locals as loose tokens in the
+// body, here at column 0 where only the function says they are locals.
+func TestZig_RecoveryLeavesLocalsLeftAsLooseTokens(t *testing.T) {
+	src := "pub fn run() void {\n    (\nconst local: u8 = 1;\nvar two: u8 = 2;\n    _ = local;\n}\n\npub const after = 3;\n"
+	if shape := zigTreeShape(t, src); !shape["block_label"] {
+		t.Fatalf("fixture no longer leaves the locals as loose tokens (%v): find a new one", shape)
+	}
+	nodes, _ := zigExtractSrc(t, src)
+	zigNode(t, nodes, topology.KindFunction, "run")
+	zigNode(t, nodes, topology.KindConstant, "after")
+	for _, n := range nodes {
+		if n.Name == "local" || n.Name == "two" {
+			t.Errorf("a local was recovered as %s %s", n.Kind, n.Name)
+		}
+	}
+}
+
+// A declaration the recovery cannot read whole is left alone, and the
+// declarations before it keep their extent.
+func TestZig_RecoveryLeavesWhatItCannotRead(t *testing.T) {
+	const sixth = "pub const sixth: Config = .{\n    .name = \"sixth\",\n};"
+	for _, tc := range []struct {
+		name, src string
+		absent    []string
+		present   []string
+	}{
+		{"the file ends before its semicolon", zigFlatErrorSrc + "\npub const tail = 5", []string{"tail"}, nil},
+		{"a comma ends it", zigFlatErrorSrc + "\npub const t = 5,\n\npub const u = 6;\n", []string{"t"}, []string{"u"}},
+		{"an import with no string target", zigFlatErrorSrc + "\npub const root = @import(foo);\n\npub const next = 2;\n", []string{"root"}, []string{"next"}},
+		{"a quoted name", "const std = @import(\"std\");\n\n(\n\nconst @\"my var\": u8 = 2;\n\nconst z = 1;\n", []string{"@\"my var\"", "my var"}, []string{"z"}},
+		{"a label that is a number", "const std = @import(\"std\");\n\n(\n\nconst 7: u8 = 2;\n\nconst z = 1;\n", []string{"7"}, []string{"z"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if shape := zigTreeShape(t, tc.src); !shape["assignment_expression"] {
+				t.Fatalf("fixture no longer reads as loose tokens under an ERROR (%v): find a new one", shape)
+			}
+			nodes, _ := zigExtractSrc(t, tc.src)
+			for _, name := range tc.absent {
+				for _, n := range nodes {
+					if n.Name == name {
+						t.Errorf("%s was recovered as %s", name, n.Kind)
+					}
+				}
+			}
+			for _, name := range tc.present {
+				zigNode(t, nodes, topology.KindConstant, name)
+			}
+			if strings.HasPrefix(tc.src, zigFlatErrorSrc) {
+				n := zigNode(t, nodes, topology.KindConstant, "sixth")
+				if got := tc.src[n.StartByte:n.EndByte]; got != sixth {
+					t.Errorf("sixth span %q, want %q", got, sixth)
+				}
+			}
+		})
+	}
+}
+
+// A builtin other than @import is an ordinary value: the declaration is a
+// constant with its own span and the one before it is untouched.
+func TestZig_RecoversABuiltinValueAsAConstant(t *testing.T) {
+	src := zigFlatErrorSrc + "\npub const cast = @as(u8, 3);\n"
+	nodes, _ := zigExtractSrc(t, src)
+	n := zigNode(t, nodes, topology.KindConstant, "cast")
+	if got := src[n.StartByte:n.EndByte]; got != "pub const cast = @as(u8, 3);" {
+		t.Errorf("span %q", got)
+	}
+	for _, m := range nodes {
+		if m.Kind == topology.KindImport && m.Name != "std" {
+			t.Errorf("recorded as an import: %s", m.Name)
+		}
+	}
+	zigNode(t, nodes, topology.KindConstant, "sixth")
 }
 
 // An @import among the loose tokens is an import, as in the typed walk, and
