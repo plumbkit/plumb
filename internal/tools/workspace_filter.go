@@ -38,3 +38,45 @@ func isInWorkspace(uri, workspace string) bool {
 	cleanedWs := filepath.Clean(workspace)
 	return cleaned == cleanedWs || strings.HasPrefix(cleaned, cleanedWs+string(filepath.Separator))
 }
+
+// linkedWorktreeFilter answers whether a path lies inside a linked git worktree
+// nested under the workspace (`git worktree add .claude/worktrees/x`). Language
+// servers index those second checkouts as more of the workspace, so a symbol
+// search over a repository with three worktrees under it returned every hit
+// four times. The topology index and the file watcher already leave them out
+// (paths.LinkedWorktreesOf); this brings the LSP lane into line.
+//
+// A workspace that is itself a linked worktree is not filtered: LinkedWorktreesOf
+// lists only checkouts strictly below the root. LinkedWorktreesOf answers in
+// canonical paths, so each worktree is re-spelt under the workspace as given
+// (/var versus /private/var on macOS): isInWorkspace compares against that
+// spelling, so a hit spelt any other way never reaches this filter.
+type linkedWorktreeFilter []string
+
+func newLinkedWorktreeFilter(workspace string) linkedWorktreeFilter {
+	if workspace == "" {
+		return nil
+	}
+	var prefixes linkedWorktreeFilter
+	canonWs := paths.Canonical(workspace)
+	for _, wt := range paths.LinkedWorktreesOf(workspace) {
+		if rel, err := filepath.Rel(canonWs, wt); err == nil && !strings.HasPrefix(rel, "..") {
+			prefixes = append(prefixes, filepath.Join(filepath.Clean(workspace), rel)+string(filepath.Separator))
+		}
+	}
+	return prefixes
+}
+
+// contains reports whether uri's path is inside one of the linked worktrees.
+func (f linkedWorktreeFilter) contains(uri string) bool {
+	if len(f) == 0 {
+		return false
+	}
+	p := filepath.Clean(paths.URIToPath(uri))
+	for _, prefix := range f {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
