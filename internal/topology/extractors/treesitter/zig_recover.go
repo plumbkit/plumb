@@ -75,8 +75,29 @@ func (w *zigWalk) recoverDecl(kids []*tsg.Node, i int) int {
 	if name == "" {
 		return 0
 	}
+	before := len(w.nodes)
 	w.addRecovered(first, kids[j+1], assign, value, name, isConst)
+	if before < len(w.nodes) && w.nodes[before].Kind == topology.KindType {
+		w.nodes[before].DocStartByte, w.nodes[before].DocEndByte = w.recoveredDocSpan(kids, first)
+	}
 	return j + 1 - i
+}
+
+// recoveredDocSpan is the doc-comment span of the declaration whose first token
+// is first: the run of comments among kids that ends directly above it, with
+// the same trimming of `//!` lines as a typed declaration's. The typed walk
+// reads the span off the declaration's previous siblings, which for a
+// declaration of loose tokens are other tokens.
+func (w *zigWalk) recoveredDocSpan(kids []*tsg.Node, first *tsg.Node) (start, end int) {
+	i := nodeIndexIn(kids, first)
+	if i < 1 || !zigIsComment(kids[i-1].Type(w.lang)) || !commentFlushBefore(w.src, kids[i-1], first.StartByte()) {
+		return 0, 0
+	}
+	from := i - 1
+	for from > 0 && zigIsComment(kids[from-1].Type(w.lang)) && commentFlushBefore(w.src, kids[from-1], kids[from].StartByte()) {
+		from--
+	}
+	return trimContainerDoc(w.src, clampU32(kids[from].StartByte()), clampU32(kids[i-1].EndByte()))
 }
 
 // declHead reads the head of the declaration at kids[i]: its first token, the

@@ -384,3 +384,47 @@ func TestZig_RecoversAnImportAfterASyntaxError(t *testing.T) {
 		}
 	}
 }
+
+// A recovered type is documented by the comments above it, as a typed one is:
+// without the span a move would leave the doc comment behind. The fixture is
+// the one above with documented types after the stray `(`.
+const zigDocErrorSrc = zigFlatErrorSrc + `
+/// Seventh doc.
+/// Seventh more.
+pub const Seventh = struct {
+    value: u8,
+};
+
+//! Container header, not a doc.
+pub const Eighth = struct {
+    value: u8,
+};
+
+//! Container header.
+/// Ninth doc.
+export const Ninth = struct {
+    value: u8,
+};
+
+/// Detached from Tenth.
+
+pub const Tenth = struct {
+    value: u8,
+};
+`
+
+func TestZig_RecoveredTypeCarriesItsDocComment(t *testing.T) {
+	shape := zigTreeShape(t, zigDocErrorSrc)
+	if !shape["comment"] || !shape["assignment_expression"] || shape["variable_declaration"] {
+		t.Fatalf("fixture no longer reads as loose tokens and comments under an ERROR (%v): find a new one", shape)
+	}
+	nodes, _ := zigExtractSrc(t, zigDocErrorSrc)
+	src := []byte(zigDocErrorSrc)
+	assertDocSpans(t, src, nodes, map[string]string{
+		"Seventh": "/// Seventh doc.\n/// Seventh more.",
+		"Ninth":   "/// Ninth doc.",
+	})
+	for _, name := range []string{"Fourth", "Eighth", "Tenth"} {
+		assertNoDocSpan(t, src, nodes, name)
+	}
+}
