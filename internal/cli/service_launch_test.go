@@ -541,9 +541,12 @@ func TestAttachOnly_WaitsWhileADaemonIsStarting(t *testing.T) {
 		t.Fatalf("attachOnly gave up while a daemon was starting: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
+	// The listener goroutine closes ready on the statement after Listen, so a
+	// client that dialled the moment the socket appeared can get here first:
+	// give that one statement a moment rather than demanding it already ran.
 	select {
 	case <-ready:
-	default:
+	case <-time.After(2 * time.Second):
 		t.Fatal("attachOnly returned before the socket existed: it did not wait for the starting daemon")
 	}
 }
