@@ -196,3 +196,38 @@ func TestKeepFirstLines(t *testing.T) {
 		}
 	}
 }
+
+// The listing is cut to the room left once the notice and the count line are
+// paid for, to the byte. Sweeping the length of the last listed path by one byte
+// at a time walks the listing across that room, so an arithmetic slip anywhere in
+// it (a line not paid for, a separator forgotten) makes some length exceed the
+// cap, and the sweep must reach the cap exactly to show it measures the edge.
+func TestFormatStagedSummary_NeverExceedsTheCapAndReachesIt(t *testing.T) {
+	line := func(n int) string { return "M\t" + strings.Repeat("p", n-2) }
+	var widest, dropped, kept int
+	for last := 100; last <= 500; last++ {
+		var sb strings.Builder
+		for range 39 {
+			sb.WriteString(line(300) + "\n")
+		}
+		sb.WriteString(line(last) + "\n")
+		sb.WriteString("M\textra.go\n") // one path past the cap of 40, so the notice shows
+		got := formatStagedSummary(sb.String())
+		if len(got) > maxStagedSummaryBytes {
+			t.Fatalf("with a last path of %d bytes the summary is %d bytes, over the %d cap", last, len(got), maxStagedSummaryBytes)
+		}
+		widest = max(widest, len(got))
+		if strings.Contains(got, strings.Repeat("p", last-2)) {
+			kept++
+		} else {
+			dropped++
+		}
+	}
+	if widest != maxStagedSummaryBytes {
+		t.Errorf("the widest summary in the sweep is %d bytes; the room should be filled to exactly %d", widest, maxStagedSummaryBytes)
+	}
+	// Control: the sweep crosses the edge, so it saw the last path kept and dropped.
+	if kept == 0 || dropped == 0 {
+		t.Errorf("the sweep must cross the room: last path kept %d times, dropped %d", kept, dropped)
+	}
+}
