@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -267,4 +268,26 @@ func waitForReclaims(t *testing.T, n *atomic.Int64, want int64) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %d reclaim(s), got %d", want, n.Load())
+}
+
+// reclaimSink keeps the garbage below reachable until the test drops it.
+var reclaimSink []byte
+
+// drainArenas has one effect: freed heap goes back to the OS. A heap that
+// held 96 MiB of garbage must show most of it released afterwards, which it
+// does not when the call is a no-op (the background scavenger returns pages
+// far more slowly than that).
+func TestDrainArenas_ReturnsFreedHeapToTheOS(t *testing.T) {
+	reclaimSink = make([]byte, 96<<20)
+	for i := 0; i < len(reclaimSink); i += 4096 {
+		reclaimSink[i] = 1
+	}
+	reclaimSink = nil
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	drainArenas()
+	runtime.ReadMemStats(&after)
+	if got := after.HeapReleased - before.HeapReleased; got < 48<<20 {
+		t.Errorf("drainArenas released %d MiB of a 96 MiB heap of garbage, want at least 48", got>>20)
+	}
 }
