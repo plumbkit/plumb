@@ -105,10 +105,16 @@ func TestResolveCommand_OtherCommandsUnchanged(t *testing.T) {
 	}
 }
 
-// The Supervisor spawns what ResolveCommand names, resolved at spawn time.
+// The Supervisor spawns what ResolveCommand names, resolved at spawn time: the
+// cask gains its launcher only AFTER the Supervisor is built (a cask upgraded
+// while the daemon runs), and the next spawn still uses it. A Supervisor that
+// resolved once at construction would keep spawning the deprecated wrapper.
 func TestSupervisor_SpawnsTheResolvedLauncher(t *testing.T) {
-	_, _, launcher := fakeKotlinCask(t, true)
-	cmd := NewSupervisor("kotlin-lsp", []string{"--stdio"}, nil, SupervisorOptions{}).newCommand(t.Context())
+	_, cask, _ := fakeKotlinCask(t, false)
+	s := NewSupervisor("kotlin-lsp", []string{"--stdio"}, nil, SupervisorOptions{})
+	launcher := filepath.Join(cask, "bin", "intellij-server")
+	writeExec(t, launcher)
+	cmd := s.newCommand(t.Context())
 	if !sameFile(t, cmd.Path, launcher) {
 		t.Errorf("spawns %q, want the launcher %q", cmd.Path, launcher)
 	}

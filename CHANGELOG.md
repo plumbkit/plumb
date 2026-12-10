@@ -234,8 +234,9 @@
   would have read as not installed. The launcher is looked up at every start,
   so a restart after `brew upgrade` finds the new version. A `[lsp.kotlin]
   command` spelt as a path is run as given, which is how to keep a wrapper you
-  edited. `plumb doctor`, `plumb lsp enable` and the TUI's settings report the
-  launcher actually used.
+  edited. `plumb doctor` reports the launcher actually used, and `plumb lsp
+  enable` and the TUI's settings check that launcher when they decide whether
+  the server is installed.
 - **`search_in_files` now honours `max_results` inside a single file.** The cap
   was applied between files and never within one, so `max_results: 3` on a
   `path` naming one file returned all 1,070 matching lines (204 KB) under a
