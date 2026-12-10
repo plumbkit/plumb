@@ -100,6 +100,16 @@ func TestFormatStagedSummary_Boundaries(t *testing.T) {
 		t.Errorf("one path over the cap leads with the notice:\n%s", over[:min(len(over), 300)])
 	}
 
+	// Exactly the byte cap with few paths is whole; one byte over is cut. Each
+	// path is padded so the listing is exactly maxStagedSummaryBytes long.
+	exact := "M\t" + strings.Repeat("p", maxStagedSummaryBytes-2)
+	if got := formatStagedSummary(exact); strings.Contains(got, truncationMarker) || !strings.HasPrefix(got, "staged 1 file(s):\n") {
+		t.Errorf("a listing of exactly %d bytes is not a cut:\n%.200s", maxStagedSummaryBytes, got)
+	}
+	if got := formatStagedSummary(exact + "p"); !strings.HasPrefix(got, truncationMarker) {
+		t.Errorf("a listing one byte over the cap is cut:\n%.200s", got)
+	}
+
 	// Few paths but each very long: the byte cap cuts, at a line boundary, and
 	// the notice counts what was listed, not the estimate it was sized from.
 	long := strings.Repeat("d/", 600)
@@ -110,6 +120,10 @@ func TestFormatStagedSummary_Boundaries(t *testing.T) {
 	got := formatStagedSummary(sb.String())
 	if len(got) > maxStagedSummaryBytes {
 		t.Errorf("byte cap exceeded: %d > %d", len(got), maxStagedSummaryBytes)
+	}
+	// The room left is filled to within one path (about 1.2 KiB), not given away.
+	if len(got) < maxStagedSummaryBytes-1300 {
+		t.Errorf("the summary uses %d of %d bytes: the listing was cut shorter than it had to be", len(got), maxStagedSummaryBytes)
 	}
 	listed := strings.Count(got, ".go")
 	if want := fmt.Sprintf("%d of 30 files shown", listed); !strings.Contains(strings.SplitN(got, "\n", 2)[0], want) {
@@ -131,14 +145,14 @@ func TestFormatStagedSummary_CountsEveryStatus(t *testing.T) {
 	for i := range 3 {
 		fmt.Fprintf(&sb, "R%03d\told%d.go\tnew%d.go\n", 100-i, i, i)
 	}
-	sb.WriteString("D\tgone.go\nX\todd.go\n")
+	sb.WriteString("D\tgone.go\nX\todd.go\nB\tbroken.go\n")
 	got := formatStagedSummary(sb.String())
-	if want := "staged 62 file(s): 50 A, 7 M, 1 D, 3 R, 1 X"; !strings.Contains(got, want) {
+	if want := "staged 63 file(s): 50 A, 7 M, 1 D, 3 R, 1 B, 1 X"; !strings.Contains(got, want) {
 		t.Errorf("per-status counts missing, want %q in:\n%s", want, got[:min(len(got), 400)])
 	}
 	// Control: the tally is by status letter, so a file count that did not sum
 	// would be caught here.
-	if 50+7+1+3+1 != 62 {
+	if 50+7+1+3+1+1 != 63 {
 		t.Fatal("fixture arithmetic")
 	}
 }
@@ -150,6 +164,8 @@ func TestKeepWholeLines(t *testing.T) {
 		want     string
 	}{
 		{"fits", "aa\nbb", 100, "aa\nbb"},
+		{"exactly the budget is whole", "aa\nbb", 5, "aa\nbb"},
+		{"a newline only at the very start is not a boundary to cut at", "\nabcdef", 4, "\nabc"},
 		{"cut at a line boundary", "aa\nbb\ncc", 6, "aa\nbb"},
 		{"budget lands on a newline", "aa\nbb\ncc", 5, "aa\nbb"},
 		{"one long line is cut, never emptied", "abcdefghij", 4, "abcd"},
@@ -169,6 +185,7 @@ func TestKeepFirstLines(t *testing.T) {
 		want     string
 	}{
 		{"fewer lines than the cap", "a\nb\n", 5, "a\nb\n"},
+		{"a trailing newline ends the last line, so exactly the cap is whole", "a\nb\n", 2, "a\nb\n"},
 		{"exactly the cap", "a\nb\nc", 3, "a\nb\nc"},
 		{"over the cap", "a\nb\nc\nd", 2, "a\nb"},
 		{"trailing newline after the last kept line", "a\nb\nc\n", 2, "a\nb"},

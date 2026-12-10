@@ -141,7 +141,7 @@ func formatStagedSummary(nameStatus string) string {
 	// the listing is cut to what is left of the budget; the line count the notice
 	// states is recomputed from the listing it sits above.
 	cut := stagedCut(len(lines), min(len(lines), maxStagedPaths))
-	room := max(0, maxStagedSummaryBytes-len(answer.Lead(cut))-len(counts)-len("\n\n\n")-64)
+	room := max(0, maxStagedSummaryBytes-len(answer.Lead(cut))-len(counts)-len("\n\n\n"))
 	listed = keepWholeLines(listed, room)
 	shown := 0
 	if listed != "" {
