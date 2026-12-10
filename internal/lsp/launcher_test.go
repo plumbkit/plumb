@@ -110,8 +110,13 @@ func TestResolveCommand_OtherCommandsUnchanged(t *testing.T) {
 // while the daemon runs), and the next spawn still uses it. A Supervisor that
 // resolved once at construction would keep spawning the deprecated wrapper.
 func TestSupervisor_SpawnsTheResolvedLauncher(t *testing.T) {
-	_, cask, _ := fakeKotlinCask(t, false)
+	pathDir, cask, _ := fakeKotlinCask(t, false)
 	s := NewSupervisor("kotlin-lsp", []string{"--stdio"}, nil, SupervisorOptions{})
+	// No launcher yet: the first spawn runs the wrapper (the control, and what a
+	// Supervisor that resolved once and cached the answer would keep running).
+	if first := s.newCommand(t.Context()); !sameFile(t, first.Path, filepath.Join(pathDir, "kotlin-lsp")) {
+		t.Fatalf("before the launcher exists: spawns %q, want the wrapper", first.Path)
+	}
 	launcher := filepath.Join(cask, "bin", "intellij-server")
 	writeExec(t, launcher)
 	cmd := s.newCommand(t.Context())
