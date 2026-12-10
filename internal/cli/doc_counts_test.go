@@ -10,7 +10,24 @@ import (
 
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/tools"
+	"github.com/plumbkit/plumb/internal/topology"
 )
+
+// TestDocTopologySchemaVersionMatchesCode keeps the version docs/architecture.md
+// gives for topology.db in step with topology.SchemaVersion. The index-version
+// bump that routed Objective-C headers moved the constant to 10 and left the
+// doc saying 9: nothing compared the two.
+func TestDocTopologySchemaVersionMatchesCode(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRootFromCaller(t), "docs", "architecture.md"))
+	if err != nil {
+		t.Fatalf("reading docs/architecture.md: %v", err)
+	}
+	needle := fmt.Sprintf("(`topology.SchemaVersion`, currently %d)", topology.SchemaVersion)
+	if !strings.Contains(string(b), needle) {
+		t.Errorf("docs/architecture.md does not give topology.SchemaVersion as %d; update its Lifecycle paragraph.\nExpected to find: %q",
+			topology.SchemaVersion, needle)
+	}
+}
 
 // TestDocToolCountMatchesRegistry guards the human-written tool count in the
 // README, docs, and website against drift from the code. The count is derived

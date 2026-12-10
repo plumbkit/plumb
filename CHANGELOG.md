@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **`docs/architecture.md` gives the current topology index version (10), and
+  a test keeps it there.** The bump that routed Objective-C headers left the
+  doc saying 9; `TestDocTopologySchemaVersionMatchesCode` now compares the
+  doc with `topology.SchemaVersion`.
+
 - **The site and README claim what plumb guarantees, and the footer version
   stamps itself.**
   - The headline "Zero collisions" becomes "No silent overwrites". Plumb does
@@ -280,7 +285,8 @@
   declaration is reported twice. Over 1,400 Apple SDK headers 42,435 symbols
   become 43,554 (0.57.0: 40,089), of which 4 are the same kind, name and line as
   another (0.59.0: 3; 0.57.0: 12). Most of the gain is the trailing-annotation
-  mask (the merge adds 48 declarations across 22 files): `MTLDevice.h` 136
+  mask (on those 1,400 headers the merge adds 48 declarations across 22 files,
+  and 203 across 65 over a wider set of 3,252): `MTLDevice.h` 136
   become 242 (0.57.0: 208) and `GKTurnBasedMatchmakerViewController.h` 14 become
   20 (0.57.0: 19).
   `CIFilterBuiltins.h` reads as 12 symbols unmasked because of one bare
