@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -262,6 +263,12 @@ func (t *ReadFile) formatSearchOutput(fpath string, mtime time.Time, sha string,
 		fmt.Fprintf(&sb, "# plumb-read mtime=%s sha256=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, sha, classifyIndent(rawText), lines, chars, baseline)
 	} else {
 		fmt.Fprintf(&sb, "# plumb-read mtime=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, classifyIndent(rawText), lines, chars, baseline)
+	}
+	// The second line, like read_file's own cut: the header stays first for the
+	// savings scorer, and the notice still reads before anything it qualifies.
+	if truncated && matchCount > 0 {
+		sb.WriteString(answer.Lead(searchWithinFileCut(matches, matchCount)))
+		sb.WriteByte('\n')
 	}
 	if concurrentNote != "" {
 		sb.WriteString(concurrentNote)

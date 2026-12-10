@@ -350,11 +350,11 @@ func postProcessGit(ctx context.Context, repoRoot, sub, out string, window gitWi
 		}
 	}
 	if window.wanted() {
-		windowed, err := applyGitWindow(out, window)
+		windowed, windowCut, err := applyGitWindow(out, window)
 		if err != nil {
 			return "", err
 		}
-		return formatGitOutput(sub, windowed, true), nil
+		return formatGitOutputCut(sub, windowed, true, windowCut), nil
 	}
 	return formatGitOutput(sub, out, false), nil
 }
@@ -464,25 +464,8 @@ func firstQuoted(s string) string {
 	return before0
 }
 
-func formatGitOutput(sub, result string, windowed bool) string {
-	const maxLogLines = 200
-	// The log/blame cap bounds an unbounded DEFAULT answer. A window is not that:
-	// the caller named the lines they want, so a pattern matching 300 of them must
-	// not have its tail silently dropped here.
-	if !windowed && (sub == "log" || sub == "blame") {
-		result = truncateLines(result, maxLogLines,
-			fmt.Sprintf("… (showing first %d lines — add --oneline / -n N to narrow, or pass start_line/end_line/pattern)", maxLogLines))
-	}
-	if len(result) > maxGitBytes {
-		result = result[:maxGitBytes] + "\n… (output truncated at 100 KiB — pass pattern, or start_line/end_line, to window a large output)"
-	}
-	if strings.TrimSpace(result) == "" {
-		return "(no output)"
-	}
-	return result
-}
-
-// stagedSummary returns a description of what is currently in the index.
+// stagedSummary returns a description of what is currently in the index, bounded
+// by formatStagedSummary however many paths are staged.
 func stagedSummary(ctx context.Context, repoRoot string) (string, error) {
 	cmd := gitCommand(ctx, gitNoOptionalLocks, "diff", "--cached", "--name-status")
 	cmd.Dir = repoRoot
@@ -490,12 +473,7 @@ func stagedSummary(ctx context.Context, repoRoot string) (string, error) {
 	if err != nil {
 		return "staged (could not read index summary)", nil
 	}
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" {
-		return "nothing staged", nil
-	}
-	lines := strings.Split(trimmed, "\n")
-	return fmt.Sprintf("staged %d file(s):\n%s", len(lines), trimmed), nil
+	return formatStagedSummary(string(out)), nil
 }
 
 type gitCommitResult struct {
@@ -526,16 +504,6 @@ func formatGitCommitResult(r gitCommitResult) string {
 		return r.Subject
 	}
 	return fmt.Sprintf("%s %s", short, r.Subject)
-}
-
-// truncateLines caps s at maxLines lines. If the output is longer, the suffix
-// is appended on a new line after the last included line.
-func truncateLines(s string, maxLines int, suffix string) string {
-	lines := strings.SplitN(s, "\n", maxLines+2)
-	if len(lines) <= maxLines+1 {
-		return s // fits within limit
-	}
-	return strings.Join(lines[:maxLines], "\n") + "\n" + suffix
 }
 
 // findGitRoot returns the root of the git repository that contains path. An

@@ -410,6 +410,28 @@ func TestFindFiles_FilePathListsParentWithANote(t *testing.T) {
 	}
 }
 
+// TestFindFiles_TruncationBannerLeadsTheRedirectNote pins the order of the two
+// notices when a call has both: the banner changes how the whole result is read,
+// so it is the first line and the redirect note sits beneath it. The control is
+// the uncut call above, where the note is first.
+func TestFindFiles_TruncationBannerLeadsTheRedirectNote(t *testing.T) {
+	root := listTree(t)
+	file := filepath.Join(root, "main.go")
+
+	out := runFindFiles(t, map[string]any{"path": file, "max_results": 1})
+	if !strings.HasPrefix(out, truncationMarker) {
+		t.Fatalf("the truncation banner must be the first line:\n%s", out)
+	}
+	note := strings.Index(out, "note: "+file+" is a file")
+	if note < 0 || note < strings.Index(out, "\n\n") {
+		t.Errorf("the redirect note must follow the banner, not precede it:\n%s", out)
+	}
+	uncut := runFindFiles(t, map[string]any{"path": file})
+	if strings.Contains(uncut, truncationMarker) || !strings.HasPrefix(uncut, "note: ") {
+		t.Errorf("without a truncation the note stays first and no banner appears:\n%s", uncut)
+	}
+}
+
 // TestFindFiles_FilePathNoteSurvivesAnEmptyResult keeps the note on the branch
 // that renders no rows at all — the one where a caller has the least other
 // evidence about which directory they were answered from.

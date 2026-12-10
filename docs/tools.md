@@ -21,9 +21,27 @@ see [Getting Started](getting-started.md); for the bigger picture, see
 `MAX_MCP_OUTPUT_TOKENS` defaults to 25,000 tokens, and a larger result is saved
 to a file the agent can open only with its native tools. For a client with a
 measured cap, plumb cuts a result to fit on a line boundary (about 55 KB for
-Claude Code) and ends it with a `# plumb-note: response cut …` line naming how
-to get the rest: `start_line=N` for `read_file`, a narrower request otherwise.
-JSON results are never cut. Other clients get the tools' own caps (200 KiB).
+Claude Code), leads it with a `⚠ TRUNCATED` notice and ends it with a one-line
+`# plumb-more:` tail naming how to get the rest: `start_line=N` for
+`read_file`, a narrower request otherwise. JSON results are never cut. Other
+clients get the tools' own caps (200 KiB).
+
+**Cut results.** A result a size cap cut says so on its first line, in one form:
+
+```
+⚠ TRUNCATED — 200 of 340 lines shown (24 KiB of 41 KiB; cut at the 200-line log cap). More: none kept; re-run with start_line=201. Narrow: pattern, start_line, end_line.
+```
+
+It names how much was kept and how much exists (`340+` when the walk stopped
+before it could count), what stopped it where that is not obvious, the call
+that gets the rest, and the arguments that narrow the request. `read_file` and
+`read_multiple_files` keep their `# plumb-read` header first and put the notice
+on the line after it; a redirect or fallback note a call also carries goes
+beneath the notice. `read_multiple_files` adds one notice of its own when any
+file was cut, naming how many. A few results carry no leading notice because a
+banner above them would misreport what was cut: write receipts that echo a
+diff (the write completed in full), error text, and mail blocks appended to
+another tool's result. Their own notices are unchanged.
 
 ## Conventions
 
@@ -1500,7 +1518,10 @@ paths; `-A` stages deletions of the named paths, which is why removing a tracked
 file needs no `git rm`). Pre-commit hooks always run. Every non-read call consumes one
 write-rate-limit slot. Output is capped (200 lines for `log`/`blame`, 100 KiB
 overall); `add` and `commit` return a concise summary (staged file count, or
-`<short-hash> <subject>`) rather than raw git output.
+`<short-hash> <subject>`) rather than raw git output. A stage too large to list
+(over 40 paths, or 12 KiB) answers with the cut notice, a count for each status
+(`A`, `M`, `D`, `R`) and the first 40 paths; `git diff --cached --name-status`
+lists the rest.
 
 A `commit` with `files` also stages the named files that are **new** (untracked
 and not git-ignored), because a path-limited commit cannot match a file git has

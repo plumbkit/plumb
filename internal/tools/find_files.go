@@ -195,7 +195,7 @@ func (t *FindFiles) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		}
 		return cfg.note + out + withheldNote, nil
 	}
-	return cfg.note + formatFindFilesOutput(hits, a, cfg.root, truncated, walkErr) + withheldNote, nil
+	return withLeadNotes(cfg.note, formatFindFilesOutput(hits, a, cfg.root, truncated, walkErr)) + withheldNote, nil
 }
 
 func parseFindFilesArgs(raw json.RawMessage) (findFilesArgs, error) {

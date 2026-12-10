@@ -136,7 +136,19 @@ func failedTestNames(out string) []string {
 // capTaskOutput bounds output to maxTaskLines lines, then maxTaskBytes bytes,
 // keeping the head, the tail, and the failure lines in between.
 func capTaskOutput(s string) string {
-	return capTaskBytes(capTaskLines(s, maxTaskLines))
+	capped, _ := capTaskOutputCounted(s)
+	return capped
+}
+
+// capTaskOutputCounted is capTaskOutput plus how many lines of s the caps
+// dropped, which a report states in its leading notice. When both caps fire the
+// byte cap counts the line cap's marker lines among those it drops, so the figure
+// can run a line or two high; it is never low, so a notice built from it never
+// claims more was shown than was.
+func capTaskOutputCounted(s string) (string, int) {
+	capped, omitted := capTaskLinesCounted(s, maxTaskLines)
+	capped, dropped := capTaskBytesCounted(capped)
+	return capped, omitted + dropped
 }
 
 // capTaskLines keeps taskHeadLines lines, then up to maxLiftedFailureLines
@@ -145,10 +157,17 @@ func capTaskOutput(s string) string {
 // trailing newline ends the last line rather than starting another, so it does
 // not count against the cap.
 func capTaskLines(s string, maxLines int) string {
+	capped, _ := capTaskLinesCounted(s, maxLines)
+	return capped
+}
+
+// capTaskLinesCounted is capTaskLines plus the number of lines it left out of the
+// result (the failure lines it kept below its marker are not among them).
+func capTaskLinesCounted(s string, maxLines int) (string, int) {
 	body, nl := strings.CutSuffix(s, "\n")
 	lines := strings.Split(body, "\n")
 	if len(lines) <= maxLines {
-		return s
+		return s, 0
 	}
 	head := min(taskHeadLines, maxLines/4)
 	base := len(lines) - (maxLines - head) // tail start with no lines lifted
@@ -189,13 +208,13 @@ func capTaskLines(s string, maxLines int) string {
 	}
 	if tailStart == len(lines) {
 		// No tail at all (a zero budget): end on the marker, not a blank line.
-		return strings.TrimSuffix(b.String(), "\n")
+		return strings.TrimSuffix(b.String(), "\n"), omitted
 	}
 	b.WriteString(strings.Join(lines[tailStart:], "\n"))
 	if nl {
 		b.WriteByte('\n')
 	}
-	return b.String()
+	return b.String(), omitted
 }
 
 // countFailureLines counts the failure lines in lines[from:to].
@@ -229,13 +248,16 @@ func explainsFailure(out string) bool {
 // but not why — including when a test file did not compile.
 var bareFailVerdict = regexp.MustCompile(`^FAIL(\s|$)`)
 
-// capTaskBytes bounds s to maxTaskBytes, keeping a fifth from the head and the
-// rest from the tail. It cuts at a line boundary when one is available and at a
-// rune boundary otherwise, so the result is always valid UTF-8 for valid input
-// and the final line always survives (in part, if it alone is over budget).
-func capTaskBytes(s string) string {
+// capTaskBytesCounted bounds s to maxTaskBytes, keeping a fifth from the head and
+// the rest from the tail, and returns the number of line breaks in the part it
+// dropped, which is how many lines it lost: it keeps whole lines at both ends
+// where it can, so the dropped middle is the lines between them. It cuts at a
+// line boundary when one is available and at a rune boundary otherwise, so the
+// result is always valid UTF-8 for valid input and the final line always
+// survives (in part, if it alone is over budget).
+func capTaskBytesCounted(s string) (string, int) {
 	if len(s) <= maxTaskBytes {
-		return s
+		return s, 0
 	}
 	headBudget := maxTaskBytes / 5
 	tailBudget := maxTaskBytes - headBudget
@@ -261,5 +283,6 @@ func capTaskBytes(s string) string {
 			tail = tail[1:]
 		}
 	}
-	return head + "\n… (output over 100 KiB; middle omitted)\n" + tail
+	dropped := max(strings.Count(s[len(head):len(s)-len(tail)], "\n")-1, 0)
+	return head + "\n… (output over 100 KiB; middle omitted)\n" + tail, dropped
 }

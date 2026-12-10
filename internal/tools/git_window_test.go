@@ -101,7 +101,7 @@ func TestApplyGitWindow_Semantics(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := applyGitWindow(out, tc.window)
+			got, _, err := applyGitWindow(out, tc.window)
 			if err != nil {
 				t.Fatalf("applyGitWindow: %v", err)
 			}
@@ -238,21 +238,40 @@ func TestGitSchema_AdvertisesTheWindow(t *testing.T) {
 // must say how to ask for the part the caller wanted, because the cap is exactly
 // the friction the window exists for.
 func TestGit_TruncationNotesNameTheWindow(t *testing.T) {
+	// One line over the cap: no later line exists, so the notice must not offer a
+	// start_line that does not; it names the pattern window instead.
 	big := strings.Repeat("x", maxGitBytes+10)
-	if got := formatGitOutput("show", big, false); !strings.Contains(got, "start_line/end_line") {
-		t.Errorf("the 100 KiB note must name the window params:\n%s", got)
+	got := formatGitOutput("show", big, false)
+	if !strings.HasPrefix(got, truncationMarker) || !strings.Contains(got, "Narrow: pattern, start_line, end_line.") ||
+		strings.Contains(got, "start_line=2") {
+		t.Errorf("the 100 KiB notice must lead, name the window params, and not offer a line past the end:\n%s", got[:min(len(got), 400)])
 	}
 	var log strings.Builder
 	for range 300 {
 		log.WriteString("a commit line\n")
 	}
-	if got := formatGitOutput("log", log.String(), false); !strings.Contains(got, "start_line/end_line/pattern") {
-		t.Errorf("the 200-line note must name the window params:\n%s", got)
+	got = formatGitOutput("log", log.String(), false)
+	if !strings.HasPrefix(got, truncationMarker+" \u2014 200 of 300 lines shown") || !strings.Contains(got, "start_line=201") ||
+		!strings.Contains(got, "Narrow: pattern, start_line, end_line.") {
+		t.Errorf("the 200-line notice must lead with the counts and the next line:\n%s", got[:min(len(got), 400)])
+	}
+	if n := strings.Count(got, "a commit line"); n != 200 {
+		t.Errorf("a cut log keeps exactly the first 200 lines, got %d", n)
 	}
 	// A windowed call is a request for specific lines, so the line cap must not
-	// silently drop the tail of what it asked for.
-	if got := formatGitOutput("log", log.String(), true); !strings.Contains(got, "a commit line") {
-		t.Errorf("a windowed log must keep its lines:\n%s", got)
+	// silently drop the tail of what it asked for: the same 300 lines, whole, with
+	// no notice.
+	got = formatGitOutput("log", log.String(), true)
+	if n := strings.Count(got, "a commit line"); n != 300 || strings.Contains(got, truncationMarker) {
+		t.Errorf("a windowed log must keep all 300 lines and carry no notice, got %d lines:\n%s", n, got[:min(len(got), 200)])
+	}
+	// Exactly at the cap is not a cut.
+	var exact strings.Builder
+	for range maxGitLogLines {
+		exact.WriteString("a commit line\n")
+	}
+	if got := formatGitOutput("log", exact.String(), false); strings.Contains(got, truncationMarker) {
+		t.Errorf("a log of exactly %d lines is not cut:\n%s", maxGitLogLines, got[:min(len(got), 200)])
 	}
 }
 

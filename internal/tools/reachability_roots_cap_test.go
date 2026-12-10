@@ -49,7 +49,7 @@ func TestFunctionPath_WideRootsStillShowThePath(t *testing.T) {
 	if !strings.Contains(out, "-> internal/server/dispatch.go#dispatch L10 -> internal/deep/target.go#Target L20") {
 		t.Errorf("the chain itself is missing:\n%s", out)
 	}
-	if strings.Contains(out, strings.TrimSpace(reachabilityTruncatedNote)) {
+	if strings.HasPrefix(out, truncationMarker) {
 		t.Errorf("the answer still needed the byte-cap backstop (%d bytes):\n%s", len(out), out)
 	}
 	if !strings.Contains(out, fmt.Sprintf("roots (%d):", reachabilityRouteCandidateLimit)) {

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/plumbkit/plumb/internal/answer"
 )
 
 var readFileSchema = json.RawMessage(`{
@@ -292,21 +294,18 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	mtime, sha := snap.mtime, snap.sha
 	t.readTracker(ctx).Record(fpath, mtime, sha)
 
-	firstLine := 1
-	if body.start != nil && *body.start > 1 {
-		firstLine = *body.start
-	}
-	largeNote := t.largeReadNote(fpath, len(body.content), body.truncated, body.ranged)
-	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.truncated, t.outsideLabel(fpath), concurrentNote, largeNote), nil
+	firstLine := firstWindowLine(body.start)
+	largeNote := t.largeReadNote(fpath, len(body.content), !body.cut.IsZero(), body.ranged)
+	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.cut, t.outsideLabel(fpath), concurrentNote, largeNote), nil
 }
 
 // readBody is the decoded result of reading (a slice of) a file.
 type readBody struct {
-	content   string
-	hasLines  bool // real content vs an "(no lines in range …)" placeholder
-	truncated bool // hit the 200 KiB hard cap
-	ranged    bool // a start_line/end_line/offset/limit window was requested
-	start     *int // resolved first line (nil ⇒ from line 1)
+	content  string
+	hasLines bool       // real content vs an "(no lines in range …)" placeholder
+	cut      answer.Cut // set when the body hit the 200 KiB hard cap; zero otherwise
+	ranged   bool       // a start_line/end_line/offset/limit window was requested
+	start    *int       // resolved first line (nil ⇒ from line 1)
 }
 
 // readFileBody opens fpath, rejects binaries, applies the optional line window,
@@ -337,15 +336,12 @@ func readFileBody(fpath string, a readFileArgs) (readBody, fileSnapshot, error) 
 		return readBody{}, fileSnapshot{}, fmt.Errorf("read_file: %w", err)
 	}
 
-	truncated := false
+	var cut answer.Cut
 	if len(content) > maxReadFileBytes {
-		content = content[:maxReadFileBytes]
-		if idx := strings.LastIndex(content, "\n"); idx > 0 {
-			content = content[:idx]
-		}
-		truncated = true
+		cut = readCut(content, firstWindowLine(start))
+		content = content[:cut.ShownBytes]
 	}
-	return readBody{content: content, hasLines: hasLines, truncated: truncated, ranged: start != nil || end != nil, start: start}, snap, nil
+	return readBody{content: content, hasLines: hasLines, cut: cut, ranged: start != nil || end != nil, start: start}, snap, nil
 }
 
 // largeReadFileThreshold is the whole-file body size above which read_file
@@ -372,7 +368,7 @@ func (t *ReadFile) largeReadNote(path string, size int, truncated, ranged bool) 
 // (mtime + optional sha + indent), an optional edit-lane hint line for clients
 // whose native Edit tool conflicts with plumb's read-state, a blank separator,
 // then the (possibly truncated) content.
-func (t *ReadFile) formatOutput(mtime time.Time, sha, content string, baseline int64, firstLine int, number, truncated bool, outsideLabel, concurrentNote, largeNote string) string {
+func (t *ReadFile) formatOutput(mtime time.Time, sha, content string, baseline int64, firstLine int, number bool, cut answer.Cut, outsideLabel, concurrentNote, largeNote string) string {
 	var sb strings.Builder
 	mtimeStr := mtime.Format(time.RFC3339Nano)
 	// lines/chars describe the body actually returned (a ranged read reflects the
@@ -389,12 +385,14 @@ func (t *ReadFile) formatOutput(mtime time.Time, sha, content string, baseline i
 	// Ahead of every other note: it qualifies the lines/chars just printed. Those
 	// describe what was RETURNED, while baseline is the real file size, and a
 	// reader who does not know the body was cut will read them as the file's.
-	// The trailing marker stays; this is the copy that gets seen.
+	// The trailing marker stays; this is the copy that gets seen. The banner is the
+	// second line, not the first: the savings scorer reads the plumb-read header
+	// for its baseline.
+	truncated := !cut.IsZero()
 	if truncated {
-		fmt.Fprintf(&sb, "# plumb-note: %s — this is the first 200 KiB of the file, not all of it. "+
-			"lines/chars above count the returned slice; baseline=%d is the whole file. "+
-			"Use start_line/end_line for a specific section, or file_outline for the whole structure.\n",
-			truncationMarker, baseline)
+		sb.WriteString(answer.Lead(cut))
+		fmt.Fprintf(&sb, "\n# plumb-note: lines/chars above count the returned slice; baseline=%d is the whole file. "+
+			"file_outline gives the whole structure.\n", baseline)
 	}
 	if concurrentNote != "" {
 		sb.WriteString(concurrentNote)

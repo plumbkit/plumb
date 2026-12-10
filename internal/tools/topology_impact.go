@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -266,8 +268,41 @@ func formatImpactResult(result *topology.ImpactResult, a topologyImpactArgs, alt
 	writeImpactSection(&sb, "depended on by (inward)", result.DependedOnBy)
 	writeCrossFileCallers(&sb, callers)
 
-	return strings.TrimRight(sb.String(), "\n") + topologyAmbiguityNote(a.Name, alts)
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n")+topologyAmbiguityNote(a.Name, alts), impactCut(result, callers))
 }
+
+// impactCut describes how an impact answer was cut, or the zero Cut when it was
+// not. A walk cut loses nodes the caller cannot see at all, so it leads; the
+// caller block's own cap loses only sites find_references still lists.
+func impactCut(result *topology.ImpactResult, callers []CallerSite) answer.Cut {
+	shown := neighbourCount(result.DependsOn) + neighbourCount(result.DependedOnBy)
+	switch {
+	case neighbourhoodCut(result.DependsOn) || neighbourhoodCut(result.DependedOnBy):
+		return answer.Cut{
+			Unit: "nodes", Shown: shown, Total: shown, TotalIsFloor: true,
+			Cause:  "a direction hit max_nodes or max_bytes, so neighbours are MISSING and absence here is not evidence of absence",
+			Regrow: "max_nodes=N or max_bytes=N", Narrow: []string{"depth", "edge_kinds"},
+		}
+	case len(callers) > maxCrossFileCallerSites:
+		return answer.Cut{
+			Unit: "callers", Shown: maxCrossFileCallerSites, Total: len(callers),
+			Cause:  "the cross-file caller block lists at most " + strconv.Itoa(maxCrossFileCallerSites),
+			Regrow: "find_references on the symbol, which lists every site",
+		}
+	}
+	return answer.Cut{}
+}
+
+// neighbourCount is how many nodes a direction lists; a direction the walk never
+// reached counts none.
+func neighbourCount(nb *topology.Neighbourhood) int {
+	if nb == nil {
+		return 0
+	}
+	return len(nb.Nodes)
+}
+
+func neighbourhoodCut(nb *topology.Neighbourhood) bool { return nb != nil && nb.Truncated }
 
 // writeCrossFileCallers appends the LSP-resolved cross-file caller block under
 // the inward section. The topology call graph is intra-file, so these callers
@@ -304,6 +339,6 @@ func writeImpactSection(sb *strings.Builder, label string, nb *topology.Neighbou
 		sb.WriteString("\n")
 	}
 	if nb.Truncated {
-		sb.WriteString("  [truncated]\n")
+		sb.WriteString("  [truncated: max_nodes or max_bytes reached]\n")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/answer"
 )
 
 // git_window.go owns the read-tier output window: the start_line,
@@ -95,16 +97,16 @@ func windowGitArgs(a gitToolArgs) (gitWindow, error) {
 // A window that selects nothing is a normal answer, not an error: it comes back
 // as a placeholder in the same shape read_file uses, plus the literal/regex hint
 // when the pattern carried regex syntax that use_regex:false quoted.
-func applyGitWindow(out string, w gitWindow) (string, error) {
+func applyGitWindow(out string, w gitWindow) (string, answer.Cut, error) {
 	if !w.wanted() {
-		return out, nil
+		return out, answer.Cut{}, nil
 	}
 	lines := outputLines(out)
 	total := len(lines)
 	if w.Pattern != "" {
 		return windowByPattern(lines, w)
 	}
-	return windowByRange(lines, w, total), nil
+	return windowByRange(lines, w, total), answer.Cut{}, nil
 }
 
 // outputLines splits command output into lines without inventing a final empty
@@ -158,10 +160,10 @@ func rangeNote(start, end, total int) string {
 // line range, rendering them exactly as read_file's search mode does — the same
 // right-aligned line-number gutter, the same "--" between non-adjacent matches,
 // so the two tools' answers are read the same way.
-func windowByPattern(lines []string, w gitWindow) (string, error) {
+func windowByPattern(lines []string, w gitWindow) (string, answer.Cut, error) {
 	re, err := compileToolPattern("git", w.Pattern, w.UseRegex, w.CaseSensitive)
 	if err != nil {
-		return "", err
+		return "", answer.Cut{}, err
 	}
 	start := 1
 	if w.Start != nil {
@@ -173,25 +175,36 @@ func windowByPattern(lines []string, w gitWindow) (string, error) {
 	}
 	var matches []matchLine
 	scanned := 0
+	capped := false
 	for i := start; i <= end && i <= len(lines); i++ {
 		scanned++
 		if !re.MatchString(lines[i-1]) {
 			continue
 		}
 		if len(matches) == maxGitWindowMatches {
+			capped = true
 			break
 		}
 		matches = append(matches, matchLine{lineNo: i, text: lines[i-1]})
 	}
 	if len(matches) == 0 {
 		return fmt.Sprintf("(no lines matched %q in lines %d–%d of %d)",
-			w.Pattern, start, end, len(lines)) + literalRegexHint(w.Pattern, w.UseRegex, false), nil
+			w.Pattern, start, end, len(lines)) + literalRegexHint(w.Pattern, w.UseRegex, false), answer.Cut{}, nil
 	}
 	body := renderSearchBody(matches)
 	note := fmt.Sprintf("… (%d matching line(s), %d scanned)", len(matches), scanned)
-	if len(matches) == maxGitWindowMatches {
+	var cut answer.Cut
+	if capped {
 		note = fmt.Sprintf("… (first %d matching lines, %d scanned — narrow with start_line/end_line)",
 			maxGitWindowMatches, scanned)
+		// Another match was seen past the cap, so the count is a floor, and the line
+		// after the last one shown is where a fresh scan with the same pattern resumes.
+		cut = answer.Cut{
+			Unit: "matches", Shown: len(matches), Total: len(matches) + 1, TotalIsFloor: true,
+			Cause:  fmt.Sprintf("the window lists at most %d matching lines", maxGitWindowMatches),
+			Regrow: fmt.Sprintf("start_line=%d, repeating the pattern", matches[len(matches)-1].lineNo+1),
+			Narrow: []string{"pattern", "start_line", "end_line"},
+		}
 	}
-	return body + note + literalRegexHint(w.Pattern, w.UseRegex, true), nil
+	return body + note + literalRegexHint(w.Pattern, w.UseRegex, true), cut, nil
 }

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -80,7 +81,11 @@ func (t *TopologyRoutes) Execute(ctx context.Context, raw json.RawMessage) (stri
 			return "", withIndexHealthErr(store, fmt.Errorf("topology_routes: %w", err))
 		}
 	}
-	candidates, err := t.run(ctx, store, a, fallbackPatterns(a.Framework, siteCovered, rep))
+	// One candidate past the limit is asked for, so a list that held exactly the
+	// limit can be told from one the limit cut. formatRoutesReport trims it.
+	probe := a
+	probe.Limit = a.Limit + 1
+	candidates, err := t.run(ctx, store, probe, fallbackPatterns(a.Framework, siteCovered, rep))
 	if err != nil {
 		return "", withIndexHealthErr(store, err)
 	}
@@ -291,36 +296,75 @@ func formatRoutesReport(rep *topology.RouteReport, candidates []routeEntry, a to
 			len(bindings), rep.CommandCount)
 		writeRouteCounts(&sb, bindings, rep)
 	}
-	if len(bindings) > 0 {
-		sb.WriteString("\nHTTP routes:\n")
-		for i, b := range bindings {
-			if i == a.Limit {
-				fmt.Fprintf(&sb, "  … %d more route(s) omitted (raise limit)\n", len(bindings)-i)
-				break
-			}
-			method := b.Method
-			if method == "" {
-				method = "*"
-			}
-			fmt.Fprintf(&sb, "  %s %s [%s] -> %s\n      registered %s:%d\n",
-				method, routeText(b), b.Framework, handlerText(b.Handler), b.Path, b.Line)
-		}
-	}
+	cuts := routeCuts{bindings: len(bindings), candidates: len(candidates)}
+	writeRouteBindings(&sb, bindings, a.Limit)
 	if rep.CommandCount > 0 {
-		writeCommandTree(&sb, rep, a)
+		cuts.commands, cuts.commandsShown = writeCommandTree(&sb, rep, a)
 	}
-	if len(candidates) > 0 {
-		fmt.Fprintf(&sb, "\nname-match candidates: %d (no registration site; a name/signature pattern, not a binding)\n", len(candidates))
-		for _, r := range candidates {
-			fmt.Fprintf(&sb, "  %s %s  %s", string(r.Node.Kind), r.Node.Name, r.Node.Path)
-			if r.Node.StartLine > 0 {
-				fmt.Fprintf(&sb, " L%d", r.Node.StartLine)
-			}
-			fmt.Fprintf(&sb, "\n    pattern: %s  conf=%.2f (name-match)\n", r.Pattern, r.Confidence)
-		}
-	}
+	writeRouteCandidates(&sb, candidates[:min(len(candidates), a.Limit)])
 	sb.WriteString("\nNote: handlers are tied by import and package scope, not type-checked; router group/mount prefixes are not composed.")
-	return strings.TrimRight(sb.String(), "\n")
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cuts.cut(a.Limit))
+}
+
+// routeCuts tallies what each of topology_routes' three lists held against what
+// the limit let it show, so one notice can speak for the whole answer instead of
+// a note buried at the end of each list.
+type routeCuts struct {
+	bindings                int // HTTP routes found
+	commands, commandsShown int // Cobra commands matching, and listed
+	candidates              int // name-match candidates found, one past the limit at most
+}
+
+// cut is the zero Cut when every list fit. The total is a floor when the
+// candidates were the list that overflowed, because their search stopped one past
+// the limit.
+func (c routeCuts) cut(limit int) answer.Cut {
+	shownBindings := min(c.bindings, limit)
+	shownCandidates := min(c.candidates, limit)
+	if c.bindings <= limit && c.commands <= c.commandsShown && c.candidates <= limit {
+		return answer.Cut{}
+	}
+	return answer.Cut{
+		Unit:  "routes",
+		Shown: shownBindings + c.commandsShown + shownCandidates, Total: c.bindings + c.commands + c.candidates,
+		TotalIsFloor: c.candidates > limit,
+		Regrow:       "limit=N", Narrow: []string{"framework", "path_prefix"},
+	}
+}
+
+// writeRouteBindings lists the first limit bindings and counts the rest.
+func writeRouteBindings(sb *strings.Builder, bindings []topology.RouteBinding, limit int) {
+	if len(bindings) == 0 {
+		return
+	}
+	sb.WriteString("\nHTTP routes:\n")
+	for i, b := range bindings {
+		if i == limit {
+			fmt.Fprintf(sb, "  … %d more route(s) omitted (raise limit)\n", len(bindings)-i)
+			break
+		}
+		method := b.Method
+		if method == "" {
+			method = "*"
+		}
+		fmt.Fprintf(sb, "  %s %s [%s] -> %s\n      registered %s:%d\n",
+			method, routeText(b), b.Framework, handlerText(b.Handler), b.Path, b.Line)
+	}
+}
+
+// writeRouteCandidates lists the name-match candidates it is given.
+func writeRouteCandidates(sb *strings.Builder, candidates []routeEntry) {
+	if len(candidates) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\nname-match candidates: %d (no registration site; a name/signature pattern, not a binding)\n", len(candidates))
+	for _, r := range candidates {
+		fmt.Fprintf(sb, "  %s %s  %s", string(r.Node.Kind), r.Node.Name, r.Node.Path)
+		if r.Node.StartLine > 0 {
+			fmt.Fprintf(sb, " L%d", r.Node.StartLine)
+		}
+		fmt.Fprintf(sb, "\n    pattern: %s  conf=%.2f (name-match)\n", r.Pattern, r.Confidence)
+	}
 }
 
 func filterBindings(bs []topology.RouteBinding, prefix string) []topology.RouteBinding {
@@ -424,9 +468,10 @@ func visitCommands(roots []*topology.Command, fn func(c *topology.Command, depth
 	}
 }
 
-func writeCommandTree(sb *strings.Builder, rep *topology.RouteReport, a topologyRoutesArgs) {
+// writeCommandTree lists the Cobra commands that match, at most a.Limit of them,
+// and returns how many matched and how many it listed.
+func writeCommandTree(sb *strings.Builder, rep *topology.RouteReport, a topologyRoutesArgs) (matched, printed int) {
 	sb.WriteString("\nCobra commands:\n")
-	printed, matched := 0, 0
 	var names []string
 	visitCommands(rep.Commands, func(c *topology.Command, depth int) {
 		names = append(names[:depth], commandName(c))
@@ -456,6 +501,7 @@ func writeCommandTree(sb *strings.Builder, rep *topology.RouteReport, a topology
 		fmt.Fprintf(sb, "  %d AddCommand argument(s) not linked (a factory call or expression, an unknown name, or an unrecovered parent); their commands, if recovered, are listed at top level\n",
 			rep.UnlinkedChildArgs)
 	}
+	return matched, printed
 }
 
 func commandName(c *topology.Command) string {

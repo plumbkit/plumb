@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
 
@@ -148,25 +149,41 @@ func formatSearchOutput(results []*searchFileMatch, ann map[string]map[int]strin
 	// what it counts. But a CUT is not a tally: it means hits exist that are not
 	// below, and a reader who concludes "only these N places match" from a
 	// truncated list is simply wrong. That has to be said before the list.
-	var banner string
+	return withTruncationBanner(sb.String(), searchCut(a, len(results), filesShown, totalLines, timedOut, truncated, budgetHit))
+}
+
+// searchCut describes how a search result was cut, or the zero Cut when it was
+// not. The four causes read differently because they lose different things: a
+// timeout leaves files unscanned, the hit cap stops the scan early, and the
+// output budget drops files that were found.
+func searchCut(a searchInFilesArgs, files, filesShown, hits int, timedOut, truncated, budgetHit bool) answer.Cut {
+	narrow := []string{"glob", "path", "pattern"}
 	switch {
 	case timedOut:
-		banner = fmt.Sprintf("the search timed out after %s and did NOT finish. Matches "+
-			"may exist that are not listed below. Narrow with path/glob before concluding "+
-			"anything from these results.", searchDefaultDeadline)
+		return answer.Cut{
+			Unit: "hits", Shown: hits, Total: hits, TotalIsFloor: true, Narrow: narrow,
+			Cause:  fmt.Sprintf("the search timed out after %s and did NOT finish", searchDefaultDeadline),
+			Regrow: "a narrower path or glob",
+		}
 	case truncated && budgetHit:
-		banner = fmt.Sprintf("cut twice — at max_results=%d AND at the %d KiB output budget "+
-			"(%d of %d files shown). Matches are missing below.",
-			a.MaxResults, searchMaxOutputBytes/1024, filesShown, len(results))
+		return answer.Cut{
+			Unit: "files", Shown: filesShown, Total: files, TotalIsFloor: true, Narrow: narrow,
+			Cause:  fmt.Sprintf("cut at max_results=%d and again at the %d KiB output budget", a.MaxResults, searchMaxOutputBytes/1024),
+			Regrow: "a narrower path or glob, or lower context_lines",
+		}
 	case truncated:
-		banner = fmt.Sprintf("showing the first %d hit(s) only — more matches exist. "+
-			"Pass max_results=N to raise the cap, or narrow with glob/path.", a.MaxResults)
+		return answer.Cut{
+			Unit: "hits", Shown: hits, Total: hits, TotalIsFloor: true, Narrow: narrow,
+			Regrow: "max_results=N",
+		}
 	case budgetHit:
-		banner = fmt.Sprintf("output hit the %d KiB budget after %d of %d file(s). The "+
-			"remaining files' matches are missing below.",
-			searchMaxOutputBytes/1024, filesShown, len(results))
+		return answer.Cut{
+			Unit: "files", Shown: filesShown, Total: files, Narrow: narrow,
+			Cause:  fmt.Sprintf("cut at the %d KiB output budget", searchMaxOutputBytes/1024),
+			Regrow: "a narrower path or glob, or lower context_lines",
+		}
 	}
-	return withTruncationBanner(sb.String(), banner)
+	return answer.Cut{}
 }
 
 // docSymbolsCached returns DocumentSymbols for uri, consulting t.symCache first.

@@ -3,6 +3,8 @@ package tools
 import (
 	"fmt"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/answer"
 )
 
 // Rendering for topology_affected: turning the gathered result into the text a
@@ -50,6 +52,7 @@ func formatAffectedResult(result *affectedResult, a topologyAffectedArgs, scope 
 	// actually landed in. Elsewhere every test carries an identical label, so the
 	// list is noise. Suppressed in compact mode where callers only need the package
 	// summary and run_task targets.
+	namedShown, namedTotal := 0, 0
 	if a.Detail != "compact" && a.Detail != "summary" {
 		for i := range pkgs {
 			p := &pkgs[i]
@@ -61,6 +64,8 @@ func formatAffectedResult(result *affectedResult, a topologyAffectedArgs, scope 
 			if len(shown) > maxNamedTests {
 				shown = shown[:maxNamedTests]
 			}
+			namedShown += len(shown)
+			namedTotal += p.Count
 			for _, ts := range shown {
 				fmt.Fprintf(&sb, "  %s — %s L%d\n", ts.Node.Name, ts.Node.Path, ts.Node.StartLine)
 			}
@@ -78,31 +83,50 @@ func formatAffectedResult(result *affectedResult, a topologyAffectedArgs, scope 
 	if result.Truncated {
 		sb.WriteString("\n[truncated: max_results reached — raise max_results for the full package list]\n")
 	}
-	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cutPackagesNotice(result, a))
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), affectedCut(result, a, len(pkgs), namedShown, namedTotal))
 }
 
-// graphCutNotice is deliberately not the max_results sentence: naming
+// graphCutCause is deliberately not the max_results sentence: naming
 // max_results as the remedy for a traversal cut sends the caller to a knob that
 // cannot widen the walk, and leaves them believing the answer is now complete.
-const graphCutNotice = "dependent discovery was cut at its traversal budget. Packages " +
-	"reachable only through the dropped part of the dependency graph are NOT listed " +
-	"below, and raising max_results will not recover them — narrow the change set instead."
+const graphCutCause = "dependent discovery was cut at its traversal budget: packages " +
+	"reachable only through the dropped part of the dependency graph are NOT listed, " +
+	"and raising max_results will not recover them"
 
-// cutPackagesNotice describes the cut for the leading banner, or "" when the
+// affectedCut describes the cut for the leading banner, or the zero Cut when the
 // answer is complete. Named for what it reports rather than for the word
 // "truncate": it shortens no string, and the arch guard that watches for
-// re-implemented string truncation is right to read that name as a claim. Both
-// causes are reported when both fired: a package cut drops packages the caller
-// can get back, a traversal cut drops packages they cannot see at all.
-func cutPackagesNotice(result *affectedResult, a topologyAffectedArgs) string {
+// re-implemented string truncation is right to read that name as a claim.
+//
+// Both package causes are reported when both fired: a package cut drops
+// packages the caller can get back, a traversal cut drops packages they cannot
+// see at all. A cut of the individually-named tests is the lesser loss (every
+// test in a listed package still runs, because the run target is the package),
+// so it leads only when no package was lost.
+func affectedCut(result *affectedResult, a topologyAffectedArgs, packages, namedShown, namedTotal int) answer.Cut {
 	var causes []string
 	if result.GraphTruncated {
-		causes = append(causes, graphCutNotice)
+		causes = append(causes, graphCutCause)
 	}
 	if result.Truncated {
-		causes = append(causes, fmt.Sprintf("packages were cut at max_results=%d. Some packages "+
-			"that should be tested are NOT listed below. Raise max_results for the full set.",
-			a.MaxResults))
+		causes = append(causes, fmt.Sprintf("packages were cut at max_results=%d, so some that should be tested are NOT listed", a.MaxResults))
 	}
-	return strings.Join(causes, " ")
+	switch {
+	case len(causes) > 0:
+		cut := answer.Cut{
+			Unit: "packages", Shown: packages, Total: packages, TotalIsFloor: true,
+			Cause: strings.Join(causes, "; "), Narrow: []string{"files", "symbols"},
+		}
+		if result.Truncated {
+			cut.Regrow = "max_results=N"
+		}
+		return cut
+	case namedTotal > namedShown:
+		return answer.Cut{
+			Unit: "tests", Shown: namedShown, Total: namedTotal,
+			Cause:  fmt.Sprintf("the changed packages name at most %d tests each", maxNamedTests),
+			Regrow: "run_task on the package target, which runs every test in it",
+		}
+	}
+	return answer.Cut{}
 }

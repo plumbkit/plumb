@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/minchange"
 	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/tokenise"
@@ -553,8 +554,15 @@ func formatReview(r minchange.Report, a minimalDiffReviewArgs, capped []cappedFi
 			writeFinding(&sb, f)
 		}
 	}
+	var cut answer.Cut
 	if r.Truncated {
 		sb.WriteString("\n[truncated: max_findings reached — raise max_findings to see the rest]\n")
+		cut = answer.Cut{
+			Unit: "findings", Shown: len(r.Findings), Total: len(r.Findings) + 1, TotalIsFloor: true,
+			Cause:  "the review stopped at max_findings",
+			Regrow: "max_findings=N",
+			Narrow: []string{"files", "mode"},
+		}
 	}
 
 	if len(r.NotChecked) > 0 {
@@ -563,7 +571,7 @@ func formatReview(r minchange.Report, a minimalDiffReviewArgs, capped []cappedFi
 			fmt.Fprintf(&sb, "  - %s\n", n)
 		}
 	}
-	return strings.TrimRight(sb.String(), "\n")
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cut)
 }
 
 // writeFinding renders one finding.

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/topology"
 )
@@ -203,13 +204,15 @@ func formatTopologyNeighbourhood(nb *topology.Neighbourhood, a topologyExploreAr
 	if nb.Truncated {
 		sb.WriteString("\n[truncated: max_nodes or max_bytes reached — reduce depth or increase limits]\n")
 	}
-	banner := ""
+	var cut answer.Cut
 	if nb.Truncated {
-		banner = "the neighbourhood was cut at max_nodes or max_bytes. Nodes and edges " +
-			"connected to this symbol are MISSING below — absence here is not evidence of " +
-			"absence. Reduce depth, or raise max_nodes/max_bytes."
+		cut = answer.Cut{
+			Unit: "nodes", Shown: len(nb.Nodes), Total: len(nb.Nodes), TotalIsFloor: true,
+			Cause:  "the neighbourhood was cut at max_nodes or max_bytes; nodes and edges connected to this symbol are MISSING, and absence here is not evidence of absence",
+			Regrow: "max_nodes=N or max_bytes=N", Narrow: []string{"depth"},
+		}
 	}
-	return withTruncationBanner(strings.TrimRight(sb.String(), "\n")+topologyAmbiguityNote(a.Name, alts), banner)
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n")+topologyAmbiguityNote(a.Name, alts), cut)
 }
 
 // topologyAmbiguityNote returns a trailing note when a symbol name resolved to

@@ -50,9 +50,11 @@ const (
 	withheldSensitiveNote = "… (diff withheld: sensitive path — see [history] sensitive_globs)"
 	withheldBinaryNote    = "… (diff withheld: binary content)"
 	withheldTooLargeNote  = "… (diff withheld: file too large for a response diff)"
-	// diffTruncatedNote points at `plumb history`, not file_diff: the diff can
-	// be of a file that no longer exists (a delete), which file_diff cannot show.
-	diffTruncatedNote = "… (diff truncated; the full diff is in plumb history)"
+	// diffTruncatedNote points at write_history, not file_diff: the diff can be of
+	// a file that no longer exists (a delete), which file_diff cannot show. It names
+	// the tool rather than the `plumb history` command, because the tool is the one
+	// a model can call.
+	diffTruncatedNote = "… (diff truncated; the full diff is in write_history, mode=show)"
 )
 
 // relayDiffNote asks the agent to put the change in front of the user. It is
@@ -327,7 +329,7 @@ func diffSections(sections []string) []string {
 	out := make([]string, 0, len(shown)+1)
 	out = append(out, shown...)
 	if extra > 0 {
-		out = append(out, fmt.Sprintf("… (+%d more file(s) changed — see plumb history)", extra))
+		out = append(out, fmt.Sprintf("… (+%d more file(s) changed — write_history lists them)", extra))
 	}
 	return out
 }

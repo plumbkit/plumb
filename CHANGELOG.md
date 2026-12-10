@@ -23,6 +23,30 @@
     cannot, and redeploys after a Release run that was not cancelled. `check-site-claims` now
     checks that the stamp markup the deploy rewrites is present.
 
+- **A result a size cap cut now says so on its first line, in one fixed form.**
+  `⚠ TRUNCATED — 200 of 340 lines shown (…). More: … Narrow: …` names how much
+  was kept, how much exists (or that it is at least that many), and the call
+  that gets the rest. It replaces the notices that trailed the result, where
+  nothing reads, and the three that did not exist: `topology_search`,
+  `workspace_search` and `search_memories` stopped at their limit without a
+  word. Twenty-seven of the thirty-seven cut sites audited now lead with it, up
+  from eight, and so does a thirty-eighth the audit found
+  (`topology_impact`'s reachability cap). `read_file` keeps its `# plumb-read`
+  header first and puts the notice on the next line, and names the line to
+  continue from. A cut of the client's result limit leads too, with a one-line
+  tail that repeats the way on. Of the ten that do not lead, nine are write
+  receipts, error text, mail blocks and orientation lists, where a banner above
+  the answer would misreport what was cut, and one has no cap; each is recorded
+  with its reason in `internal/tools/cutsites_test.go`.
+- **`read_multiple_files` states once, on its first line, how many files were
+  cut.** Each file's own notice still names the line to continue from; this
+  one answers "is anything missing from this whole response" without reading
+  every header.
+- **A diff cut in a write response names `write_history`, the tool, not the
+  `plumb history` command.** A model can call the first and cannot run the
+  second.
+- **`git` output and `file_diff` output cut at a line boundary.** The 100 KiB
+  cap used to cut mid-line, and could split a multi-byte character.
 - **`edit_file` range mode can insert.** `end_line: start_line - 1` is an
   empty range: `new_string` goes in before `start_line` and nothing is
   replaced, taking the line ending of the line above. Inserting used to mean
@@ -301,6 +325,13 @@
 
 ### Added
 
+- **A guard keeps the size caps and their notices in step.** Every `max…`
+  constant in `internal/tools` that bounds bytes, lines, results, paths, files,
+  nodes, entries, rows, matches or sites must appear in the audit table in
+  `internal/tools/cutsites_test.go` or on its allow-list with a reason, so a new
+  cap cannot ship without someone deciding what the reader is told when it
+  cuts. The table runs a fixture over and under each cap and fails the one row
+  whose notice is missing.
 - **`lsp_query` reaches the four hidden navigation tools from one listed
   schema.** `get_definition`, `explain_symbol`, `call_hierarchy` and
   `type_hierarchy` stopped being listed in 0.31.0, which left clients that
@@ -378,6 +409,17 @@
   moves to 10, so an existing index rebuilds on first attach to replace the
   rows it holds for those headers.
 
+- **`git add` over a large stage no longer answers with every path.** A stage of
+  3,540 paths returned 316,348 bytes, because the summary had no cap. It now
+  gives a count for each status (`A`, `M`, `D`, `R`) and the first 40 paths,
+  inside 12 KiB, behind the notice. A small stage answers as before.
+- **`find_files` puts its truncation banner first when it also has a redirect
+  note.** The note used to come first and push the banner to the third line.
+- **`topology_search`, `workspace_search`, `search_memories` and
+  `topology_routes` tell a result that held exactly their limit from one their
+  limit cut.** They ask for one row more than they show.
+- **`topology_impact` says what its `[truncated]` marker means** and leads with
+  a count when a direction stopped at `max_nodes` or `max_bytes`.
 - **CI reruns a job that GitHub never gave a runner.** GitHub's hosted macOS
   arm64 pool sometimes leaves a job unpicked until it is cancelled 15-30
   minutes later ("not acquired by Runner"), which left a required check red

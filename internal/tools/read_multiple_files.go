@@ -384,6 +384,7 @@ func rmfAssemble(paths []string, results []rmfResult, outsideFn func(string) str
 	var sb strings.Builder
 	sb.WriteString(rmfPreamble(consensusIndent))
 	editable := false
+	var cutPaths []string
 	for i, p := range paths {
 		if i > 0 {
 			sb.WriteString("\n")
@@ -397,6 +398,9 @@ func rmfAssemble(paths []string, results []rmfResult, outsideFn func(string) str
 		pf := parsed[i]
 		if pf.ok {
 			sb.WriteString(rmfCompactHeader(pf, consensusIndent == "" || pf.indent != consensusIndent))
+			if fileCutInHeader(pf.rest) {
+				cutPaths = append(cutPaths, p)
+			}
 		}
 		sb.WriteString(pf.rest)
 		sb.WriteString("\n")
@@ -408,7 +412,7 @@ func rmfAssemble(paths []string, results []rmfResult, outsideFn func(string) str
 	if editable && clientHasNativeEditConflict(clientNameFn) {
 		sb.WriteString("\n" + readMultipleFilesEditHint)
 	}
-	return sb.String()
+	return withTruncationBanner(sb.String(), batchCut(len(paths), cutPaths))
 }
 
 // rmfPreambleMinFiles is the fewest successfully-read, indent-agreeing files

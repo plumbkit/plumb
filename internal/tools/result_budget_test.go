@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/plumbkit/plumb/internal/answer"
 )
 
 // numberedRead builds a read_file-shaped result: a header, then n gutter lines
@@ -38,19 +40,31 @@ func TestFitResultBudget_ReadFileContinuesAtTheNextLine(t *testing.T) {
 	if len(got) > ResultBudgetBytes(25000) {
 		t.Errorf("cut result is %d bytes, over the %d budget", len(got), ResultBudgetBytes(25000))
 	}
-	body := got[:strings.Index(got, "# plumb-note: response cut")]
+	// The header stays the first line (the savings scorer reads it there) and the
+	// notice is the second; the kept body follows, and a one-line tail repeats the
+	// way on.
+	lines := strings.SplitN(got, "\n", 3)
+	if !strings.HasPrefix(lines[0], "# plumb-read") || !strings.HasPrefix(lines[1], truncationMarker) {
+		t.Fatalf("want the header, then the notice; got %q / %q", lines[0], lines[1])
+	}
+	tailAt := strings.LastIndex(got, answer.TailPrefix)
+	if tailAt < 0 {
+		t.Fatalf("the cut must end with a tail line: %q", got[max(0, len(got)-300):])
+	}
+	body := got[:tailAt]
 	last, ok := lastGutterLine(body)
 	if !ok || last < 100 {
 		t.Fatalf("kept body must end on a numbered line, got %d %v", last, ok)
 	}
-	if want := fmt.Sprintf("after line %d", last); !strings.Contains(got, want) {
-		t.Errorf("note must name the last kept line (%s): %q", want, got[len(body):])
+	if want := fmt.Sprintf("start_line=%d", last+1); !strings.Contains(lines[1], want) || !strings.Contains(got[tailAt:], want) {
+		t.Errorf("notice and tail must both name the continuation (%s): %q / %q", want, lines[1], got[tailAt:])
 	}
-	if want := fmt.Sprintf("start_line=%d", last+1); !strings.Contains(got, want) {
-		t.Errorf("note must name the continuation (%s): %q", want, got[len(body):])
+	if !strings.HasSuffix(body, "\n") {
+		t.Errorf("the cut must fall on a line boundary")
 	}
-	if !strings.HasPrefix(got, "# plumb-read") || !strings.HasSuffix(body, "\n") {
-		t.Errorf("the header must survive and the cut fall on a line boundary")
+	// The notice and tail together fit the room the cut left for them.
+	if over := len(lines[1]) + 1 + len(got[tailAt:]); over > resultNoteRoom {
+		t.Errorf("notice and tail take %d bytes, over the %d reserved", over, resultNoteRoom)
 	}
 }
 
@@ -72,8 +86,8 @@ func TestFitResultBudget_LeavesWhatFitsAndWhatMustStayWhole(t *testing.T) {
 func TestFitResultBudget_OtherToolsGetTheNarrowingNote(t *testing.T) {
 	text := strings.Repeat("internal/x.go:12: some match text here\n", 4000)
 	got, cut := FitResultBudget("search_in_files", text, "claude-code", 25000)
-	if !cut || !strings.Contains(got, "The call itself completed; narrow it") {
-		t.Fatalf("want the generic note, got cut=%v tail %q", cut, got[max(0, len(got)-300):])
+	if !cut || !strings.HasPrefix(got, truncationMarker) || !strings.Contains(got, "the call completed") {
+		t.Fatalf("want the generic notice first, got cut=%v head %q", cut, got[:min(len(got), 300)])
 	}
 	if strings.Contains(got, "start_line=") {
 		t.Error("only read_file is told to continue by start_line")
@@ -81,13 +95,13 @@ func TestFitResultBudget_OtherToolsGetTheNarrowingNote(t *testing.T) {
 	// read_multiple_files prints the same gutter, but over several files, so
 	// a single start_line would continue the wrong one.
 	got, _ = FitResultBudget("read_multiple_files", numberedRead(2000, 60), "claude-code", 25000)
-	if strings.Contains(got, "start_line=") || !strings.Contains(got, "narrow it") {
-		t.Errorf("a numbered result from another tool gets the generic note: %q", got[max(0, len(got)-300):])
+	if strings.Contains(got, "start_line=") || !strings.Contains(got, "a narrower call") {
+		t.Errorf("a numbered result from another tool gets the generic notice: %q", got[:min(len(got), 300)])
 	}
 	// read_file whose body carries no gutter line at all gets the generic note.
 	got, _ = FitResultBudget("read_file", text, "claude-code", 25000)
-	if !strings.Contains(got, "narrow it") {
-		t.Errorf("an unnumbered read_file result falls back to the generic note")
+	if !strings.Contains(got, "a narrower call") {
+		t.Errorf("an unnumbered read_file result falls back to the generic notice")
 	}
 }
 

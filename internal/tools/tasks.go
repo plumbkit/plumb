@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
@@ -473,22 +474,46 @@ func (t *Tasks) run(ctx context.Context, cmd TaskCommand, args runTaskArgs) (str
 	for _, note := range notes {
 		fmt.Fprintf(&b, "note: %s\n", note)
 	}
+	var cuts []answer.Cut
 	for i, argv := range cmd.Steps {
 		res, err := RunTaskArgv(ctx, ws, argv, env, remove, defaultTaskTimeout)
 		if err != nil {
 			return "", fmt.Errorf("run_task %s: %w%s", cmd.Slot, err, workingDirOrigin(err, cmd))
 		}
 		b.WriteString(formatStep(argv, res))
+		cuts = append(cuts, res.Cut)
 		if kind, reason := taskStepFailure(argv, res, args.Run); kind != "" {
 			step := fmt.Sprintf("step %d/%d %s", i+1, len(cmd.Steps), reason)
 			fmt.Fprintf(&b, "→ stopped: %s\n", step)
-			report := b.String()
+			report := withTruncationBanner(b.String(), taskCut(cuts))
 			return report, taskRunError(cmd.Slot, step, report, kind, res.ExitCode)
 		}
 	}
 	b.WriteString("→ ok\n")
-	// Stats caps from the start of the report, so retain the verdict there too.
-	return "Task completed successfully.\n" + b.String(), nil
+	// Stats caps from the start of the report, so retain the verdict there too. The
+	// notice follows the verdict line, which stays first.
+	return "Task completed successfully.\n" + withTruncationBanner(b.String(), taskCut(cuts)), nil
+}
+
+// taskCut folds the cuts of a task's steps into the one notice its report leads
+// with, or the zero Cut when no step's output was cut. The counts are summed over
+// the steps that were cut; the steps that were not hold nothing back.
+func taskCut(steps []answer.Cut) answer.Cut {
+	var sum answer.Cut
+	for _, c := range steps {
+		if c.IsZero() {
+			continue
+		}
+		sum.Unit, sum.Cause = c.Unit, c.Cause
+		sum.Shown, sum.Total = sum.Shown+c.Shown, sum.Total+c.Total
+		sum.ShownBytes, sum.TotalBytes = sum.ShownBytes+c.ShownBytes, sum.TotalBytes+c.TotalBytes
+	}
+	if sum.IsZero() {
+		return sum
+	}
+	sum.Regrow = "run=<test name filter>, which runs fewer tests"
+	sum.Narrow = []string{"run"}
+	return sum
 }
 
 func taskRunError(slot, step, report string, kind toolerror.Kind, exitCode int) error {
