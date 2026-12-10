@@ -1,10 +1,11 @@
 # Web UI (`plumb web`)
 
-Plumb ships an opt-in, loopback-only **web UI** with full parity to the terminal
-UI. It is served by the running daemon and launched with `plumb web`. The five
-sections mirror the TUI — **Dashboard**, **Sessions**, **Memory**, **Logs**, and
+Plumb ships an opt-in, loopback-only **web UI** that mirrors the terminal
+UI. It is served by the running daemon and launched with `plumb web`. It has
+six sections — **Dashboard**, **Sessions**, **History**, **Memory**, **Logs**, and
 the scope-aware **Settings** editor with the theme picker — so you can watch what
-your agents are doing without living in a terminal.
+your agents are doing without living in a terminal. **History** is the one the TUI
+folds into a Sessions tab (Diffs): here it is a section of its own.
 
 ```sh
 plumb web              # start the web UI and open the browser
@@ -19,10 +20,18 @@ The daemon is started automatically if it is not already running.
 - **Dashboard** — uptime and daemon vitals (CPU, heap, goroutines), a live
   CPU/heap stream (Server-Sent Events, no polling), the activity calendar
   heatmap, the busiest tools, and the token-savings breakdown (capability vs
-  efficiency).
+  efficiency). When workspaces have opted in to `[collab] cross_project`, a
+  mailbox card lists the cross-project conversation threads (note counts,
+  unread, last activity) — ids and counts only, never message bodies.
 - **Sessions** — every active connection (client, language, workspace, call
   count, health), plus per-tool latency and cost-vs-frequency charts and the
   topology graph for the active workspace.
+- **History** — the write-diff history behind [`plumb history`](cli-reference.md#plumb-history):
+  an activity timeline of every file change plumb made on an agent's behalf, grouped
+  by the tool call that made it, with filters for workspace (or all), session, agent,
+  tool and file, and a diff viewer that shows the stored diff, its call metadata and
+  any content marker (`withheld:sensitive` and the like). It is read-only: nothing
+  here reverts a change (use `undo_edit`).
 - **Memory** — browse and read the per-workspace markdown memories, with a
   workspace switcher.
 - **Logs** — a live tail of the daemon log with a text filter and pause/clear.
@@ -43,8 +52,9 @@ The web UI is built for safety, matching plumb's "configurable safety" ethos:
 - **Per-start token.** Each `web-start` mints a fresh 256-bit token, accepted as
   a query parameter on first load and then set as an `HttpOnly`, `SameSite=Strict`
   cookie. Requests without a valid token get a `401`. The token is mirrored to
-  `~/Library/Caches/plumb/plumb.web.token` (mode 0600) so a later `plumb web`
-  can re-print the URL.
+  `plumb.web.token` (mode 0600) in plumb's cache directory
+  (`~/Library/Caches/plumb` on macOS, `~/.cache/plumb` on Linux) so a later
+  `plumb web` can re-print the URL.
 - **CSRF guard.** State-changing requests (the config and theme write paths) are
   refused unless their `Origin`/`Host` matches the server's own loopback
   address.

@@ -152,7 +152,7 @@ flowchart TD
 
 `**` one shared process, reused across every conversation.
 
-`***` SQLite. One **global** `stats.db` (tool stats + episodic summaries); two **per-project** indexes under each workspace's `.plumb/` — `topology.db` (the code graph) and `memory.db` (memory search). Schema details → [**docs/architecture.md**](docs/architecture.md#databases-at-a-glance).
+`***` SQLite. Two **global** databases — `stats.db` (tool stats + episodic summaries) and `history.db` (write-diff history); per-project files under each workspace's `.plumb/` — `topology.db` (the code graph), `memory.db` (memory search) and, created on first use, `collab.db` (intents and workspace-local mail). Schema details → [**docs/architecture.md**](docs/architecture.md#databases-at-a-glance).
 
 Servers stay warm across chats, per-path locks are shared across every connection, and symbol indexes update live after each write. Full architecture → [**docs/architecture.md**](docs/architecture.md).
 
@@ -160,7 +160,7 @@ Servers stay warm across chats, per-path locks are shared across every connectio
 
 ## Monitoring (TUI)
 
-Run `plumb` with no arguments for a live dashboard — see what your agent is doing in real time: every tool call as it happens, daemon health, per-tool stats, and streaming logs you can follow and filter. The fastest way to catch a runaway loop or confirm an edit landed.
+Run `plumb` with no arguments for a live dashboard — see what your agent is doing in real time: every tool call as it happens, daemon health, per-tool stats, and streaming logs you can follow and filter. The fastest way to catch a runaway loop or confirm an edit landed. Prefer a browser? `plumb web` serves the same views, plus a write-diff history browser, from the daemon on a loopback-only port ([docs/web.md](docs/web.md)). To review one session after the fact, `plumb trace` lists its calls in order with what each cost, and `plumb history` shows the diffs of every file plumb wrote.
 
 ---
 
@@ -168,7 +168,7 @@ Run `plumb` with no arguments for a live dashboard — see what your agent is do
 
 Plumb exposes **62 tools**. The ones you'll use constantly:
 
-`session_start` · `workspace_symbols` · `read_symbol` · `find_references` · `rename_symbol` · `edit_file` · `transaction_apply` · `diagnostics`
+`session_start` · `context_for_task` · `workspace_search` · `read_symbol` · `find_references` · `rename_symbol` · `edit_file` · `transaction_apply` · `diagnostics`
 
 The rest cover filesystem reads/writes, tiered git, an optional local **Topology** index (ranked search + blast-radius/route analysis, no language server needed), durable per-project memory, and cross-agent coordination (peer sessions, an agent mailbox, opt-in intents and knowledge handoff). Full API reference: [**docs/tools.md**](docs/tools.md).
 
@@ -180,12 +180,12 @@ Global or per-project `config.toml`, or environment variables. Run `plumb config
 
 ```toml
 [edits]
-strict = true                  # require read_file before edit_file
-rate_limit_per_minute = 30     # bound runaway agent loops
+strict = true                  # require read_file before edit_file (default: false)
+rate_limit_per_minute = 30     # bound runaway agent loops (default: 120)
 
 [git]
-allow_destructive = false      # reset/checkout/rebase off by default
-allow_push = false             # push/fetch/pull off by default
+allow_destructive = false      # reset/checkout/rebase: off by default
+allow_push = false             # push/fetch/pull: off by default
 ```
 
 Full settings reference: [**docs/configuration.md**](docs/configuration.md).
@@ -194,7 +194,7 @@ Full settings reference: [**docs/configuration.md**](docs/configuration.md).
 
 ## The hard part
 
-Agents can already *read* code well enough; writing it unsupervised — concurrently, transactionally, recoverably — is what's still unsolved. Plumb is the bet that this is the half worth getting right first. It's early, and the language coverage says so: a small validated core, the rest clearly marked experimental.
+Agents can already *read* code well enough; writing it unsupervised — concurrently, transactionally, recoverably — is what's still unsolved. Plumb is the bet that this is the half worth getting right first. It's early, and the language coverage says so: nine languages with a validated language server, the rest served by the tree-sitter index alone, and Windows not yet supported.
 
 ---
 
@@ -208,21 +208,10 @@ Plumb is pre-1.0. The core — write-safety, the resilient daemon, the topology 
 - [x] Crash-resilient reconnecting daemon
 - [x] Tree-sitter topology index + per-project memory
 - [x] Cross-agent coordination: peer awareness + agent mailbox (default on), intents + knowledge handoff (opt-in)
-- [x] Go and Python LSP adapters validated (real-binary)
+- [x] All nine LSP adapters validated against real server binaries (macOS and Linux)
+- [x] Write-diff history, an opt-in web UI, and one account-wide daemon
 
-**Getting to 1.0.** Rather than jump from 0.9 straight to 1.0, Plumb ships a series of focused minor releases — **0.10 through 0.19** — each with one coherent theme. **0.19.x is the last 0.x release;** 1.0 follows it as a deliberate stability commitment. Native Windows support is intentionally a post-1.0 (1.1) item, not a 1.0 gate. The themed plan:
-
-- **0.10** — distribution + honest claims (Homebrew, semantic re-rank → GA)
-- **0.11** — validate the experimental LSP adapters on real binaries (zls ✓ validated; Kotlin ✓ validated on JetBrains' kotlin-lsp)
-- **0.12** — Swift on Xcode via Build Server Protocol guidance
-- **0.13** — daemon robustness (git-write crash safety, liveness probe)
-- **0.14** — agent ergonomics + tool surface
-- **0.15** — honesty + full config surface
-- **0.16** — stabilisation + cross-platform proving
-- **0.17** — distribution + discoverability (registries)
-- **0.18** — proof + docs
-- **0.19** — soak + feedback, the last 0.x (rolling patches, not a formal RC)
-- **1.0** — general availability: the stability + validated-core promise
+**Getting to 1.0.** The themed 0.10–0.19 plan (distribution, validating the experimental adapters, daemon robustness, agent ergonomics, a trustworthy tokens-saved metric, registries, measured use cases) has landed, and 0.19 was not the last 0.x: releases have continued through 0.30 with write-diff history, one daemon per account, `context_for_task`, namespaces and more clients. 1.0 is still meant as a deliberate stability commitment rather than a feature milestone, and has no date. Open items on the way are verifying `plumb setup cursor` and `plumb setup augment` end to end ([#4](https://github.com/plumbkit/plumb/issues/4)) and community Linux testing ([#9](https://github.com/plumbkit/plumb/issues/9)). Native Windows support is intentionally a post-1.0 (1.1) item, not a 1.0 gate.
 
 Full detail, rationale, and the post-1.0 items (Windows, tree-sitter cleanup) are in [docs/roadmap.md](docs/roadmap.md).
 

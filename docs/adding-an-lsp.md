@@ -523,7 +523,7 @@ Four places, all mechanical — on top of the two shared guard tables in step 5:
 - `internal/cli/conn_attach_language.go` — add a case to `adapterForLanguage`
   for the display name.
 - `internal/arch/layers.go` — add the package to the transport layer
-  (`LayerTransport`, alongside the other nine adapter entries).
+  (`LayerTransport`, alongside the existing `internal/lsp/adapters/*` entries).
   `TestEveryPackageHasALayer` fails until you do, and the layering violations
   cascade into `TestFoundationIsSelfContained`.
 
@@ -832,9 +832,9 @@ forced a shadowed method.
 
 - **Binary**: `vscode-html-language-server` — ships with
   `vscode-langservers-extracted` (`npm install -g vscode-langservers-extracted`).
-- **Status**: experimental — unit-tested with a mocked transport; the integration
-  test (`internal/lsp/adapters/html/`) skips until the binary is on the
-  validation machine.
+- **Status**: validated — 4.10.0 (vscode-langservers-extracted) passes both
+  integration tests (`internal/lsp/adapters/html/`), and CI installs the
+  binary (see the status table above).
 - **Root markers**: `index.html`, as a *weak* marker only.
 - **Workspace model**: the server has **no filesystem access** — it answers only
   from documents the client has opened.

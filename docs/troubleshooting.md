@@ -15,12 +15,12 @@ The daemon is long-lived and shared across conversations, so it keeps running
 the binary it started with. After rebuilding:
 
 ```sh
-plumb stop           # prompts if sessions are active
-plumb stop --force   # skip the prompt (useful in scripts/Makefiles)
+plumb restart           # stop it and start a fresh one; prompts if sessions are active
+plumb restart --force   # skip the prompt (useful in scripts/Makefiles)
 ```
 
-`plumb serve` warns on stderr when the running daemon's version differs from
-your binary.
+Active assistants reconnect on their own. `plumb serve` warns on stderr when the
+running daemon's version differs from your binary.
 
 ## A daemon is running but its socket path is gone or replaced
 
@@ -133,8 +133,8 @@ explicit pin the connection starts unattached and a call will say "resolving…"
 return a "pass `workspace`" error rather than silently attach the wrong project.
 
 If you recently upgraded plumb but the daemon is still on the old build, the
-fix won't be active — restart it with `plumb stop --force` (it respawns on the
-next client request). The TUI footer shows the running daemon version; if it
+fix won't be active — restart it with `plumb restart --force` (a fresh daemon
+starts straight away and clients reconnect). The TUI footer shows the running daemon version; if it
 lags your `plumb version`, the daemon needs restarting.
 
 ## A language's tools don't work
@@ -142,7 +142,7 @@ lags your `plumb version`, the daemon needs restarting.
 Plumb activates a language automatically when its server binary is on your
 `PATH` — so the usual cause is a missing or unfound server. Confirm the binary
 (`pyright-langserver`, `rust-analyzer`, `jdtls` + Java 21+, …) is installed and
-on `PATH`, then restart the daemon (`plumb stop`) so a running daemon picks it
+on `PATH`, then restart the daemon (`plumb restart`) so a running daemon picks it
 up. `plumb doctor` and `plumb config show` print an `active` row per language
 telling you whether it's installed and enabled. If a language is *active* but you
 want it off, set `[lsp.<lang>] enabled = false`.
@@ -208,7 +208,7 @@ The LSP position index is stale after in-session edits. Recovery options:
 1. Call `diagnostics` to confirm the server re-indexed, then retry.
 2. Fall back to `find_replace` for the fully-qualified name, then fix bare-name
    references in comments manually.
-3. `plumb stop --force` to restart the daemon if re-indexing doesn't help.
+3. `plumb restart --force` to restart the daemon if re-indexing doesn't help.
 
 ## `find_references` (or another LSP query) says the server never analysed the file
 
@@ -223,7 +223,7 @@ flags.
 
 The workspace resolved but no LSP language attached — either no language server
 for the project's language is installed (install it and restart the daemon with
-`plumb stop`), or the root has no recognised language marker. Filesystem tools,
+`plumb restart`), or the root has no recognised language marker. Filesystem tools,
 stats, and topology still work; LSP-backed tools won't until a language attaches.
 For a project with sources but no marker (e.g. a loose Xcode / `.swift`
 directory), pass `session_start({"language": "swift"})` to force the primary

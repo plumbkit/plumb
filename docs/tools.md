@@ -82,6 +82,16 @@ These apply across many tools:
   with uncommitted git changes that plumb did not write this session, unless
   you pass `dirty_ok: true`. Disable the guard entirely with
   `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
+- **`await_diagnostics` / `fail_on_new_errors`.** `edit_file`, `write_file` and
+  `transaction_apply` append the language server's diagnostics for what they
+  wrote, waiting at most `[edits] post_write_diagnostics_ms` (default 300 ms)
+  for a fresh pass. `await_diagnostics: true` waits a few seconds longer and
+  appends a labelled `diagnostics delta` line (`new_errors`, `resolved`,
+  `pre_existing`). `fail_on_new_errors: true` implies it and rolls the write
+  back, leaving the file unchanged, when the language server **confirms** a new
+  error in the written file; an unconfirmed check, a warning, or an error in
+  another file never rolls anything back. It is refused with `edit_file`'s
+  `apply_partial`, and is not available for content over 1 MiB.
 - **`expected_mtime` / `expected_sha`.** `read_file` and `read_symbol` emit a
   header line — `# plumb-read mtime=<RFC3339Nano> sha256=<hash> indent=<…>` —
   whose `mtime`/`sha256` you can pass back to **`edit_file` *or* `write_file`**
@@ -158,14 +168,23 @@ its newest work. Both stop at 50 000 files; a capped count renders as
 `~50000+ files` rather than reporting the ceiling as a measurement. Both are
 skipped entirely on a protected macOS root (`fsguard`).
 **Inputs:** `workspace` (string, optional — defaults to the daemon's resolved
-workspace, then a cwd walk); `language` (string, optional — force the primary
+workspace, then a cwd walk; an absolute path re-pins the caller, and a pin that
+an earlier explicit `session_start` holds is moved only with `force: true`);
+`scope` (`agent` (default) | `connection` — what a re-pin moves: only the
+caller's own shard, or, with `connection`, every peer on the connection that never
+chose a root, whose reads and undo history then reset; it needs a declared
+identity, and `force` when an explicit pin holds the connection);
+`language` (string, optional — force the primary
 LSP language when detection cannot infer it); `session_id` (string, optional —
 the caller's own stable conversation or agent id; see *Identity* below);
 `purpose` (string, optional — a human-readable tag for this session, e.g.
 `deploy-fix`; letters, digits, and `-` only, max 32 chars; surfaced in the TUI
 session list, `daemon_info`, and `workspace_sessions`. An invalid value is
 rejected with a clear error); `detail` (`brief` | `full`, optional — see
-*Brief packet* above).
+*Brief packet* above); `mail` (`claim` | `preview`, optional — `session_start`
+ordinarily takes delivery of waiting mail, so a client that calls it
+automatically passes `preview` to show the mail without consuming it);
+`force` (bool — required to re-pin away from an explicit pin).
 
 **Identity.** On a connection that several logical agents share (Claude Code's
 subagents inherit the parent's one `plumb serve`), the daemon keys each agent's
@@ -273,13 +292,15 @@ touched.
 **Inputs:** `recent_limit` (integer, optional, 1–50, default 10) — max
 recent-write entries to return.
 
-**Output sections:**
-- `you` — this session's name.
-- `active_sessions` — sessions currently connected to this workspace with their
-  client identity, optional `purpose` tag, and idle status. A single session with
-  `is_self=true` means you are the only agent here — your view of the workspace is
-  authoritative.
-- `recent_writes` — the last N write/edit/rename/git/… operations by any
+**Output sections** (plain text, one labelled block each):
+- `you:` — this session's name.
+- `active sessions:` — sessions currently connected to this workspace, each with
+  its name, a `(you)` marker on your own row, optional `purpose` tag, client,
+  attached language servers and how long since it last called. When yours is the
+  only row it says so: you are the only agent here and your view of the workspace
+  is authoritative. With peers present it also reminds you that any listed name is
+  a valid `leave_note` target.
+- `recent writes:` — the last N write/edit/rename/git/… operations by any
   session on this workspace, showing the writer, tool, relative file path,
   and age. The writer is the session name, or `<session>/<agent>` for a write
   made while several logical agents shared that connection — so four subagents
@@ -553,12 +574,17 @@ All usages of a symbol across the workspace, each with its source line.
 `include_declaration` (bool, default true).
 
 ### `call_hierarchy`
-Incoming and outgoing calls for a function. **Inputs:** `uri` (required), and
-either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
+Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either
+`line` + `character` or `symbol_name`, and `direction` (`incoming` | `outgoing` |
+`both`, the default). Without language-server call-hierarchy support (for example
+`zls`) it falls back to the topology call graph, marked `source=topology`; asked
+about a type it says so and points to `type_hierarchy`, `find_references` or one
+of the type's methods. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `type_hierarchy`
 Supertypes and subtypes of a class or interface. **Inputs:** `uri` (required),
-and either `line` + `character` or `symbol_name`. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
+either `line` + `character` or `symbol_name`, and `direction` (`supertypes` |
+`subtypes` | `both`, the default). Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `lsp_query`
 One listed schema for the four default-hidden navigation tools (PLAN-582).
@@ -737,8 +763,11 @@ message, not an error; an invalid regex returns a clean error. Mirrors
 
 ### `read_symbol`
 Read the source body of a named symbol in one call (LSP `documentSymbol` +
-file read). **Inputs:** `path` (required), `name` (required — plain or dotted
-`ReceiverType.MethodName`). Returns all matches when ambiguous. Body lines
+file read). **Inputs:** `name` (required — plain or dotted
+`ReceiverType.MethodName`) and the file as `path` (absolute path, `file://` URI or
+workspace-relative; `uri` is accepted as an alias when `path` is omitted). Falls
+back to a tree-sitter parse when the language server is cold or absent. Returns
+all matches when ambiguous. Body lines
 carry the same display-only line-number gutter as `read_file`.
 
 ### `read_multiple_files`
@@ -854,7 +883,9 @@ read the file and it then changed on disk (a peer or human edited under you);
 pass `overwrite_changed: true` to override. A never-read / new file is never
 flagged.
 **Inputs:** `file_path`, `content` (required), `expected_mtime` / `expected_sha`
-(optional concurrency check), `overwrite_changed`, `dirty_ok`.
+(optional concurrency check), `overwrite_changed`, `create_dirs` (bool, default
+true — create missing parent directories), `dirty_ok`, `await_diagnostics`,
+`fail_on_new_errors` (see [Conventions](#conventions)).
 
 ### `edit_file`
 Targeted `str_replace` with a uniqueness lock and CRLF tolerance. When this
@@ -864,7 +895,12 @@ passed), the response carries a `# plumb-warn` note — the edit still applies
 have moved, so re-read before further edits. **Inputs:**
 `file_path` (required), `edits` (array of `{old_string, new_string}` — each `old_string` must
 appear exactly once), `expected_mtime` / `expected_sha` (optional concurrency
-check), `apply_partial` (bool — apply each edit independently), `dirty_ok`.
+check), `reconcile` (bool — apply despite a stale `expected_mtime`/`expected_sha`,
+relying on the exactly-once match alone, e.g. after a formatter touched the
+file), `apply_partial` (bool — apply each edit independently and report each
+one's result instead of rolling the batch back; not with strict mode, and unsafe
+when agents share the file), `dirty_ok`, `await_diagnostics`,
+`fail_on_new_errors` (see [Conventions](#conventions)).
 Replacing an entire declaration? Prefer `replace_symbol_body` (see *LSP
 semantic edits* above) — addressed by `name_path`, no coordinates needed.
 
@@ -983,18 +1019,39 @@ that has gone false.
 
 | Tool | Purpose | Inputs |
 |---|---|---|
-| `list_memories` | List all memory names + descriptions. | optional workspace |
-| `read_memory` | Read one memory. | memory name |
-| `write_memory` | Create or overwrite a memory. | name, content, optional description, optional paths globs |
-| `delete_memory` | Remove a memory. | memory name |
-| `search_memories` | Ranked FTS search with grep fallback across memory bodies. | search pattern |
-| `relevant_memories` | Memories whose `paths:` frontmatter matches a file path. | file path |
+| `list_memories` | List all memory names + descriptions. | `workspace` (optional) |
+| `read_memory` | Read one memory. | `name` (required), `workspace` |
+| `write_memory` | Create or overwrite a memory. | `name`, `content` (required), `description`, `paths` (globs), `workspace` |
+| `delete_memory` | Remove a memory. | `name` (required), `workspace` |
+| `search_memories` | Ranked FTS search with grep fallback across memory bodies. | `pattern` (required), `mode` (`auto` default \| `fts` \| `grep`), `use_regex`, `case_sensitive`, `workspace` |
+| `relevant_memories` | Memories whose `paths:` frontmatter matches a file path. | `path` (required), `workspace` |
+
+`workspace` is an absolute path and defaults to the connection's resolved
+workspace. `search_memories` is smart-case; `auto` ranks full-text hits first (user-written
+memories above generated ones, labelled `source=memory-fts`) when the index is fresh,
+and otherwise, or on no hit, falls back to a grep that names the memory and line.
+Full-text matching is whole-token and grep is substring, so `use_regex` or
+`case_sensitive` force grep. To search code, docs and memories together, use
+`workspace_search`.
 
 When `[memory] generated_summaries = true`, plumb also writes conservative,
 redacted generated memories for idle sessions that touched workspace files. These
 are named `episodic-*`, carry generated provenance, and are pruned by
 `[memory] generated_memory_keep` (default 50; 0 disables pruning). They summarise
 activity only; they do not infer architectural lessons.
+
+### Resources and prompts
+
+Beyond tools, plumb answers `resources/list`, `resources/read`, `prompts/list` and
+`prompts/get`. Resources are every memory as `plumb-memory://<name>` plus the
+workspace orientation text as `plumb://workspace/context` (the `.plumb/context.md`
+the workspace loads on every session). Four built-in prompts give clients that
+surface MCP prompts as slash commands a one-step entry. Each expands into a user
+message that tells the model which plumb tools to call: `orient` (call
+`session_start`, then summarise the project), `whats-broken` (list current LSP
+errors and warnings, then triage them), `recent-changes` (summarise recent commits
+and flag new diagnostics) and `selftest` (exercise every plumb tool against a
+disposable sandbox and report PASS, FAIL or SKIP).
 
 ---
 
@@ -1433,8 +1490,11 @@ it, the refusal says so and names the `plumb trust` command for the path.
 
 `add` and `commit` are **typed, not pass-through**: `commit` only ever runs
 `commit -m <message>`, plus `-- <files>` when `files` is passed to limit the
-commit to those paths (so `--amend`, `--no-verify`, `-F`, and the editor are
-unreachable) and `add` only runs `add -A -- <files>` (no globs, no free-form
+commit to those paths, and `--amend` only through the typed `amend` input (so
+`--no-verify`, `-F`, and the editor are unreachable). An amend is refused when
+`HEAD` is already reachable from a remote-tracking ref, since rewriting a
+published commit is a force-push for everyone else; the refusal names the refs.
+`add` only runs `add -A -- <files>` (no globs, no free-form
 paths; `-A` stages deletions of the named paths, which is why removing a tracked
 file needs no `git rm`). Pre-commit hooks always run. Every non-read call consumes one
 write-rate-limit slot. Output is capped (200 lines for `log`/`blame`, 100 KiB
@@ -1445,7 +1505,9 @@ overall); `add` and `commit` return a concise summary (staged file count, or
 waiting after `[git] detach_after` (default 45 s, below the usual MCP client
 call timeout) returns a success result saying the operation is **still running
 in the background** — pid, start time, HEAD at that moment — instead of blocking until
-the client gives up while the commit lands anyway. The child is not killed.
+the client gives up while the commit lands anyway. The child is not killed. A call
+that passes `wait: true` is held open for the real result instead (including a
+refusing hook's own output), still bounded by `[git] write_timeout`.
 Until it finishes, further non-read calls on that repository are refused (reads
 still run, with a note); afterwards the next call from each session reports
 `landed as <sha>` or the failure with git's output. See
@@ -1501,10 +1563,24 @@ narrowly scoped claim like `site/**` no longer fires on every commit.
 Informational only: it never blocks the op, never requires `confirm`, and
 index-only writes (`add`, `restore --staged`) stay silent.
 
-**Inputs:** `subcommand` (required), `args` (array), `files` (array, for `add`),
-`message` (string, for `commit`), `repo` (a path inside the target repository;
+**Inputs:** `subcommand` (required), `args` (array), `files` (array: the paths
+`add` stages, or the only tracked paths `commit` commits), `message` (string, for
+`commit`), `amend` (bool, `commit` only — fold the staged changes into `HEAD`;
+omit `message` to keep `HEAD`'s), `repo` (a path inside the target repository;
 default the pinned workspace; for a submodule pass a path inside it, since run
-from the superproject git records only its pointer), `confirm` (bool).
+from the superproject git records only its pointer), `confirm` (bool),
+`expected_head` (a revision `HEAD` must resolve to, or a write, destructive or
+network call is refused), `wait` (bool — wait for a mutating git child instead of
+detaching it, bounded by `[git] write_timeout`), `clean_clone` (bool, `merge-tree`
+only — preview the merge in a clean clone, as a fresh checkout would see it), and
+for the read tier an output window: `start_line` / `end_line` (1-based; counted in
+the command's own output, so for `show <rev>:<path>` they window that file's
+lines) or `pattern` (matching output lines instead of a range; literal unless
+`use_regex`, smart-case unless `case_sensitive`).
+
+**Cross-session guard.** A write is refused when a *different* session moved `HEAD`
+since this one last looked, so a peer's commit or checkout is never built on
+blind; `confirm: true` overrides it, and `expected_head` is the explicit form.
 
 ### `git_init`
 Initialise a git repository at a path. **Inputs:** path, `init_plumb` (bool —
@@ -1522,7 +1598,11 @@ applied modes, for up to the first 20 changed files, with a `+N more file(s)`
 summary beyond that.
 
 ### `file_diff`
-Unified diff between two files (system `diff -U`). **Inputs:** two file paths.
+Unified diff between two arbitrary files (system `diff -U`), for files git does
+not track; for tracked files use the `git` tool's `diff`, which understands refs
+and the index. **Inputs:** `file_a` (the *before* side) and `file_b` (the *after*
+side), both required; `context_lines` (default 3); `ignore_whitespace` (bool —
+skip whitespace-only differences).
 
 ### `write_history`
 Reviews file write history recorded across plumb write tools. Supports listing recent changes with session, agent, tool, and file filters, and showing full diffs and tool-call metadata by sequence number or call ID. Withheld content (sensitive, binary, too large, overflow) displays markers rather than file content, and a recorded diff is re-checked against the current sensitive globs before it is shown. A call's diffs share a 128 KiB budget, and its whole response is capped at 192 KiB. **Inputs:** `mode` (`list` (default) or `show`), `seq` (integer, show mode), `call_id` (string, show mode), `session` (string, or `"self"` for the caller's own writes; on a shared connection, only this agent's, which excludes rows written before the connection became shared), `agent` (string), `tool` (string), `file` (string), `limit` (integer: default 20 when listing; for a `call_id`, default all; max 100), `offset` (integer, default 0), `max_diff_bytes` (integer, default 32768), `workspace` (string, optional).
@@ -1562,8 +1642,11 @@ tree vs `base_ref` | `staged` = index vs `base_ref`), `max_findings` (default
 Run a stored per-language `[tasks.<lang>]` command — no shell, bounded output
 (100 KiB/200 lines) and timeout — from the workspace root, or from the task's
 `working_dir` when `[tasks.<lang>] working_dir` sets one. **Inputs:** `slot`
-(`build`/`lint`/`test`/`e2e`/`verify`;
-`verify` runs build then test), `target` (optional, fills a `{target}` placeholder;
+(`build`/`lint`/`test`/`e2e`/`verify` or a slot the project defined;
+`verify` runs build then test; an unconfigured slot is refused with the list of
+configured ones), `path` (optional — run in this directory instead, absolute or
+workspace-relative and inside the workspace; the way to run a slot in a linked
+work-tree), `target` (optional, fills a `{target}` placeholder;
 one or more shell-safe arguments separated by spaces, each its own positional,
 in practice packages: `"./a/ ./b/"`), `run`
 (optional test-name filter for a `{run}`

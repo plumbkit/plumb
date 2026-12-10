@@ -17,7 +17,7 @@ plumb config print                # the resolved config as plain TOML
 Configuration is built in layers. Each layer overrides only the fields it sets;
 everything else is inherited from the layer below.
 
-1. **Compiled defaults** — baked into the binary (`internal/config/config.go`).
+1. **Compiled defaults** — baked into the binary (`internal/config/config_defaults.go`).
 2. **Global config** — the account's `config.toml`: `~/.config/plumb/config.toml`
    on Linux, `~/Library/Application Support/plumb/config.toml` on macOS. It is
    *not* moved by `$XDG_CONFIG_HOME` in the default mode; an XDG base that
@@ -311,7 +311,7 @@ The opt-in, loopback-only web UI launched with `plumb web`. See [Web UI](web.md)
 
 | Field | Type | Default | Effect |
 |---|---|---|---|
-| `port` | int | `8870` | Loopback TCP port for the web UI. The listener is always bound to `127.0.0.1` only. Applied on the next `plumb web`. |
+| `port` | int | `8870` | Loopback TCP port for the web UI. The listener is always bound to `127.0.0.1` only. Read when the listener binds, so a web UI that is already up keeps its port until the daemon restarts. |
 
 Like `[ui]`, `[web]` is read from the global config only and ignored in project
 config. `plumb web --port` overrides it for a single launch.
@@ -868,7 +868,8 @@ summary cannot overrun.
 Multiple agents (Claude Code, Codex, Gemini CLI, …) share one plumb daemon per
 machine, and the daemon is the only process that observes every agent's activity
 on a workspace. This layer surfaces that **advisorily** — nothing here ever
-blocks a write. No env override; hot-reloaded; strictly per-workspace.
+blocks a write. Hot-reloaded; strictly per-workspace; no env override except the
+two wake windows.
 
 **Trust split.** The four channel switches — `intents`, `mailbox`,
 `cross_project`, `knowledge_handoff` — are **gated on `plumb trust`**. A project
@@ -925,7 +926,7 @@ When `peer_awareness` is on it adds three signals:
 - **Topology-annotated `recent_writes`** — each entry in `workspace_sessions`
   gains its enclosing package/symbol from the topology index (best-effort,
   `source=topology`), so a peer's activity reads as "edited `RateLimiter.Allow` in
-  `internal/tools/ratelimit.go`" rather than a bare path.
+  `internal/tools/rate_limit.go`" rather than a bare path.
 - **Peer-activity hint** — a path-bearing tool response gains a bounded
   `[Peer: session … edited this file N min ago — consider file_status before
   editing.]` block when another currently-active session recently wrote that file.
@@ -947,6 +948,8 @@ When `peer_awareness` is on it adds three signals:
 | `knowledge_handoff` | bool | `false` | **Gated on `plumb trust`.** Tier 3, opt-in: the `share_findings` tool — hand findings to peers now as a generated memory, instead of waiting for the idle episodic summary. |
 | `intent_ttl_minutes` | int | `120` | Expiry applied to a new intent — and the fallback expiry for notes (see `note_ttl_minutes`). Rows past expiry are pruned on the reaper tick and filtered from every read. `0` uses the default. |
 | `note_ttl_minutes` | int | `0` | Expiry applied to a new note **while it is unread**. `0` follows `intent_ttl_minutes` — the expiry notes always had before this key existed — so setting the key changes nothing until you set it. With `keep_delivered_notes` on, this is the unread window, not the row's lifetime. |
+| `wake_window_seconds` | int | `300` | Base window the Claude Code Stop-hook watcher polls for mail after a turn ends: what a session with no live peer costs. `0` uses the default; at most `21600` (6 h). Env `PLUMB_WAKE_WINDOW` wins over config. A project may narrow it but not raise it past the global value. Read by the hook, not the daemon, and the installed hook's timeout is written from it, so re-run `plumb hooks install claude-code` after changing it. |
+| `wake_peer_window_seconds` | int | `3600` | Ceiling the watch may slide out to while another live session shares the workspace. `0` turns the extension off, leaving the single fixed base window; at most `21600`. Env `PLUMB_WAKE_PEER_WINDOW`; narrowing and re-install rules as for `wake_window_seconds`. See [`plumb hooks`](cli-reference.md#plumb-hooks). |
 | `keep_delivered_notes` | bool | `false` | Keep **claimed** notes as a permanent transcript: the claim stamps a far-future expiry, so the read flag is the permanence trigger and unclaimed mail still ages out per the TTLs above. A note that has only been previewed is not claimed, and keeps its unread TTL. The **recipient's** policy — whoever claims a row decides its retention, including rows in the shared daemon-level cross-project store. Note the interaction: a spent conversation stays closed at `max_exchanges` forever once its rows stop aging out, so raise `max_exchanges` alongside if long threads matter. |
 
 A session holds at most **one live intent** — a new `share_intent` replaces it,
@@ -1191,25 +1194,18 @@ grades the allowlist's content (flags a stale, empty, or malformed one) and stay
 silent when it already matches today's lean set, so a clean run is not proof a
 filter is or isn't in force, only that doctor found nothing wrong with it.
 
-**Auto resolution is capability-gated (PLAN-369, strategy §5 W2-15), not a
-single config setting.** `auto` resolves to **lean** only when the connecting
-client's entry in `internal/clientcaps` declares `ReliableDeferredToolDiscovery
-= true` — reviewed, evidence-based proof that its model reliably discovers and
-invokes a tool absent from its initial `tools/list` (a ToolSearch-style
-deferred mechanism). That flag is compiled-in registry data, not a config key,
-and no shipped client carries it yet, so `auto` resolves to **full** for every
-client today, including an actually-unrecognised one (`Name == "unknown"`,
-matched no registry prefix). An earlier version of this card flipped that
-unrecognised-client default to `lean` on the theory that a session_start
-pointer keeps every tool reachable regardless of tools/list advertisement —
-review found `internal/clientcaps` carries only 7 registry rows against the
-~20 setup targets `docs/cli-reference.md` documents, so "unrecognised" meant
-overwhelmingly *documented* clients (cursor, opencode, goose, crush, qwen,
-augment, antigravity, hermes, dsh, zed, windsurf, …) losing ~38/59 tools with
-zero evidence any of them can invoke a hidden one — exactly the tool-removal
-the card's Do-NOT forbids. That idea needs registry rows with positive
-deferral evidence before it can ship, not an absence of a row; the four
-resolution rungs below are what this PR actually carries:
+**`auto` resolves by client capability, not by a single setting.** It picks
+**lean** only when the connecting client's entry in `internal/clientcaps`
+declares `ReliableDeferredToolDiscovery = true`: reviewed, evidence-based proof
+that its model reliably discovers and invokes a tool absent from its initial
+`tools/list` (a ToolSearch-style deferred mechanism). That flag is compiled-in
+registry data, not a config key, and no shipped client carries it yet, so `auto`
+resolves to **full** for every client today, including an actually-unrecognised
+one (`Name == "unknown"`, which matched no registry prefix). The registry holds a
+handful of rows against the roughly twenty `plumb setup` targets, so most
+documented clients are "unrecognised" here, and hiding a lean-hidden tool from a
+client with no evidence it can invoke one would remove the capability rather than
+trim the schema. The resolution rungs are:
 
 1. `SchemaDiscoveryOnly` (Claude Code, Kimi Code) → always `full`: the client
    builds even its ToolSearch deferred list purely from `tools/list`, so a
@@ -1543,8 +1539,8 @@ these servers are installed):
 | `kotlin` | `kotlin-lsp --stdio` (plumb appends `--system-path <dir>`) | `settings.gradle.kts`, `build.gradle.kts` |
 | `html` | `vscode-html-language-server --stdio` | weak: `index.html` |
 
-Go and Python are first-class; Java, Rust, Swift, Zig, and TypeScript/JavaScript
-are validated; HTML is experimental (see the status table under
+Go and Python are first-class; Java, Rust, Swift, Zig, TypeScript/JavaScript,
+Kotlin and HTML are validated (see the status table under
 *Validation levels* in [Adding an LSP Adapter](adding-an-lsp.md#validation-levels)).
 
 jdtls is heavyweight (~0.8–1.5 GB RSS); it defaults to `idle_timeout = "20m"` and
@@ -1707,8 +1703,9 @@ env         = { GOTMPDIR = "{workspace}/.testcache" }   # optional — see `env`
 
 A command is a **single argv executed without a shell** — shell metacharacters
 (`&&`, `;`, `|`, `$(`, backtick, redirects) are rejected (`config.ParseTaskCommand`).
-The only agent-supplied input that reaches the argv is a shell-safe `{target}`
-(`^[A-Za-z0-9._/:@-]+$`) and a `{run}` test-name filter (see below). Shipped defaults exist
+The only agent-supplied input that reaches the argv is `{target}` (up to 32
+space-separated words, each its own argument and each shell-safe:
+`^[A-Za-z0-9._/:@-]+$`) and a `{run}` test-name filter (see below). Shipped defaults exist
 for common languages (Go fully populated; a slot is left empty rather than guess
 an uninstalled tool). Output and runtime are bounded (100 KiB/200 lines, timeout).
 
@@ -2122,6 +2119,9 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_LSP_QUERY_TIMEOUT` | `lsp_query.timeout` |
 | `PLUMB_TOOLS_PROFILE` | `tools.profile` |
 | `PLUMB_PERSIST_SESSION_STATE` | `session.persist_state` |
+| `PLUMB_CONTEXT_HINTS` | `context.hints` (`on`/`off`, read by the hook too) |
+| `PLUMB_WAKE_WINDOW` | `collab.wake_window_seconds` (read by the Stop hook) |
+| `PLUMB_WAKE_PEER_WINDOW` | `collab.wake_peer_window_seconds` (read by the Stop hook) |
 
 ---
 

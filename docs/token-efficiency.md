@@ -60,7 +60,7 @@ Showing the user "here are the first 50 lines of the file" wastes both the agent
 If you read `internal/cli/daemon.go` two turns ago, it's still in context. Don't read it again — refer to what's already there. Likewise, if you've established that the project uses gopls, you don't need to call `session_start` again on the next turn.
 
 ### Acting on stale mtime
-When an `edit_file` fails with a concurrent-write error, the agent's instinct is often to call `read_file` again purely to grab a new mtime. That works but pulls in the file body it doesn't need. Plumb could offer a lightweight `stat` (roadmap item below); until then, accept that the body re-read is necessary in this specific case, but don't over-generalise the pattern.
+When an `edit_file` fails with a concurrent-write error, the agent's instinct is often to call `read_file` again purely to grab a new mtime. That works but pulls in the file body it doesn't need. `file_status` is the cheaper probe: it returns the file's mtime, size, git state and last writer without the body. Re-read the body only when `file_status` shows the file changed in a way you need to see, and don't over-generalise the pattern.
 
 ## Best Practices for Users
 
@@ -152,11 +152,11 @@ Features that would shift token efficiency from "the agent has to remember to be
 
 ### Medium impact
 
-*   **Lazy memory loading.** `session_start` currently includes memories. Switch to descriptions only; the agent calls `read_memory(name)` if it actually needs the body. Pairs well with MCP Resources — memories already are resources, so this is mostly tuning what gets pulled vs referenced.
+*   **Lazy memory loading (shipped).** `session_start` lists a capped set of memory names, never bodies; the agent calls `read_memory(name)` (or `relevant_memories` for the memories that touch a path) when it needs a body. Memories are also exposed as MCP resources (`plumb-memory://<name>`).
 *   **Output-format hints.** A `format: "compact" | "default" | "verbose"` parameter on read tools, list tools, and diagnostics. Compact strips repeated path prefixes, drops surrounding context lines in search hits, and uses YAML-style key:value instead of indented JSON where appropriate. The agent opts into compact when it's running tight on context.
 *   **Relative-path output mode.** Every output today repeats the workspace's absolute prefix. A connection-level "use relative paths" toggle would shave 30-60 bytes off every path mentioned in a tool result. Especially valuable for `find_files`, `search_in_files`, `git diff`.
 *   **Context pruning advisories.** Plumb's stats DB knows the input/output sizes per tool call. Surface a "your last 10 `read_file` calls averaged 4 KB output — try `start_line/end_line`" hint inside `session_start`'s footer when the average is high. Self-correcting feedback for agents.
-*   **Cap on session_start orientation packet.** Currently includes recent commits, recently-modified files, top-5 tool stats, active diagnostics, memory list. Each section is useful for *some* tasks and noise for others. A `sections: ["git", "memories"]` parameter lets the agent ask for what it needs.
+*   **Selectable `session_start` sections.** The full packet includes recent commits, recently modified files, active diagnostics and the memory list. `detail: "brief"` already returns a small subset; a `sections: ["git", "memories"]` parameter would let the agent ask for exactly what it needs.
 
 ### Lower impact / longer term
 

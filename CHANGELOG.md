@@ -58,6 +58,13 @@
   reported, and adapting to that is its own change. golangci-lint 2.16's errcheck
   checks errors received from channels, so tests that discarded a watcher's or
   hook's exit error now assert or report it.
+- **The documentation is brought back in line with the code.** The architecture
+  page now groups the package map by enforced layer and inventories every
+  database; the tools, configuration and CLI references cover parameters,
+  environment overrides and the `plumb task` and `plumb web` commands that were
+  missing; the topology page names the two languages with no extractor yet;
+  and the web, roadmap, getting-started, troubleshooting and contributing pages
+  drop commands, paths and claims that no longer exist.
 - **Four rarely used navigation tools are no longer listed by default.**
   `get_definition`, `explain_symbol`, `call_hierarchy` and `type_hierarchy` are
   left out of `tools/list` under every profile except a new one, `all`. Across

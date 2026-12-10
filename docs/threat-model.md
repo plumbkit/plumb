@@ -9,9 +9,11 @@ This document names what plumb protects, who it protects it from, where its
 trust boundaries sit, and — just as importantly — what it does **not** defend
 against, so nobody mistakes an unclaimed property for a guaranteed one.
 
-Scope: local stdio operation, which is the only mode plumb supports today.
-Remote MCP and tunnelling are deliberately out of scope (see
-[Out of scope](#out-of-scope)).
+Scope: local stdio operation, which is the only way an MCP client reaches plumb
+today. The one other listener is the opt-in `plumb web` dashboard, bound to
+loopback only and guarded by a per-start token and an `Origin`/`Host` check
+(see [`web.md`](web.md#security-model)). Remote MCP and tunnelling are
+deliberately out of scope (see [Out of scope](#out-of-scope)).
 
 ## Assets
 
