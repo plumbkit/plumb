@@ -280,8 +280,7 @@ as `note` and `tool_name` as `tool`; when a `note` is present, a `category`
 label is folded into it as a `[category] ` prefix (if the prefix would pass the
 1,000-byte limit, the note is kept and the label dropped, with a notice). The
 tool stores nothing itself: plumb's local call record keeps every call's
-arguments, and
-`plumb stats --context` lists the notes newest first as leads. Read-only, no
+arguments, and `plumb stats --context` lists the notes newest first as leads. Read-only, no
 network; never include secrets or source. A `context_for_task` pack ends with a
 one-line pointer to it when it has room left for one; the pointer never takes a
 line's place.
