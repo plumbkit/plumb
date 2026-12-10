@@ -524,13 +524,13 @@ func TestAttachOnly_WaitsWhileADaemonIsStarting(t *testing.T) {
 	_ = f.Close()
 
 	// The socket appears only after the client has been waiting: exactly the
-	// window the metadata now covers.
-	ready := make(chan struct{})
+	// window the metadata now covers. start is taken before the listener is
+	// even scheduled, so the socket cannot exist until start+300ms.
+	start := time.Now()
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		ln, lerr := net.Listen("unix", socket)
 		if lerr == nil {
-			close(ready)
 			<-time.After(5 * time.Second)
 			_ = ln.Close()
 		}
@@ -541,10 +541,11 @@ func TestAttachOnly_WaitsWhileADaemonIsStarting(t *testing.T) {
 		t.Fatalf("attachOnly gave up while a daemon was starting: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
-	select {
-	case <-ready:
-	default:
-		t.Fatal("attachOnly returned before the socket existed: it did not wait for the starting daemon")
+	// The wait itself, measured: a client that connected must have waited for
+	// the socket. (A channel closed after Listen raced the client's dial: a
+	// loaded runner let the client check it first.)
+	if waited := time.Since(start); waited < 250*time.Millisecond {
+		t.Fatalf("attachOnly returned after %s, before the socket could exist (300ms): it did not wait for the starting daemon", waited)
 	}
 }
 
