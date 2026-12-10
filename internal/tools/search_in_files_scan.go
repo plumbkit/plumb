@@ -294,6 +294,7 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 
 	workers := max(1, min(runtime.NumCPU(), len(paths)))
 	budget := newSearchHitBudget(a.MaxResults)
+	budget.onRefuse = cancel
 	pathsCh := make(chan searchPathPair)
 	resultsCh := make(chan *searchFileMatch, workers)
 
@@ -304,12 +305,12 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 				if wctx.Err() != nil {
 					continue
 				}
+				// Sent unconditionally: the collector drains until resultsCh closes,
+				// and a result's hits were claimed from the budget, so dropping it on
+				// cancellation would list fewer than max_results while saying the
+				// search was cut.
 				if r := searchScanFile(p, re, a.ContextLines, budget); r != nil {
-					select {
-					case resultsCh <- r:
-					case <-wctx.Done():
-						return
-					}
+					resultsCh <- r
 				}
 			}
 		})
@@ -331,25 +332,23 @@ func (t *SearchInFiles) runParallelScan(ctx context.Context, paths []searchPathP
 		close(resultsCh)
 	}()
 
+	// Every hit a result carries was claimed from the budget, so collecting them
+	// all can never pass max_results. The search is truncated only when a claim
+	// was REFUSED, that is, a match beyond the cap was actually found: reaching
+	// exactly max_results used to be reported as "more matches exist" when none
+	// did. The walk is cancelled at that first refusal, not when the pool runs
+	// dry, so an exact-N search still scans the rest to find out.
 	var results []*searchFileMatch
 	totalLines, totalSkipped := 0, 0
-	truncated := false
 	for r := range resultsCh {
 		totalSkipped += r.skippedLines
 		if r.hits == 0 {
 			continue
 		}
-		if truncated {
-			continue // drain so workers can exit
-		}
 		results = append(results, r)
 		totalLines += r.hits
-		if totalLines >= a.MaxResults {
-			truncated = true
-			cancel()
-		}
 	}
-	return results, totalLines, totalSkipped, truncated
+	return results, totalLines, totalSkipped, budget.refused.Load()
 }
 
 type searchLine struct {
@@ -361,7 +360,15 @@ type searchLine struct {
 // scan worker so the cap holds per match line. It used to be applied only between
 // files, so one file holding more hits than the limit was emitted whole. A nil
 // budget is unlimited.
-type searchHitBudget struct{ left atomic.Int64 }
+//
+// refused records that a match was found with the pool already empty, the only
+// proof that more matches exist than were listed; onRefuse (may be nil) runs on
+// the first refusal to stop the walk.
+type searchHitBudget struct {
+	left     atomic.Int64
+	refused  atomic.Bool
+	onRefuse func()
+}
 
 func newSearchHitBudget(n int) *searchHitBudget {
 	b := &searchHitBudget{}
@@ -371,7 +378,13 @@ func newSearchHitBudget(n int) *searchHitBudget {
 
 // claim takes one match line from the pool and reports whether one was left.
 func (b *searchHitBudget) claim() bool {
-	return b == nil || b.left.Add(-1) >= 0
+	if b == nil || b.left.Add(-1) >= 0 {
+		return true
+	}
+	if !b.refused.Swap(true) && b.onRefuse != nil {
+		b.onRefuse()
+	}
+	return false
 }
 
 // allLower reports whether s contains no uppercase Unicode letters (smart-case).
