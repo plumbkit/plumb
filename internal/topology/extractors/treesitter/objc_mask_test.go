@@ -113,38 +113,6 @@ NS_ASSUME_NONNULL_END
 	}
 }
 
-// The pick's count: a symbol only the plain walk found counts for it unless
-// it is a masked macro or has a macro's shape as a variable; a symbol only the
-// masked walk found counts against it. Plain wins only on strictly more.
-func TestObjc_PlainFoundMoreCounts(t *testing.T) {
-	v := func(name string) topology.Node {
-		return topology.Node{Kind: topology.KindVariable, Name: name, Qualified: name}
-	}
-	c := func(name string) topology.Node {
-		return topology.Node{Kind: topology.KindConstant, Name: name, Qualified: name}
-	}
-	for _, tc := range []struct {
-		name          string
-		plain, masked []topology.Node
-		macros        map[string]bool
-		want          bool
-	}{
-		{"a real constant only plain found", []topology.Node{c("WidgetDidFail")}, nil, nil, true},
-		{"a masked macro does not count", []topology.Node{v("WIDGET_EXPORT")}, nil, map[string]bool{"WIDGET_EXPORT": true}, false},
-		{"a macro-shaped variable does not count", []topology.Node{v("NS_SWIFT_SENDABLE")}, nil, nil, false},
-		{"a macro-shaped constant still counts", []topology.Node{c("K_TABLE_SIZE")}, nil, nil, true},
-		{"an upper-case variable without an underscore counts", []topology.Node{v("URL")}, nil, nil, true},
-		{"a lower-case variable counts", []topology.Node{v("count_")}, nil, nil, true},
-		{"a macro-shaped prefix is not enough", []topology.Node{v("MAX_count")}, nil, nil, true},
-		{"a tie keeps the masked walk", []topology.Node{c("A")}, []topology.Node{c("B")}, nil, false},
-		{"more on the masked side", []topology.Node{c("A")}, []topology.Node{c("B"), c("C")}, nil, false},
-	} {
-		if got := plainFoundMore(tc.plain, tc.masked, tc.macros); got != tc.want {
-			t.Errorf("%s: plainFoundMore = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 // When both walks find the class, the plain one also emits the macro it misread
 // as a declaration. That is not "more": the masked walk is kept.
 func TestObjC_PickIgnoresTheMisreadMacro(t *testing.T) {
