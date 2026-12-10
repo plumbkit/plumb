@@ -150,9 +150,10 @@ func isCommentLine(t []byte) bool {
 // plainFoundMore reports whether the plain walk holds more symbols the masked
 // walk lacks than the other way round. A plain symbol named after a masked
 // macro does not count: that is the macro misread as a declaration, the very
-// thing the mask removes. Nor does a plain-only variable with a macro's name
-// (ALL_CAPS_WITH_UNDERSCORE) on a line the mask kept, such as
-// `API_AVAILABLE(...) NS_SWIFT_SENDABLE` above an interface (review of #781).
+// thing the mask removes. Nor does any plain-only variable with a macro's name
+// (ALL_CAPS_WITH_UNDERSCORE), wherever it sits: typically a line the mask
+// kept, such as `API_AVAILABLE(...) NS_SWIFT_SENDABLE` above an interface
+// (review of #781).
 func plainFoundMore(plain, masked []topology.Node, macros map[string]bool) bool {
 	key := func(n topology.Node) string { return string(n.Kind) + "|" + n.Qualified }
 	inPlain := make(map[string]bool, len(plain))
