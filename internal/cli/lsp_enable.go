@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp"
 )
 
 var enableLSPCmd = &cobra.Command{
@@ -56,12 +57,13 @@ func runEnableLSP(_ *cobra.Command, args []string) error {
 // cross-platform PATH resolver: on Windows it honours PATHEXT (so a bare
 // "gopls" matches gopls.exe), and on macOS/Linux it walks PATH. An absolute or
 // relative command path is validated directly. An empty command is never
-// installed.
+// installed. A deprecated wrapper counts through its launcher or successor
+// (lsp.ResolveCommand), so its removal does not uninstall the language.
 func lspInstalled(command string) bool {
 	if command == "" {
 		return false
 	}
-	_, err := exec.LookPath(command)
+	_, err := exec.LookPath(lsp.ResolveCommand(command))
 	return err == nil
 }
 

@@ -353,7 +353,7 @@ func (s *Supervisor) newCommand(ctx context.Context) *exec.Cmd {
 	// attacker's argv as the user on attach. The suppression is correct only because
 	// that chokepoint now guarantees command/args/env come from the TRUSTED global
 	// config; do not widen what reaches here without revisiting it.
-	cmd := exec.CommandContext(ctx, s.command, s.args...) //nolint:gosec // G204: command/args are global-config-only by construction — config.LoadProject forces the project file's [lsp.<lang>] exec fields back to base
+	cmd := exec.CommandContext(ctx, ResolveCommand(s.command), s.args...) //nolint:gosec // G204: command/args are global-config-only by construction — config.LoadProject forces the project file's [lsp.<lang>] exec fields back to base
 	if len(s.env) > 0 {
 		cmd.Env = s.env
 	}

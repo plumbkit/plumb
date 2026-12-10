@@ -84,9 +84,13 @@
 // stdio is not the default — the server otherwise listens on TCP
 // 127.0.0.1:9999 — and it ignores unknown flags SILENTLY, so a wrong invocation
 // presents as a hang rather than an error. `kotlin-lsp` is a deprecated shim
-// that exec's `bin/intellij-server` with the same arguments and warns on stderr
-// at every start; it is the default because it is the only PATH-portable name,
-// and `[lsp.kotlin] command` can point at the real launcher instead.
+// (JetBrains: "will be removed in a future release") that exec's
+// `bin/intellij-server` with the same arguments and warns on stderr at every
+// start. It stays the configured default because it is the only PATH-portable
+// name, but lsp.ResolveCommand launches the `bin/intellij-server`
+// beside it, so the warning never appears; once the shim is gone, an
+// `intellij-server` on PATH is used instead. A command spelt as a path is run as
+// given.
 //
 // Run integration tests with: go test -tags=integration ./internal/lsp/adapters/kotlin/
 // They build their own Gradle project (see gradleFixture) and skip when gradle

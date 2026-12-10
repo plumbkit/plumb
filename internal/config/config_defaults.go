@@ -256,11 +256,12 @@ var defaults = Config{
 		},
 		"kotlin": {
 			// JetBrains' Kotlin/kotlin-lsp. The `kotlin-lsp` name is the
-			// PATH-portable one (Homebrew puts it there); it is a shim that
-			// exec's `bin/intellij-server` with the same arguments, and prints a
-			// deprecation warning to stderr on every start. The real launcher
-			// lives at a version-pinned Caskroom path, so it cannot be a default
-			// — point `[lsp.kotlin] command` at it directly if you prefer.
+			// PATH-portable one (Homebrew puts it there); it is a deprecated shim
+			// that exec's `bin/intellij-server` with the same arguments and prints
+			// a warning on every start. The real launcher lives at a
+			// version-pinned Caskroom path, so it cannot be a default; the pool
+			// launches it through lsp.ResolveCommand instead, and
+			// falls back to `intellij-server` on PATH once the shim is removed.
 			//
 			// --stdio is not optional: the server defaults to a TCP socket on
 			// 127.0.0.1:9999 and ignores unknown flags SILENTLY, so getting this

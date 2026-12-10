@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp"
 )
 
 // settingKind classifies how a settings row is edited.
@@ -509,7 +510,7 @@ func semKeyEnvValue(s config.SemanticsConfig) string {
 // lspOnPath reports whether cmd resolves to an executable on PATH (or via an
 // absolute/relative path). Used to flag enabled-but-missing LSP servers.
 func lspOnPath(cmd string) bool {
-	_, err := exec.LookPath(cmd)
+	_, err := exec.LookPath(lsp.ResolveCommand(cmd))
 	return err == nil
 }
 
