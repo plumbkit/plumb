@@ -34,7 +34,7 @@ func markdownNodes(t *testing.T, ctx context.Context, src []byte) ([]topology.No
 }
 
 // TestExtractWith_CancelledContextAbortsParseInFlight is the regression for
-// PLAN-1 follow-up (d).
+// a cancelled context failing to abort a parse in flight.
 //
 // extractWith checked ctx.Err() once on entry and thereafter only ctx.Deadline(),
 // so a context cancelled with NO deadline — the ordinary shape of a cancelled

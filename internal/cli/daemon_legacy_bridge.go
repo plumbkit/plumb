@@ -20,7 +20,7 @@ import (
 // account authority — whose own daemon is gone: a long-lived IDE or
 // terminal session whose client has not restarted. That proxy only knows its
 // legacy socket path. Without the bridge it can neither reach the account's
-// daemon nor start one (PLAN-530's fence: the canonical daemon holds the legacy
+// daemon nor start one (the fence: the canonical daemon holds the legacy
 // lifetime lock, so an old launcher cannot win it), and it stays without plumb
 // until somebody restarts it.
 //

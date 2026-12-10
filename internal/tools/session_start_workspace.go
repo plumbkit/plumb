@@ -108,7 +108,7 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 
 // resolveUnattachedWorkspace attaches a workspace argument on a connection
 // that has no attached root yet. It routes through the re-pin callback
-// whenever that is wired — PLAN-395: onBeforeTool DEFERS the pre-Execute pin
+// whenever that is wired — onBeforeTool DEFERS the pre-Execute pin
 // for calls that declare an identity, so this is the path that attaches them,
 // after withDeclaredAgent has put the declared identity on the ctx and
 // repinWorkspaceFrom can route it to the right layer (the agent's shard when

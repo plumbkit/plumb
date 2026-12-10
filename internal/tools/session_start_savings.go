@@ -47,8 +47,7 @@ func (t *SessionStart) writeSessionStats(sb *strings.Builder, ws string) {
 	if t.surchargeFn != nil {
 		// bytes is the MEASURED primary figure; tokens is a labelled ESTIMATE
 		// derived from it (clientcaps.surchargeCharsPerToken) — never state the
-		// token count without naming it as an estimate over the measured bytes
-		// (PLAN-367 review round 1).
+		// token count without naming it as an estimate over the measured bytes.
 		if bytes, tokens, n := t.surchargeFn(); n > 0 {
 			fmt.Fprintf(sb, "advertised tool catalogue: %d bytes across %d tool schemas — ~%s tokens estimated, an UPPER BOUND on what a client sends per step; deferred tool loading and prompt caching cut the real cost, and plumb cannot observe either\n",
 				bytes, n, stats.FormatSavings(tokens))

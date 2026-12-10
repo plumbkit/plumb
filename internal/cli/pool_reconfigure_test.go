@@ -15,7 +15,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp"
 )
 
-// These tests pin PLAN-539: an [lsp.<lang>] change restarts exactly the servers
+// These tests pin that an [lsp.<lang>] change restarts exactly the servers
 // whose effective config it changes, in place and only once no call holds them.
 
 // reconfigPool is a real pool whose "go" and "python" servers are sleep

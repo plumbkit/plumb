@@ -2,7 +2,7 @@
 
 package cli
 
-// lsp_watcher_lock_test.go — PLAN-488: stopping the LSP file watcher must not
+// lsp_watcher_lock_test.go — stopping the LSP file watcher must not
 // release this process's fcntl locks on the SQLite files under .plumb. See
 // internal/topology/watcher_lock_test.go for the mechanism; the probe helpers
 // are config_file_watch_lock_test.go's. Run with CGO_ENABLED=0 as well as with
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// TestLSPFSWatcher_StopKeepsSQLiteLocksInPlumbDir is the PLAN-488 regression
+// TestLSPFSWatcher_StopKeepsSQLiteLocksInPlumbDir is the regression
 // for the LSP watcher, which every pool hibernate and close stops.
 func TestLSPFSWatcher_StopKeepsSQLiteLocksInPlumbDir(t *testing.T) {
 	ws, err := filepath.EvalSymlinks(t.TempDir())

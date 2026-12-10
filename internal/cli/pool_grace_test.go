@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TestPool_GraceCountsFromTheLastCallWhenItsReArmIsLate is PLAN-571, the macOS
+// TestPool_GraceCountsFromTheLastCallWhenItsReArmIsLate covers the macOS
 // CI flake in TestPool_GraceCountsFromTheLastCall: a call's end re-arms the
 // idle teardown on a goroutine of its own (onIdle), and a starved scheduler can
 // leave the release's teardown to fire first. The teardown itself must count

@@ -380,7 +380,7 @@ func TestSweepGitRefStates(t *testing.T) {
 	_ = live
 }
 
-// TestArmRefGuard_ArmsNetworkTier pins PLAN-278 item 1 at the unit level: the
+// TestArmRefGuard_ArmsNetworkTier pins this at the unit level: the
 // ref guard's check flag must arm on the network tier as well as write and
 // destructive, so expected_head is enforced on push/fetch/pull. Only read stays
 // unarmed.
@@ -407,7 +407,7 @@ func TestArmRefGuard_ArmsNetworkTier(t *testing.T) {
 	}
 }
 
-// TestGitRefGuard_ExpectedHeadNetworkTier is the PLAN-278 item 1 end-to-end
+// TestGitRefGuard_ExpectedHeadNetworkTier is the end-to-end
 // pin: a stale expected_head must refuse a network-tier fetch BEFORE git runs.
 // Pre-fix the network tier never armed the guard, so expected_head was ignored
 // and the fetch reached git — the exact gap a force-push (the highest

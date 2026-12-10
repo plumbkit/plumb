@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// edit_file_sensitive_hint_test.go covers PLAN-456, the #588 D2 residual: a
+// edit_file_sensitive_hint_test.go covers the #588 residual: a
 // not-found old_string on a path whose content the write response withholds must
 // not leak that content through the near-match hint. The hint is an ERROR
 // response, and the transcript leaks either way — which is the whole reason the
@@ -100,7 +100,7 @@ func TestEditFile_NoSensitiveResolverShowsTheNearMatchContent(t *testing.T) {
 	}
 }
 
-// TestEditFile_SensitivePathNamesOneRangeRetry is the nit from PLAN-456's review:
+// TestEditFile_SensitivePathNamesOneRangeRetry is the nit from review:
 // a withheld hint already names the exact RANGE call for the window it found, so
 // rangeModeHint must not name a second one for the same window.
 func TestEditFile_SensitivePathNamesOneRangeRetry(t *testing.T) {

@@ -61,7 +61,7 @@ func TestClassifyGit(t *testing.T) {
 		{"blame", []string{"file.go"}, tierRead},
 		{"shortlog", nil, tierRead},
 		{"check-ignore", []string{"node_modules"}, tierRead},
-		// The read-tier additions from PLAN-454 need an ABSOLUTE row each: the
+		// The read-tier additions need an ABSOLUTE row each: the
 		// invariance property below only compares a verb against its own nil baseline,
 		// so a whole-verb demotion would move the baseline with it and stay green
 		// (review round 1, B4).
@@ -552,7 +552,7 @@ func TestGit_AddAndCommit(t *testing.T) {
 	}
 }
 
-// --- unmatched add pathspec warning (PLAN-16 residual item 2) ---
+// --- unmatched add pathspec warning ---
 
 // TestGit_AddNoWarningForTrackedModifiedFile exercises the ls-files-hit branch
 // of the unmatched-path precheck: a path that is already in the index (here,
@@ -837,7 +837,7 @@ func TestGit_AddStagesTrackedDeletion(t *testing.T) {
 	if !strings.Contains(out, "D\t") || !strings.Contains(out, "doomed.txt") {
 		t.Errorf("expected the deletion to be staged (D\tdoomed.txt), got: %q", out)
 	}
-	// Regression guard for the unmatched-path warning (PLAN-16 residual item 2):
+	// Regression guard for the unmatched-path warning:
 	// a tracked deletion still has an index entry, so it must stage silently,
 	// with no "unmatched path" warning.
 	if strings.Contains(out, "warning") {

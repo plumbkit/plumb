@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_isolation_test.go — Invariant 3 (PLAN-462 A4): topology and memory come
+// context_isolation_test.go — Invariant 3: topology and memory come
 // through accessors keyed by the calling agent's canonical root, never the
 // connection's. Two agents share one connection and are pinned to two roots; one
 // root holds private material the other must never see.

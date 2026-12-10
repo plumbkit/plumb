@@ -6,7 +6,7 @@ package sessionstate
 // A connection's agent set is durable evidence: it is what lets a reconnecting
 // daemon know a connection was shared before it restarted, and therefore keep
 // the fail-closed ceiling armed from the first call rather than the second
-// declaration (PLAN-440 item 2).
+// declaration.
 
 import (
 	"database/sql"

@@ -120,7 +120,7 @@ func TestResolveGoImport_ThreeOutcomes(t *testing.T) {
 	}
 }
 
-// TestResolveGoImport_OneSegmentModuleIsResolvable is the case PLAN-386 had to
+// TestResolveGoImport_OneSegmentModuleIsResolvable is the case that once had to
 // document as unfixable: `module myapp` spends one segment, so no count can
 // tell myapp/stats from a stdlib root. go.mod settles it outright.
 func TestResolveGoImport_OneSegmentModuleIsResolvable(t *testing.T) {

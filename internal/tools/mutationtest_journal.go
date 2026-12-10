@@ -187,7 +187,7 @@ type MutantJournalStatus struct {
 // question, and it is EMPTY when the entry could not be parsed — there is no target to name then.
 // Entry is always the file holding the pre-mutation bytes. Two fields because "path" used to mean
 // one thing for a changed file and another for an unparsable entry, and a reported API whose field
-// means two things is a defect whether or not anyone has tripped over it yet (PLAN-459 review).
+// means two things is a defect whether or not anyone has tripped over it yet.
 type MutantAttention struct {
 	Path  string
 	Entry string

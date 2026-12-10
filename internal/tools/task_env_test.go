@@ -147,7 +147,7 @@ func TestRunTask_RunAndVerboseReachTheResolver(t *testing.T) {
 // TestRunFilter_FlagOverAlternationIsRefused: go test -run compiles each
 // top-level | alternative, and each top-level / subtest level, on its own, so
 // `(?i)write|delete|copy` is case-insensitive for `write` only. Reproduced in
-// PLAN-450: that filter ran 159 of the 215 tests -list selected and a harness
+// practice: that filter ran 159 of the 215 tests -list selected and a harness
 // reported 17/17 SURVIVED, every one false. The suggested spelling must itself
 // be accepted, and splits Go does not make (inside a group or a nested class)
 // must not be refused.

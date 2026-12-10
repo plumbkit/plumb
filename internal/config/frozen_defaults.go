@@ -11,7 +11,7 @@ import (
 
 // FindFrozenDefaults scans raw TOML config bytes for keys that were explicitly
 // written into the file and whose values match the compiled-in defaults that
-// pre-PLAN-382 whole-struct serialization froze into user configs (e.g. empty
+// the old whole-struct serialization froze into user configs (e.g. empty
 // command list, default protected branches, default quality analysers, empty
 // extra/read roots, empty exclude patterns, empty lsp args).
 //
@@ -139,7 +139,7 @@ func checkLSPServer(lang string, table map[string]any, def LSPConfig, hasDef boo
 		}
 	}
 	// A zero idle_timeout or max_workspaces was the compiled default before
-	// PLAN-534, so the old whole-struct save wrote it into every [lsp.x] table it
+	// the pool budget was added, so the old whole-struct save wrote it into every [lsp.x] table it
 	// touched — where it now pins hibernation or the cap off. A zero is frozen
 	// only beside other frozen keys in the same table (that save's signature): on
 	// its own it may well be a deliberate "off".

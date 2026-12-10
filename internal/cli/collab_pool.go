@@ -299,7 +299,7 @@ func (p *collabPool) closeAll() {
 }
 
 // reapIdle closes every per-workspace store that no connection holds and that
-// has gone storeIdleGrace without an open or lookup (PLAN-535; see drainIdle).
+// has gone storeIdleGrace without an open or lookup (see drainIdle).
 // The daemon-level store is never drained. Returns how many it closed.
 func (p *collabPool) reapIdle(now time.Time, held func(root string) bool) int {
 	return drainIdle(drainSet[*collab.Store]{

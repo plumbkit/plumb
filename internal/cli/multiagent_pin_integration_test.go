@@ -2,7 +2,7 @@
 
 package cli
 
-// multiagent_pin_integration_test.go — PLAN-375's acceptance harness for the
+// multiagent_pin_integration_test.go — the acceptance harness for the
 // topology plumb is actually deployed into: a coordinator agent and N subagents
 // multiplexed over ONE MCP connection (Claude Code spawns subagents that inherit
 // the parent's single `plumb serve`), each declaring itself with
@@ -25,13 +25,13 @@ package cli
 // testAnonymousCallsInheritTheLastAttachedAgent recorded what happened when a
 // later call carried no identity at all — attribution to whichever agent
 // attached LAST — as a KNOWN, TRACKED defect (the shardFor/attachIdentity
-// fallback, pre-existing to PLAN-286). PLAN-394 closed it: an anonymous call on
+// fallback, pre-existing to the per-agent shards). That gap is now closed: an anonymous call on
 // a shared connection now fails closed to the connection (reads resolve there,
 // state-changing calls are refused), and the subtests below pin the closed
 // behaviour.
 //
-// PLAN-286 built per-agent state (shards, inverted sticky guard) and PLAN-300
-// closed the restore-path widening. What neither proved is the end-to-end claim
+// Per-agent state (shards, inverted sticky guard) was built and
+// the restore-path widening was closed. What neither proved is the end-to-end claim
 // this file exists to pin: that N concurrent subagents get ZERO pin-guard
 // refusals for legitimate calls, that each one's session_start resolves to the
 // workspace it is entitled to, that a cross-workspace re-pin is still REFUSED
@@ -111,7 +111,7 @@ func (m *multiAgentConn) call(t *testing.T, metaAgent, name string, args map[str
 	m.s.recordLogicalAgentCall(metaAgent)
 	m.s.onBeforeTool(ctx, name, raw)
 	out, err := exec(ctx, raw)
-	// The after-tool leg is what records the call: PLAN-401's attribution
+	// The after-tool leg is what records the call: the attribution
 	// claim is about the stats row, so the harness must run it.
 	errMsg := ""
 	if err != nil {
@@ -168,7 +168,7 @@ func TestMultiAgentPin(t *testing.T) {
 // That is not a hypothetical client. It is the one the incident happened on —
 // its session record carries no external_id — and it is the case every other
 // subtest here is blind to, because each of them passes a session_id and so gets
-// PLAN-286's per-agent shards. With no identity on either channel,
+// per-agent shards. With no identity on either channel,
 // logicalAgentState.seen stays EMPTY: sharedWith is false, no shard is created,
 // no shared-connection warning fires, and the anonymous-write ceiling never
 // engages (it needs two observed identities). Every #182 defence is inert, and
@@ -279,7 +279,7 @@ func testSubagentSameCallIdentity(t *testing.T) {
 
 	// The subagent names the SAME workspace it was told to work in.
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "subagent-1"}); err != nil {
-		t.Fatalf("subagent session_start refused — this is the #182 pin fight PLAN-375 exists to close: %v", err)
+		t.Fatalf("subagent session_start refused — this is the #182 pin fight this harness exists to close: %v", err)
 	}
 	if got := m.s.workspaceFor(agentCtx("subagent-1")); got != ws {
 		t.Fatalf("subagent workspace = %q, want %q", got, ws)
@@ -418,7 +418,7 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	// A refused agent never ATTACHED, so its identity was never committed to the
 	// observed set — the set sharedWith and refuse route on. Declaring an
 	// identity inside a call is a per-call claim; only a call that succeeded
-	// commits it. (Before PLAN-394 this was pinned against the attach-time
+	// commits it. (This used to be pinned against the attach-time
 	// fallback identity; the fallback is gone, and the commitment rule is the
 	// part that has to keep holding.)
 	if _, committed := m.s.logicalAgents.seen["drifter"]; committed {
@@ -443,7 +443,7 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	}
 }
 
-// testAnonymousStateChangeStillRefused pins the fail-closed ceiling PLAN-286
+// testAnonymousStateChangeStillRefused pins the fail-closed ceiling that per-agent shards
 // shipped: a shared connection whose agents identified themselves ONLY through
 // per-call _meta cannot attribute an anonymous mutating call, and refuses it
 // naming the topology and the remedy. Per-agent isolation must not have turned
@@ -522,7 +522,7 @@ func testEveryAgentWriteVisible(t *testing.T) {
 		}
 	}
 
-	// PLAN-401: the recorded row names the AGENT that wrote, not just the one
+	// The recorded row names the AGENT that wrote, not just the one
 	// connection they all wrote through. Close the writer to flush the batch,
 	// then read the feed the way workspace_sessions does.
 	m.s.statsStore.Close()
@@ -557,8 +557,8 @@ func testEveryAgentWriteVisible(t *testing.T) {
 // agent on a shared connection that cannot inject `_meta` therefore has its
 // later calls attributed to whichever peer attached last: reads and writes are
 // recorded against that peer's trackers, and its workspace and boundary policy
-// are the ones resolved. It is pre-existing (PLAN-286 shipped it, this card did
-// not introduce it), it is filed as its own card, and it is deliberately NOT
+// are the ones resolved. It is pre-existing (per-agent shards shipped it, this file did
+// not introduce it), it is tracked separately, and it is deliberately NOT
 // fixed here.
 //
 // Why it matters to this file: every OTHER write subtest hands write_file a
@@ -569,7 +569,7 @@ func testEveryAgentWriteVisible(t *testing.T) {
 // shared connection an anonymous call — the only channel a client that cannot
 // inject _meta has — resolves to the CONNECTION, never to the most recently
 // attached agent's shard, and its state-changing half is refused outright. The
-// old subtest asserted the inheritance as a known gap; PLAN-394 closed the gap.
+// old subtest asserted the inheritance as a known gap; that gap is now closed.
 func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	m := newMultiAgentConn(t)
 	ws := freshTempDir(t)
@@ -595,7 +595,7 @@ func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	path := filepath.Join(ws, "coordinator-anonymous.txt")
 	err := m.writeFile(t, "", path, "coordinator\n")
 	if err == nil {
-		t.Fatal("an anonymous write on a shared connection must be refused (PLAN-394 closed the inherit-last-attached gap)")
+		t.Fatal("an anonymous write on a shared connection must be refused (the inherit-last-attached gap is closed)")
 	}
 	for _, want := range []string{"one plumb serve per agent", mcp.MetaLogicalAgentKey} {
 		if !strings.Contains(err.Error(), want) {
@@ -653,7 +653,7 @@ func testAnonymousWriteIntoPeerProjectRefused(t *testing.T) {
 		t.Error("the anonymous call's boundary admits a path in the peer's project — fail-open")
 	}
 	// And the ceiling refuses it outright, whether or not any caller has ever
-	// stamped. Admitting it against the connection (the PLAN-440 exemption) is
+	// stamped. Admitting it against the connection (the old exemption) is
 	// the path by which a worktree edit landed in another agent's checkout on
 	// 2026-09-30: there the connection pin WAS the other agent's project.
 	if err := m.s.refuseSharedStateChange(context.Background(), "write_file", ""); err == nil {
@@ -711,7 +711,7 @@ func testSingleAgentConnectionStillPinsTheConnection(t *testing.T) {
 	}
 }
 
-// testDeclaredFirstContactDefersToExecute is PLAN-395's deterministic probe.
+// testDeclaredFirstContactDefersToExecute is a deterministic probe.
 // Two declared agents' FIRST session_start calls on an unpinned connection,
 // with the interleaving the concurrent race actually produces whenever both
 // pre-Execute hooks beat both Executes. The hooks must leave the connection
@@ -847,7 +847,7 @@ func testDeclaredFirstContactPairsRefusePerAgent(t *testing.T) {
 	}
 }
 
-// testHealthNoteSurvivesPeerDeclarations is PLAN-396's acceptance probe: a
+// testHealthNoteSurvivesPeerDeclarations is the acceptance probe: a
 // specific health note must survive unrelated peers declaring themselves.
 // Before the latch, EVERY identity declaration rewrote Health through
 // markSharedConnectionDetected, so on the N-subagent topology this file models,

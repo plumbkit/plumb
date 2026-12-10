@@ -21,7 +21,7 @@ import (
 // the agent's own family alone declared. The family is ?3 and its subagents
 // (`?3/<agent>`, the id Claude Code's identity hook stamps a subagent with): a
 // conversation that starts subagents shares its connection with them, and
-// before PLAN-563 that alone made every later unstamped call of the
+// that alone used to make every later unstamped call of the
 // conversation's own unattributable. "Alone" is what plumb can observe, and it
 // fails closed on three counts:
 //

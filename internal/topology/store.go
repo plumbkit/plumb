@@ -37,8 +37,8 @@ func Open(workspace string, cfg config.TopologyConfig, exts []Extractor) (*Store
 }
 
 // OpenWith is Open with the daemon's shared file-watcher hub: the store's
-// watcher subscribes to the root's one OS watcher instead of opening its own
-// . A nil hub opens a private watcher, as Open does.
+// watcher subscribes to the root's one OS watcher instead of opening its own.
+// A nil hub opens a private watcher, as Open does.
 func OpenWith(workspace string, cfg config.TopologyConfig, exts []Extractor, hub *fswatch.Hub) (*Store, error) {
 	if workspace == "" {
 		return nil, errors.New("topology: workspace path is empty")

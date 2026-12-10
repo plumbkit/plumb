@@ -359,7 +359,7 @@ omit_tools_from = ["direct"]
 
 func TestCodexDeterministicConformance(t *testing.T) {
 	// Codex resolves to full/client-side-allowlist, not the generic
-	// full/unverified-deferred-discovery it reported before PLAN-369 gave
+	// full/unverified-deferred-discovery it reported before the change that gave
 	// allowlist-capable clients their own rung in autoProfileFor. The reason is
 	// the point of the assertion — plumb still SERVES full to Codex either way,
 	// so a profile-only check would not have noticed the rung at all.

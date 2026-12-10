@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
-// TestWriteSessionStats_ThreeHonestLines is the PLAN-367 acceptance check:
+// TestWriteSessionStats_ThreeHonestLines is the acceptance check:
 // with a surcharge accessor wired, a v4-scored savings row, and a
 // guard-classified failure recorded, the banner shows all three honest
 // economics lines — surcharge, netted read savings (current model version
@@ -57,7 +57,7 @@ func TestWriteSessionStats_ThreeHonestLines(t *testing.T) {
 		t.Fatalf("Record failure: %v", err)
 	}
 
-	// bytes/tokens mirror the PLAN-367 review-round measurement of the live
+	// bytes/tokens mirror the review-round measurement of the live
 	// 59-tool payload (106,401 chars / 23,276 tokens, cl100k) — see
 	// clientcaps.surchargeCharsPerToken's doc comment.
 	ss := (&SessionStart{}).WithSurcharge(func() (int, int, int) { return 106401, 23276, 59 })
@@ -69,7 +69,7 @@ func TestWriteSessionStats_ThreeHonestLines(t *testing.T) {
 	if !strings.Contains(out, "advertised tool catalogue: 106401 bytes") || !strings.Contains(out, "~23k tokens estimated") {
 		t.Errorf("missing/wrong catalogue line (must show measured bytes AND a labelled token estimate):\n%s", out)
 	}
-	// PLAN-413: the figure is the ADVERTISED catalogue, not a billed per-request
+	// The figure is the ADVERTISED catalogue, not a billed per-request
 	// cost. A client that defers tool loading (Codex, Kimi's tool-select) or
 	// caches the prompt pays far less, and plumb sees neither, so the line must
 	// say it is an upper bound and must not claim a per-request charge.

@@ -95,7 +95,7 @@ func topologyFallbackNoteFor(store *topology.Store, fn LSPWarmupFn, uri string) 
 // topologyFallbackNote — byte-identical to the historical text — for the
 // genuinely-unavailable case.
 //
-// The timed-out variant is the trade-off PLAN-403 owes the agent WHERE IT READS
+// The timed-out variant is the trade-off owed to the agent WHERE IT READS
 // IT: the attempt is now bounded well inside the tool's budget so the index has
 // time to answer, which means a server slower than that budget — one that would
 // previously have answered — now yields an approximate index result. Calling

@@ -1,9 +1,9 @@
 package stats
 
-// health_economics.go — PLAN-368's third standing metric: PLAN-367's
+// health_economics.go — the third standing metric: the
 // economics figures, trended per day per client.
 //
-// Deliberately TWO of PLAN-367's three lines, not three. The profile
+// Deliberately TWO of the three lines, not three. The profile
 // surcharge line is a LIVE per-connection figure — internal/tools/
 // session_start_savings.go computes it from srv.ToolSchemaBytes() /
 // srv.ToolFilter, an active mcp.Server's advertised tool set for THIS
@@ -35,7 +35,7 @@ type EconomicsDay struct {
 
 // EconomicsForDay computes, per distinct client_name seen that UTC day, the
 // current-model-version savings total and the guard-refusal count — the two
-// of PLAN-367's three economics lines that `calls` can still answer after
+// of the three economics lines that `calls` can still answer after
 // the fact (see the file doc comment for why the third, the schema
 // surcharge, is not here).
 func (d *DB) EconomicsForDay(day time.Time, workspace string) ([]EconomicsDay, error) {
@@ -94,7 +94,7 @@ func (d *DB) distinctClients(where string, args []any) ([]string, error) {
 // sumSavingsTokens sums capability+efficiency tokens, netted to
 // clientcaps.ModelVersion exactly as SummarySinceVersion nets a per-tool row
 // (db_query_versioned.go) — summing an unversioned total here would repeat
-// the exact mistake PLAN-367 review round 1 fixed.
+// the exact mistake an earlier review fixed.
 func (d *DB) sumSavingsTokens(where string, args []any) (int64, error) {
 	//nolint:gosec // G202: where is dayWhere's ? placeholders only; the model version travels as a bound arg
 	q := `SELECT COALESCE(SUM(CASE WHEN savings_model_version = ? THEN capability_tokens + efficiency_tokens ELSE 0 END), 0)

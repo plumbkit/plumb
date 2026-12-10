@@ -10,7 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_rank.go — the frozen ranking (PLAN-462 gate v1).
+// context_rank.go — the frozen ranking.
 //
 //	score = 8·S + 4·Q + 2/(1+d) + 1·E + 0.5·R
 //

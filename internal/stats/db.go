@@ -161,8 +161,8 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// index there would fail on a pre-v20 table) and an addColumn step is skipped
 	// on a fresh database — so the index needs a step that always runs.
 	{from: 20, to: 21, sql: `CREATE INDEX IF NOT EXISTS idx_tc_call ON tool_calls(call_id)`},
-	// v22 and v23 tag each row with the namespace its session belonged to
-	//: '' is the default namespace, which every existing row is. Reads
+	// v22 and v23 tag each row with the namespace its session belonged to:
+	// '' is the default namespace, which every existing row is. Reads
 	// see their own namespace only, and a namespace's purge deletes its rows.
 	{from: 21, to: 22, addColumn: "namespace", sql: `ALTER TABLE tool_calls ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
 	{from: 22, to: 23, addColumn: "namespace", table: "episodic_memories", sql: `ALTER TABLE episodic_memories ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
@@ -172,7 +172,7 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// migrating, so the table exists either way: this step records the version
 	// it arrived in, as v18's does, and no test can tell it from a no-op.
 	{from: 23, to: 24, sql: subsystemUsesDDL},
-	// v25 records where a call's time went (PLAN-579 §2b): a JSON object of
+	// v25 records where a call's time went: a JSON object of
 	// phase name to milliseconds, '' when nothing was timed.
 	{from: 24, to: 25, addColumn: "phases_json", sql: `ALTER TABLE tool_calls ADD COLUMN phases_json TEXT NOT NULL DEFAULT ''`},
 }

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// mutationtest_root_test.go covers PLAN-442's second defect: mutation_test ran
+// mutationtest_root_test.go covers the second of two related defects: mutation_test ran
 // the workspace's stored compile and test commands from the workspace's own
 // directory, so a mutant in a git WORKTREE was tested against the main checkout —
 // every mutant read SURVIVED with `compile ok` and `tests ok`, which is
@@ -199,7 +199,7 @@ const worktreeTargetOriginal = "answer = 42\nlabel = keep\n"
 
 // --- the acceptance: a worktree's mutants run the worktree's tests -----------
 
-// TestMutationTest_AWorktreeMutantRunsTheWorktreesTests is defect 2 of PLAN-442,
+// TestMutationTest_AWorktreeMutantRunsTheWorktreesTests is the second of two related defects,
 // both directions in ONE fixture. Two mutants in the worktree: `42`→`43` is
 // covered by the worktree's test and must read KILLED; `keep`→`other` is covered
 // by nothing and must still read SURVIVED. The main checkout's test passes
@@ -772,7 +772,7 @@ func TestMutationTest_NoWorkTreeAtAllRunsAsBefore(t *testing.T) {
 
 // --- the re-rooted commands and the enclosing go.work -------------------------
 
-// underGoWork puts the fixture in the layout that motivated PLAN-442: both trees
+// underGoWork puts the fixture in the layout that motivated these fixes: both trees
 // are Go modules, and a go.work ABOVE the workspace lists the main checkout's
 // module but not the worktree's. A `go build ./...` from the worktree is refused
 // there ("directory prefix . does not contain modules listed in go.work"), so a

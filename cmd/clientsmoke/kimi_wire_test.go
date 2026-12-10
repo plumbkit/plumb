@@ -2,7 +2,7 @@
 
 package clientsmoke
 
-// kimi_wire_test.go — PLAN-413 phases 0 and 1 for Kimi Code: what plumb's
+// kimi_wire_test.go — the Kimi Code wire measurement: what plumb's
 // tool schemas cost per model step, and whether Kimi's progressive disclosure
 // (the experimental `tool-select` flag) keeps plumb fully usable.
 //
@@ -345,8 +345,8 @@ func runKimiWireCapture(t *testing.T, m kimiMode) (kimiRun, error) {
 // MoonshotAI/kimi-code#2381 (fix PR #2384 unmerged as of 2026-10-09).
 const knownKimiDisclosureDefect = "kimi-code#2381"
 
-// TestKimiWireCapture measures each configuration and checks the PLAN-413
-// phase 1 claims that hold today. It is a tripwire for the one that does not:
+// TestKimiWireCapture measures each configuration and checks the
+// claims that hold today. It is a tripwire for the one that does not:
 // while the upstream defect stands, tool-select must be observed broken, and
 // the day it works this test fails on purpose so that phase 1 is re-run and
 // the documented client matrix updated, rather than silently passing.
@@ -380,7 +380,7 @@ func TestKimiWireCapture(t *testing.T) {
 				t.Errorf("tool-select: %v", err)
 			default:
 				t.Errorf("Kimi %s tool-select now reaches plumb (presentation %s, called %d/%d, %d announced): %s appears fixed. "+
-					"Re-run PLAN-413 phase 1, then update this tripwire and the client matrix in docs/token-efficiency.md",
+					"Re-run the Kimi wire capture, then update this tripwire and the client matrix in docs/token-efficiency.md",
 					r.Version, r.presentation(), called, len(kimiScriptTools), announced, knownKimiDisclosureDefect)
 			}
 			reports = append(reports, r)

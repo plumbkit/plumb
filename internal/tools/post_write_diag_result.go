@@ -4,7 +4,7 @@ package tools
 // wait (or pull), difference against the pre-write baseline, and render one
 // LABELLED block plus, on request, the structured delta.
 //
-// Split out of write_deps.go in PLAN-362 PR2, when the function stopped
+// Split out of write_deps.go when the function stopped
 // returning a bare string: callers now need the freshness verdict and the
 // structured delta (fail_on_new_errors decides a ROLLBACK on them), and
 // write_deps.go is the dependency bundle, not the diagnostics logic.

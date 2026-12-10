@@ -61,7 +61,7 @@ func mtimeForPath(t *testing.T, out, path string) string {
 	return m[1]
 }
 
-// PLAN-357 acceptance: prior to this fix, read_multiple_files built its inner
+// Acceptance: prior to this fix, read_multiple_files built its inner
 // reader as a bare &ReadFile{} with no tracker, so ReadTracker.Record was
 // never called (Record is nil-safe and silently no-ops). Under [edits] strict
 // a subsequent edit_file always failed with "has not been read in this daemon
@@ -145,7 +145,7 @@ func blockFor(t *testing.T, out, path string) string {
 	return out[idx:end]
 }
 
-// PLAN-357 commit 2: start_line/end_line apply uniformly to EVERY path in the
+// start_line/end_line apply uniformly to EVERY path in the
 // call — no per-path override.
 func TestReadMultipleFiles_UniformSlicing_StartEndLine(t *testing.T) {
 	dir := t.TempDir()
@@ -178,7 +178,7 @@ func TestReadMultipleFiles_UniformSlicing_StartEndLine(t *testing.T) {
 	}
 }
 
-// PLAN-357 commit 2: pattern applies uniformly to EVERY path in the call.
+// pattern applies uniformly to EVERY path in the call.
 func TestReadMultipleFiles_UniformSlicing_Pattern(t *testing.T) {
 	dir := t.TempDir()
 	pathA := filepath.Join(dir, "a.txt")
@@ -209,7 +209,7 @@ func TestReadMultipleFiles_UniformSlicing_Pattern(t *testing.T) {
 	}
 }
 
-// PLAN-357 commit 3: when every successfully-read file agrees on an indent
+// When every successfully-read file agrees on an indent
 // convention, it is stated ONCE in the batch preamble and dropped from each
 // per-file header. chars/baseline stay on every per-file header regardless —
 // see rmfCompactHeader's doc comment for why they can't be deduped like
@@ -252,7 +252,7 @@ func TestReadMultipleFiles_HeaderDedup_ConsensusIndentHoisted(t *testing.T) {
 	}
 }
 
-// PLAN-357 review fix: the preamble line costs more than a single file's
+// The preamble line costs more than a single file's
 // deduped " indent=X" would save, so it only pays for itself at
 // rmfPreambleMinFiles (3) or more agreeing files. Below that, even if every
 // file agrees, each keeps its own indent and there is no preamble.
@@ -282,7 +282,7 @@ func TestReadMultipleFiles_HeaderDedup_NoPreambleBelowMinFiles(t *testing.T) {
 	}
 }
 
-// PLAN-357 commit 3: when files DISAGREE on indent, the preamble makes no
+// When files DISAGREE on indent, the preamble makes no
 // claim about it (nothing false stated), and each file keeps its own indent
 // on its per-file header so the information isn't lost.
 func TestReadMultipleFiles_HeaderDedup_DivergentIndentKeptPerFile(t *testing.T) {
@@ -315,7 +315,7 @@ func TestReadMultipleFiles_HeaderDedup_DivergentIndentKeptPerFile(t *testing.T) 
 	}
 }
 
-// PLAN-357 review fix: a WINDOWED batch read must still carry baseline= (the
+// A WINDOWED batch read must still carry baseline= (the
 // whole-file byte size) in its per-file header. lines=2 alone doesn't say
 // whether that's the whole file or a 2-line slice of a 2,000-line one —
 // baseline is the only signal that distinguishes them, exactly as it is for a

@@ -218,7 +218,7 @@ func TestRunTask_PathRunsTheCommandInTheWorktree(t *testing.T) {
 }
 
 // TestNoCommandError_RendersTheMakefileRemedy pins the rendering half of the
-// PLAN-494 remedy: the tool supplies the sentence, the refusal carries it, and a
+// remedy: the tool supplies the sentence, the refusal carries it, and a
 // slot with nothing workspace-specific to say stays as it was.
 func TestNoCommandError_RendersTheMakefileRemedy(t *testing.T) {
 	withRemedy := noCommandError(TaskCommand{

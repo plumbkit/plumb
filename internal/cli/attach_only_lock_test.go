@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// TestAttachOnly_TakesNoLockNotEvenBriefly pins attachOnly's contract (PLAN-550
-// MINOR-1): "it takes no lock, not even briefly". A probe that held the account
+// TestAttachOnly_TakesNoLockNotEvenBriefly pins attachOnly's contract:
+// "it takes no lock, not even briefly". A probe that held the account
 // authority or the lifetime lock for an instant would make a concurrent launcher
 // see it held and wait out its whole deadline — a diagnostic turned outage
 // (lock.go's contract). The review's mutant R5, an acquireAuthority + Close inside
@@ -51,7 +51,7 @@ func TestAttachOnly_TakesNoLockNotEvenBriefly(t *testing.T) {
 		f    *os.File
 	}
 	// Every lock a launch takes: the account authority, the runtime lifetime lock,
-	// and the lifetime lock of each legacy runtime location (PLAN-530's fence).
+	// and the lifetime lock of each legacy runtime location (the legacy fence).
 	locks := map[string]string{"account authority": authority, "lifetime": daemonLockPath()}
 	for _, loc := range legacyLocations() {
 		locks["legacy "+loc.Dir] = loc.Lock

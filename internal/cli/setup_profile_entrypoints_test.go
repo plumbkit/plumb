@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestSetupEntryPoints_RecordTheServiceProfile pins PLAN-555: every `plumb setup`
+// TestSetupEntryPoints_RecordTheServiceProfile pins that every `plumb setup`
 // entry point records the service profile before it does anything else. Three of
 // the five were pinned by nothing — deleting the call from claude-desktop, --all
 // or the picker left the suite green — and a dropped call re-bricks those installs

@@ -1,7 +1,7 @@
 package tools
 
 // transaction_diag.go — await_diagnostics and fail_on_new_errors for
-// transaction_apply (PLAN-362 PR2).
+// transaction_apply.
 //
 // The single-file tools decide per file; a transaction is ALL-OR-NOTHING, which
 // is the whole reason to use one: a coordinated multi-file change is only

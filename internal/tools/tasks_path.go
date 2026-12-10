@@ -29,7 +29,7 @@ import (
 // other plumb tool uses (symlinks resolved, no lexical-only ".."): a stored
 // trusted command may not run wherever it likes on the machine. An earlier
 // version also accepted any work-tree of the same repository wherever it lived,
-// which review round 1 refused (PLAN-494 B1) — the boundary is the invariant
+// which review round 1 refused — the boundary is the invariant
 // every other tool holds, and a [tasks.<lang>] working_dir could already point
 // anywhere inside it anyway.
 //

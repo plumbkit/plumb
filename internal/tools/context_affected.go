@@ -28,7 +28,7 @@ import (
 // through callers. Co-location says only that a test sits in the package, so a
 // co-located test is counted, never named. With a Go test target the names come as
 // a ready run_task filter, which is the step agents otherwise spell by hand before
-// their first test run (PLAN-543: every arm D agent built its own -run filter).
+// their first test run (measured: every agent built its own -run filter).
 //
 // The estimate rests on the index, so a missing, failing or foreign index gives
 // none at all (the index gap already says so), and the scope filter applies to

@@ -115,7 +115,7 @@ func SideFromBytes(b []byte) Side {
 // the call that asked did not read it. It is the side a RESPONSE needs when it has
 // already decided not to render the bytes — a file over the response diff cap,
 // with history off — and paying an 8 MiB read plus a full hash only to print "diff
-// withheld: file too large" is the waste PLAN-457 removed.
+// withheld: file too large" is the waste that was removed.
 //
 // SHA returns nil: the side carries no hash, and reporting the empty input's digest
 // would claim a digest nobody computed.

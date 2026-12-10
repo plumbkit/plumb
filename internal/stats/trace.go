@@ -1,6 +1,6 @@
 package stats
 
-// trace.go — one session's calls, in order, for `plumb trace` (PLAN-579 §2).
+// trace.go — one session's calls, in order, for `plumb trace`.
 //
 // The rest of this package answers questions about many sessions at once (per
 // tool, per day, per kind). An agent asking "what did MY last calls cost, and

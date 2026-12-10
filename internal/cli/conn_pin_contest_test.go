@@ -4,7 +4,7 @@ package cli
 // the remedy it changes.
 //
 // The incident behind it: two agents multiplexed one `plumb serve` without
-// declaring a session_id, so PLAN-286's per-agent shards never engaged and both
+// declaring a session_id, so per-agent shards never engaged and both
 // fought over the connection-level pin. Each refusal named force: true as the
 // remedy, each agent took it, and the pin changed hands fourteen times in
 // thirty-five minutes. These tests pin the shape plumb now recognises, and that
@@ -77,7 +77,7 @@ func TestContestedRing_VerdictShape(t *testing.T) {
 		},
 		{name: "empty ring", ring: nil, want: false},
 		{
-			// PLAN-567: one stamped agent moving between its own worktrees forces
+			// One stamped agent moving between its own worktrees forces
 			// the pin from root to root but displaces nobody.
 			name: "one declared agent moving between its own roots is not contested",
 			ring: []pinDisplacement{
@@ -232,7 +232,7 @@ func TestForcedRepin_MarksProvenanceAndContests(t *testing.T) {
 }
 
 // TestForcedRepin_OneDeclaredAgentDoesNotContest drives the real re-pin path
-// with a stamped caller, the PLAN-567 case: one agent working several worktrees
+// with a stamped caller: one agent working several worktrees
 // forces the connection's pin from one to the next. Its pin moves and records
 // Forced, but nobody was displaced, so the connection must not latch as
 // contested and start refusing that agent's relative paths and run_task.
@@ -327,7 +327,7 @@ func TestForcedRepin_UndeclaredJoinerMakesThePinShared(t *testing.T) {
 
 // TestForcedRepin_OwnerRedeclaringKeepsOwnership: the same declared agent
 // re-declaring its own root is not a second party, so its later moves between
-// its own worktrees still do not contest (the PLAN-567 case).
+// its own worktrees still do not contest.
 func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
 	store, ss := newOriginStore(t)
 	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}

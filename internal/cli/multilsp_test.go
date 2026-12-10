@@ -179,7 +179,7 @@ func TestRoutingProxy_ActivateHookFiresForSubRootSecondary(t *testing.T) {
 	}
 }
 
-// TestRoutingProxy_ActivationWithoutPrimary is the PLAN-258 regression test for
+// TestRoutingProxy_ActivationWithoutPrimary is the regression test for
 // the routed-only session: a workspace root with no detectable language never
 // acquires a primary, so gating activation on primaryRoot (which is "") meant a
 // live routed server was recorded nowhere — the session listed no adapters and

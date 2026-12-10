@@ -2,9 +2,9 @@ package stats
 
 // health.go — the health_daily table: three standing metrics computed
 // idempotently per day so a regression in plumb's own value proposition
-// shows up in days, not a year later by anecdote (the worth-it
-// strategy's W2-14 — "agents stopped using plumb" was discovered a year
-// after the stats already showed it).
+// shows up in days, not a year later by anecdote:
+// "agents stopped using plumb" was discovered a year
+// after the stats already showed it.
 //
 // One additive table backs all three metrics, keyed so a re-run for a day
 // already computed is an upsert, not a duplicate: (day, workspace,

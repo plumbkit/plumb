@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestRunRestart_TheConfirmationDoesNotSpendTheDeadline pins PLAN-552 MINOR-4:
+// TestRunRestart_TheConfirmationDoesNotSpendTheDeadline pins that
 // restart's one deadline bounds the exit check and the successor's start, and it
 // must not start before the confirmation prompt, which blocks on a human. With the
 // clock started first, a confirmation slower than the launcher deadline hands

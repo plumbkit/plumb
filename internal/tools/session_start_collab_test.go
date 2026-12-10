@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestFormatCollabPolicy is PLAN-301 D4: session_start states the resolved
+// TestFormatCollabPolicy pins that session_start states the resolved
 // collab policy so an agent with peers active learns the mailbox/intents/
 // cross-project/findings gates up front, mirroring formatGitPolicy.
 func TestFormatCollabPolicy(t *testing.T) {

@@ -247,7 +247,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	out := repinOutcome{root: root, scope: tools.PinScopeConnection, from: prevConnRoot, effective: root}
 	if changed {
 		s.applyProjectConfig(root)
-		// PLAN-398: shards seeded from the old connection pin follow the move,
+		// Shards seeded from the old connection pin follow the move,
 		// so a seeded agent is not left refusing its next legitimate call off a
 		// stale sticky root.
 		out.followed = s.followConnectionShards(prevConnRoot)
@@ -491,7 +491,7 @@ func (s *connSession) logLanguageOverrideBreadcrumb(v *sessionView, prev, root, 
 // CONNECTION — sessionProxy, the diagnostics invalidator and session.Info are
 // all connection-scoped. Honouring it would retarget every peer agent's
 // primary, the inverse of what the shards exist for; storing it on the shard
-// alone (what plumb did before PLAN-428) told the caller it had a server it
+// alone (what plumb used to do) told the caller it had a server it
 // did not have.
 //
 // A request that asks for the primary the connection ALREADY has is not

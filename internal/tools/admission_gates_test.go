@@ -1,7 +1,7 @@
 package tools
 
 // admission_gates_test.go — the derived-call admission gates that had no test
-// of their own (PLAN-462 seam 1 mutation-checked them): topology_affected's
+// of their own (found by mutation-checking them): topology_affected's
 // use of an admitted cross-file call edge, and function reachability's refusal
 // in a workspace with no admitted Go package.
 

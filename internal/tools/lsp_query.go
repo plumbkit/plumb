@@ -3,8 +3,8 @@ package tools
 // lsp_query.go — one listed tool that reaches the four default-hidden
 // navigation tools.
 //
-// PLAN-581 left get_definition, explain_symbol, call_hierarchy and
-// type_hierarchy out of tools/list under every profile but "all": their four
+// get_definition, explain_symbol, call_hierarchy and
+// type_hierarchy are left out of tools/list under every profile but "all": their four
 // schemas cost every session context and were almost never called. A client
 // that builds its tool set only from tools/list (Claude Code, Kimi Code) then
 // cannot reach them at all — and call_hierarchy is the only cross-file caller

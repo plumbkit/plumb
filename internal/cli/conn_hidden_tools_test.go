@@ -13,7 +13,7 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// The four navigation tools PLAN-581 takes out of tools/list. Spelled out here
+// The four navigation tools taken out of tools/list. Spelled out here
 // rather than read from tools.DefaultHiddenTools, so emptying that set fails
 // this test instead of silently passing it.
 var planHidden = []string{"get_definition", "explain_symbol", "call_hierarchy", "type_hierarchy"}

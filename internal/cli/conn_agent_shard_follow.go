@@ -15,7 +15,7 @@ import "github.com/plumbkit/plumb/internal/tools"
 // itself moved away from prevRoot. A shard is seeded from the connection pin at
 // first use — shardFor caches it BEFORE repinAgent can refuse, so one refused
 // ask left the agent cached at a root whose sticky seed then refused the
-// agent's next, entirely legitimate call (the exact PLAN-398 reproduction),
+// agent's next, entirely legitimate call (the exact reproduction),
 // while a fresh agent asking the same thing succeeded: the fresh shard seeded
 // from the CURRENT pin, the stale one had not followed. Re-seeding here restores
 // the invariant "a seeded shard sits where the connection sits" without

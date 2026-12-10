@@ -1,6 +1,6 @@
 package tools
 
-// fail_on_new_errors.go — the refuse-to-break-the-build half of PLAN-362.
+// fail_on_new_errors.go — the refuse-to-break-the-build half of the post-write diagnostics feature.
 //
 // With fail_on_new_errors:true a write that the language server confirms
 // introduced NEW errors is ROLLED BACK: the file ends the call byte-for-byte as

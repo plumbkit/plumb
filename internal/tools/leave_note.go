@@ -551,7 +551,7 @@ func formatNoteResult(body, to, conv string, ttl time.Duration, redacted bool, t
 //
 // Under budget: the body is echoed (there is nothing yet to hide) alongside
 // the byte count, so a sender learns the shape of the limit before losing
-// content to it (PLAN-301 D3) rather than discovering it only once a message
+// content to it rather than discovering it only once a message
 // gets cut.
 //
 // Over budget: the full body is deliberately WITHHELD from this reply.
@@ -560,7 +560,7 @@ func formatNoteResult(body, to, conv string, ttl time.Duration, redacted bool, t
 // concluded it arrived whole. Instead this names the word TRUNCATED, the
 // exact byte counts, and the remedy: resend the remainder quoting
 // conversation_id, or write the full text to a file and share its path
-// (PLAN-301 D1, and the card's standing "notes are pointers" position).
+// (and the standing "notes are pointers" position).
 func writeDeliveredBody(sb *strings.Builder, body, conv string, budget int) {
 	_, marker, kept := clampWithTruncationMarker(body, budget)
 	if marker == "" {

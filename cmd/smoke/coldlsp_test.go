@@ -38,7 +38,7 @@ func buildStubLSP(t *testing.T) string {
 }
 
 // TestColdLanguageServerStillAnswersReadSymbol is the end-to-end half of the
-// PLAN-390 proof, and the reason this file exists rather than only a unit test:
+// cold-server timeout proof, and the reason this file exists rather than only a unit test:
 // it drives the actual failure mode — a language server that finishes its
 // handshake and then never answers documentSymbol — through a live daemon over
 // the MCP wire, deterministically, instead of waiting for a loaded CI runner to
@@ -95,11 +95,11 @@ func TestColdLanguageServerStillAnswersReadSymbol(t *testing.T) {
 	if elapsed >= stubServerDeadline {
 		t.Errorf("read_symbol answered after %v, at or past the whole %v [lsp_query] budget. "+
 			"A caller whose patience equals that budget still never sees the fallback — "+
-			"the PLAN-390 inversion.", elapsed, stubServerDeadline)
+			"the timeout inversion.", elapsed, stubServerDeadline)
 	}
 }
 
-// TestColdLanguageServerStillAppliesSymbolEdit is the PLAN-403 half of the same
+// TestColdLanguageServerStillAppliesSymbolEdit is the write-tool half of the same
 // proof, and the one that could not be deferred any further: the WRITE tools.
 //
 // A symbol edit against a never-answering server has to do everything
@@ -110,7 +110,7 @@ func TestColdLanguageServerStillAnswersReadSymbol(t *testing.T) {
 //
 // The disk assertion is the load-bearing one. A fallback that is reached but
 // cannot run is indistinguishable from a working one in any check that only
-// looks at the error, which is how this survived PLAN-390's review of the read
+// looks at the error, which is how this survived the review of the read
 // path and had to be filed separately.
 func TestColdLanguageServerStillAppliesSymbolEdit(t *testing.T) {
 	plumbBin := buildPlumb(t)
@@ -141,7 +141,7 @@ func TestColdLanguageServerStillAppliesSymbolEdit(t *testing.T) {
 
 	// The dry run is what the elapsed bound is asserted against, and the split is
 	// deliberate: a dry run is resolve-and-preview and nothing else, so its
-	// duration IS the lookup PLAN-403 bounds. An apply adds the post-write
+	// duration IS the lookup the deadline bounds. An apply adds the post-write
 	// pipeline — differential diagnostics plus the offline quality analysers,
 	// which shell out to golangci-lint over the fixture module and routinely take
 	// seconds — none of which the [lsp_query] budget governs, before or after this
@@ -150,7 +150,7 @@ func TestColdLanguageServerStillAppliesSymbolEdit(t *testing.T) {
 	// callAllowError, not call: a symbol-edit tool that times out returns a TOOL
 	// ERROR rather than text, and mcpClient.call fatals on isError before any
 	// string check runs — so the timeout assertion below read as a guard while
-	// being unreachable (PLAN-403 review §5).
+	// being unreachable.
 	start := time.Now()
 	preview, ok := c.callAllowError("replace_symbol_body", args, lspToolTimeout)
 	elapsed := time.Since(start)

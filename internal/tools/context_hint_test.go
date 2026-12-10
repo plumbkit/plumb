@@ -14,8 +14,8 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_hint_test.go — (*ContextCollector).Hint and NewContextHinter (PLAN-462
-// A4): selectors and locations only, no bodies, no reads, gaps instead of guesses,
+// context_hint_test.go — (*ContextCollector).Hint and NewContextHinter:
+// selectors and locations only, no bodies, no reads, gaps instead of guesses,
 // scope and sensitivity at every hop, bounded by bytes and by the deadline, keyed
 // by the request's root.
 

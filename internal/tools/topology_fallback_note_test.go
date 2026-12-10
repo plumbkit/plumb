@@ -70,7 +70,7 @@ func TestTopologyFallbackNoteFor(t *testing.T) {
 	}
 }
 
-// TestStaleIndexSuffix is PLAN-490's core rule: a healthy index adds NOTHING to a
+// TestStaleIndexSuffix is the core rule: a healthy index adds NOTHING to a
 // fallback banner — the tests around this one pin the legacy text byte-for-byte
 // with a nil store, which is that same case — and a failing index adds the
 // stale-index clause, in indexHealthNote's exact wording so the six topology_*

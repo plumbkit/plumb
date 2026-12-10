@@ -21,8 +21,8 @@ import (
 )
 
 // persistPinForAgent records the logical agent's pin under (proxy session,
-// agent), so a shared connection's per-agent workspace survives a daemon restart
-// . Mirrors persistPin, scoped to the agent.
+// agent), so a shared connection's per-agent workspace survives a daemon restart.
+// Mirrors persistPin, scoped to the agent.
 func (s *connSession) persistPinForAgent(sh *agentShard, root, language string, origin sessionstate.PinSource) {
 	s.persistPinForAgentID(sh.id, root, language, origin)
 }

@@ -12,7 +12,7 @@ import (
 )
 
 // TestRenameSymbol_AmbiguousName_CandidateRoundTripsEndToEnd is the MANDATORY
-// end-to-end round-trip guard (PLAN-363 review round 2): an ambiguous
+// end-to-end round-trip guard: an ambiguous
 // symbol_name is refused with a candidate list, and retrying with the exact
 // candidate string the error names must succeed AND target the RIGHT symbol —
 // not just produce a string that looks plausible (the bug both blocking

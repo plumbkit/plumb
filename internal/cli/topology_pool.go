@@ -45,14 +45,14 @@ type topologyPool struct {
 	// whose open spans one does not publish its store (it would outlive the
 	// sweep on a pool the reload just disabled).
 	sweeps uint64
-	// used stamps each root's last lookup, so the store drain (store_drain.go,
-	// PLAN-535) can close an idle, unattached root's store.
+	// used stamps each root's last lookup, so the store drain (store_drain.go)
+	// can close an idle, unattached root's store.
 	used map[string]time.Time
 	// openStore opens a store; nil means topology.Open with every extractor. A
 	// test seam for a slow or probing open.
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
-	// watchHub shares the root's OS file watcher with its language servers
-	//; nil gives each store its own. Set by the daemon before use.
+	// watchHub shares the root's OS file watcher with its language servers;
+	// nil gives each store its own. Set by the daemon before use.
 	watchHub *fswatch.Hub
 }
 
@@ -209,7 +209,7 @@ func (p *topologyPool) forRoot(root string) *topology.Store {
 }
 
 // reapIdle drains every root whose store no connection holds and that has gone
-// storeIdleGrace without a lookup (PLAN-535; see drainIdle). The close stops
+// storeIdleGrace without a lookup (see drainIdle). The close stops
 // and joins the store's watcher and indexer. Returns how many it closed.
 func (p *topologyPool) reapIdle(now time.Time, held func(root string) bool) int {
 	return drainIdle(drainSet[*topology.Store]{
@@ -247,8 +247,8 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 // database-closed error, and the session's handle re-acquires on its next use
 // (topologyStoreLive).
 //
-// The map is snapshotted under p.mu; every close and re-open runs without it
-// , one root at a time through that root's flight.
+// The map is snapshotted under p.mu; every close and re-open runs without it,
+// one root at a time through that root's flight.
 func (p *topologyPool) Reconcile(cfg config.TopologyConfig) {
 	p.mu.Lock()
 	if reflect.DeepEqual(cfg, p.cfg) {

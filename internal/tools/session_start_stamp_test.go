@@ -13,7 +13,7 @@ import (
 // declared argument keys — declares its identity through session_start fine and
 // still has every state-changing call refused, with a remedy line telling it to
 // install a hook it already has. These tests pin the disclosure that turns that
-// mid-session refusal into an orientation-time fact (PLAN-440 acceptance b).
+// mid-session refusal into an orientation-time fact.
 
 func TestStampChannelNoteSilentWhenChannelLive(t *testing.T) {
 	var s SessionStart

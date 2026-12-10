@@ -136,8 +136,8 @@ func (t *WorkspaceSessions) collabObservations(
 	callerID := caller.id
 	if callerID != "" {
 		// Every identity the caller's notes may be authored under: an owner
-		// listed under a row of its own authors under its connection's mailbox ID
-		//, so the row's ID alone would show it an empty outbox.
+		// listed under a row of its own authors under its connection's mailbox ID,
+		// so the row's ID alone would show it an empty outbox.
 		for _, id := range callerIdentities(caller) {
 			if rows, err := store.SentBy(ctx, id, now, collabSentCap); err == nil {
 				sent = append(sent, rows...)

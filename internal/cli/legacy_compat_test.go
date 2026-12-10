@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// What it takes to call a legacy daemon COMPATIBLE (PLAN-552 MINOR-5): a version
+// What it takes to call a legacy daemon COMPATIBLE: a version
 // file says which build wrote it, not which build is serving now — a SIGKILL
 // leaves it behind. Split from legacy_test.go by responsibility.
 

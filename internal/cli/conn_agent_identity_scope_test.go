@@ -236,8 +236,8 @@ func TestOwnerWithARosterRowAnswersToTheNamePeersSeeThere(t *testing.T) {
 	if got, id := parent.s.sessionNameFor(owner), parent.s.sessionIDFor(owner); got != rowName || id != rowID {
 		t.Errorf("the owner answers to %q/%s, want the row peers in its workspace see: %q/%s", got, id, rowName, rowID)
 	}
-	// It answers to the row's NAME there, but its mailbox is the connection's
-	//: the row's ID is only an alias, so mail bound to either reaches it.
+	// It answers to the row's NAME there, but its mailbox is the connection's:
+	// the row's ID is only an alias, so mail bound to either reaches it.
 	if in := parent.s.inboxFor(owner); in.Self != rowName || in.SelfID != parent.s.sessionID() ||
 		len(in.InheritedIDs) != 1 || in.InheritedIDs[0] != rowID {
 		t.Errorf("the owner's inbox = %+v, want name %q, mailbox %q, alias %q", in, rowName, parent.s.sessionID(), rowID)

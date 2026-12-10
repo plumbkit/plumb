@@ -576,7 +576,7 @@ func TestIntentCoversRepo_NarrowVsDestructive_FailsPreFix(t *testing.T) {
 	}
 }
 
-// TestIntentCoversRepo_NestedNarrowVsDestructive closes PLAN-278 item 2: in a
+// TestIntentCoversRepo_NestedNarrowVsDestructive pins this: in a
 // repo nested under the workspace, a narrowly scoped glob strictly inside the
 // repo (plumb/internal/**) must NOT cover a write-tier repo-state op (which
 // needs a genuinely repo-wide claim) but MUST cover a destructive-tier op,

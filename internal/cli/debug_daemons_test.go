@@ -227,9 +227,9 @@ func TestDaemonCensusOptions_NamesTheLockAndBothSockets(t *testing.T) {
 	// disagree about which lock is the authority or which sockets are plumb's.
 	//
 	// The AUTHORITY is the ACCOUNT lock. This test used to require the
-	// runtime lifetime lock, which was true before 527 and is exactly the defect
-	// PLAN-530's card records: the lifetime lock's FILE is deleted with its runtime
-	// directory while the flock lives on the unlinked inode (PLAN-529's self-heal),
+	// runtime lifetime lock, which was true before the account lock and is exactly the defect
+	// described here: the lifetime lock's FILE is deleted with its runtime
+	// directory while the flock lives on the unlinked inode (the self-heal),
 	// so a census reading it as the authority accused a healthy daemon of holding
 	// nothing. The lifetime locks are named separately now, as legacy evidence.
 	withTempRuntime(t)

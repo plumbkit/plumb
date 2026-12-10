@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// PLAN-535: the per-root topology, memory and collab stores are opened lazily
+// The per-root topology, memory and collab stores are opened lazily
 // and, before this, lived until the daemon stopped — a long-lived daemon held
 // every project's databases open, including roots from deleted scratch
 // directories. Each pool now records when a root was last used, and a janitor

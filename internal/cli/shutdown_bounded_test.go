@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// These tests pin the bounded-teardown work for PLAN-17: the topology-indexer
+// These tests pin the bounded-teardown work: the topology-indexer
 // and LSP-supervisor stops on the orderly shutdown path are wrapped in
 // waitWithTimeout so a wedged component is abandoned at its budget instead of
 // blocking until the shutdown watchdog forces a hard exit. They must NOT run in

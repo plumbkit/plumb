@@ -82,7 +82,7 @@ func fallbackBannerLine(out, marker string) (string, bool) {
 	return "", false
 }
 
-// TestTopologyFallbacks_LabelAFailingIndex is the PLAN-497 regression for the
+// TestTopologyFallbacks_LabelAFailingIndex is the regression for the
 // LSP tools' topology fallbacks: while the index's most recent cycle has failed,
 // the banner each one leads with must carry the stale-index clause —
 // these are the answers an agent is most likely to act on, since a fallback that
@@ -97,7 +97,7 @@ func fallbackBannerLine(out, marker string) (string, bool) {
 //
 // Covered here: workspace_symbols (query mode, and the uri-scoped IN-FILE
 // banner), workspace_symbols' tree-sitter FILL banner, get_definition (by name),
-// read_symbol, call_hierarchy (by position — the site PLAN-490's reviewer picked
+// read_symbol, call_hierarchy (by position — the site a reviewer picked
 // first), file_outline's index fallback, and minimal_diff_review (whose clause
 // goes in the report header and whose caller-count finding is withheld while the
 // index is failing). Not covered, and why: get_definition's by-position path and
@@ -234,7 +234,7 @@ func TestTopologyFallbacks_LabelAFailingIndex(t *testing.T) {
 		}
 	}
 
-	// minimal_diff_review carries two PLAN-490 behaviours that must flip
+	// minimal_diff_review carries two index-health behaviours that must flip
 	// TOGETHER, so it is checked on two axes rather than through the banner table:
 	// the clause belongs in the report HEADER (formatReview — there is no fallback
 	// banner line in a review), and callerCountAt withholds its counts while the

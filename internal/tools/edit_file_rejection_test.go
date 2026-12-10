@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestEditFileRejection is the PLAN-358 acceptance test: every edit_file
+// TestEditFileRejection is the acceptance test: every edit_file
 // rejection carries enough information for a one-call retry.
 func TestEditFileRejection(t *testing.T) {
 	t.Run("multi-line miss suggests RANGE mode with computed line numbers", func(t *testing.T) {

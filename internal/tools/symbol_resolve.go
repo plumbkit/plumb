@@ -194,7 +194,7 @@ var symbolKindNames = map[protocol.SymbolKind]string{
 // back to exactly this match; it is "" when no such value exists, and the
 // caller must fall back to Line/Character (0-based, as everywhere else in
 // this package) instead of inventing a symbol_name that would only re-error.
-// See provenSymbolName for why the proof matters (PLAN-363 review round 1: an
+// See provenSymbolName for why the proof matters (an
 // earlier version of this type emitted plausible-looking but unresolvable
 // names).
 type disambiguatedCandidate struct {

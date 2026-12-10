@@ -348,7 +348,7 @@ func TestStrongLangAt_DepthDoesNotReachAssetTrees(t *testing.T) {
 	}
 }
 
-// TestStrongLangAt_LargeResourcesTreeDoesNotStarveTheScan is the PLAN-340 pin: a
+// TestStrongLangAt_LargeResourcesTreeDoesNotStarveTheScan is the pin: a
 // large src/main/resources tree must not spend the tie-break's file budget before
 // the walk reaches src/main/kotlin. Before skipTieBreakDir + tieScanMaxFiles, the
 // 2500 resources files exhausted the shared 2000-file cap and the truncated scan

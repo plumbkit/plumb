@@ -112,7 +112,7 @@ func TestContextForTask_WireBytesWithinTarget(t *testing.T) {
 	}
 }
 
-// context_for_task is the one-call start for a task (PLAN-462 promotion): pinned
+// context_for_task is the one-call start for a task: pinned
 // so its schema is in every Claude Code context, and lean so a lean client is
 // advertised it.
 func TestContextForTask_PinnedLeanAndCollectorTracksNoReads(t *testing.T) {

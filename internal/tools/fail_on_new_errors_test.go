@@ -1,6 +1,6 @@
 package tools
 
-// fail_on_new_errors_test.go — PLAN-362 PR2 acceptance: an edit the language
+// fail_on_new_errors_test.go — acceptance: an edit the language
 // server confirms broke the build is ROLLED BACK, and every other outcome
 // (unconfirmed, warning-only, pre-existing, cross-file, a peer's concurrent
 // write) leaves the file exactly where it landed.

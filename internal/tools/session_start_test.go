@@ -235,7 +235,7 @@ func TestSessionStart_RecommendedFirstStep(t *testing.T) {
 		}
 	})
 
-	// PLAN-258: a workspace with no detectable primary language never acquires
+	// A workspace with no detectable primary language never acquires
 	// one, so the recommended step told the agent no language server was attached
 	// — while per-file routing was answering its queries. Believing it, the agent
 	// stopped asking.

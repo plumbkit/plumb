@@ -216,8 +216,8 @@ func (t *SessionStart) resolvedToolProfile() (string, int, string) {
 // clientcaps.ProfileSurcharge / mcp.Server.ToolSchemaBytes) — a client-side
 // cost the daemon cannot observe directly, so it is computed fresh from the
 // live registry and the resolved profile rather than read back from stats.
-// bytes is the exact, MEASURED wire byte total (the primary figure — PLAN-367
-// review round 1: a token count must never be shown without the measured
+// bytes is the exact, MEASURED wire byte total (the primary figure:
+// a token count must never be shown without the measured
 // figure it was estimated from); tokens is the derived ESTIMATE
 // (clientcaps.surchargeCharsPerToken, a measured-but-still-approximate
 // chars/token ratio). Nil-safe: unwired ⇒ the surcharge line is omitted from

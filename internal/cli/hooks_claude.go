@@ -19,7 +19,7 @@ import (
 //
 // The Stop handler is the one place plumb can genuinely push. Contract it
 // depends on, verified on Claude Code 2.1.233 and dogfooded in a
-// multi-agent workspace since (PLAN-321/333/338):
+// multi-agent workspace since then:
 //
 //   - With "async": true and "asyncRewake": true the client queues a task
 //     notification when the hook exits 2, and that notification reaches a
@@ -187,7 +187,7 @@ func runClaudeShapedHook(host string) error {
 // or nil to allow the stop. It is separated from the command body so tests can
 // drive every branch — including a real wake — without exiting the process.
 func claudeStopHook(input claudeHookInput, probe wakeProbe) *mailReport {
-	// PLAN-338: settings.json is user-scoped, so this hook runs for EVERY
+	// settings.json is user-scoped, so this hook runs for EVERY
 	// Claude Code session on the machine. A session outside a plumb workspace
 	// has no plumb mailbox to wake for — stand down before writing a stamp or
 	// arming a watcher, so a global install only ever changes plumb sessions.

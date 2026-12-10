@@ -13,7 +13,7 @@ import (
 // invert it, or swap sharedWith for refuse, and the orientation packet starts
 // promising writes that are about to be refused — or worse, stays silent while
 // they are. So this derives the expectation from refuseSharedStateChange rather
-// than hard-coding it, which is PLAN-440 item 1's standing lesson applied to the
+// than hard-coding it, which applies the standing lesson (a gate nobody derives a test from loses coverage) to the
 // one piece of wiring that had no test.
 func TestStampChannelStateAgreesWithTheWriteGate(t *testing.T) {
 	cases := []struct {

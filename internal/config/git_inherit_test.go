@@ -10,7 +10,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// git_inherit_test.go pins PLAN-575: where a workspace's [git] tiers come from
+// git_inherit_test.go pins where a workspace's [git] tiers come from
 // when its own config does not grant them (git_inherit.go).
 
 const pushGrant = "[git]\nallow_push = true\n"

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestQueryErr_NoPackageMetadataNamesBuildConstraints is PLAN-567's finding:
+// TestQueryErr_NoPackageMetadataNamesBuildConstraints is a regression test:
 // find_references on an //go:build integration file got gopls's "no package
 // metadata" refusal with a hint blaming a stale index. Both hint flavours now
 // name build constraints instead, and leave other errors alone.

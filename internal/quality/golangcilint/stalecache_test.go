@@ -475,8 +475,7 @@ func TestAnalyse_TotalFailureYieldsNoFindings(t *testing.T) {
 }
 
 // dropTypecheck drops only the sibling-phantom "undefined: X" typecheck
-// shape and keeps every other finding, real compile errors included, in order
-// .
+// shape and keeps every other finding, real compile errors included, in order.
 func TestDropTypecheck(t *testing.T) {
 	in := []quality.Finding{
 		{Code: "typecheck", Message: "undefined: connSession"},

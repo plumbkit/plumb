@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/web"
 )
 
-// TestDaemonWebDeps_TopologyHealthIsTheLivePool is PLAN-489's end-to-end pin for
+// TestDaemonWebDeps_TopologyHealthIsTheLivePool is the end-to-end pin for
 // the dashboard's failing flag. It builds the web deps with daemonWebDeps — the
 // SAME function runDaemon serves from — so deleting the TopologyHealth wiring
 // there fails this test, where a test that assembled its own web.Deps would not.

@@ -50,12 +50,12 @@ func TestEnhanceGitError_IndexLockUnaffected(t *testing.T) {
 // path-limited commit naming an untracked path must be redirected to staging it
 // first, with the original message preserved.
 func TestEnhanceGitError_UntrackedPathspec(t *testing.T) {
-	msg := "error: pathspec 'docs/PLAN-00041.md' did not match any file(s) known to git"
+	msg := "error: pathspec 'docs/NOTES-00041.md' did not match any file(s) known to git"
 	got := enhanceGitError("/r", msg)
 	if !strings.Contains(got, msg) {
 		t.Fatalf("hint must preserve the original message, got %q", got)
 	}
-	for _, want := range []string{"not yet tracked", "docs/PLAN-00041.md", "add"} {
+	for _, want := range []string{"not yet tracked", "docs/NOTES-00041.md", "add"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want hint to contain %q, got %q", want, got)
 		}

@@ -42,7 +42,7 @@ func goldFileOf(item string) string {
 }
 
 // TestContextpackCases_ResidualIsDerivedFromSeeds pins the residual rule the
-// PLAN-462 contract measures expansion recall by: residual gold is every gold
+// context-pack contract measures expansion recall by: residual gold is every gold
 // item outside the declared seed files. A hand-written list that disagrees
 // would silently move the headline metric, so it is recomputed here.
 func TestContextpackCases_ResidualIsDerivedFromSeeds(t *testing.T) {

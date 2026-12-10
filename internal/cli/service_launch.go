@@ -35,11 +35,11 @@ import (
 // `plumb service install` instruction as the remedy.
 //
 // LEGACY MODE IS UNTOUCHED. `daemon.account_authority` defaults to ON from the
-// default flip (PLAN-518 rollout invariant 1, satisfied by PLAN-530's legacy
+// default flip (the rollout invariant, satisfied by the legacy
 // detection landing first), so a shipped build takes the profile branch below;
-// a user who turns the setting off gets exactly the pre-528 launch — this binary,
+// a user who turns the setting off gets exactly the earlier launch — this binary,
 // this environment — and every managed launch still takes the account authority
-// before starting anything, in EVERY mode (PLAN-518 D4).
+// before starting anything, in EVERY mode.
 
 // daemonLaunchSpec is what to start and the environment to start it in.
 type daemonLaunchSpec struct {

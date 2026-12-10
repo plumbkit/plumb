@@ -111,9 +111,9 @@ func TestSurchargeEmptyRegistryIsZero(t *testing.T) {
 }
 
 // TestSurchargeMatchesMeasuredCl100kRatio sanity-checks the conversion
-// against a REAL tokenizer measurement, not PLAN-323's original 3.7-chars-
+// against a REAL tokenizer measurement, not the original 3.7-chars-
 // per-token assumption (which this test used to reproduce, and which
-// overstated the surcharge by ~24%). A PLAN-367 review round tokenised the
+// overstated the surcharge by ~24%). A review round tokenised the
 // live 59-tool tools/list payload with cl100k and got 106,401 chars / 23,276
 // tokens. The tolerance is loose — this is a methodology cross-check against
 // that one measured payload, not a pin of the live registry's exact current

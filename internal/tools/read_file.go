@@ -97,8 +97,8 @@ const maxReadFileBytes = 200 * 1024 // 200 KiB
 type ReadFile struct {
 	tracker      *ReadTracker                            // may be nil; strict-mode tracking disabled when nil
 	writes       *WriteTracker                           // may be nil; powers the concurrent-edit-on-read warning
-	readsFor     func(ctx context.Context) *ReadTracker  // PLAN-286: per-agent resolver; overrides tracker
-	writesFor    func(ctx context.Context) *WriteTracker // PLAN-286: per-agent resolver; overrides writes
+	readsFor     func(ctx context.Context) *ReadTracker  // per-agent resolver; overrides tracker
+	writesFor    func(ctx context.Context) *WriteTracker // per-agent resolver; overrides writes
 	guard        BoundaryGuard
 	clientNameFn func() string       // may be nil; gates the edit-lane hint to conflict-prone clients
 	outsideFn    func(string) string // may be nil; returns a root label when the path is outside the workspace

@@ -115,8 +115,7 @@ func (l launchLocks) empty() bool {
 }
 
 // acquireLaunchLocks takes every lock, in the one order: the account authority
-// first, then the runtime lifetime lock, then every known legacy lifetime lock
-// .
+// first, then the runtime lifetime lock, then every known legacy lifetime lock.
 //
 // If the lifetime lock is held, the authority is released before
 // errDaemonAlreadyRunning is returned: a launcher that loses the race leaves the

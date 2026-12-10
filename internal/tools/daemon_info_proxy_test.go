@@ -57,7 +57,7 @@ func TestProxyVersionRow(t *testing.T) {
 			absent: []string{"matches", "same version"},
 		},
 		{
-			// PLAN-609 false positive: a build on the release tag stamps a v.
+			// False positive: a build on the release tag stamps a v.
 			name:   "a v prefix on one side alone is not a difference",
 			proxy:  "v0.30.1",
 			daemon: "0.30.1",
@@ -65,7 +65,7 @@ func TestProxyVersionRow(t *testing.T) {
 			absent: []string{"DIFFERS"},
 		},
 		{
-			// PLAN-609 false negative: two off-tag builds share "0.30.1".
+			// False negative: two off-tag builds share "0.30.1".
 			name:      "same version, different revisions DIFFERS and names both",
 			proxy:     "0.30.1+c625a9920000",
 			daemon:    "0.30.1",

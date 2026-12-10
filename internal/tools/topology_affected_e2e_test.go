@@ -583,7 +583,7 @@ func defaultMaxResults(t *testing.T) int {
 const indexSettleTimeout = 30 * time.Second
 
 // TestTopologyAffected_WideFanOutReportsEveryImporter is the synthetic
-// regression that 7568173c shipped without, and the reason PLAN-384 existed.
+// regression that 7568173c shipped without, and the reason this test exists.
 //
 // The bug: max_results is documented as bounding PACKAGES, but it was also spent
 // as a node budget — passed to ImpactFrom as MaxNodes, with the root loop
@@ -599,7 +599,7 @@ const indexSettleTimeout = 30 * time.Second
 //   - Importer directories are TWO segments deep. This was once load-bearing for
 //     a second reason: matchImportDir applied its minimum to every candidate, so
 //     a fixture whose packages sat one level deep got no import edges at all and
-//     every assertion here passed vacuously. PLAN-386 made the minimum apply at
+//     every assertion here passed vacuously. A later fix made the minimum apply at
 //     both ends of a candidate (short candidates need a long stripped prefix),
 //     so depth alone no longer decides whether edges exist —
 //     the fixture keeps it only because there is no reason to churn it. If you do

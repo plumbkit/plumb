@@ -45,7 +45,7 @@ type ReadSymbol struct {
 	ttl          time.Duration
 	timeout      time.Duration
 	tracker      *ReadTracker
-	readsFor     func(ctx context.Context) *ReadTracker // PLAN-286: per-agent resolver; overrides tracker
+	readsFor     func(ctx context.Context) *ReadTracker // per-agent resolver; overrides tracker
 	topo         topologyStoreFn
 	warmup       LSPWarmupFn // may be nil; distinguishes a warming server from an unavailable one in the fallback note
 	guard        BoundaryGuard

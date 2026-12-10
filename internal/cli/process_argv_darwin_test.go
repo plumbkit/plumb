@@ -11,7 +11,7 @@ import (
 )
 
 // TestProcessArgv_KeepsASpaceInTheExecutablePath is the darwin half of the
-// PLAN-552 review finding: `ps` flattened argv on whitespace, so a binary under a
+// regression: `ps` flattened argv on whitespace, so a binary under a
 // path with a space read as a different argv[0]. The kernel reader keeps it.
 func TestProcessArgv_KeepsASpaceInTheExecutablePath(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "with space")

@@ -99,7 +99,7 @@ func awaitResponse(t *testing.T, frames <-chan string, id int, within time.Durat
 	}
 }
 
-// TestMutationTest_SlotFreedWhenClientCancelsTheCall is PLAN-450's core case:
+// TestMutationTest_SlotFreedWhenClientCancelsTheCall is the core case:
 // the client abandons the CALL (notifications/cancelled) but keeps its
 // connection open, as Claude Code does when the user interrupts a tool on a
 // shared serve connection. Watching only for the connection to close, an

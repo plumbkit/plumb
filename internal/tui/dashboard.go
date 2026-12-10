@@ -81,7 +81,7 @@ func (m *Model) refreshDashboard() {
 	if lifetimeDue {
 		m.dashLifetimeCalls = m.globalDB.TotalCalls(globalFilter)
 		m.dashLifetimeSessions = m.globalDB.TotalSessions(globalFilter)
-		// PLAN-367 review round 1: the savings axes are netted to the CURRENT
+		// The savings axes are netted to the CURRENT
 		// model version only (SummarySinceVersion/versioned SavingsAxes filter)
 		// — Calls/Sessions above stay unversioned real usage counts, but a
 		// blended v3+v4 axis total would silently contradict the per-tool table

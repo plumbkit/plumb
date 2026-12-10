@@ -32,7 +32,7 @@ const (
 	// hardCapBytes is hardCapNodes × maxNodeBytes, so the NODE ceiling binds first
 	// at any average node size the index has been measured to produce, and the
 	// byte ceiling binds only when the average node costs more than maxNodeBytes —
-	// 3.4× the measured average. PLAN-407's first round raised the node ceiling
+	// 3.4× the measured average. An earlier round raised the node ceiling
 	// from 200 to 5000 and left the byte ceiling at 100000, which bound at ~660
 	// real nodes: the node ceiling could then never fire, an inert cap that read
 	// as protective, which is the defect this card exists to remove.

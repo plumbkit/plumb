@@ -154,7 +154,7 @@ func renderSemanticErrorRates(rates []stats.SemanticErrorRate) {
 	outPrintln("Semantic-surface error rate (7-day rolling)")
 	outPrintln(tui.HintStyle.Render(
 		"  per-tool error rate across the LSP query/edit surface, since this is what's least used and least\n" +
-			"  reliable (worth-it strategy §1). `advertised` = pinned into a Claude Code connection's context on\n" +
+			"  reliable. `advertised` = pinned into a Claude Code connection's context on\n" +
 			"  every call (tools.PinnedTools). `flagged` = advertised AND rate > read_file's own rate ×\n" +
 			fmt.Sprintf("  %.0f (configurable), AND both this tool's own sample and the read_file baseline sample\n", stats.DefaultSemanticBaselineMultiplier) +
 			fmt.Sprintf("  are >= %d calls — below either floor the row shows \"insufficient sample\" instead of a\n", stats.MinSemanticToolCalls) +
@@ -203,7 +203,7 @@ func flaggedCell(s stats.SemanticErrorRate) string {
 func renderNetEconomics(econ []stats.EconomicsDay) {
 	outPrintln("Net economics per client (trended daily)")
 	outPrintln(tui.HintStyle.Render(
-		"  two of PLAN-367's three economics lines, netted to the current savings-model version only: the\n" +
+		"  two of the three economics lines, netted to the current savings-model version only: the\n" +
 			"  estimated read savings and the guard-refusal count (stale/unread-write and dirty-file guards that\n" +
 			"  refused a call; a retried call counts once per refusal). The third line (the advertised tool\n" +
 			"  catalogue) is a live per-connection figure `plumb stats` itself cannot reconstruct after the fact,\n" +

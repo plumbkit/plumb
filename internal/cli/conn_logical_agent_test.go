@@ -20,7 +20,7 @@ func TestLogicalAgentStateRefuse(t *testing.T) {
 	l.recordAttach("A") // attach-time session_id channel
 	// One committed identity: the connection IS the agent, so nothing is
 	// refused. Note what does NOT explain this — there is no attach-time
-	// fallback identity any more (PLAN-394 deleted it); the call is admitted
+	// fallback identity any more (it was deleted); the call is admitted
 	// purely because len(seen) <= 1.
 	if l.refuse("") {
 		t.Fatal("a single-identity connection must not refuse an anonymous call")
@@ -42,7 +42,7 @@ func TestLogicalAgentStateRefuse(t *testing.T) {
 	if l.refuse("B") {
 		t.Fatal("a declared ID on a shared connection must not refuse")
 	}
-	// PLAN-394: once the connection is shared the attach-time id is whichever
+	// Once the connection is shared the attach-time id is whichever
 	// peer attached LAST, not the caller — attributing on its strength was the
 	// fail-open, so an anonymous call must refuse no matter how many attached.
 	if !l.refuse("") {
@@ -85,14 +85,14 @@ func TestRefuseSharedStateChange(t *testing.T) {
 		t.Fatalf("a single-agent connection must not refuse an anonymous write: %v", err)
 	}
 
-	// PLAN-394's principle is intact and its MECHANISM is what changed. Its
+	// The fix's principle is intact and its MECHANISM is what changed. The old
 	// defect was an anonymous call being ATTRIBUTED to whichever agent attached
 	// last, writing one agent's work into a peer's trackers. That fallback is
 	// still gone: shardFor returns nil without a per-call identity, so the call
 	// resolves against the connection and never lands in a peer's shard.
 	//
 	// And it is refused, not admitted against the connection. Admitting it —
-	// the PLAN-440 exemption for a connection where nobody had stamped — is how
+	// the exemption for a connection where nobody had stamped — is how
 	// a worktree edit from Claude desktop's connector landed in another agent's
 	// checkout on 2026-09-30. Two declared identities arm the ceiling.
 	var s3 connSession
@@ -106,7 +106,7 @@ func TestRefuseSharedStateChange(t *testing.T) {
 	}
 }
 
-// TestRecordLatchesSharedTransition pins PLAN-396's first half: record reports
+// TestRecordLatchesSharedTransition pins the first half: record reports
 // the TRANSITION to shared separately from the shared STATE. The transition
 // drives the announcement, which the operator needs once; the state drives the
 // health note, which must stay true for as long as the condition holds. Before
@@ -137,12 +137,12 @@ func TestRecordLatchesSharedTransition(t *testing.T) {
 // (conn_repin.go:348) — so a mark written ONLY on the transition into shared is
 // gone for good from the first re-pin onwards, while the connection is still
 // shared and still refusing anonymous state-changing calls with no diagnostic
-// left to explain why. Found by independent review of PLAN-396: the latch that
+// left to explain why. Found by independent review: the latch that
 // stopped the mark re-announcing also stopped it re-asserting.
 func TestSharedMarkSurvivesAHealthClearingRepin(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	s := newPersistSession(t, store, ss, "proxy-plan396-repin")
+	s := newPersistSession(t, store, ss, "proxy-shared-latch-repin")
 	t.Cleanup(s.close)
 
 	s.recordLogicalAgent("A")
@@ -185,14 +185,14 @@ func TestSharedMarkSurvivesAHealthClearingRepin(t *testing.T) {
 }
 
 // TestSharedMarkDoesNotClobberASpecificNote pins the damaging half of
-// PLAN-396: shared_connection_detected is a STATE, not an event, and it must
+// the rule: shared_connection_detected is a STATE, not an event, and it must
 // never overwrite a more specific, more actionable note (contested_pin,
 // blocked) that another code path has already written. Rewriting its own state
 // stays idempotent, so a latched mark is never mistaken for a new one.
 func TestSharedMarkDoesNotClobberASpecificNote(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	s := newPersistSession(t, store, ss, "proxy-plan396")
+	s := newPersistSession(t, store, ss, "proxy-shared-latch")
 	t.Cleanup(s.close)
 
 	// A specific note lands BEFORE the connection becomes shared — the
@@ -216,7 +216,7 @@ func TestSharedMarkDoesNotClobberASpecificNote(t *testing.T) {
 func TestSharedMarkIsAnnouncedOnce(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	s := newPersistSession(t, store, ss, "proxy-plan396")
+	s := newPersistSession(t, store, ss, "proxy-shared-latch")
 	t.Cleanup(s.close)
 	var logs bytes.Buffer
 	s.logger = slog.New(slog.NewTextHandler(&logs, nil))
@@ -224,7 +224,7 @@ func TestSharedMarkIsAnnouncedOnce(t *testing.T) {
 	s.recordLogicalAgent("A")
 	s.recordLogicalAgent("B") // the transition — one Warn
 	for _, id := range []string{"C", "D", "B", "A"} {
-		s.recordLogicalAgent(id) // every one of these re-fired before PLAN-396
+		s.recordLogicalAgent(id) // every one of these re-fired before the latch
 	}
 	if n := strings.Count(logs.String(), "shared connection detected"); n != 1 {
 		t.Errorf("the shared-connection mark announced %d times, want exactly once:\n%s", n, logs.String())

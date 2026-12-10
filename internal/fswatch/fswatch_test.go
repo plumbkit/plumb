@@ -80,7 +80,7 @@ func TestWatcher_CloseIsIdempotentAndClosesChannels(t *testing.T) {
 	}
 	// Close closes the channels but does not drain them, so a value sent
 	// before it may still be buffered: on macOS FSEvents can report the fresh
-	// TempDir's own creation as a root Create, which signals Lost (PLAN-608:
+	// TempDir's own creation as a root Create, which signals Lost (measured:
 	// 179 of 200 fresh roots got one within 150 ms; 0 of 80 aged roots did,
 	// so a real workspace is not rescanned for it). "Closed" therefore means
 	// a receive ends in !ok after what was buffered, not that the first one does.

@@ -15,7 +15,7 @@ import (
 // row is covered automatically, with no second constant to remember to
 // update.
 //
-// "Rendered form, not the source constant" (the PLAN-370 trap): as of this
+// "Rendered form, not the source constant" (a known trap): as of this
 // writing internal/mcp/server_handlers.go's snapshotTools deliberately calls
 // Tool.Description() under a lock that forbids any client-aware rendering —
 // its own doc comment states "Every description in the tree is a fixed

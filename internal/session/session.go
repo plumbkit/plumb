@@ -86,8 +86,8 @@ type Info struct {
 	// from the connection's. Empty everywhere else; read it through
 	// MailboxIdentity.
 	MailboxID string `json:"mailbox_id,omitempty"`
-	// Namespace is the public ID of the namespace this session belongs to
-	//, or empty for the default namespace. Rosters and mail address
+	// Namespace is the public ID of the namespace this session belongs to,
+	// or empty for the default namespace. Rosters and mail address
 	// only sessions of the caller's own namespace; NamespaceVisible is the rule.
 	Namespace string `json:"namespace,omitempty"`
 	// ExternalID is an opaque string set by the caller via session_start's

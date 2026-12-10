@@ -23,7 +23,7 @@ const graphCutMarker = "dependent discovery was cut at its traversal budget"
 // TestTopologyAffected_ReportsATraversalCut drives the tool over a graph wider
 // than its node budget and proves the cut is announced.
 //
-// This is the half of PLAN-407 that raising the budget does not fix. A budget
+// This is the half of the defect that raising the budget does not fix. A budget
 // that drops part of the frontier and says nothing is the original defect; the
 // BFS reports Truncated, and until this test the tool discarded it, so a caller
 // read a short tests-to-run list as a complete one. topology_affected is

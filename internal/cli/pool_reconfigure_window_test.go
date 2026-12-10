@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 )
 
-// pool_reconfigure_window_test.go — the PLAN-539 follow-ups: one resolution
+// pool_reconfigure_window_test.go — the follow-ups: one resolution
 // per reconfigure, a stale resolve never undoing a newer restart, and no wake
 // for a config already superseded.
 

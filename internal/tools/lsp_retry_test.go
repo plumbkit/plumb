@@ -50,7 +50,7 @@ func TestRetryOnServerNotReady_SucceedsOnFirstTry(t *testing.T) {
 	}
 }
 
-// TestRetryOnServerNotReady_RetriesOnceThenSucceeds is the PLAN-363 item-5
+// TestRetryOnServerNotReady_RetriesOnceThenSucceeds is the
 // repro: a "No language service for" rejection — the sourcekit-lsp race
 // between didOpen and the server's own per-document readiness — is retried
 // once and, when the second attempt succeeds, never surfaces to the caller.

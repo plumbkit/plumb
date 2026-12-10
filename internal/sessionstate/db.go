@@ -307,8 +307,8 @@ func (s *Store) LoadPin(proxySessionID string) (workspace, language string, sour
 	return s.LoadPinForAgent(proxySessionID, "")
 }
 
-// LoadPinForAgent is LoadPin scoped to one logical agent on a shared connection
-// : logicalAgentID "" is the connection-level agent.
+// LoadPinForAgent is LoadPin scoped to one logical agent on a shared connection:
+// logicalAgentID "" is the connection-level agent.
 func (s *Store) LoadPinForAgent(proxySessionID, logicalAgentID string) (workspace, language string, source PinSource, ok bool, err error) {
 	if s == nil || proxySessionID == "" {
 		return "", "", PinSourceUnknown, false, nil

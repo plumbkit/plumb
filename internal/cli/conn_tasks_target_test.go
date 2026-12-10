@@ -15,8 +15,8 @@ import (
 	goext "github.com/plumbkit/plumb/internal/topology/extractors/golang"
 )
 
-// TestEmittedTestTargetIsAcceptedByRunTask is PLAN-378's acceptance test, and
-// the reason the card exists: topology_affected told callers to run
+// TestEmittedTestTargetIsAcceptedByRunTask is the acceptance test, and
+// the reason it exists: topology_affected told callers to run
 // `go test ./plumb/internal/config/...`, while this repo's [tasks.go] sets
 // working_dir = "plumb". The prescribed handoff — feed the path to run_task —
 // therefore ran from plumb/ against a directory that does not exist there.
@@ -273,7 +273,7 @@ func TestConnSessionTestScope(t *testing.T) {
 			want:  tools.TestScope{Language: "go", Style: tools.TargetGoPackage},
 		},
 		{
-			// The PLAN-378 rebasing bug, asserted at the seam: dropping WorkingDir
+			// The rebasing bug, asserted at the seam: dropping WorkingDir
 			// here is what made the emitted target name a directory that does not
 			// exist from where run_task runs.
 			name:  "go with a working_dir must carry it through",

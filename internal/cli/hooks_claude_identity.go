@@ -17,7 +17,7 @@ import (
 )
 
 // The PreToolUse identity hook — Claude Code's half of the per-agent identity
-// contract (PLAN-400 / design doc §4.2).
+// contract.
 //
 // On a shared `plumb serve` connection the daemon can only tell agents apart by
 // an identity each call carries, and Claude Code's transport carries none: its

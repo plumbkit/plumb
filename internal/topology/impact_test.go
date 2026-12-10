@@ -144,7 +144,7 @@ func TestClampToolNodes_KeepsTheAdvertisedCeiling(t *testing.T) {
 // TestTraversalCeilingsBindInThatOrder pins the relationship that makes both
 // traversal ceilings live.
 //
-// Before PLAN-407 the pair was 5000 nodes × 100000 bytes. At the measured cost
+// Previously the pair was 5000 nodes × 100000 bytes. At the measured cost
 // of a real node the byte ceiling bound at roughly 660, so the node ceiling
 // could never fire — an inert cap that read as protective, which is the class of
 // defect this card exists to remove. Swapping which of the two is decoration

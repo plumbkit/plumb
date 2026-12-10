@@ -288,7 +288,7 @@ func TestFailureSummaryHonoursSince(t *testing.T) {
 	}
 }
 
-// TestPreventedIncidentsCountsOnlyGuardKinds proves the PLAN-367 banner count
+// TestPreventedIncidentsCountsOnlyGuardKinds proves the banner count
 // sums exactly the write-guard classifications (dirty-file here, via the
 // shared failureFixture), and excludes both an unrelated classified failure
 // (workspace boundary) and the unclassified row — a loose sum over "all

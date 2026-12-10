@@ -24,7 +24,7 @@ type DaemonConfig struct {
 	// resolution they had before this setting existed. It does NOT stop plumb
 	// taking the account authority lock, and it does NOT stop a launch refusing
 	// to start a daemon beside one that holds it, so an opted-out plumb can never
-	// run two daemons: the property PLAN-518 exists for is not configurable. It
+	// run two daemons: the single-daemon property is not configurable. It
 	// does not move the CONFIG file either — the directory that declares this
 	// setting must not depend on it, or a config write would land in a file the
 	// next start never reads (internal/paths/authority.go's configDir, and

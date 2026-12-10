@@ -28,7 +28,7 @@ type mutationEnv struct {
 	compileScript string
 	testScript    string
 	// workdir, when set, is handed to the resolver as the TaskCommand's
-	// WorkingDir — the holder-repository shape PLAN-325 exists for.
+	// WorkingDir — the holder-repository shape this exists for.
 	workdir string
 }
 
@@ -399,7 +399,7 @@ func TestBaseline_NamesTheDirectoryItRanIn(t *testing.T) {
 	}
 }
 
-// TestMutationTest_RunsCommandsInTheWorkingDir is PLAN-325 for the tool the card
+// TestMutationTest_RunsCommandsInTheWorkingDir is the working-directory acceptance test for the tool the report
 // was filed from.
 //
 // mutation_test could not complete a single run in plumb-ops — the workspace its

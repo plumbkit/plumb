@@ -23,7 +23,7 @@ func writeRegistryFile(t *testing.T, dir, id string, pid int) string {
 	return path
 }
 
-// TestListForReading_FallsBackWhenTheLockCannotBeOpened is PLAN-495's sandbox
+// TestListForReading_FallsBackWhenTheLockCannotBeOpened is the sandbox
 // case: the lock file exists but this process may not open it for writing, the
 // way a harness that denies writes under the data dir refuses it. The registry is
 // still read — and read WITHOUT a single write, so the dead session's file is not

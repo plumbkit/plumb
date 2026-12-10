@@ -20,7 +20,6 @@ import (
 //
 // The universe here is derived from the live registration (srv.ToolNames), so a
 // newly registered tool fails this test until someone decides what it is.
-// PLAN-440 item 1.
 var stateChanging = map[string]string{
 	// Changes state a peer could observe or lose.
 	"write_file": mutates, "edit_file": mutates, "delete_file": mutates,

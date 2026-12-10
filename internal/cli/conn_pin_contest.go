@@ -13,7 +13,7 @@ package cli
 // concluded its workspace had drifted during a daemon restart.
 //
 // plumb cannot tell those agents apart — neither declared a session_id, so
-// PLAN-286's per-agent shards never engaged (see conn_logical_agent.go). But it
+// per-agent shards never engaged (see conn_logical_agent.go). But it
 // can see the SHAPE: a pin force-taken between different roots, repeatedly, in
 // a short window. That is not a project switch, and it is enough to stop
 // recommending the move that produces it.

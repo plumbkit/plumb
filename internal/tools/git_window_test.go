@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// git_window_test.go covers PLAN-454's read-tier output window: the pure
+// git_window_test.go covers the read-tier output window: the pure
 // semantics of the slice/pattern itself, and the end-to-end property that
 // matters most — a window deep inside a blob LARGER than the response cap is
 // still answered, because the window is applied to the child's full output

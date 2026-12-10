@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
-// This file is the admin surface of PLAN-520's namespaces: the control-socket
+// This file is the admin surface of namespaces: the control-socket
 // command the daemon answers (`namespace <json>`) and the `plumb namespace`
 // CLI that sends it. The registry itself is namespaces.go.
 

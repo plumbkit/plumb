@@ -73,8 +73,8 @@ type authorityMetadata struct {
 	// record written before that field existed; a reader then compares device and
 	// inode alone, which is all such a record can support.
 	SocketCtime int64 `json:"socket_ctime,omitempty"`
-	// Bridges are the legacy MCP socket paths this holder also answers on
-	//, each with the identity of the file it bound and when an old
+	// Bridges are the legacy MCP socket paths this holder also answers on,
+	// each with the identity of the file it bound and when an old
 	// client first used it. A reader compares the identity with the file at the
 	// path, so the holder's own bridge is never read as a legacy daemon.
 	Bridges []bridgeRecord `json:"bridges,omitempty"`

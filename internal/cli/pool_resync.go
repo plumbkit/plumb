@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// PLAN-538: a language server is resynced when its file watcher loses events,
+// A language server is resynced when its file watcher loses events,
 // instead of the log recommending a whole-daemon restart (which re-warmed every
 // project). LSP has no portable "re-read the workspace" notification, so the
-// resync is the in-place restart PLAN-539 built (restartWithConfig with the
+// resync is the in-place restart reconfiguration already uses (restartWithConfig with the
 // entry's own config): it waits for the calls in progress, starts a fresh server
 // that reads the tree from disk, and keeps the entry's leases and slot. Only the
 // entry whose watcher lost events is touched.

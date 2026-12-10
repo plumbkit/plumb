@@ -8,7 +8,7 @@ import (
 )
 
 // TestShellLookup_SaysWhatItSkipsAndNeverItsValue pins the notice a capture
-// prints for a variable that is not valid UTF-8 (PLAN-554 review follow-up): the
+// prints for a variable that is not valid UTF-8: the
 // variable's NAME, so the user knows it was not captured, and never its value —
 // the same rule as every other service-environment message.
 func TestShellLookup_SaysWhatItSkipsAndNeverItsValue(t *testing.T) {

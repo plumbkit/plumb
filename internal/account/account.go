@@ -89,7 +89,7 @@ func lookup(uid int) (User, error) {
 
 // DataDir returns the account's private data directory for plumb: the home for
 // things that must outlive the runtime directory and must not be swappable by an
-// environment variable. It is where the authority lock and, from PLAN-528, the
+// environment variable. It is where the authority lock and the
 // service profile live.
 //
 //   - darwin:  <home>/Library/Application Support/plumb
@@ -214,8 +214,8 @@ func (u User) AuthorityLockPath() string {
 	return filepath.Join(u.DataDir(), "daemon.authority.lock")
 }
 
-// ServiceProfilePath returns the path of the service-owned launch profile
-// : what `plumb serve` launches, and the global directories that build
+// ServiceProfilePath returns the path of the service-owned launch profile:
+// what `plumb serve` launches, and the global directories that build
 // inherits.
 func (u User) ServiceProfilePath() string {
 	return filepath.Join(u.DataDir(), "service.toml")
@@ -227,7 +227,7 @@ func (u User) ServiceProfilePath() string {
 // launches start the profile's executable with a clean environment.
 //
 // It is now a real setting. `daemon.account_authority` defaults to TRUE for
-// every shipped build (PLAN-518 rollout invariant 1 is satisfied by PLAN-530's
+// every shipped build (the rollout invariant is satisfied by the
 // legacy detection, which landed first), and a user turns it off explicitly. In
 // a test or container-harness process the seam decides instead — see the seam
 // files — so the existing suite keeps the legacy resolution it was written
@@ -235,7 +235,7 @@ func (u User) ServiceProfilePath() string {
 //
 // It does NOT decide whether the authority is taken or probed: every managed
 // launch takes the account authority lock and refuses to start beside a holder
-// in EVERY mode, opted out included (PLAN-518 D4).
+// in EVERY mode, opted out included.
 func AuthorityEnabled() bool { return authorityEnabled() }
 
 // ConfigAuthorityEnabled reports whether plumb's CONFIG directory may be the

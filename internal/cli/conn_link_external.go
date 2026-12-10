@@ -142,7 +142,7 @@ func (s *connSession) relinkTo(externalID string) {
 		s.seedShardOnLink(linkage)
 	}
 	s.recordLogicalAgentAttach(externalID)
-	// Mirror the linkage into the durable identity record. Until PLAN-426 it
+	// Mirror the linkage into the durable identity record. Previously it
 	// lived only in the session JSON, which is collected 24 h after the session
 	// ends — so an outage longer than that lost the linkage while the identity
 	// itself survived, and `plumb mail --external-id` stopped resolving a

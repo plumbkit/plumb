@@ -10,7 +10,7 @@ import (
 )
 
 // Budget and work limits for context_for_task. The numbers come from the
-// PLAN-462 release shape; each is a hard limit, and a request that meets one is
+// release shape; each is a hard limit, and a request that meets one is
 // told so rather than silently trimmed.
 const (
 	contextDefaultMaxBytes = 12000
@@ -105,7 +105,7 @@ var contextForTaskSchema = json.RawMessage(`{
 type ContextForTask struct {
 	collector *ContextCollector
 	tracker   *ReadTracker
-	readsFor  func(ctx context.Context) *ReadTracker // PLAN-286: per-agent resolver; overrides tracker
+	readsFor  func(ctx context.Context) *ReadTracker // per-agent resolver; overrides tracker
 }
 
 // NewContextForTask returns the tool over collector. A nil collector is valid

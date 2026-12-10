@@ -287,7 +287,7 @@ func TestProjectGitStatus_UnparseableConfig(t *testing.T) {
 	}
 }
 
-// TestProjectGitStatus_RePinDropsThePreviousGrant is PLAN-309, through the real
+// TestProjectGitStatus_RePinDropsThePreviousGrant is the regression test, through the real
 // trust store rather than a hand-built view.
 //
 // This test used to assert the OPPOSITE — it was the deliberate tripwire that

@@ -10,7 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/history"
 )
 
-// history_side_cap_test.go covers PLAN-457: with history OFF the before-side of a
+// history_side_cap_test.go covers this: with history OFF the before-side of a
 // write serves only the response diff, and a response withholds anything past
 // maxResponseDiffBytes. A file over that cap must therefore be answered from its
 // stat — not by reading it, and not by hashing it when it is also over

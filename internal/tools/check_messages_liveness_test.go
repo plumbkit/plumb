@@ -8,7 +8,7 @@ import (
 	"github.com/plumbkit/plumb/internal/collab"
 )
 
-// TestRenderReceipt_SaysWhetherTheRecipientCanStillReadIt is PLAN-496's outbox
+// TestRenderReceipt_SaysWhetherTheRecipientCanStillReadIt is the outbox
 // liveness: each unread row says whether the session it waits for is live, has
 // ended with its name taken by another, or has no single holder — so a sender can
 // tell a busy peer from a note that will expire unread whatever they wait for.
@@ -46,7 +46,7 @@ func TestRenderReceipt_SaysWhetherTheRecipientCanStillReadIt(t *testing.T) {
 			want: "has most likely ended and it will expire unread",
 		},
 		{
-			// PLAN-517: no live holder, but the record has not ended, so the note is
+			// No live holder, but the record has not ended, so the note is
 			// bound to a session that is merely detached. Telling the sender to
 			// re-send here is what the live case got wrong.
 			name:     "bound, no live holder, record not ended",

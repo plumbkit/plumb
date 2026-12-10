@@ -410,7 +410,7 @@ func TestToolsCall_RealSchema_CoercionStillRejectsGarbage(t *testing.T) {
 // not what the implementation intended to tell it.
 var exampleFieldRe = regexp.MustCompile(`"(\w+)":\s*\.\.\.`)
 
-// TestToolsCall_RealSchema_PlacementHintExampleRoundTrips is the PLAN-358
+// TestToolsCall_RealSchema_PlacementHintExampleRoundTrips is the
 // review fix: the placement hint's own "minimal example" must be a shape
 // edit_file's real, full dispatch path (schema guard + tool logic) actually
 // accepts — not just one the JSON Schema does not reject. A prior version

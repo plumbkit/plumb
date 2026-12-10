@@ -6,7 +6,7 @@ import "sort"
 // graph, restricted to some scope (typically a reachability result's
 // Reachable set). Packages is sorted for determinism. Cycle is true when the
 // component holds more than one package — a single mutually-recursive import
-// cycle IS the finding the caller wants flagged, per PLAN-371's "an SCC >1
+// cycle IS the finding the caller wants flagged, per the rule "an SCC >1
 // package IS the finding".
 type SCC struct {
 	Packages []string

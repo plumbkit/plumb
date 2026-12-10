@@ -1,6 +1,6 @@
 package tools
 
-// transaction_await_test.go — PLAN-362 PR2 acceptance (e): a transaction whose
+// transaction_await_test.go — acceptance: a transaction whose
 // batch introduces a new error in ANY written file is rolled back in FULL, and
 // the reporting-only mode (await_diagnostics) leaves every file in place.
 

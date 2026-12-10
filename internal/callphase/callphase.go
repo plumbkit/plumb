@@ -1,6 +1,6 @@
 // Package callphase times the phases of one tool call — lock wait, a git
 // child, the language server's answer, rendering — so a slow call can say
-// where its time went (PLAN-579 §2b).
+// where its time went.
 //
 // The MCP handler attaches a Recorder to each call's context; code on the
 // call's path wraps a phase in Begin(ctx, name) and calls the returned func

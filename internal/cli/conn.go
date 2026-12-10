@@ -40,8 +40,8 @@ import (
 // read-only — never mutate one in place.
 type sessionView struct {
 	acquiredRoot, acquiredLanguage string
-	// namespace is the public ID of the namespace this connection belongs to
-	//, or "" for the default namespace. Set once, by the namespace
+	// namespace is the public ID of the namespace this connection belongs to,
+	// or "" for the default namespace. Set once, by the namespace
 	// gate at initialize, before any other hook runs.
 	namespace string
 	// lsRefRoot is the workspace root for which this session holds a PINNED
@@ -300,8 +300,8 @@ type connSession struct {
 	daemonCensus func() string
 
 	// sessID is the plumb session ID this connection is registered under. It is
-	// mutable: onSessionID may ADOPT the stable ID the serve proxy replayed
-	//, which re-keys the session file and the connRegistry. Every
+	// mutable: onSessionID may ADOPT the stable ID the serve proxy replayed,
+	// which re-keys the session file and the connRegistry. Every
 	// read goes through sessionID(); the only writer is setSessionID.
 	sessIDMu sync.RWMutex
 	sessID   string

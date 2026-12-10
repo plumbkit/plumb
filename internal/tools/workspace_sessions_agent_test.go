@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
-// TestFormatWorkspaceSessions_AttributesWritesToAgents is PLAN-401's
+// TestFormatWorkspaceSessions_AttributesWritesToAgents is the
 // acceptance at the render seam: several logical agents writing through ONE
 // connection must show as distinct writers. It covers every shape the feed
 // renders — a write with a path, a write without one, and both git shapes —

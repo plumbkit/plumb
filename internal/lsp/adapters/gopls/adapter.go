@@ -28,8 +28,7 @@ type goplsOptions struct {
 	// gopls's 1s default the post-write wait for an edit on internal/cli was
 	// 1.4-1.7s, which no default edit's 300ms window could meet. With "0s" and
 	// nothing else changed, the same waits took 0.22-0.40s, cross-file settle
-	// included; the one middle value tried, "50ms", was slower (0.28-0.54s)
-	//.
+	// included; the one middle value tried, "50ms", was slower (0.28-0.54s).
 	//
 	// The cost is the debounce the delay provided: gopls cancels and restarts
 	// its diagnosis on every change, so a burst of per-file notifications (a

@@ -19,7 +19,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
 
-// These tests pin PLAN-533's lease model: the pool owns each language-server
+// These tests pin the lease model: the pool owns each language-server
 // entry; sessions hold session leases (pins and borrows) and calls hold call
 // leases; an entry is hibernated or reaped only when no call is running, and
 // reaped only once no session lease is left either.
@@ -182,7 +182,7 @@ func cancelledCtx() context.Context {
 
 // TestRoutingProxy_RoutedEntryBorrowedUntilReleased: a routed call borrows its
 // entry for the connection — the entry outlives the call and the grace — and
-// returning the borrow lets the pool reap it. Before PLAN-533 a routed entry
+// returning the borrow lets the pool reap it. Previously a routed entry
 // lived until daemon shutdown.
 func TestRoutingProxy_RoutedEntryBorrowedUntilReleased(t *testing.T) {
 	pool, _ := fastWarmingPool(t, 30*time.Millisecond)
@@ -504,7 +504,7 @@ func TestRestartSwift_WaitsForACallInProgress(t *testing.T) {
 	}
 }
 
-// TestRestartSwift_CallEndingMidAttemptIsRetried is PLAN-606: the call ends
+// TestRestartSwift_CallEndingMidAttemptIsRetried covers the case where the call ends
 // after its lease refused an attempt but before the restart looks at why. The
 // refusal was for the lease, so the restart tries again and succeeds; it read
 // inflight afterwards, saw 0, and failed with "entry did not hibernate" (a
@@ -527,7 +527,7 @@ func TestRestartSwift_CallEndingMidAttemptIsRetried(t *testing.T) {
 	}
 }
 
-// TestRestartSwift_NotRunningFailsFast is the other direction of PLAN-606's
+// TestRestartSwift_NotRunningFailsFast is the other direction of the
 // lease decision: an entry refused for a reason other than a call lease (here,
 // already hibernating under a concurrent reaper) fails the restart at once
 // instead of polling to the 30 s deadline (found in review).

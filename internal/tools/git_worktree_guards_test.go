@@ -9,8 +9,8 @@ import (
 )
 
 // git_worktree_guards_test.go covers the two guards review round 1 added to
-// PLAN-454: the workspace boundary on the paths a worktree call creates or
-// deletes (B2), and the detached HEAD that would be orphaned by a removal (B3).
+// the worktree verbs: the workspace boundary on the paths a worktree call creates or
+// deletes, and the detached HEAD that would be orphaned by a removal.
 
 // boundaryGitFixture builds a workspace holding a real git repository, and a
 // deps value whose boundary is the workspace — the shape every other tool is

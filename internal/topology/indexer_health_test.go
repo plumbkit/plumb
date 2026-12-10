@@ -10,13 +10,13 @@ import (
 )
 
 // injectedIOErr is the message the fault-injection triggers raise. It mirrors
-// the live PLAN-467 failure ("disk I/O error (8714)") so a reader of a failing
+// the live failure ("disk I/O error (8714)") so a reader of a failing
 // run sees which error class is being simulated.
 const injectedIOErr = "disk I/O error (injected)"
 
 // failDerivedRebuild makes every write to topology_meta raise. Only the
 // derived-edge rebuild writes there (the call resolver's bookkeeping, then the
-// resolver fingerprint), so the cycle fails in the phase the live PLAN-467
+// resolver fingerprint), so the cycle fails in the phase the live
 // index failed in ("link imports: clear: disk I/O error (8714)") while, as
 // there, per-file indexing keeps working.
 func failDerivedRebuild(t *testing.T, idx *Indexer) {
@@ -43,7 +43,7 @@ func healDerivedRebuild(t *testing.T, idx *Indexer) {
 	}
 }
 
-// TestIndexer_FailedCycleRetriesUntilItRecovers is the PLAN-467 regression: a
+// TestIndexer_FailedCycleRetriesUntilItRecovers is the regression: a
 // cycle that fails in the derived-edge rebuild must be retried on its own,
 // with no file event and no periodic resync, and the index must report itself
 // failing until a retry succeeds.

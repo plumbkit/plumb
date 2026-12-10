@@ -18,7 +18,7 @@ import (
 // project B, while the connection is pinned to project A, resolved run_task's
 // [tasks.<lang>] block — commands, working_dir, env — from A's config and ran it
 // against B's root. A's `working_dir = "plumb"` sent the agent's build into
-// <B>/plumb, which does not exist. PLAN-440 item 4 moved the working directory's
+// <B>/plumb, which does not exist. The fix moved the working directory's
 // ROOT to the agent; the config it is joined with stayed the connection's.
 
 // connProjectA is the connection's project: a trusted config whose task block

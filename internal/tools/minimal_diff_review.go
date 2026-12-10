@@ -398,7 +398,7 @@ func (t *MinimalDiffReview) callerCountAt(ctx context.Context, name, path, kind 
 		return 0, minchange.SymbolRef{}, false
 	}
 	if store.Health().Failing {
-		// PLAN-490: a caller count from a failing index is not evidence of anything,
+		// A caller count from a failing index is not evidence of anything,
 		// and presenting it at the usual low confidence is precisely the absence answer
 		// that misleads. The report's header says the index is failing (formatReview),
 		// so withholding the count here hides nothing from the reader.
@@ -535,7 +535,7 @@ func formatReview(r minchange.Report, a minimalDiffReviewArgs, capped []cappedFi
 	sb.WriteString("minimal_diff_review — advisory (findings never block writes)\n")
 	fmt.Fprintf(&sb, "scope: mode=%s, base_ref=%s, %d file(s) reviewed\n", a.Mode, a.BaseRef, r.FilesReviewed)
 	sb.WriteString("source: git diff + topology index. Evidence is asymmetric — silence is not proof a change is minimal.\n")
-	// PLAN-490: this review's topology-backed evidence is only as good as the index,
+	// This review's topology-backed evidence is only as good as the index,
 	// and the header is where a reader looks before trusting a finding. callerCountAt
 	// withholds its counts while the index is failing, so this line is also the reason
 	// a caller-count finding is missing rather than merely a caveat.

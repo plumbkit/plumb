@@ -22,8 +22,8 @@ import (
 // a client's environment says can never move them again.
 //
 // THE GATE IS USER-SETTABLE NOW. It is `daemon.account_authority`, default TRUE,
-// resolved by internal/config and recorded in internal/account (PLAN-518 D3) —
-// the default flip, which PLAN-530's legacy detection made safe to ship. In
+// resolved by internal/config and recorded in internal/account —
+// the default flip, which the legacy detection made safe to ship. In
 // LEGACY mode the profile is ignored entirely — not read, not consulted, not
 // missed — and every directory comes from the environment again.
 //
@@ -35,7 +35,7 @@ import (
 //
 // What the gate does NOT decide is whether the authority is taken: every managed
 // launch takes the account authority lock and refuses to start beside a holder
-// in every mode, opted out included (PLAN-518 D4).
+// in every mode, opted out included.
 
 // AuthorityEnabled reports whether this process resolves its global directories
 // — and launches its daemon — through the account authority.

@@ -347,7 +347,7 @@ func extractAnyMtime(t *testing.T, readOut string) string {
 	return m[1]
 }
 
-// TestStrictReadRoundTrip is the PLAN-361 wiring guard, parameterized over
+// TestStrictReadRoundTrip is the wiring guard, parameterized over
 // EVERY read-recording tool (read_file, read_symbol, read_multiple_files):
 // under [edits] strict mode, an edit_file on a never-read path is rejected,
 // then reading the SAME path via the tool under test opens the strict-mode

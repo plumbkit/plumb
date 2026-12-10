@@ -168,7 +168,7 @@ func TestPinnedSetMatchesPinnedTools(t *testing.T) {
 // into context on every connection (name + description + schema JSON, the same
 // shape handleToolsList emits).
 //
-// PLAN-355 originally proposed 15,000 — measurement shows that is not
+// 15,000 was originally proposed — measurement shows that is not
 // reachable for this pin set without cutting into schema JSON (out of this
 // card's scope, which is descriptions only): the four BootstrapTools alone
 // (session_start, read_file, edit_file, git), which must stay pinned for their
@@ -178,7 +178,7 @@ func TestPinnedSetMatchesPinnedTools(t *testing.T) {
 // and 3,157 bytes respectively, driven by per-parameter documentation the
 // description-budget work in this card does not touch. Measured (not guessed,
 // same discipline as maxDescriptionChars above): the full 20-tool
-// PinnedTools payload was ~42,700 bytes then. PLAN-413's compaction (#612)
+// PinnedTools payload was ~42,700 bytes then. The compaction (#612)
 // brought the served pinned tools/list result, for the largest client
 // (identity argument declared, alwaysLoad _meta), to 30,076 bytes, so the cap
 // is ratcheted to that plus about 5% headroom. It is a ratchet against payload
@@ -323,7 +323,7 @@ const maxDescriptionChars = 2000
 // maxPinnedDescriptionChars is the tighter per-description budget for the
 // tools that previously drifted past maxDescriptionChars and got truncated in
 // a live Claude Code session: edit_file, git, move_symbol, leave_note, and
-// check_messages (PLAN-323/PLAN-355). All five are now candidates for
+// check_messages. All five are now candidates for
 // tools.PinnedTools — a pinned description is paid for on EVERY connection,
 // not just when a client's tool search happens to page it in, so it earns a
 // stricter ceiling than the general 2000-rune truncation cap: one behaviour
@@ -348,7 +348,7 @@ var tightenedDescriptionTools = map[string]bool{
 // client truncation cap, and the five tools named in tightenedDescriptionTools
 // under the tighter pinned-description budget.
 //
-// Nothing asserted the general cap before PLAN-323, which is exactly why it
+// Nothing asserted the general cap before this test, which is exactly why it
 // recurred silently: six descriptions had drifted past it — including
 // edit_file and git, both BootstrapTools that every agent receives on every
 // task — and the only symptom was text quietly missing from the model's

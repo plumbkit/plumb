@@ -81,7 +81,7 @@ func (h *ledgerHarness) write(confirmed bool, before, after string, publish []pr
 
 var errBroken = errAt("missing return", 1)
 
-// TestOwedDiagnostics_LateErrorIsNamedOnTheNextConfirmedWrite is the PLAN-590
+// TestOwedDiagnostics_LateErrorIsNamedOnTheNextConfirmedWrite is the
 // reproduction: on main, write 2 reported write 1's late error only as
 // "(1 pre-existing issue in this file not shown)".
 func TestOwedDiagnostics_LateErrorIsNamedOnTheNextConfirmedWrite(t *testing.T) {

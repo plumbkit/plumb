@@ -13,7 +13,7 @@ import (
 
 // The two writers that take an io.Writer rather than going through outPrint
 // must also strip styling when that writer is not a terminal: a bytes.Buffer is
-// one. Without colourOut both emit lipgloss escapes (PLAN-607 review).
+// one. Without colourOut both emit lipgloss escapes.
 func TestColourOut_WriterTakingPrintersArePlainIntoAPipe(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("CLICOLOR_FORCE", "")

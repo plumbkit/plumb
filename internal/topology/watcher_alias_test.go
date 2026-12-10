@@ -16,8 +16,7 @@ import (
 // symlink whose target lies inside the workspace under the link's own path, so
 // the watcher must enqueue that path when the link appears. A backend that
 // resolved event paths reported the target instead, and with periodic resync
-// suppressed while watching, the alias stayed unindexed until a restart
-// (PLAN-488 review).
+// suppressed while watching, the alias stayed unindexed until a restart.
 func TestFSWatcher_NewSymlinkIsEnqueuedUnderItsOwnName(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("creating symlinks needs privileges on Windows")

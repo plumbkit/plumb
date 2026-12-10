@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// TestReadSymbol_SlowLSPFallsBackInsideBudget is the PLAN-390 guard, and it is
+// TestReadSymbol_SlowLSPFallsBackInsideBudget is the cold-server timeout guard, and it is
 // the half that matters to real agents rather than only to CI.
 //
 // read_symbol advertises "falls back to a tree-sitter parse when the language
@@ -56,7 +56,7 @@ func TestReadSymbol_SlowLSPFallsBackInsideBudget(t *testing.T) {
 	if elapsed >= budget {
 		t.Errorf("fallback answered after %v — at or past the whole %v budget. "+
 			"A caller whose patience equals the budget never sees it, which is the "+
-			"PLAN-390 inversion; the LSP attempt must leave headroom for the parse.",
+			"timeout inversion; the LSP attempt must leave headroom for the parse.",
 			elapsed, budget)
 	}
 }

@@ -23,7 +23,7 @@ import (
 // 492-file corpus sweep is fully clean for TS/TSX: 435/435 files at extraction
 // parity with the wasm path, zero parse failures. The wasmts TS bundle remains
 // only as the parity-sweep reference until the Swift flip retires wasmts
-// entirely. See PLAN-1 in the ops repo and extractors/parity_sweep_test.go.
+// entirely. See extractors/parity_sweep_test.go.
 //
 // TSX nodes are labelled language "typescript" (not "tsx") so .ts and .tsx
 // symbols search together under one language, matching the langsupport

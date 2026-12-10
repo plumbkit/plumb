@@ -31,7 +31,7 @@ func seamRoot() string {
 // real account directories.
 //
 // Everywhere else — a release build, whose binaries are the only ones users
-// run — it is the resolved configuration. The default is now ON: PLAN-530's
+// run — it is the resolved configuration. The default is now ON: the
 // legacy detection landed first, so an upgraded serve that takes the authority
 // can no longer start beside an old-path daemon, and `daemon.account_authority`
 // is how a user turns it back off.

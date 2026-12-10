@@ -10,7 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// superproject_pin_submodule_worktree_test.go is PLAN-567's acceptance in the
+// superproject_pin_submodule_worktree_test.go is the acceptance test in the
 // layout it was found in. Plumb-ops pins one agent at the private superproject,
 // while the public source is a submodule (super/lib) and each PR is worked in a
 // linked worktree of that submodule that sits BESIDE the checkout
@@ -24,7 +24,7 @@ import (
 // MARK file only this worktree holds, and two changes to review: an edit to the
 // tracked base.go and the untracked wrap.go. The tracked edit matters most: from
 // the superproject, `git diff HEAD -- <a path in lib-wt>` exits 0 with nothing,
-// which is PLAN-567's "reviews nothing, silently".
+// which is the "reviews nothing, silently" failure.
 // newSubmoduleEnv(t, true) makes the checkout's own test.sh pass everything, so
 // a run in the wrong tree is visible as SURVIVED.
 func (e *submoduleEnv) libWorktreeBeside(t *testing.T) string {

@@ -164,8 +164,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewCallHierarchy(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	srv.Register(tools.NewTypeHierarchy(s.sessionProxy, lspTimeout).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	// lsp_query routes to the four instances registered above, looked up rather
-	// than rebuilt, so a routed call and a call by name share their wiring
-	//.
+	// than rebuilt, so a routed call and a call by name share their wiring.
 	srv.Register(tools.NewLSPQuery(lspQueryTarget(srv, "get_definition"), lspQueryTarget(srv, "explain_symbol"), lspQueryTarget(srv, "call_hierarchy"), lspQueryTarget(srv, "type_hierarchy")))
 	srv.Register(tools.NewDiagnosticsWithOpener(s.sessionInv, s.sessionProxy).WithBoundary(readBoundaryFor).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	srv.Register(tools.NewReadFile(s.readTracker).WithReadsFor(s.readTrackerFor).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabel).WithWrites(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithOutlineHint(hasStructuralEngine).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))

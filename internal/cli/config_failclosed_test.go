@@ -45,8 +45,8 @@ func elevatedSession(t *testing.T) *connSession {
 	return s
 }
 
-// TestApplyProjectConfig_UnparseableConfigDropsThePreviousPolicy is PLAN-309
-// reproduction 2, the security-relevant one: a session pinned to a trusted
+// TestApplyProjectConfig_UnparseableConfigDropsThePreviousPolicy is the
+// security-relevant reproduction: a session pinned to a trusted
 // workspace, re-pinned into one whose config will not parse, used to carry the
 // first project's allow_push into the second.
 func TestApplyProjectConfig_UnparseableConfigDropsThePreviousPolicy(t *testing.T) {

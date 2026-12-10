@@ -66,8 +66,7 @@ func TestAdapter_Initialize(t *testing.T) {
 // gopls holds diagnostics for packages with no open file until diagnosticsDelay
 // (1s by default) has passed since the last change, and plumb's writes reach it
 // as didChangeWatchedFiles. The default must therefore ask for no delay on the
-// wire, or no default edit's post-write window can see its own diagnostics
-// .
+// wire, or no default edit's post-write window can see its own diagnostics.
 func TestAdapter_InitializeAsksForNoDiagnosticsDelay(t *testing.T) {
 	ad, mock := newMockAdapter(t)
 	if _, err := ad.Initialize(context.Background(), gopls.DefaultInitParams("file:///project")); err != nil {

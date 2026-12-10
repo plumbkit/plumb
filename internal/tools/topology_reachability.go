@@ -40,7 +40,7 @@ const reachabilityConfidenceLine = "package-level (import edges, production impo
 const reachabilityGoOnlyMessage = "topology_impact: reachability: %d package director(ies) indexed but zero import edges were foldable, and nothing in the index looks like Go — package-level reachability needs Go's per-file `package X` + `import` node/edge shape (extractors/golang), which other languages do not yet emit. Refusing rather than reporting every package unreachable; this mode is Go-only for now."
 
 // reachabilityMaxBytes hard-caps every reachability response shape. Chosen
-// well under the ~5 KB budget in PLAN-371 so the truncation note itself never
+// well under the ~5 KB budget so the truncation note itself never
 // pushes a borderline response over the line.
 const reachabilityMaxBytes = 4800
 

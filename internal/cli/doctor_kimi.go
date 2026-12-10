@@ -1,7 +1,7 @@
 package cli
 
 // doctor_kimi.go — warn when Kimi Code's experimental tool-select flag would
-// leave plumb unreachable (PLAN-413 phase 2).
+// leave plumb unreachable.
 //
 // With `[experimental] tool-select = true` and a model that declares
 // dynamically_loaded_tools, Kimi Code keeps MCP schemas out of the model's

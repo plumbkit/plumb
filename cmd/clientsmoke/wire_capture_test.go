@@ -2,7 +2,7 @@
 
 package clientsmoke
 
-// wire_capture_test.go — PLAN-413 phase 0: what plumb's tool schemas actually
+// wire_capture_test.go — what plumb's tool schemas actually
 // cost a client per model step, measured on the wire instead of inferred from
 // the advertised catalogue.
 //

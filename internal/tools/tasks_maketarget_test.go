@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// tasks_maketarget_test.go covers the Makefile half of PLAN-494's remedy: an
+// tasks_maketarget_test.go covers the Makefile half of the remedy: an
 // unconfigured slot whose verb the project's own Makefile defines is told about
 // that target, so the caller lands on `make vuln` instead of raw shell.
 //

@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// The PLAN-518 default flip's launch half.
+// The default flip's launch half.
 //
 // Two properties are pinned here that the flip turns from "reachable only in a
 // test" into production behaviour: a managed launch takes the ACCOUNT AUTHORITY

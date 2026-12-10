@@ -50,24 +50,24 @@ type skillCounts struct {
 }
 
 var skillContentCounts = map[string]skillCounts{
-	// 6, not 5: PLAN-353 added a session_start(session_id=…) example — the skill
+	// 6, not 5: a session_start(session_id=…) example was added — the skill
 	// teaches addressing, and a session that never identifies itself is the one
 	// peers cannot address across a restart.
 	"plumb-chat": {calls: 6, bullets: 3},
-	// 7, not 6: PLAN-376 added a `diagnostics()` call-form example teaching the
+	// 7, not 6: a `diagnostics()` call-form example was added, teaching the
 	// plain diagnostics() tool's separate INCOMPLETE label, alongside the
 	// existing await_diagnostics pair.
 	"plumb-diagnose": {calls: 7, bullets: 2},
-	// 1, not 0: PLAN-376 added a session_start({detail:"brief"}) worked example
+	// 1, not 0: a session_start({detail:"brief"}) worked example was added
 	// for cheap subagent re-orientation, on top of the existing 14 discovery-
 	// ladder roster bullets.
 	"plumb-explore": {calls: 1, bullets: 11},
 	"plumb-git":     {calls: 11, bullets: 3},
 	"plumb-memory":  {calls: 8, bullets: 0},
-	// 1, not 0: PLAN-376 added a minimal_diff_review(mode="changed") worked
-	// example alongside the Low-confidence-cap doctrine it now teaches.
+	// 1, not 0: a minimal_diff_review(mode="changed") worked
+	// example was added alongside the Low-confidence-cap doctrine it now teaches.
 	"plumb-minimal-change": {calls: 1, bullets: 0},
-	// 7, not 5: PLAN-376 added a quick-reference row for read_multiple_files
+	// 7, not 5: quick-reference rows were added for read_multiple_files
 	// (batch reads before a multi-file edit) and one for edit_file's
 	// fail_on_new_errors (the refuse-to-break-the-build default verify move).
 	"plumb-refactor": {calls: 7, bullets: 0},

@@ -50,7 +50,7 @@ type WriteDeps struct {
 	// minute. nil disables rate limiting.
 	Limiter *RateLimiter
 	// LimiterFor, when set, resolves the rate limiter for the logical agent
-	// carried in the call ctx (PLAN-286: a shared connection budgets each agent
+	// carried in the call ctx (a shared connection budgets each agent
 	// independently). It takes precedence over Limiter when it returns non-nil.
 	LimiterFor func(ctx context.Context) *RateLimiter
 	// Strict, when non-nil, reports whether strict mode applies to this
@@ -200,8 +200,8 @@ type WriteDeps struct {
 }
 
 // limiter resolves the rate limiter for this call: the per-logical-agent limiter
-// (LimiterFor) on a shared connection, else the connection-level Limiter
-// . nil-safe — a bare WriteDeps{} has neither and disables limiting.
+// (LimiterFor) on a shared connection, else the connection-level Limiter.
+// nil-safe — a bare WriteDeps{} has neither and disables limiting.
 func (d WriteDeps) limiter(ctx context.Context) *RateLimiter {
 	if d.LimiterFor != nil {
 		if l := d.LimiterFor(ctx); l != nil {

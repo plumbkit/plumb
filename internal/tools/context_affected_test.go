@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// context_affected_test.go — the compact test-impact estimate (PLAN-462 A4),
+// context_affected_test.go — the compact test-impact estimate,
 // measured against the gold's test_packages and test_package_counts.
 
 // sectionRows are the two-space rows under heading in a rendered pack, up to the

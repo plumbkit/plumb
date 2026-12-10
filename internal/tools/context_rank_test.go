@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_rank_test.go — the frozen ranking (PLAN-462 gate v1): the formula, its
+// context_rank_test.go — the frozen ranking: the formula, its
 // five terms taken one at a time, the evidence ordinal and the role definition.
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }

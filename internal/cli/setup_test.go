@@ -467,7 +467,7 @@ func TestInstallSkill_Idempotent(t *testing.T) {
 // second call with different content, following a first call that installed
 // the "old" content, is a legitimate plumb-shipped change (the manifest
 // proves the disk copy is still exactly what plumb wrote last time) — so it
-// is replaced in place with NO backup. This is the literal fix for PLAN-365's
+// is replaced in place with NO backup. This is the literal fix for the
 // ".bak" litter: the old behaviour (unconditional backup-on-diff) is what
 // produced it.
 func TestInstallSkill_Updated(t *testing.T) {

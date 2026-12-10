@@ -26,7 +26,7 @@ package cli
 //
 // WHY THIS COULD NOT BE CLOSED BY A GUARD ALONE.
 //
-// Refusing the anonymous forced move breaks PLAN-398, which DELIBERATELY makes
+// Refusing the anonymous forced move breaks the shard-following behaviour, which DELIBERATELY makes
 // a seeded shard follow exactly this move so an agent is not stranded on a
 // stale root. On a connection pinned by session_start, force was the ONLY way
 // that pin moved: a roots notification re-pins unforced and the sticky guard
@@ -38,7 +38,7 @@ package cli
 // The missing piece was an ATTRIBUTABLE way to move the connection. session_start
 // now takes scope: "connection", available to an identified caller, so the move
 // has an author. With that in place the anonymous route is refused and nothing
-// is lost: PLAN-398's follow still happens, driven by a caller who can be named.
+// is lost: the shard's follow still happens, driven by a caller who can be named.
 
 import (
 	"path/filepath"

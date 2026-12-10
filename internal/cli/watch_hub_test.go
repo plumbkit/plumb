@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// TestWatchHub_APolyglotRootRunsOneOSWatcher is PLAN-503's measured drop: a
+// TestWatchHub_APolyglotRootRunsOneOSWatcher is the measured drop: a
 // Go+TypeScript workspace's topology index and its two language servers used
 // to run three OS watchers over the same tree; through the hub they share one,
 // and it closes with the last of them.

@@ -3,20 +3,20 @@ package clientcaps
 // surcharge.go — the advertised tool-catalogue estimate: the size of the tool
 // definitions served to a client, an UPPER BOUND on what reaches its model per
 // step (deferred tool loading and prompt caching cut the real cost, and plumb
-// observes neither; PLAN-413 measures it on the wire in cmd/clientsmoke).
+// observes neither; cmd/clientsmoke measures it on the wire).
 // This is the honest counterweight to the read/efficiency savings scored in
 // score.go — plumb's own tool surface is not free, and the banner this feeds
 // must say so alongside any savings claim.
 //
-// Methodology follows the PLAN-323 measurement (notes-system-improvements-
-// 2026-08-15.md) for the CHAR count: sum the exact wire byte size of every
+// Methodology follows the earlier measurement
+// for the CHAR count: sum the exact wire byte size of every
 // advertised tool's name+description+inputSchema. TotalBytes is that exact,
 // measured figure — treat it as the primary number.
 //
 // Tokens is a SEPARATE, EXPLICITLY-LABELLED ESTIMATE on top of it, not a
-// second measurement. PLAN-323's own headline "~28,700 tokens" used an
+// second measurement. The earlier headline "~28,700 tokens" used an
 // ASSUMED 3.7 chars/token with no tokenizer behind it — restated here so a
-// reader does not inherit that as settled: a PLAN-367 review-round
+// reader does not inherit that as settled: a review-round
 // measurement (measured 2026-08-22, review round) tokenised the live 59-tool
 // payload with a real cl100k tokenizer and got 106,401 chars / 23,276 tokens
 // = 4.57 chars/token, ~24% fewer tokens than the 3.7 assumption implied.

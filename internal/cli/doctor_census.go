@@ -13,7 +13,7 @@ import (
 // perfectly healthy.
 
 // checkDaemonCensus answers E1 in doctor: exactly one plumb daemon for this
-// account, it is the one holding the launch authority, and — since PLAN-529 — the
+// account, it is the one holding the launch authority, and the
 // socket path it published still holds the socket it bound. The three questions
 // come from ONE census, so the rows cannot disagree about what was seen.
 func checkDaemonCensus() []checkResult {

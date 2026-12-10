@@ -107,8 +107,8 @@ type reconnectingProxy struct {
 	fr     *frameReader
 	gen    uint64
 
-	// pinMu guards the caller's chosen workspace and the daemon-echoed session ID
-	//. `pending` is written by the client pump; `pinned`/`heldSessionID`
+	// pinMu guards the caller's chosen workspace and the daemon-echoed session ID.
+	// `pending` is written by the client pump; `pinned`/`heldSessionID`
 	// by the daemon pump, read by replayHandshake on whichever pump noticed the
 	// failure. Deliberately its own mutex: it must survive a reconnect's sweep,
 	// and hsMu's critical sections stay tight.

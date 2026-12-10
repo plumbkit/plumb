@@ -5,15 +5,15 @@ package tools
 // edit_file gate checks before allowing a write. ReadDeps reports whether the
 // wiring registerAllTools (internal/cli/conn_register.go) threads through is
 // actually non-nil on THIS instance: tracker (the constructor-supplied
-// ReadTracker) and readsFor (the PLAN-286 per-agent resolver, which overrides
+// ReadTracker) and readsFor (the per-agent resolver, which overrides
 // tracker when set — see each tool's readTracker method) are the pair that
 // matters for strict mode, plus writes (the concurrent-edit-on-read warning)
 // and client (the edit-lane hint gate) where this tool carries that dependency
 // at all. A tool with no such leg (e.g. read_symbol has no WriteTracker) reports
 // true for it — not applicable, not a wiring gap.
 //
-// This is the compile-time-ish contract PLAN-361 (registration-parity and
-// wiring tests) exists to make this class of defect structurally unrepeatable.
+// This is the compile-time-ish contract that the registration-parity and
+// wiring tests exist to make this class of defect structurally unrepeatable.
 // The read_multiple_files defect was exactly this: a read-shaped
 // tool registered with its tracker/readsFor wiring entirely absent, so
 // ReadTracker.Record never ran and every subsequent edit_file failed strict

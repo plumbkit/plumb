@@ -113,8 +113,8 @@ func hashSkillContent(content string) string {
 // content installSkill was about to compare it against, so the comparison
 // was true by construction for any marker-stamped file — including one a
 // user had hand-edited while leaving the (invisible, HTML-comment) marker
-// line in place, which silently overwrote the edit (see PLAN-365 review
-// round 2; TestSkillsSync_MarkerRetainingUserEditInManifestlessDirIsNotOverwritten
+// line in place, which silently overwrote the edit (see
+// TestSkillsSync_MarkerRetainingUserEditInManifestlessDirIsNotOverwritten
 // pins the fix). A manifest-less directory genuinely cannot prove a
 // differing marker-stamped file is plumb's own: there is no historical
 // shipped content to check it against for any version but the one
@@ -129,7 +129,7 @@ func lastShippedHash(m *skillManifest, name string) (hash string, known bool) {
 // skillBackupDirPattern matches the directory-level backups backupSkillDir
 // creates: "<name>.<YYYYMMDD-HHMMSS>.bak", sibling to the skill directories
 // themselves — the shape that showed up duplicated in a live skills
-// directory (see PLAN-365).
+// directory.
 var skillBackupDirPattern = regexp.MustCompile(`^(.+)\.\d{8}-\d{6}\.bak$`)
 
 // skillCleanupReport is one sync's outcome for the ".bak" cleanup pass.

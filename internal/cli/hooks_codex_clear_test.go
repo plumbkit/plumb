@@ -187,7 +187,7 @@ func TestCodexSessionStartHook_ClearReachesTheRealControlHandler(t *testing.T) {
 // unstamped call, so the marker stays unconsumed and expires. It is announced
 // anyway because the relink is not the whole handover — the new id still counts as
 // a second conversation on the connection — and the marker is the only evidence
-// that the old one ended (PLAN-465's follow-up card).
+// that the old one ended.
 func TestConversationIdentity_CodexUnstampedClearRelinksWithoutTheMarker(t *testing.T) {
 	w := newIdentityWorld(t)
 	ws := identityRepo(t)

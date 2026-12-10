@@ -109,7 +109,7 @@ func (p *memoryIndexPool) CloseAll() {
 }
 
 // reapIdle closes every workspace's index that no connection holds and that
-// has gone storeIdleGrace without an Acquire (PLAN-535; see drainIdle). The
+// has gone storeIdleGrace without an Acquire (see drainIdle). The
 // close cancels and joins the background reindex. Returns how many it closed.
 func (p *memoryIndexPool) reapIdle(now time.Time, held func(root string) bool) int {
 	return drainIdle(drainSet[*memory.Index]{

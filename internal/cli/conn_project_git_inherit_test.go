@@ -9,7 +9,7 @@ import (
 )
 
 // TestApplyProjectConfig_AWorktreeInsideATrustedProjectInheritsItsGitTiers is
-// PLAN-567 finding 4 end to end, through the connection's own config apply.
+// the end-to-end case, through the connection's own config apply.
 // The same push was allowed pinned at the superproject and refused pinned at a
 // worktree checked out inside it, whose config says nothing about git. The
 // worktree now inherits the superproject's trusted tiers, the live git policy

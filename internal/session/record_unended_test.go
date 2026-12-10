@@ -8,7 +8,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// TestRecordUnended_ReportsTheRecordNotTheConnection is PLAN-517's probe against
+// TestRecordUnended_ReportsTheRecordNotTheConnection is the probe against
 // REAL session files, which is the part the receipt's own tests cannot cover: they
 // inject a fake probe, so without this the production probe could answer `false`
 // for everything and every receipt test would stay green.

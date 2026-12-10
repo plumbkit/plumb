@@ -331,7 +331,7 @@ func (s *connSession) adoptStoredID(rec sessionstate.Identity) idOutcome {
 	// The adopted ID is the predecessor's own, so the mailbox-inheritance
 	// identity — which exists to read a predecessor's mail under its old ID — is
 	// redundant: the session reads its own mail under its own ID. Clear it so the
-	// session's identity is one ID everywhere (PLAN-286 step 4).
+	// session's identity is one ID everywhere.
 	s.mutate(func(v *sessionView) {
 		if len(v.inheritedSessionIDs) == 1 && v.inheritedSessionIDs[0] == reg.ID {
 			v.inheritedSessionIDs = nil
@@ -552,8 +552,8 @@ func (s *connSession) recovery() recoveryOutcome {
 // assume.
 //
 // It is deliberately not gated on persistence being enabled: a client with no
-// durable continuity still benefits from being told its own name and ID (that is
-// PLAN-425 item 1, arriving one exchange earlier), and the outcome field says
+// durable continuity still benefits from being told its own name and ID (one exchange
+// earlier than session_start), and the outcome field says
 // plainly that continuity is unavailable. The proxy-session secret never
 // appears here — this travels to the client.
 func (s *connSession) identityMeta() map[string]any {

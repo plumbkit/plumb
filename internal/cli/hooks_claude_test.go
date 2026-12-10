@@ -149,7 +149,7 @@ func TestClaudeStopHook_UnlinkedSessionStampsByConversation(t *testing.T) {
 	}
 }
 
-// TestClaudeStopHook_OutsidePlumbWorkspace is PLAN-338's guarantee: the hook is
+// TestClaudeStopHook_OutsidePlumbWorkspace is the guarantee: the hook is
 // installed user-wide, so it must change nothing at all for a session in an
 // unrelated repository.
 func TestClaudeStopHook_OutsidePlumbWorkspace(t *testing.T) {

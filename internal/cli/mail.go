@@ -138,7 +138,7 @@ type mailReport struct {
 	AgesSeconds []int `json:"ages_seconds"`
 	// UnlockedRead is true when the session registry had to be read WITHOUT its
 	// lock, because this process may not open the lock file (a sandbox that denies
-	// writes under the data dir; PLAN-495). It describes the read, not any message:
+	// writes under the data dir). It describes the read, not any message:
 	// a session starting or ending at this instant may have been missed or still
 	// listed. Omitted when false, so the ordinary answer is unchanged.
 	UnlockedRead bool `json:"unlocked_read,omitempty"`
@@ -199,8 +199,8 @@ func resolveMailSessionFor(selector, value string) (session.Info, error) {
 
 // resolveMailSessionReading is resolveMailSessionFor that also reports whether
 // the registry was read under its lock. It lists through session.ListForReading,
-// so a process that may not open the lock file — the sandboxed harness PLAN-495
-// was filed from — still gets an answer instead of "operation not permitted".
+// so a process that may not open the lock file — the sandboxed harness
+// that prompted this — still gets an answer instead of "operation not permitted".
 func resolveMailSessionReading(selector, value string) (session.Info, bool, error) {
 	all, locked, err := session.ListForReading()
 	if err != nil {

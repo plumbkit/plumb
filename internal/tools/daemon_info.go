@@ -249,7 +249,7 @@ func (t *daemonInfo) WithDaemonCensus(fn func() string) *daemonInfo {
 
 // WithLSPPool wires the daemon-wide language-server pool's one-line budget
 // summary (active and hibernated servers against the advisory target, any
-// language over its max_workspaces — PLAN-534). Per-entry detail is
+// language over its max_workspaces). Per-entry detail is
 // `plumb debug lsp`.
 func (t *daemonInfo) WithLSPPool(fn func() string) *daemonInfo {
 	t.lspPool = fn

@@ -290,7 +290,7 @@ func TestConfirmingASeededWorkspaceStopsTheShardFollowing(t *testing.T) {
 
 	// The connection now moves elsewhere without THIS agent being involved — a
 	// peer relocates it through the attributable route, scope: "connection".
-	// The move needs an author now (PLAN-440 (a)); whose it is does not matter
+	// The move needs an author now; whose it is does not matter
 	// here, only that it is not this agent's.
 	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "peer"), parent, "", true); err != nil {
 		t.Fatalf("connection move to the parent checkout: %v", err)
@@ -556,7 +556,7 @@ func TestOnlyALiveExplicitPinIsAttributedToItsAgent(t *testing.T) {
 // is the whole safety carve-out and nothing else holds it. correctsSeededRoot
 // lets a seeded shard correct itself only when the two roots contain one
 // another; every other case must stay refused, which is what keeps issue #182's
-// cross-workspace guarantee and PLAN-395's fail-closed first contact intact.
+// cross-workspace guarantee and the fail-closed first contact intact.
 //
 // That boundary rests entirely on withinRoot's root+"/" — swap it for a naive
 // strings.HasPrefix and "/tmp/proj-other" becomes "inside" "/tmp/proj", opening

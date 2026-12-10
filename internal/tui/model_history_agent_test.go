@@ -9,7 +9,7 @@ import (
 )
 
 // TestRightLinesHistory_DistinguishesAgentsOnOneSession is the TUI half of
-// PLAN-401. Two agents multiplexed over one connection share a session name,
+// per-agent attribution. Two agents multiplexed over one connection share a session name,
 // so if the Session column renders only that name — or truncates before the
 // part that differs — the History tab relocates the defect instead of fixing
 // it. The column is sized so the distinguishing half survives.

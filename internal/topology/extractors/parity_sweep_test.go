@@ -1,6 +1,6 @@
 //go:build parity
 
-// Parity sweep harness for the PLAN-1 WASM retirement gate. NOT part of the
+// Parity sweep harness for the WASM retirement gate. NOT part of the
 // normal test suite (build tag `parity`); delete after the sweep.
 //
 // Runs the WASM (canonical tree-sitter) and pure-Go (gotreesitter v0.48.x)
@@ -175,7 +175,7 @@ func (s *sweep) walk(root string, pairs map[string]pair) error {
 func TestParitySweep(t *testing.T) {
 	root := os.Getenv("PARITY_CORPUS")
 	if root == "" {
-		t.Fatal("PARITY_CORPUS is unset — point it at the differential corpus (see the PLAN-1 card). " +
+		t.Fatal("PARITY_CORPUS is unset — point it at the differential corpus. " +
 			"There is deliberately no default: a stale default path would sweep zero files and report a pass.")
 	}
 	pairs := map[string]pair{

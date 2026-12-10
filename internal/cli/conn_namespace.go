@@ -7,7 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// This file is a connection's side of PLAN-520's namespaces: the gate that binds
+// This file is a connection's side of namespaces: the gate that binds
 // it at initialize, the stamp that marks its session row, and the renewal every
 // call carries. The registry itself is namespaces.go.
 

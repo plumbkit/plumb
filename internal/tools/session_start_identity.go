@@ -132,7 +132,7 @@ func (t *SessionStart) resumedNewIdentity() bool {
 // Pinning the full string keeps the wording — and therefore the promise it
 // makes — stable. The promise changed with the linkage-state work (C5): the
 // line states the future cost (a client restart forks the identity and
-// strands mail) and, since PLAN-353, also what still WORKS — the session has
+// strands mail) and also what still WORKS — the session has
 // a name and is addressable by it — so an unlinked agent is not told its
 // collaboration is unavailable when only continuity is.
 const unlinkedSessionNotice = "NOTE: this session has no external id. It has a name and peers can leave_note to it now, " +

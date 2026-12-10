@@ -12,7 +12,7 @@ import (
 )
 
 // TestRepinWorkspace_LanguageOverrideRefusedOnSharedConnection pins the
-// honest answer to PLAN-428: a logical agent on a shared connection cannot be
+// honest answer: a logical agent on a shared connection cannot be
 // given its own primary language server, because that binding is
 // connection-wide. The override is refused with both real remedies instead of
 // being stored on the shard and silently ignored.
@@ -102,7 +102,7 @@ func TestSameRootLanguageSwitchPreservesTrackers(t *testing.T) {
 }
 
 // TestSameRootLanguageSwitchPreservesShardTrackers is the same rule on the
-// SHARED-connection path — the configuration PLAN-428 is about, and the one
+// SHARED-connection path — the configuration at issue, and the one
 // the connection-level test cannot reach. repinAgent resets on any change, and
 // a same-root language change needs no override to occur: repinWorkspaceFrom
 // passes Detect's language, so an agent re-orienting with a bare

@@ -7,7 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 )
 
-// The serve side of PLAN-520's namespaces: `plumb serve --namespace <token>`
+// The serve side of namespaces: `plumb serve --namespace <token>`
 // (or PLUMB_NAMESPACE) carries the token in every initialize it sends, and a
 // replay the daemon refuses ends the proxy rather than retrying forever — a
 // revoked namespace does not come back, and the proxy must never quietly carry

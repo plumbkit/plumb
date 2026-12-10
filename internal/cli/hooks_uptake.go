@@ -1,7 +1,7 @@
 package cli
 
 // hooks_uptake.go — `plumb hooks uptake`: whether advisory context hints are
-// configured, trusted, invoked and consumed (PLAN-462 Slice B, B7).
+// configured, trusted, invoked and consumed.
 //
 // The four are reported separately on purpose. A hook in a settings file is not
 // a hook the client trusts (Codex asks the user to review every new or changed

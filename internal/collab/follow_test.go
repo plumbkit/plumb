@@ -247,7 +247,7 @@ func TestFollow_AnUnplacedBoundNoteIsAdmittedOnlyByItsThread(t *testing.T) {
 	}
 }
 
-// legacyInsert is the INSERT a plumb from before PLAN-574 wrote, frozen here as
+// legacyInsert is the INSERT a plumb from before mail followed the agent wrote, frozen here as
 // text rather than calling PutNote: the compatibility claim is about rows an
 // OLDER binary put on disk, so the oracle must not move with the code under
 // test. Schema v5 columns, the default namespace.

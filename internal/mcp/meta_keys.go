@@ -198,7 +198,7 @@ const MetaToolErrorKey = "dev.plumbkit/error"
 // several logical agents over one `plumb serve` connection; the daemon keys
 // mutable state by this ID (alongside session_start's session_id) so one agent's
 // pin/trackers/rate budget/undo state cannot be reset by a peer's call. A client
-// that cannot supply one fails closed on state-changing calls (PLAN-286 §3).
+// that cannot supply one fails closed on state-changing calls.
 // Reverse-DNS namespaced per the MCP `_meta` convention.
 const MetaLogicalAgentKey = "dev.plumbkit/logical-agent"
 

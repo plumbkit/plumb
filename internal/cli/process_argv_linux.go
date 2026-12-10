@@ -16,8 +16,8 @@ import (
 // and a `plumb restart` that cannot identify a daemon because a helper binary is
 // missing stops nothing and then correctly refuses to start a successor. The
 // result is fail-closed and the daemon count still never exceeds one, but the
-// migration silently never happens: exactly what the PLAN-518 flip probe caught
-// in its §5 upgrade section.
+// migration silently never happens: exactly what the default-flip probe caught
+// in its upgrade section.
 //
 // /proc/<pid>/cmdline is the kernel's own NUL-separated argv, with a trailing
 // NUL. A process that exited between the caller's liveness check and this read

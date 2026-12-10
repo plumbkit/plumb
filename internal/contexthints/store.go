@@ -1,5 +1,5 @@
 // Package contexthints is the bounded observation ledger behind plumb's advisory
-// context hints (PLAN-462 Slice B), and the allowance that caps how much hint
+// context hints, and the allowance that caps how much hint
 // text any one logical agent can be sent.
 //
 // It is the ONLY persistence the hint path has, and it is deliberately small and
@@ -43,14 +43,14 @@ import (
 	"github.com/plumbkit/plumb/internal/sqlitex"
 )
 
-// Ledger bounds. They are part of the PLAN-462 gate, so they are constants, not
+// Ledger bounds. They are part of the measured gate, so they are constants, not
 // configuration.
 const (
 	MaxRowsPerWorkspace  = 1000
 	MaxBytesPerWorkspace = 1 << 20
 	Retention            = 7 * 24 * time.Hour
 	// EmittedRetention outlasts Retention so a measurement window of a few
-	// weeks (PLAN-563's uptake comparison) still sees every hint it compares.
+	// weeks (the uptake comparison) still sees every hint it compares.
 	EmittedRetention = 30 * 24 * time.Hour
 	MaxSeeds         = 8
 	MaxSeedBytes     = 512

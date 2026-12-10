@@ -3,7 +3,7 @@ package cli
 // conn_workspacehint_test.go — the serve workspace pre-pin (--workspace /
 // PLUMB_WORKSPACE): storage, Detect-validated attach, precedence (first-wins
 // below roots and the persisted pin), the never-persisted guarantee, and the
-// unattached default when no pre-pin is sent (PLAN-350: a serve started with
+// unattached default when no pre-pin is sent (a serve started with
 // neither stays unattached — session_start pins instead).
 
 import (
@@ -235,7 +235,7 @@ func TestAttachOnInit_NoPrepinLeavesUnattached(t *testing.T) {
 // session_start's explicit workspace is the sole pin authority on an unattached
 // serve: with no pre-pin stored, a deliberate session_start-origin pin attaches
 // the connection, opens the boundary for the pinned workspace, and is persisted
-// as the sticky pin (the reconnect replay PLAN-349 and #182 rely on).
+// as the sticky pin (the reconnect replay #182 relies on).
 func TestSessionStartPin_PinsUnattachedServe(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())

@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// These tests pin PLAN-536: slow work — a file watcher's initial walk, opening a
+// These tests pin that slow work — a file watcher's initial walk, opening a
 // topology, memory or collab store — runs WITHOUT the owning pool's mutex, so one
 // slow root never stalls another root's acquire. Each slow seam probes the mutex
 // with TryLock: a seam run under the lock would find it held.

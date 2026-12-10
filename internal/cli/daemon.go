@@ -328,8 +328,8 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	defer guard.removeSocketIfOurs("daemon socket")
 	defer guard.close()
 	go guard.run(ctx)
-	// Old clients at the legacy socket paths whose locks this daemon holds
-	//, published in the authority record as soon as they are bound.
+	// Old clients at the legacy socket paths whose locks this daemon holds,
+	// published in the authority record as soon as they are bound.
 	bridge.bind(ctx, locks.Legacy, socketPath, guard.republish)
 	defer bridge.close()
 
@@ -443,8 +443,8 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 
 	ctrlPath := daemonCtrlSocketPath()
 	// The control socket is guarded exactly like the MCP socket, so a runtime
-	// directory deleted under a running daemon repairs the admin channel too
-	//. A failure here has always been a warning rather than fatal: a
+	// directory deleted under a running daemon repairs the admin channel too.
+	// A failure here has always been a warning rather than fatal: a
 	// daemon without a control socket is degraded, not absent, and MCP still
 	// works.
 	ctrlGuard, ctrlErr := newSocketGuard(ctrlPath, func() bool { return daemonHoldsAuthority(locks) }, nil)

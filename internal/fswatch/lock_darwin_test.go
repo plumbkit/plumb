@@ -2,7 +2,7 @@
 
 package fswatch
 
-// lock_darwin_test.go — PLAN-488. On macOS, closing ANY descriptor to a file
+// lock_darwin_test.go — on macOS, closing ANY descriptor to a file
 // releases every fcntl lock the process holds on it. A watcher that opens the
 // files it watches therefore strips SQLite's locks the moment it closes them,
 // and the next process to open the database believes it is alone, checkpoints,
@@ -37,7 +37,7 @@ const lockProbeEnv = "PLUMB_FSWATCH_LOCK_PROBE"
 func TestHelperLockProbe(t *testing.T) {
 	path := os.Getenv(lockProbeEnv)
 	if path == "" {
-		t.Skip("helper process for the PLAN-488 lock tests")
+		t.Skip("helper process for the lock tests")
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
@@ -150,7 +150,7 @@ func liveDatabase(t *testing.T, root string) (*sql.DB, [3]string) {
 	return db, files
 }
 
-// TestWatcher_KeepsSQLiteLocks is the PLAN-488 regression. It covers a source
+// TestWatcher_KeepsSQLiteLocks is the regression. It covers a source
 // file symlinked to the live database and to its shared-memory file (a
 // backend that opened entries would open the database through them), a new
 // symlink to the database created and removed while each watcher runs (an

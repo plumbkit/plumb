@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/collab"
 )
 
-// TestRenderMessages_TruncationIsMarkedForRecipient is PLAN-301 D1's recipient
+// TestRenderMessages_TruncationIsMarkedForRecipient is the recipient
 // half. A body over budget must not render as a bare ellipsis a recipient
 // cannot tell apart from a sender who simply trailed off — it must say,
 // explicitly, that it was cut and by how much.

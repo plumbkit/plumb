@@ -12,7 +12,7 @@ import (
 )
 
 // context_samepkg_test.go — the callers the call graph cannot resolve, found by name
-// in the same package (PLAN-462 gate v2, item 2): the fixture cases, what is
+// in the same package: the fixture cases, what is
 // admitted as a caller at evidence 1 and what only as a gap candidate at evidence 0.
 
 // guardLog records every path the collector's boundary guard was asked about, which

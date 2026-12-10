@@ -32,7 +32,7 @@ import (
 // Python tests in a TypeScript-primary repo had to abandon the tool and shell
 // out, losing the no-shell argv contract and the trust gate with it.
 // The working directory is the CALLING AGENT's root — see commandResolver for
-// why the connection's pin was the wrong answer (PLAN-440 item 4) — and so is
+// why the connection's pin was the wrong answer — and so is
 // the [tasks.<lang>] block it is read from (projectViewFor, #522).
 func (s *connSession) taskResolver(ctx context.Context, req tools.TaskRequest) (tools.TaskCommand, error) {
 	v, ws := s.projectViewFor(ctx)

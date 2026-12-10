@@ -134,7 +134,7 @@ const (
 // shapes the answer, and bounds PACKAGES; conflating the two is what made a
 // change to a widely-imported file report fewer of its dependents, not more.
 //
-// 2000 is the honest effective ceiling, which took removing TWO clamps. PLAN-407
+// 2000 is the honest effective ceiling, which took removing TWO clamps. The investigation
 // found the topology layer cutting MaxNodes to the 200 its MCP schemas advertise;
 // splitting that ceiling alone left max_bytes doing the same job, stopping the
 // walk at roughly 660 at a measured 150 B per node. graphTraversalOpts explains
@@ -455,7 +455,7 @@ func (g *affectedGather) fromGraph(ctx context.Context, root topology.Node, away
 		return
 	}
 	// The only signal that this answer is short. Discarding it reproduced, in the
-	// consumer, the silent-drop half of the defect PLAN-407 is about: a caller told
+	// consumer, the silent-drop half of the defect: a caller told
 	// "these are the tests" after a slice of the frontier was dropped runs an
 	// incomplete set and reads it as complete.
 	if nb.DependedOnBy.Truncated {

@@ -7,7 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// TestAdoptMovesIdentity pins the PLAN-296 adoption path: re-registering under
+// TestAdoptMovesIdentity pins the adoption path: re-registering under
 // a new ID preserves the record (name included) and ends the old record, so a
 // reconnecting connection keeps one continuous identity.
 func TestAdoptMovesIdentity(t *testing.T) {

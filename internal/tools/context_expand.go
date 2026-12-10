@@ -437,7 +437,7 @@ func (e *expander) neighbours(ctx context.Context, h hopNode) []contextRelated {
 // contextTraversalOpts sizes one hop in one place, so a test can assert the exact
 // opts the traversal runs with against topology's own ceilings
 // (ClampTraversalOpts): raising a number past a ceiling would silently be
-// clamped, which is the defect PLAN-407 removed elsewhere.
+// clamped, which is the defect that was removed elsewhere.
 func contextTraversalOpts(includeDerived bool, kinds []string) topology.ImpactOpts {
 	return topology.ImpactOpts{
 		Depth: 1, MaxNodes: contextHopNodes, MaxBytes: topology.MaxTraversalBytes(),

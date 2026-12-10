@@ -2,7 +2,7 @@
 
 package smoke_test
 
-// identity_recovery_test.go — PLAN-426's acceptance test, and the only one in
+// identity_recovery_test.go — the acceptance test for the durable identity record, and the only one in
 // the tree that can actually prove the claim.
 //
 // READ THIS BEFORE TRUSTING A RESULT HERE. Every component test in
@@ -50,7 +50,7 @@ type sessionIdentity struct {
 
 // parseSelfIdentity pulls the "Session:  <name> (you, id <id>…)" line out of an
 // orientation packet. Empty fields mean the packet did not name its reader,
-// which is itself the PLAN-425 item 1 failure and is asserted against.
+// which is itself a failure and is asserted against.
 func parseSelfIdentity(packet string) sessionIdentity {
 	for _, line := range strings.Split(packet, "\n") {
 		if !strings.HasPrefix(line, "Session:") {
@@ -101,7 +101,7 @@ func TestSmoke_SessionIdentitySurvivesDaemonRestarts(t *testing.T) {
 
 	want := parseSelfIdentity(first)
 	if want.name == "" {
-		t.Fatalf("session_start never named its own caller — PLAN-425 item 1; packet:\n%s", first)
+		t.Fatalf("session_start never named its own caller; packet:\n%s", first)
 	}
 	if want.id == "" {
 		t.Fatalf("session_start named the caller without its session ID; packet:\n%s", first)

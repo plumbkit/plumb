@@ -35,7 +35,7 @@ func (p *workspacePool) lspStatusReport() string { return p.lspStatusReportV(fal
 
 // lspStatusReportV2 is lsp-status-v2: the seven lsp-status fields plus refs,
 // in-flight calls and whether the language is over its max_workspaces (0/1)
-// — PLAN-534 — and seconds since the server was last resynced after lost file
+// and seconds since the server was last resynced after lost file
 // events, -1 for never. A separate command so a CLI that predates it, which reads exactly
 // seven fields, keeps reading lsp-status.
 func (p *workspacePool) lspStatusReportV2() string { return p.lspStatusReportV(true) }

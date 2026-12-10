@@ -1,6 +1,6 @@
 package stats
 
-// health_lane_defection.go — PLAN-368's first standing metric: the share of
+// health_lane_defection.go — the first standing metric: the share of
 // sessions where a plumb-read file was subsequently modified by something
 // other than plumb, within the session, before plumb caught it.
 //

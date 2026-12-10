@@ -18,7 +18,7 @@ import (
 )
 
 // context_samepkg.go — callers the call graph cannot resolve, found by name in the
-// same Go package (PLAN-462 gate v2, item 2).
+// same Go package.
 //
 // Gate v2 added this pass when the call resolver followed package-qualified calls
 // only (about 3% of recorded call sites). The resolver now also links bare
@@ -51,7 +51,7 @@ import (
 const (
 	// contextSamePkgPerSeed is the most same-package name-match callers one
 	// declaration (a seed, or a neighbour the walk expands) contributes. It is the one
-	// knob PLAN-462 gate v2 let one calibration pass on dev ids set: 3, 6 and 12 were
+	// knob the gate let one calibration pass on dev ids set: 3, 6 and 12 were
 	// tried; dev end-to-end residual recall at 12k was 0/13 for all three, so the pick
 	// is the best dev precision (12: 6974/16020 body bytes, against 6784/15830).
 	contextSamePkgPerSeed = 12

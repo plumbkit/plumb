@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// These tests pin PLAN-535: an idle, unheld root's topology, memory and collab
+// These tests pin that an idle, unheld root's topology, memory and collab
 // stores are closed after the grace; a held or recently used one stays open;
 // the next use re-opens; the daemon-level collab store is never drained.
 

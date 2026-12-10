@@ -1,6 +1,6 @@
 package cli
 
-// conn_attach_defer_test.go — PLAN-395: the pre-Execute pin in onBeforeTool
+// conn_attach_defer_test.go — the pre-Execute pin in onBeforeTool
 // runs BEFORE session_start's Execute commits the caller's identity, so for a
 // call that DECLARES one it can neither know the caller is one of several
 // agents nor route the pin to that agent's shard. It stamped the connection
@@ -108,6 +108,6 @@ func TestOnBeforeTool_DeclaredCallStillPinsThroughExecute(t *testing.T) {
 	}
 
 	if got := s.workspace(); got != root {
-		t.Fatalf("a lone declared agent's session_start must still pin the connection through Execute, got %q (PLAN-395 deferred too much)", got)
+		t.Fatalf("a lone declared agent's session_start must still pin the connection through Execute, got %q (deferred too much)", got)
 	}
 }

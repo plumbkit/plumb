@@ -1,7 +1,7 @@
 package tools
 
-// Independent adversarial tests for PLAN-441 (task output capping and failure
-// naming), written from the spec rather than from the implementer's tests.
+// Independent adversarial tests for task output capping and failure
+// naming, written from the spec rather than from the implementer's tests.
 
 import (
 	"fmt"

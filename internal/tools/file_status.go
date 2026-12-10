@@ -43,7 +43,7 @@ const maxFileStatusPaths = 50
 // Concurrency: Execute is safe for concurrent use.
 type FileStatus struct {
 	writes    *WriteTracker                           // may be nil; without it last_writer is always "unknown"
-	writesFor func(ctx context.Context) *WriteTracker // PLAN-286: per-agent resolver; overrides writes
+	writesFor func(ctx context.Context) *WriteTracker // per-agent resolver; overrides writes
 	guard     BoundaryGuard
 	ws        WorkspaceFn
 	contested ContestedFn // may be nil; refuses a relative path once the connection's pin is contested

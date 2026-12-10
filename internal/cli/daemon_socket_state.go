@@ -39,7 +39,7 @@ type socketPublication struct {
 	pid  int
 	path string
 	// id is the identity of the socket file the holder bound. Unknown (zero) in
-	// a record written before PLAN-529, or when the holder could not read it.
+	// a record written before socket identities were recorded, or when the holder could not read it.
 	id fileIdentity
 }
 
@@ -69,7 +69,7 @@ func daemonSocketPublication() (socketPublication, bool) {
 	}
 	// A record older than the freshness window is normally a daemon that stopped
 	// refreshing — gone, its pid possibly recycled. Not so for a record with no
-	// socket identity, which is what a daemon from before PLAN-529 writes: it
+	// socket identity, which is what a daemon from before socket identities were recorded writes: it
 	// publishes once at start and never refreshes, so age says nothing about it.
 	// What a stale record risks is a recycled pid, and the identity check restart
 	// applies to every recorded pid answers that without taking any lock (this
@@ -186,8 +186,8 @@ func (s socketPathState) note() string {
 		return detail
 	case s.Publisher != 0 && !s.IdentityKnown && s.Exists:
 		// A record with a socket and no identity is what a daemon from before
-		// PLAN-529 writes. Silence here would discard what the census CAN say
-		//: whether that daemon holds the path open. Not an accusation —
+		// socket identities were recorded writes. Silence here would discard what the census CAN say:
+		// whether that daemon holds the path open. Not an accusation —
 		// the file may well be its socket — but never nothing.
 		detail := fmt.Sprintf("plumb daemon %d published this path without recording which file it bound (a daemon from an older build, or a launch still starting one), so whether the file there is still its socket cannot be checked; if it persists, `plumb restart` replaces the daemon with a build that records it", s.Publisher)
 		if s.Answered && !s.holderStillHolds() {

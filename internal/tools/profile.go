@@ -54,8 +54,8 @@ var LeanTools = map[string]bool{
 	"run_task":          true,
 }
 
-// DefaultHiddenTools are left out of tools/list under every profile but "all"
-// . They stay registered, a tools/call by name still runs them, and
+// DefaultHiddenTools are left out of tools/list under every profile but "all".
+// They stay registered, a tools/call by name still runs them, and
 // lsp_query, which is listed, routes to all four, so a client that
 // builds its tool set only from tools/list (Claude Code, Kimi Code: clientcaps
 // SchemaDiscoveryOnly) still reaches them; [tools] profile = "all" lists them
@@ -178,9 +178,9 @@ func IsMailbox(name string) bool { return MailboxTools[name] }
 // and undo_edit (reachable once edit_file itself is pinned and steers to
 // them), topology_explore (reachable from topology_search output), and
 // rename_symbol (17.2% advertisement-gate error rate in practice — re-pin once
-// PLAN-363 improves that).
+// that improves).
 //
-// context_for_task took topology_search's slot (PLAN-462 B4): the pack is the
+// context_for_task took topology_search's slot: the pack is the
 // one-call start for a task, and it now finds its own seeds from task prose,
 // which is what an agent pinned topology_search for. topology_search stays lean,
 // so it is advertised and callable; only its schema waits for tool search.
@@ -189,7 +189,7 @@ func IsMailbox(name string) bool { return MailboxTools[name] }
 // round trip instead of N, inline per-file errors), but a measured BYTE loss
 // vs the same reads done individually — 76 bytes over three read_file calls
 // on the docs/use-cases.md Scenario 10 sample, after two rounds of fixing a
-// padded separator and a wrong byte count (PLAN-357). Pinning it
+// padded separator and a wrong byte count. Pinning it
 // would put a tool that costs more tokens than the alternative into every
 // Claude Code session's up-front context for free, which is the opposite of
 // what pinning is for. Standing rule: don't pin a tool while its published

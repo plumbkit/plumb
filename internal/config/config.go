@@ -74,8 +74,7 @@ type LSPConfig struct {
 	// first, then the least recently used — and never one a call is using: with
 	// every server busy, the newcomer runs over the cap and the language is
 	// reported over it. 0 means unlimited (the default for every
-	// language except java). Applied live, without restarting any server
-	//.
+	// language except java). Applied live, without restarting any server.
 	MaxWorkspaces int `toml:"max_workspaces"`
 	// Diagnostics selects how plumb negotiates this language server's
 	// diagnostics: "auto" (or empty) defers to plumb's per-adapter policy —
@@ -84,8 +83,7 @@ type LSPConfig struct {
 	// capability and, when the server advertises diagnosticProvider, negotiates
 	// the pull model (otherwise it degrades to pull-requested-but-unavailable).
 	// Empty is treated as "auto" in the resolver so user configs stay minimal.
-	// Applied live: a change restarts that language's affected servers
-	//.
+	// Applied live: a change restarts that language's affected servers.
 	Diagnostics string `toml:"diagnostics"`
 	// InitializationOptions is a free-form table passed verbatim to the language
 	// server as the LSP `initializationOptions` at initialize. Empty or absent
@@ -533,7 +531,7 @@ type HistoryConfig struct {
 // Concurrency: read-only after Load returns.
 type Config struct {
 	// Daemon governs the account-wide service: one daemon per account, and
-	// where it lives (PLAN-518 D3).
+	// where it lives.
 	Daemon    DaemonConfig         `toml:"daemon"`
 	History   HistoryConfig        `toml:"history"`
 	LogLevel  string               `toml:"log_level"`

@@ -2,7 +2,7 @@ package account
 
 import "testing"
 
-// The account-authority gate, after the PLAN-518 default flip.
+// The account-authority gate, after the default flip.
 //
 // These tests drive the value machine directly, because that is the only place
 // the flip's decision is made: internal/paths reads it through AuthorityEnabled,
@@ -116,7 +116,7 @@ func TestAuthorityResolved_ReportsTheConfigurationNotTheSeam(t *testing.T) {
 
 // The seam's own rule, and the reason the flip cannot promote the existing
 // suite: in a test binary the gate is the environment, so every test written
-// against the environment-derived resolution keeps it. D5 requires exactly this.
+// against the environment-derived resolution keeps it.
 func TestAuthorityEnabled_InATestBinaryTheSeamDecides(t *testing.T) {
 	freshAuthority(t)
 	t.Setenv(AuthorityEnvVar, "")

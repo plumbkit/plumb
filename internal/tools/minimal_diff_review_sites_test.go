@@ -50,7 +50,7 @@ func reviewWorker(t *testing.T, rel, src string) string {
 	return out
 }
 
-// TestMinimalDiffReview_SingleUseCountsCallsNotCallers is PLAN-567 finding 6:
+// TestMinimalDiffReview_SingleUseCountsCallsNotCallers pins this:
 // a helper called several times from ONE function has one caller in the call
 // graph, but it is not a single-use abstraction, and inlining it would copy
 // its body to every call. A helper with exactly one call names that call's own

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// context_body_test.go — bodies, guards and the stale-span rule (PLAN-462 A2).
+// context_body_test.go — bodies, guards and the stale-span rule.
 
 var (
 	gutterRe   = regexp.MustCompile(`^ *\d+\t`)

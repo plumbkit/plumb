@@ -40,6 +40,6 @@ func TestLSPQueryRoutesToTheRegisteredInstances(t *testing.T) {
 		t.Error("lsp_query is not listed under the session's resolved profile")
 	}
 	if s.toolVisible("get_definition") {
-		t.Error("get_definition is listed, but PLAN-581 hides it by default")
+		t.Error("get_definition is listed, but it is hidden by default")
 	}
 }

@@ -1,6 +1,6 @@
 package tools
 
-// leave_note_follow_test.go is the acceptance of PLAN-574, "mail follows the
+// leave_note_follow_test.go is the acceptance test for "mail follows the
 // agent", through the real send path and every delivery reader: a note bound to
 // a session is read by that session from whatever workspace it pins next — a
 // worktree of the same repository, an unrelated repository, a submodule's

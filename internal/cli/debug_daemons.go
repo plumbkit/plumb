@@ -51,16 +51,16 @@ read the process table exits non-zero too, because "cannot tell" is not "fine".`
 // lock is the authority or which sockets belong to plumb.
 //
 // The AUTHORITY is the ACCOUNT lock, never the runtime lifetime lock it used to
-// name. PLAN-527 made the account authority the thing every launcher takes and
+// name. The account authority is the thing every launcher takes and
 // every daemon holds, so it is what "holds the launch authority" means; the
 // lifetime lock is a runtime file that can be deleted with its directory while
-// the flock lives on the unlinked inode (PLAN-529's self-heal does exactly that),
+// the flock lives on the unlinked inode (the self-heal does exactly that),
 // and reading it as the authority made a healthy daemon report as a violation.
 // The lifetime locks are still named — as LegacyLocks, where holding one is
 // evidence of a daemon of an older runtime directory — and the sockets of those
 // directories are named with them, so a survivor is found however it presents
 // itself.
-// PLAN-529's socket state is checked against the account authority's
+// The socket state is checked against the account authority's
 // record, not this lock.
 //
 // Every path here is resolved READ-ONLY (currentLocationReadOnly). The runtime
@@ -90,8 +90,8 @@ func runDebugDaemons(out io.Writer) error {
 	return debugDaemonsExit(verdict, states)
 }
 
-// printDaemonCensus writes the styled census table, as plain text into a pipe
-// . It is apart from runDebugDaemons so a test can check that
+// printDaemonCensus writes the styled census table, as plain text into a pipe.
+// It is apart from runDebugDaemons so a test can check that
 // without censusing the host.
 func printDaemonCensus(out io.Writer, report daemons.Report, verdict daemons.Verdict, states []socketPathState) {
 	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))

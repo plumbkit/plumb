@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// redGoTestOutput mimics the run that motivated PLAN-441: a package that logs
+// redGoTestOutput mimics the run that motivated the output cap: a package that logs
 // hundreds of lines, one failing test in the middle, and more logging after it.
 func redGoTestOutput(before, after int) string {
 	var b strings.Builder

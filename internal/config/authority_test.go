@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/account"
 )
 
-// The PLAN-518 default flip's configuration half: `daemon.account_authority`
+// The default flip's configuration half: `daemon.account_authority`
 // defaults to ON, the environment overrides it, a project cannot set it, and
 // Load PUBLISHES what it resolved to internal/account — which is where every
 // global directory is resolved from, one layer below.

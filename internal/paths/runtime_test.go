@@ -163,7 +163,7 @@ func TestEnvRuntimeDir_IsTheEnvironmentsAnswer(t *testing.T) {
 	}
 	// It resolves only. A caller asking where a legacy daemon might be must not
 	// bring the place into existence — a probe that created it would be the
-	// side effect PLAN-530's probes are forbidden.
+	// side effect the legacy probes are forbidden.
 	if _, err := os.Stat(EnvRuntimeDir()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("EnvRuntimeDir() created %s (stat err = %v)", EnvRuntimeDir(), err)
 	}

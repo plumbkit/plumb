@@ -53,7 +53,7 @@ func TestInherit_OnlyThroughTheProxyAuthenticatedPath(t *testing.T) {
 	}
 	victim.close()
 
-	// The positive case changed shape in PLAN-426 and is now STRONGER: the
+	// The positive case changed shape and is now STRONGER: the
 	// reconnecting session resumes the predecessor's internal ID outright rather
 	// than running under a fresh one with a grant to read the old one's mail. It
 	// reads its own mail under its own ID, so no grant is issued at all. The
@@ -229,7 +229,7 @@ func TestInherit_OverlappingReconnectInheritsNothing(t *testing.T) {
 }
 
 // TestInherit_IdentityIsContinuousAcrossConsecutiveRecoveries replaces the old
-// "the inheritance chain is bounded at one predecessor" test, because PLAN-426
+// "the inheritance chain is bounded at one predecessor" test, because the durable identity record
 // removed the chain rather than bounding it: each reconnect now RESUMES the
 // proven identity, so there is one ID for the life of the proxy and no set of
 // grants to grow.

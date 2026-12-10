@@ -23,7 +23,7 @@ func newRefreshSession(t *testing.T, pool *workspacePool) *connSession {
 	return s
 }
 
-// TestRefreshPrimary_ResolvesAfterEnableLSP is the PLAN-258 regression pin: a
+// TestRefreshPrimary_ResolvesAfterEnableLSP is the regression pin: a
 // session that attached while its language was inactive reported "no language
 // server attached" for the whole life of the connection, even after
 // `plumb enable-lsp` made one available and per-file routing began serving it.

@@ -498,7 +498,7 @@ func TestProjectValuePresent_DescendsEveryFoldVariant(t *testing.T) {
 	}
 }
 
-// TestSetProjectValue_CollapsesFoldVariantsInDocumentOrder pins PLAN-330: two
+// TestSetProjectValue_CollapsesFoldVariantsInDocumentOrder pins that two
 // fold variants of one setting must collapse to the value that was in force
 // BEFORE the write — the last in DOCUMENT order — not the sort.Strings order the
 // re-marshalled map would otherwise reproduce. Writing an unrelated key used to
@@ -590,7 +590,7 @@ test = "SECOND"
 	}
 }
 
-// TestSetProjectValue_RefusesToClobberAnArrayOfTables pins PLAN-331: setNested
+// TestSetProjectValue_RefusesToClobberAnArrayOfTables pins that setNested
 // must REFUSE rather than overwrite when a path segment already exists as
 // something other than a table. Writing command.name over an exact-spelled
 // [[command]] allow-list used to destroy the list and leave a config that fails

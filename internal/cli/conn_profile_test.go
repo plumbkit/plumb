@@ -85,8 +85,8 @@ func TestMaybeNotifyToolProfileChange_NoNotifierIsNoOp(t *testing.T) {
 // via an explicit, verified clientcaps.ReliableDeferredToolDiscovery
 // declaration, never inferred from native file/search possession — codex has
 // NativeFileRead/NativeSearch but no verified deferred-discovery capability,
-// so auto mode must resolve it to full. The reason is now "client-side-allowlist"
-// : codex's ClientSideAllowlist flag earns it a distinct rung in the
+// so auto mode must resolve it to full. The reason is now "client-side-allowlist":
+// codex's ClientSideAllowlist flag earns it a distinct rung in the
 // ladder from the generic conservative default, so the banner can render the
 // client-side-filter caveat truthfully — the served profile is unchanged.
 func TestResolveToolProfile_CodexAutoResolvesFull(t *testing.T) {

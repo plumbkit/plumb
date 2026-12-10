@@ -23,7 +23,7 @@ import (
 // context_expand_scope_test.go — what bounds the walk: the scope filter at every
 // hop (Invariant 2), the depth, node and time caps, deterministic order, the
 // call-graph admission gate and the withholding of sensitive bodies the walk
-// reaches (PLAN-462 A3).
+// reaches.
 
 // newModuleWorkspace writes and indexes a Go module. go.mod is recorded by the
 // indexer without symbols, so it is not among the files waited for.

@@ -1,7 +1,7 @@
 package cli
 
-// conn_project_reload.go — the session half of project-config hot reload
-//: keeping the daemon-owned per-workspace watcher set in step with
+// conn_project_reload.go — the session half of project-config hot reload:
+// keeping the daemon-owned per-workspace watcher set in step with
 // this session's pin, the bounded poll fallback, and the agent-facing notice
 // for a collaboration-policy change. Split from conn_config.go by
 // responsibility: that file owns the apply path; this one owns everything

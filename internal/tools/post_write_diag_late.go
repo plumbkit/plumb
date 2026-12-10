@@ -1,6 +1,6 @@
 package tools
 
-// post_write_diag_late.go — PLAN-612 (PLAN-590 slice 2): an error an unconfirmed
+// post_write_diag_late.go — an error an unconfirmed
 // write left behind reaches the agent on its next call of ANY tool.
 //
 // Slice 1 names such an error only on the agent's next confirmed write to the

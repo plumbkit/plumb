@@ -35,7 +35,7 @@ import (
 //
 //   plumb.daemon.lock     — the RUNTIME lifetime lock. It stays where it always
 //                           was, because an older binary's launcher knows only
-//                           this file: it is what makes a pre-527 daemon lose to
+//                           this file: it is what makes a pre-account-lock daemon lose to
 //                           the daemon that holds the authority.
 //
 // Both daemon locks are also the right to launch one: `plumb serve` and
@@ -224,7 +224,7 @@ type heldLegacyLock struct {
 
 // acquireLegacyLocks takes the lifetime lock of every known legacy runtime
 // location without blocking, in a fixed order, and returns them all — the FENCE
-// of PLAN-530, and the reason the handover has no gap.
+// against a legacy daemon, and the reason the handover has no gap.
 //
 // A lock that is HELD is a legacyLockHeldError: an older launcher's daemon owns
 // that location, so the caller must start nothing and say so. Any other failure —
@@ -310,7 +310,7 @@ func holdLegacyLocks() ([]heldLegacyLock, error) {
 	// client while this daemon runs with the service profile's environment, so the
 	// two name different runtime locations. Holding only the handed ones would
 	// leave THIS daemon's own legacy location free — and that is where an ordinary
-	// pre-527 proxy dials and respawns: an old binary knows nothing of the account
+	// pre-account-lock proxy dials and respawns: an old binary knows nothing of the account
 	// authority, so the legacy lifetime lock is the only thing that stops it
 	// starting a successor beside this daemon. Hold the union, which is what the
 	// probe (refuseBesideLegacyDaemon) and the census already reason about.

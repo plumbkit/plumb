@@ -1,6 +1,6 @@
 package stats
 
-// health_semantic.go — PLAN-368's second standing metric: a 7-day rolling
+// health_semantic.go — the second standing metric: a 7-day rolling
 // error rate per tool on plumb's LSP-driven "semantic surface" (the LSP
 // queries and LSP edits from AGENTS.md's own tool index — get_definition,
 // find_references, rename_symbol, and their siblings), with an `advertised`

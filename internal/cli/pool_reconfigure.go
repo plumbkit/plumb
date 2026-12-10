@@ -183,8 +183,8 @@ func serverChange(a, b config.LSPConfig) bool {
 	return !reflect.DeepEqual(a, b)
 }
 
-// Why an entry is restarted in place, for its log lines: a changed config
-// , or a resync after its file watcher lost events, which
+// Why an entry is restarted in place, for its log lines: a changed config,
+// or a resync after its file watcher lost events, which
 // restarts it on the config it already has.
 const (
 	restartReasonConfig = "its new config"

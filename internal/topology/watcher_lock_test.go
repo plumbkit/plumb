@@ -2,7 +2,7 @@
 
 package topology
 
-// watcher_lock_test.go — PLAN-488: stopping the workspace watcher must not
+// watcher_lock_test.go — stopping the workspace watcher must not
 // release this process's fcntl locks on the SQLite files under .plumb.
 //
 // On macOS, closing ANY descriptor to a file releases every fcntl lock the
@@ -40,7 +40,7 @@ const lockProbeEnv = "PLUMB_TEST_FCNTL_PROBE"
 func TestHelperFcntlLockProbe(t *testing.T) {
 	path := os.Getenv(lockProbeEnv)
 	if path == "" {
-		t.Skip("helper process for the PLAN-488 lock tests")
+		t.Skip("helper process for the lock tests")
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
@@ -127,7 +127,7 @@ func descriptorsOn(t *testing.T, path string) int {
 	return n
 }
 
-// TestFSWatcher_StopKeepsSQLiteLocksInPlumbDir is the PLAN-488 regression: a
+// TestFSWatcher_StopKeepsSQLiteLocksInPlumbDir is the regression: a
 // lock this process holds on .plumb/collab.db must survive the topology
 // watcher starting and stopping.
 func TestFSWatcher_StopKeepsSQLiteLocksInPlumbDir(t *testing.T) {

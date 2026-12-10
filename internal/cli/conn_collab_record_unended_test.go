@@ -6,7 +6,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// TestCollabDeps_RecordUnendedIsWiredToTheRealProbe is PLAN-517's wiring pin. The
+// TestCollabDeps_RecordUnendedIsWiredToTheRealProbe is a wiring pin. The
 // receipt's disconnected-session arm is only live if collabDeps actually carries
 // session.RecordUnended: deleting that one field from collabDeps() left the whole
 // internal/cli and internal/session suites green before this test existed, because
