@@ -41,6 +41,23 @@ func (e *ObjCExtractor) Extensions() []string { return []string{".m", ".mm"} }
 // (never descending into a method body suppresses them), block literals bound to a
 // local, `@required`/`@optional` (markers, not symbols).
 func (e *ObjCExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
+	masked := maskBareMacroLines(src)
+	if len(src) == 0 || &masked[0] == &src[0] {
+		return e.extract(ctx, relPath, src)
+	}
+	// Recovery is not monotone (see maskBareMacroLines): both are walked and
+	// the masked walk is kept unless the plain one found more that it lacks
+	// (plainFoundMore).
+	nodes, edges, err := e.extract(ctx, relPath, masked)
+	plainNodes, plainEdges, plainErr := e.extract(ctx, relPath, src)
+	if err != nil || plainErr == nil && plainFoundMore(plainNodes, nodes, maskedWords(src, masked)) {
+		return plainNodes, plainEdges, plainErr
+	}
+	return nodes, edges, nil
+}
+
+// extract is one parse and walk of src.
+func (e *ObjCExtractor) extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
 		w := &objcWalk{
@@ -106,16 +123,34 @@ func (w *objcWalk) top(n *tsg.Node) {
 		for _, c := range n.Children() {
 			w.top(c)
 		}
-	case "ERROR":
-		// Keep walking through a recovery node. Where the grammar mis-parses — an
-		// `NS_ENUM` body — the ERROR often swallows the rest of the file, yet the
-		// classes inside it are still parsed as their own typed nodes. Descending
-		// collects those and invents nothing: a symbol must come from a typed node.
-		for _, c := range n.Children() {
-			w.top(c)
-		}
+	case "macro_type_specifier":
+		// The `NS_ENUM(NSInteger, Name)` of a typedef the grammar could not finish,
+		// reached through the ERROR below; a typedef that did parse is named by
+		// addObjCTypedef instead.
+		w.addMacroTypedef(n)
+	case "ERROR", "compound_statement":
+		w.descendRecovery(n)
 	default:
 		w.cLeaf(n)
+	}
+}
+
+// descendRecovery keeps walking through a recovery node. Where the grammar
+// mis-parses — an `NS_ENUM` body — it takes the body's `{` for a block and
+// swallows the rest of the file, either into an ERROR or into a file-scope
+// compound_statement (no valid C or Objective-C has one, so it only ever means
+// recovery), yet the classes inside are still parsed as their own typed nodes.
+// Descending collects those and invents nothing: a symbol must come from a typed
+// node.
+//
+// The one block that is not that recovery is a function body whose definition the
+// grammar could not assemble; see isFunctionBody.
+func (w *objcWalk) descendRecovery(n *tsg.Node) {
+	if n.Type(w.lang) == "compound_statement" && w.isFunctionBody(n) {
+		return
+	}
+	for _, c := range n.Children() {
+		w.top(c)
 	}
 }
 
@@ -223,10 +258,19 @@ func (w *objcWalk) members(container *tsg.Node, parent int64, owner string, test
 			// cost the members after it, which are still typed nodes and still
 			// belong to THIS container.
 			w.members(c, parent, owner, testCtx)
-		case "qualified_protocol_interface_declaration":
-			// `@required` / `@optional` group methods under a node of their own.
-			// The marker is not a symbol; the methods under it are.
+		case "qualified_protocol_interface_declaration",
+			"preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif", "preproc_elifdef":
+			// `@required` / `@optional` group methods under a node of their own, and
+			// a `#if` inside the body holds members of THIS container: Apple's
+			// NSURL.h wraps 660 lines of its interface in one `#if`, and walking
+			// past it cost 146 symbols. Neither wrapper is a symbol; what is
+			// under it is.
 			w.members(c, parent, owner, testCtx)
+		case "declaration":
+			// A C declaration inside an interface body (a header's
+			// `FOUNDATION_EXPORT NSString *const Key;`) is file scope in C: emit it
+			// as top level would.
+			w.cLeaf(c)
 		}
 	}
 }
@@ -330,50 +374,6 @@ func (w *objcWalk) addModuleImport(n *tsg.Node) {
 	}
 	name := strings.Join(parts, ".")
 	w.addNamed(n, n, topology.KindImport, name, name, "@import "+name)
-}
-
-// addObjCTypedef names the two typedef shapes C's handler gets wrong, delegating
-// the rest to it. `typedef void (^Block)(…)` buries its name two declarators deep,
-// past C's scan for a DIRECT type_identifier, so a block typedef — how every async
-// Objective-C API spells its callback — is dropped or mis-named after its return
-// type. `typedef NS_ENUM(NSInteger, Name) { … }` is a macro the grammar cannot see
-// through: its only direct type_identifier is the MACRO name, so cWalk.addTypedef
-// would emit a symbol called NS_ENUM; the real one is the last type_identifier in
-// the parenthesised arguments.
-func (w *objcWalk) addObjCTypedef(n *tsg.Node) {
-	var name string
-	head := childByType(n, "type_identifier", w.lang)
-	args := childByType(n, "parenthesized_declarator", w.lang)
-	if block := w.findBlockDeclarator(n); block != nil {
-		if id := childByType(block, "type_identifier", w.lang); id != nil {
-			name = id.Text(w.src)
-		}
-	} else if head != nil && args != nil && strings.HasPrefix(head.Text(w.src), "NS_") {
-		for _, c := range args.Children() {
-			if c.Type(w.lang) == "type_identifier" {
-				name = c.Text(w.src) // the LAST one names the enum
-			}
-		}
-	}
-	if name == "" {
-		w.addTypedef(n)
-		return
-	}
-	w.addNamed(n, n, topology.KindType, name, name, normaliseSpace(n.Text(w.src)))
-}
-
-// findBlockDeclarator returns the block_pointer_declarator holding a block typedef's
-// name, or nil. It recurses: the declarator sits under one wrapper per type piece.
-func (w *objcWalk) findBlockDeclarator(n *tsg.Node) *tsg.Node {
-	for _, c := range n.Children() {
-		if c.Type(w.lang) == "block_pointer_declarator" {
-			return c
-		}
-		if d := w.findBlockDeclarator(c); d != nil {
-			return d
-		}
-	}
-	return nil
 }
 
 // addNamed is the one emission site for every Objective-C node, so a new construct cannot

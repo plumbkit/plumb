@@ -5,6 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	tsg "github.com/odvcencio/gotreesitter"
+	"github.com/odvcencio/gotreesitter/grammars"
+
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -130,5 +133,40 @@ func TestYAML_QualifiedDottedPath(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("image key not found")
+	}
+}
+
+// TestYAML_StrayParenKeepsPartialIndex pins what a YAML file with one syntax
+// error indexes. A stray `(` line makes gotreesitter 0.59's C-faithful core stop
+// at "accepted_prefix": a tree for the keys before it, with the rest left as
+// unparsed tail. extractWith used to read that as a stopped-early parse and
+// returned an error with no symbols, so one broken line blanked the whole file —
+// 41 of 50 sampled YAML files, where 0.56 indexed the keys around the error. The
+// partial tree is a usable index; only a budget cut is an error (see
+// incompleteParse).
+func TestYAML_StrayParenKeepsPartialIndex(t *testing.T) {
+	src := []byte("version: \"3.8\"\n\nservices:\n  web:\n    image: nginx\n(\n  db:\n    image: postgres\n")
+
+	// The shape the test stands on: assert the parse really is an accepted prefix,
+	// so a grammar that recovers differently makes this fail loudly instead of
+	// passing without exercising the guard.
+	tree, err := tsg.NewParser(grammars.YamlLanguage()).Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	defer tree.Release()
+	if got := tree.ParseStopReason(); got != tsg.ParseStopAcceptedPrefix {
+		t.Fatalf("stop reason = %q, want %q — the fixture no longer produces an accepted prefix, so this test would measure nothing", got, tsg.ParseStopAcceptedPrefix)
+	}
+
+	nodes, _, err := NewYAML().Extract(context.Background(), "broken.yaml", src)
+	if err != nil {
+		t.Fatalf("Extract: %v — a file with one syntax error must keep its partial index", err)
+	}
+	got := names(nodes, topology.KindField)
+	for _, want := range []string{"version", "services", "web", "image"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("field %q missing from the partial index; got %v", want, got)
+		}
 	}
 }

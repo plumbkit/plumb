@@ -130,6 +130,104 @@
   call carrying `set` or `scope` without `op` is refused rather than answered
   with the description.
   `tool_feedback`'s description now states its per-field size limits.
+  `tool_feedback`'s description now states its 500-byte limit per field.
+- **gotreesitter 0.59.0 (from 0.57.0), with the extractors adapted to its
+  C-faithful parser.** From 0.59 every grammar parses through upstream's port of
+  the tree-sitter C runtime, so error recovery follows C and most grammars parse
+  in a quarter to a half of the time (JSON, C and CSS several times faster).
+  Three behaviours moved. A parse the time budget cuts short now comes back as
+  an empty ERROR tree flagged stopped-early rather than a partial one; the guard
+  that turns that into a "parse stopped early" error still catches it, but the
+  tests had assumed the parse was slow enough to cut at 200-500 ms and now cut it
+  a fixed 20 ms after it starts. An Objective-C `typedef NS_ENUM(NSInteger, Name)
+  { … }` now leaves the macro under an ERROR and the rest of the file in a
+  file-scope compound_statement, which the walk now descends, naming the enum
+  from the macro's arguments. A PHP file with an unbalanced brace now returns the
+  ERROR as the tree's root, so its declarations are found without the descent
+  that used to be needed. A file the grammar can only parse a prefix of, such as
+  the `%(placeholder)s` YAML templates in yt-dlp or any YAML file with one stray
+  `(` line, is still indexed from that prefix. The error is limited to a parse
+  the time budget, a cancellation or an upstream resource limit cut short, and
+  now also to one whose error-recovery retry passes ran out of time, which
+  gotreesitter 0.58 reports only through `Tree.RetryStopReason`; that last rule
+  is pinned by a table over the reported reasons, not by a real timeout, which
+  cannot be provoked deterministically.
+
+  An XML document with one syntax error (a mismatched or unclosed tag, an
+  unescaped `<` in text) comes back from 0.59 as an ERROR whose children are the
+  loose start tags, the content and the loose closers. The walk used to read
+  only `element` nodes, so it lost the enclosing tags and emitted every plain
+  element near the top as a spurious section; it now carries a cursor through
+  the loose tags and closers and keeps the nesting. An Objective-C function
+  body the grammar could not assemble no longer leaks its locals as file-scope
+  variables.
+
+  Measured against 0.56.0 on up to 50 real files per language, each with one
+  syntax error injected (a stray `(` line, or for XML a mismatched, unclosed or
+  stray tag), as the share of the unbroken file's own symbols still found:
+  XML identified symbols 265/265 for a mismatched tag and an unescaped `<` and
+  264/265 for an unclosed one (0.56.0: 261, 252, 252), YAML 50% (48%; it
+  keeps only the keys ahead of the error), C++ 92% (82%), JavaScript 96% (84%),
+  Rust 98% (96%), TypeScript 99% (97%), Java 93% (91%), CSS 99% (99%).
+  Two are worse and are not fixed, because the symbols are not in the tree to
+  be found: Zig 97% (98%); Kotlin 96% (97%, 13 files). Python was the third,
+  89% (95%), and is recovered below. In XML the sections beneath an
+  unclosed tag are no longer document-level, so 317 of 514 are kept against 454
+  before, which 0.56.0 reached only by also emitting 737 sections the file does
+  not have. On valid input 0.59 differs for C++ (24 of 50 files, 1944 symbols
+  against 1737) and Objective-C (465 of 620 SDK headers and sources, 27906
+  against 27630 in total). A garbled Objective-C method body can dissolve its
+  whole `@implementation`.
+
+  Two Objective-C fixes recover Apple-style headers under 0.59. The walk now
+  descends a `#if` inside an `@interface` body, and emits a C declaration found
+  there (a header's `FOUNDATION_EXPORT NSString *const Key;`); `NSURL.h` keeps
+  one such block around 660 lines of its interface. And a bare macro line
+  (`NS_SWIFT_SENDABLE`, `NS_ASSUME_NONNULL_BEGIN`, `OS_EXPORT`) in a run of
+  macro, blank and comment lines just above an `@` construct is blanked byte for
+  byte before parsing: the grammar has no preprocessor and read it as the type
+  of a declaration that swallowed the class. Recovery is not monotone, so a file
+  the mask changed is parsed both ways, and the masked walk is kept unless the
+  plain one found more symbols that it lacks, a symbol named after a masked
+  macro (the misreading itself) not counting, nor any variable with a
+  macro-shaped all-caps name such as `NS_SWIFT_SENDABLE`. `NSURL.h` goes from 13
+  symbols to 311 (0.56.0: 285) and `CIFilterBuiltins.h` from 12 to 1,070
+  (0.57.0: 872). Over 1,400 headers of 16 SDK frameworks the total rises from
+  39,441 to 42,435 (0.57.0: 40,089). In the six files checked by hand, every
+  symbol the macro-name rule drops is a macro read as a variable (`WK_EXTERN`,
+  `MTL_EXPORT`); a few headers still lose a class either way
+  (`AXMathExpression.h`).
+
+  The Python walk recovers what one syntax error shreds. 0.59 can leave the rest
+  of the file as an ERROR of loose tokens, `def` then the name (or
+  `name(params)` as a call) then `:`; the walk now names those definitions,
+  taking only a `def` or `class` token the parser lexed at the start of its line
+  with its name on that line, so never text the parser read as a string or
+  comment. Where a recovered definition belongs follows Python's indentation
+  rule over a stack of the classes and functions still open: a `def` under a
+  class is its method, one under a function its local (`outer.visit`, as the
+  clean file names it), and a definition the recovery cut out of its parent's
+  body, typed or loose, directly or inside an indented `if` or `for` that came
+  loose with it, is named under the scope open above it along with everything
+  nested in it. A scope ends at a statement at its column or left of it, parsed
+  in a block, left whole in the error, or left as loose keywords there (`if`,
+  `else:`, `@`), never at the stray token, a statement holding it, or a comment;
+  `async def` stands at its line's indentation. Two gaps remain. A statement the
+  parser buried deeper in the error (a `for` inside an `if` clause) does not end
+  a scope, which can place a function under the one above. And a def the tree
+  itself still nests under a class keeps that class even where its indentation
+  says otherwise, as after a `class`, `for` or `if` at column 0 below the error.
+  A class or function the recovery cannot name opens a scope nothing is placed
+  under, so its body is not handed to the class above. A recovered definition
+  carries its line and no byte span, since its body's extent is unknown. Over
+  292 standard-library files, each broken by a stray `(` line at a quarter, half
+  and three quarters of the way in, 98.2% of the clean file's symbols and
+  containment edges are kept, with 581 the clean file does not have (unfixed
+  0.59: 77.2% and 3,911; 0.57.0: 84.0% and 5,056). On 60 files broken half-way,
+  `getpass.py` keeps 34 of 40 (unfixed 0.59: 14). On the 2,044 standard-library
+  files under 200 KB without an injected error the output is unchanged except
+  for `test/test_compile.py`, which 0.59 cannot parse cleanly and where tests
+  and methods regain their class.
 
 ### Added
 

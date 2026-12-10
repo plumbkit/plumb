@@ -97,9 +97,13 @@ func releaseParser(pool *sync.Pool, parser *tsg.Parser) {
 // It also bounds the parse by ctx's deadline. A grammar's error recovery can go
 // superlinear on a file well inside the indexer's size caps, so without this a
 // single pathological file would run for as long as it liked. Note that a
-// timed-out parse comes back as a PARTIAL tree with a nil error — walking it
-// would record a truncated symbol set as though it were the whole file — so the
-// early stop is turned into an error for the caller to record.
+// timed-out parse comes back as a tree flagged ParseStoppedEarly with a nil
+// error: a PARTIAL tree from gotreesitter's legacy engine, an EMPTY ERROR tree
+// from the C-faithful core every grammar uses since 0.59. Walking either would
+// record a truncated (or empty) symbol set as though it were the whole file — the
+// empty one reads to the indexer as "this file has no symbols", so it would be
+// stored as successfully indexed and never retried — so the early stop is turned
+// into an error for the caller to record.
 //
 // A dead context starts no parse, whether it died of cancellation or of its
 // deadline — the same contract wasmts.Extract and the safeExtract watchdog above
@@ -173,8 +177,7 @@ func extractWith(
 		return nil, nil, nil
 	}
 	defer tree.Release()
-	if tree.ParseStoppedEarly() {
-		reason := tree.ParseStopReason()
+	if reason, incomplete := incompleteParse(tree.ParseStoppedEarly(), tree.ParseStopReason(), tree.RetryStopReason()); incomplete {
 		// The watcher above raises the cancellation flag the instant ctx.Done()
 		// fires, so a plain deadline expiry comes back "cancelled" — the flag
 		// beats the parser's own timeout budget to the stop. Classify by the
@@ -188,6 +191,47 @@ func extractWith(
 	}
 	nodes, edges := walk(tree.RootNode())
 	return nodes, edges, nil
+}
+
+// incompleteParse decides whether a finished parse must NOT be walked as though
+// it covered the whole file, and names the reason when so. It takes the three
+// facts as values, not the tree, so the decision can be tested without a real
+// timer (a retry-pass timeout cannot be made to happen on cue).
+//
+// Two kinds of stop count, and they are reported differently by gotreesitter:
+//
+//   - A first pass cut short — timeout, cancellation, or a resource limit
+//     (iteration, stack depth, nodes, memory, token source). ParseStoppedEarly
+//     is true and ParseStopReason says which. The tree is a prefix, or since 0.59
+//     an empty ERROR tree, so walking it records a truncated symbol set as the
+//     file's whole.
+//   - A retry pass cut short. When the first pass accepts a tree that still has
+//     errors, the parser runs further error-recovery passes; a timeout or
+//     cancellation during those leaves ParseStopReason at "accepted" (the pass
+//     that produced the tree) and reports the cut only through RetryStopReason,
+//     so ParseStoppedEarly is false. The tree is a valid but unfinished
+//     recovery, whose symbols can differ from a parse that was allowed to
+//     finish, and the budget that ran out is exactly the one the deadline guard
+//     exists to honour. Only a timeout or cancellation counts here; the field
+//     is None when the retry work simply ran its fixed pass limit.
+//
+// "accepted_prefix" is deliberately NOT a stop. It means the parser accepted a
+// tree for only the leading part of the input and left the rest as unparsed
+// tail. Since 0.59 that is how the C-faithful core ends a file with a syntax
+// error the grammar cannot recover from — one stray `(` in a YAML file does it —
+// and treating it as an error dropped every symbol of a file that 0.56 indexed
+// partially (41 of 50 sampled YAML files, each with one injected `(` line,
+// returned an error and no symbols). A prefix tree is an honest partial index of
+// a broken file, the same as an ERROR-bearing one; what must never reach the
+// index as a whole file is a parse the BUDGET cut.
+func incompleteParse(stoppedEarly bool, reason, retryReason tsg.ParseStopReason) (tsg.ParseStopReason, bool) {
+	if stoppedEarly && reason != tsg.ParseStopAcceptedPrefix {
+		return reason, true
+	}
+	if retryReason == tsg.ParseStopTimeout || retryReason == tsg.ParseStopCancelled {
+		return retryReason, true
+	}
+	return tsg.ParseStopNone, false
 }
 
 // hasMissingOrError reports whether n's subtree carries a parse defect. A

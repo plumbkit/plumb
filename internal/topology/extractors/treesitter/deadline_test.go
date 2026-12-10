@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -58,36 +59,85 @@ func TestExtractWith_AmpleDeadlineParsesNormally(t *testing.T) {
 	}
 }
 
-func TestExtractWith_MidParseDeadlineReturnsError(t *testing.T) {
-	// The middle of the contract: the deadline is still ahead when Extract is
-	// called, so the remaining <= 0 guard passes and the parse starts — but
-	// the budget handed to SetTimeoutMicros is far smaller than the parse
-	// needs. gotreesitter reports that stop as a PARTIAL tree with a nil
-	// error; extractWith must turn it into an error, because walking the
-	// partial tree would record a truncated symbol set as the whole file.
-	//
-	// The deadline must clear the one-off per-Extract costs — lazy grammar
-	// load and parser construction, which run BEFORE extractWith computes the
-	// remaining budget (measured: ~15ms, ~70ms under -race) — while staying
-	// far below the full parse time of the source (~3.5s for ~1.8MB, ~35s
-	// under -race). 500ms against ~1.8MB of source leaves a wide margin on
-	// both sides on any machine.
-	var src strings.Builder
-	for i := range 50000 {
-		fmt.Fprintf(&src, "def f%d(x):\n    return x + %d\n\n", i, i)
-	}
+// midParseFuncs sizes the oversized Python source the mid-parse tests share:
+// that many two-line functions, about 1.8 MB.
+//
+// The tests below cut a parse off part-way, so the parse has to outlast the cut
+// with room to spare. Under gotreesitter 0.56 this source took about 3.5 s, and
+// the tests cut it at 200-500 ms. 0.58 moved Python onto upstream's C-faithful
+// core, which parses it in 0.15-0.35 s (about 4 s under -race): a 500 ms budget
+// then outlasted the parse, so the budget test correctly saw a COMPLETE parse
+// and failed, and the 200 ms cancel tests became flaky (about a third failed
+// over 25 runs). The cuts below are therefore tens of milliseconds, and are
+// timed from the moment the parse starts rather than from when the test built
+// its context — see budgetCtx and trippedCtx — so neither the parser's speed
+// nor scheduling jitter before the parse can decide the outcome.
+// TestExtractWith_MidParseCompleteParseReturnsNodes fails loudly, rather than
+// letting the cut tests pass vacuously, if a future upstream speed-up ever makes
+// the source too small again.
+const midParseFuncs = 50000
 
-	// Warm the lazy grammar up before the clock starts, or the one-off
-	// grammar load would itself burn the budget and trip the guard.
+// midParseCut is how far into the parse the cut tests stop it. It must stay far
+// below the parse time of the source (see midParseFuncs).
+const midParseCut = 20 * time.Millisecond
+
+var (
+	midParseOnce sync.Once
+	midParseSrc  []byte
+)
+
+// midParseSource returns the shared oversized source, built once per process.
+func midParseSource() []byte {
+	midParseOnce.Do(func() {
+		var src strings.Builder
+		for i := range midParseFuncs {
+			fmt.Fprintf(&src, "def f%d(x):\n    return x + %d\n\n", i, i)
+		}
+		midParseSrc = []byte(src.String())
+	})
+	return midParseSrc
+}
+
+// warmPython loads the lazy Python grammar and seeds the parser pool before a
+// test starts its clock, or the one-off grammar load would itself burn the
+// budget and trip the guard.
+func warmPython(t *testing.T) *PythonExtractor {
+	t.Helper()
 	ex := NewPython()
 	if _, _, err := ex.Extract(context.Background(), "warm.py", []byte("def w():\n    pass\n")); err != nil {
 		t.Fatalf("warm-up Extract: %v", err)
 	}
+	return ex
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
+// budgetCtx is a context whose deadline is budget away from whenever extractWith
+// asks for it, and which can never be cancelled: it has no Done channel, so the
+// cancellation flag is never set and the parser's own timeout is the only thing
+// that can stop the parse. Computing the deadline on demand removes the window
+// between building the context and the parse starting, which a context.WithTimeout
+// of a few tens of milliseconds would otherwise lose to a scheduling stall.
+type budgetCtx struct {
+	context.Context
+	budget time.Duration
+}
 
-	nodes, edges, err := ex.Extract(ctx, "big.py", []byte(src.String()))
+func (c budgetCtx) Deadline() (time.Time, bool) { return time.Now().Add(c.budget), true }
+
+func TestExtractWith_MidParseDeadlineReturnsError(t *testing.T) {
+	// The middle of the contract: the deadline is still ahead when Extract is
+	// called, so the remaining <= 0 guard passes and the parse starts — but
+	// the budget handed to SetTimeoutMicros is far smaller than the parse
+	// needs. gotreesitter reports that stop as a tree flagged
+	// ParseStoppedEarly with a nil error (an empty ERROR tree since 0.59, a
+	// partial one before); extractWith must turn it into an error, because
+	// walking that tree would record a truncated — or empty — symbol set as the
+	// whole file.
+	//
+	// The budget is cut from a budgetCtx, so it is measured from the moment
+	// extractWith asks for it and the one-off per-Extract costs cannot spend it.
+	ex := warmPython(t)
+
+	nodes, edges, err := ex.Extract(budgetCtx{Context: context.Background(), budget: midParseCut}, "big.py", midParseSource())
 	if err == nil || !strings.Contains(err.Error(), "parse stopped early") {
 		t.Errorf("err = %v, want a \"parse stopped early\" error for a parse the budget cut short", err)
 	}
@@ -96,25 +146,96 @@ func TestExtractWith_MidParseDeadlineReturnsError(t *testing.T) {
 	}
 }
 
+// TestExtractWith_MidParseCompleteParseReturnsNodes is the positive control for
+// the cut tests: the SAME source, with a budget it fits inside, parses to
+// completion and yields every function. Without it a cut test could pass for the
+// wrong reason — a source the grammar rejects, or a walk that returns nothing —
+// and the error it asserts would say nothing about the budget.
+//
+// It also pins the sizing precondition: the unbounded parse must take well over
+// midParseCut, because otherwise the cut tests above and below are not cutting
+// anything.
+func TestExtractWith_MidParseCompleteParseReturnsNodes(t *testing.T) {
+	ex := warmPython(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	start := time.Now()
+	nodes, edges, err := ex.Extract(ctx, "big.py", midParseSource())
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Extract: %v — a parse that fits its budget must complete", err)
+	}
+	var funcs int
+	for _, n := range nodes {
+		if n.Kind == topology.KindFunction {
+			funcs++
+		}
+	}
+	if funcs != midParseFuncs {
+		t.Errorf("got %d functions (of %d nodes, %d edges), want %d — a complete parse must return every symbol", funcs, len(nodes), len(edges), midParseFuncs)
+	}
+	if elapsed < 3*midParseCut {
+		t.Errorf("the unbounded parse took %v, under %v: the source no longer outlasts the %v cut, so the mid-parse tests would pass without cutting anything — raise midParseFuncs",
+			elapsed, 3*midParseCut, midParseCut)
+	}
+}
+
+// trippedCtx is a context that dies a fixed time after extractWith first asks
+// for its Done channel — a fixed time INTO the parse, because the parse starts
+// microseconds after that call. A time.AfterFunc armed by the test before Extract
+// would instead race the parser's start-up, so a stall of a few tens of
+// milliseconds could kill the context before the parse began and turn the
+// "stopped early" error under test into a plain context error.
+//
+// Err reports nil until the context has died and err after, and the context is
+// marked before Done is closed — the order context.WithTimeout's timer uses.
+// deadlineAhead, when non-zero, is reported as a deadline that far in the
+// future, so a test can give the parser a budget that cannot be what stops it.
+type trippedCtx struct {
+	context.Context
+	after         time.Duration // how long after the first Done() call the context dies
+	err           error         // what Err() reports once it has died
+	deadlineAhead time.Duration // zero means no deadline
+
+	once    sync.Once
+	done    chan struct{}
+	tripped atomic.Bool
+}
+
+func (c *trippedCtx) Deadline() (time.Time, bool) {
+	if c.deadlineAhead == 0 {
+		return time.Time{}, false
+	}
+	return time.Now().Add(c.deadlineAhead), true
+}
+
+func (c *trippedCtx) Done() <-chan struct{} {
+	c.once.Do(func() {
+		c.done = make(chan struct{})
+		time.AfterFunc(c.after, func() {
+			c.tripped.Store(true)
+			close(c.done)
+		})
+	})
+	return c.done
+}
+
+func (c *trippedCtx) Err() error {
+	if c.tripped.Load() {
+		return c.err
+	}
+	return nil
+}
+
 func TestExtractWith_MidParseCancelReportsCancelled(t *testing.T) {
 	// The counter-case to the deadline above: a context genuinely cancelled
 	// mid-parse must still be recorded as "cancelled", not reclassified.
 	// Same oversized source, so the flag fires long before the parse ends.
-	var src strings.Builder
-	for i := range 50000 {
-		fmt.Fprintf(&src, "def f%d(x):\n    return x + %d\n\n", i, i)
-	}
+	ex := warmPython(t)
 
-	ex := NewPython()
-	if _, _, err := ex.Extract(context.Background(), "warm.py", []byte("def w():\n    pass\n")); err != nil {
-		t.Fatalf("warm-up Extract: %v", err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	time.AfterFunc(200*time.Millisecond, cancel)
-
-	_, _, err := ex.Extract(ctx, "big.py", []byte(src.String()))
+	ctx := &trippedCtx{Context: context.Background(), after: midParseCut, err: context.Canceled}
+	_, _, err := ex.Extract(ctx, "big.py", midParseSource())
 	if err == nil || !strings.Contains(err.Error(), "cancelled") {
 		t.Errorf("err = %v, want the reason \"cancelled\" — a genuine mid-parse cancel must not be reclassified", err)
 	}
@@ -189,53 +310,29 @@ func TestExtractWith_ExpiredBudgetOnUnmarkedContext(t *testing.T) {
 	}
 }
 
-// markedLateCtx simulates the race the cancelled-for-timeout mislabel came
-// from: the context's timer has fired — Done closed, Err reports
-// DeadlineExceeded — while the deadline it reports still lies far ahead, so
-// the parser's own timeout budget cannot be what stops the parse; only the
-// cancellation flag can. A real context.WithTimeout produces this split only
-// when the watcher goroutine wins a sub-millisecond race against the parser's
-// poll loop (it lost 10/10 on an unloaded machine), so the classification
-// under test would otherwise have no deterministic regression guard.
-type markedLateCtx struct {
-	context.Context
-	done   chan struct{}
-	marked atomic.Int32
-}
-
-func (c *markedLateCtx) Deadline() (time.Time, bool) { return time.Now().Add(time.Hour), true }
-func (c *markedLateCtx) Done() <-chan struct{}       { return c.done }
-func (c *markedLateCtx) Err() error {
-	if c.marked.Load() != 0 {
-		return context.DeadlineExceeded
-	}
-	return nil
-}
-
 // TestExtractWith_DeadlineFlagStopRecordsTimeout pins the classification: when
 // the watcher's cancellation flag is what stopped the parse but the context
 // died of its deadline, the recorded reason must be "timeout", not the
 // "cancelled" the parser reports.
+//
+// The context simulates the race the cancelled-for-timeout mislabel came from:
+// its timer has fired — Done closed, Err reports DeadlineExceeded — while the
+// deadline it reports still lies far ahead, so the parser's own timeout budget
+// cannot be what stops the parse; only the cancellation flag can. A real
+// context.WithTimeout produces this split only when the watcher goroutine wins
+// a sub-millisecond race against the parser's poll loop (it lost 10/10 on an
+// unloaded machine), so the classification would otherwise have no
+// deterministic regression guard.
 func TestExtractWith_DeadlineFlagStopRecordsTimeout(t *testing.T) {
-	var src strings.Builder
-	for i := range 50000 {
-		fmt.Fprintf(&src, "def f%d(x):\n    return x + %d\n\n", i, i)
+	ex := warmPython(t)
+
+	ctx := &trippedCtx{
+		Context:       context.Background(),
+		after:         midParseCut,
+		err:           context.DeadlineExceeded,
+		deadlineAhead: time.Hour,
 	}
-
-	ex := NewPython()
-	if _, _, err := ex.Extract(context.Background(), "warm.py", []byte("def w():\n    pass\n")); err != nil {
-		t.Fatalf("warm-up Extract: %v", err)
-	}
-
-	ctx := &markedLateCtx{Context: context.Background(), done: make(chan struct{})}
-	// Mark before closing Done, matching the order context.WithTimeout's timer
-	// sets Err and then closes the channel.
-	time.AfterFunc(200*time.Millisecond, func() {
-		ctx.marked.Store(1)
-		close(ctx.done)
-	})
-
-	_, _, err := ex.Extract(ctx, "big.py", []byte(src.String()))
+	_, _, err := ex.Extract(ctx, "big.py", midParseSource())
 	if err == nil {
 		t.Fatal("expected an early-stop error — the cancellation flag fired mid-parse")
 	}

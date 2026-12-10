@@ -2,8 +2,12 @@ package treesitter
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
+
+	tsg "github.com/odvcencio/gotreesitter"
+	"github.com/odvcencio/gotreesitter/grammars"
 
 	"github.com/plumbkit/plumb/internal/topology"
 )
@@ -330,5 +334,127 @@ func TestXml_Extensions(t *testing.T) {
 	got := e.Extensions()
 	if len(got) != 3 || got[0] != ".xml" || got[1] != ".xsd" || got[2] != ".xsl" {
 		t.Errorf("Extensions() = %v, want [.xml .xsd .xsl]", got)
+	}
+}
+
+// xmlRootType is the type of the tree's root, so a recovery test can assert the
+// shape it stands on rather than trust it.
+func xmlRootType(t *testing.T, src string) string {
+	t.Helper()
+	lang := grammars.XmlLanguage()
+	var root string
+	if _, _, err := extractWith(context.Background(), lang, []byte(src),
+		func(n *tsg.Node) ([]topology.Node, []topology.Edge) {
+			if n != nil {
+				root = n.Type(lang)
+			}
+			return nil, nil
+		}); err != nil {
+		t.Fatalf("extractWith: %v", err)
+	}
+	return root
+}
+
+// TestXml_RecoveredTreeKeepsItsLandmarks pins what a document with ONE syntax
+// error indexes. gotreesitter 0.59 recovers a mismatched, unclosed or stray tag
+// by making the whole document an ERROR whose children are the loose start
+// tags, the content between them and the loose `</ Name >` tokens, with only the
+// elements that were well-formed wrapped as `element`. A walk that reads only
+// `element` nodes then sees every nested element as a document-level one: the
+// root and the tags it did not close are gone, and depth restarts at zero, so
+// every plain element near the top is emitted as a spurious section. Measured on
+// 50 real XML files with one unclosed tag injected into each, that walk emitted
+// 2502 symbols that the unbroken files do not have; the walk below emits 9.
+//
+// Each case asserts the tree shape it stands on (an ERROR root, so the fixture
+// cannot quietly stop exercising recovery) and the exact symbols, with their
+// qualified names, because a count would pass with spurious sections standing in
+// for the missing keys.
+func TestXml_RecoveredTreeKeepsItsLandmarks(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string // sorted "kind:qualified"
+	}{
+		{
+			// `</b>` closes an `<a>`: recovery drops the closer's name and the
+			// tag it closed.
+			name: "mismatched closing tag",
+			src:  "<root>\n  <a>\n    <item name=\"x\"/>\n  </b>\n  <k1 id=\"k1\"/>\n  <k2 id=\"k2\"/>\n</root>\n",
+			want: []string{"constant:root/a/x", "constant:root/k1", "constant:root/k2", "section:root", "section:root/a"},
+		},
+		{
+			// `<a>` is never closed: `</root>` ends it along with the root, so
+			// what follows it is its content, as the grammar read it.
+			name: "unclosed tag",
+			src:  "<root>\n  <a>\n  <x id=\"x\"/>\n  <k1 id=\"k1\"/>\n  <k2 id=\"k2\"/>\n</root>\n",
+			want: []string{"constant:root/a/k1", "constant:root/a/k2", "constant:root/a/x", "section:root", "section:root/a"},
+		},
+		{
+			// The gschema shape: a `<` in text that is not a tag. Unlike the
+			// two above, the keys are three elements deep, so a walk that lost
+			// the enclosing tags both dropped k1 and emitted the plain
+			// `default`/`summary` elements as top-level sections.
+			name: "unescaped less-than in text",
+			src: "<schemalist>\n  <schema id=\"org.x\" path=\"/org/x/\">\n    <key name=\"k1\" type=\"s\">\n      <default>'a'</default>\n" +
+				"      <summary>a<b</summary>\n    </key>\n    <key name=\"k2\" type=\"s\">\n      <default>'b'</default>\n" +
+				"      <summary>second</summary>\n    </key>\n  </schema>\n</schemalist>\n",
+			want: []string{"constant:schemalist/org.x", "constant:schemalist/org.x/k1", "constant:schemalist/org.x/k2", "section:schemalist"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if root := xmlRootType(t, tc.src); root != "ERROR" {
+				t.Fatalf("root is %q, want ERROR — the fixture no longer produces the flattened recovery tree this test is about", root)
+			}
+			nodes, _, err := NewXML().Extract(context.Background(), "recovered.xml", []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Extract: %v", err)
+			}
+			got := make([]string, 0, len(nodes))
+			for _, n := range nodes {
+				got = append(got, string(n.Kind)+":"+n.Qualified)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("symbols = %v, want exactly %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestXml_LooseCloserNamesWhatItCloses covers the part of the recovered-tree
+// walk a one-error file cannot reach by accident: a closer that names an
+// ancestor closes the tags left open inside it too. `<zz>` is never closed, and
+// the `</sect1>` after it belongs to `<sect1 id='s1'>`; reading it as closing
+// only `<zz>` would leave s1 open and nest the next section, s2, inside it.
+func TestXml_LooseCloserNamesWhatItCloses(t *testing.T) {
+	src := "<appendix id='a'>\n<sect1 id='s1'>\n<title>T</title>\n<zz>\n<para id='p2'>more</para>\n</sect1>\n" +
+		"<sect1 id='s2'>\n<title>T2</title>\n</sect1>\n</appendix>\n"
+	if root := xmlRootType(t, src); root != "ERROR" {
+		t.Fatalf("root is %q, want ERROR — the fixture no longer exercises the loose-closer path", root)
+	}
+	nodes, _, err := NewXML().Extract(context.Background(), "recovered.xml", []byte(src))
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	got := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		got = append(got, string(n.Kind)+":"+n.Qualified)
+	}
+	slices.Sort(got)
+	want := []string{"constant:a", "constant:a/s1", "constant:a/s1/zz/p2", "constant:a/s2"}
+	if !slices.Equal(got, want) {
+		t.Errorf("symbols = %v, want exactly %v — s2 must be a's child, not s1's", got, want)
+	}
+
+	// The landmark of an unwrapped start tag spans the tag alone until its closer
+	// is found; s1's closer is on line 6.
+	s1, _ := xmlNamed(nodes, "s1")
+	if s1.StartLine != 2 || s1.EndLine != 6 {
+		t.Errorf("s1 spans lines %d-%d, want 2-6 — the span must stretch to the closer", s1.StartLine, s1.EndLine)
+	}
+	if end := src[s1.EndByte-len("</sect1>") : s1.EndByte]; end != "</sect1>" {
+		t.Errorf("s1 ends at %q, want its closing tag", end)
 	}
 }

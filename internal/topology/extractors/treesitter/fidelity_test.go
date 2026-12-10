@@ -258,17 +258,12 @@ func TestExtractors_MalformedInputNoPanic(t *testing.T) {
 	}
 	for _, tc := range fidelityCases() {
 		for i, g := range garbage {
-			// v0.56.0 reports accepted-prefix parses as incomplete. The shared
-			// envelope must reject their partial symbols rather than index them.
-			nodes, edges, err := tc.extractor().Extract(context.Background(), "broken"+tc.name, g)
-			if err == nil {
-				continue
-			}
-			if err.Error() != "parse stopped early: accepted_prefix" {
+			// An accepted-prefix parse is a usable partial index (see
+			// incompleteParse), so garbage that makes a grammar stop at a prefix
+			// returns whatever symbols it did find. Only a budget cut is an error,
+			// and nothing here sets a budget — so any error is unexpected.
+			if _, _, err := tc.extractor().Extract(context.Background(), "broken"+tc.name, g); err != nil {
 				t.Errorf("%s garbage[%d]: unexpected error: %v", tc.name, i, err)
-			}
-			if len(nodes) != 0 || len(edges) != 0 {
-				t.Errorf("%s garbage[%d]: incomplete parse emitted %d nodes and %d edges", tc.name, i, len(nodes), len(edges))
 			}
 		}
 	}

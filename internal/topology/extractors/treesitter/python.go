@@ -54,7 +54,7 @@ func (e *PythonExtractor) ExtractWithCallSites(ctx context.Context, relPath stri
 	lang := e.lang.get()
 	var sites []topology.CallSite
 	nodes, edges, err := extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &pyWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, funcByStart: map[uint32]int64{}}
+		w := &pyWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, funcByStart: map[uint32]int64{}, qualAt: map[uint32]string{}}
 		w.walk(root, -1, false)
 		w.callEdges(root)
 		sites = w.sites
@@ -73,7 +73,10 @@ type pyWalk struct {
 	funcByStart map[uint32]int64 // function definition start byte → node index, for enclosing scopes
 	nameCounts  map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
 	sites       []topology.CallSite
-	bound       map[string]bool // names the file's imports bind, and their roots (resolvable)
+	bound       map[string]bool   // names the file's imports bind, and their roots (resolvable)
+	qualAt      map[uint32]string // emitted class/function qualified names, by start byte (qualify)
+	// openScopes: classes and functions whose bodies may be open (python_recover.go).
+	openScopes []openScope
 }
 
 func line(p tsg.Point) int { return int(p.Row) + 1 }
@@ -86,12 +89,20 @@ func (w *pyWalk) fieldName(n *tsg.Node) string {
 }
 
 func (w *pyWalk) walk(n *tsg.Node, enclosingClass int64, inFunc bool) {
+	w.closeByStatement(n)
 	switch n.Type(w.lang) {
 	case "class_definition":
-		idx := w.addClass(n)
+		w.closeLoose(n.StartPoint().Column)
+		_, prefix := w.adoptOrphan(enclosingClass, inFunc)
+		idx := w.addClass(n, prefix)
+		w.openClass(n, idx)
 		w.walkChildren(n, idx, inFunc)
 	case "function_definition":
-		w.addFunc(n, enclosingClass)
+		w.closeLoose(n.StartPoint().Column)
+		before := len(w.nodes)
+		owner, prefix := w.adoptOrphan(enclosingClass, inFunc)
+		w.addFunc(n, owner, prefix)
+		w.openFunc(n, len(w.nodes) > before)
 		// Definitions and bindings nested in a function are locals, not
 		// methods/attributes of enclosingClass.
 		w.walkChildren(n, -1, true)
@@ -102,7 +113,10 @@ func (w *pyWalk) walk(n *tsg.Node, enclosingClass int64, inFunc bool) {
 	case "assignment":
 		if !inFunc {
 			w.maybeAssignment(n, enclosingClass)
+			w.recoverWithin(n, enclosingClass)
 		}
+	case "ERROR":
+		w.walkError(n, enclosingClass, inFunc)
 	default:
 		w.walkChildren(n, enclosingClass, inFunc)
 	}
@@ -289,13 +303,17 @@ func isConstName(name string) bool {
 	return hasLetter
 }
 
-func (w *pyWalk) addClass(n *tsg.Node) int64 {
+func (w *pyWalk) addClass(n *tsg.Node, prefix string) int64 {
 	name := w.fieldName(n)
+	qual := w.qualify(n, name)
+	if prefix != "" && !strings.Contains(qual, ".") {
+		qual = prefix + "." + qual // a nested class cut from its body (adoptOrphan)
+	}
 	idx := int64(len(w.nodes))
 	node := topology.Node{
 		Kind:      topology.KindClass,
 		Name:      name,
-		Qualified: w.qualify(n, name),
+		Qualified: qual,
 		StartLine: line(n.StartPoint()),
 		EndLine:   line(n.EndPoint()),
 		Language:  "python",
@@ -304,6 +322,7 @@ func (w *pyWalk) addClass(n *tsg.Node) int64 {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = pyDocSpan(n, w.lang, w.src)
 	w.nodes = append(w.nodes, node)
+	w.qualAt[n.StartByte()] = qual
 	return idx
 }
 
@@ -358,7 +377,7 @@ func pyDocAnchor(n *tsg.Node, lang *tsg.Language) *tsg.Node {
 	return nil
 }
 
-func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64) {
+func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64, prefix string) {
 	name := w.fieldName(n)
 	if name == "" {
 		return
@@ -370,11 +389,15 @@ func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64) {
 	if isTestName(name) {
 		kind = topology.KindTest
 	}
+	qual := w.qualify(n, name)
+	if prefix != "" && !strings.Contains(qual, ".") {
+		qual = prefix + "." + qual // adopted (adoptOrphan)
+	}
 	idx := int64(len(w.nodes))
 	node := topology.Node{
 		Kind:      kind,
 		Name:      name,
-		Qualified: w.qualify(n, name),
+		Qualified: qual,
 		StartLine: line(n.StartPoint()),
 		EndLine:   line(n.EndPoint()),
 		Language:  "python",
@@ -385,6 +408,7 @@ func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64) {
 	w.nodes = append(w.nodes, node)
 	w.funcIdx[name] = idx
 	w.funcByStart[n.StartByte()] = idx
+	w.qualAt[n.StartByte()] = qual
 	if enclosingClass >= 0 {
 		w.edges = append(w.edges, topology.Edge{
 			FromID:     enclosingClass,
