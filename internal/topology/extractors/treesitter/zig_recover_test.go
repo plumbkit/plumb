@@ -315,6 +315,9 @@ func TestZig_RecoveryLeavesWhatItCannotRead(t *testing.T) {
 		present   []string
 	}{
 		{"the file ends before its semicolon", zigFlatErrorSrc + "\npub const tail = 5", []string{"tail"}, nil},
+		{"a quoted name with no label is the grammar's identifier", zigFlatErrorSrc + "\nconst @\"my var\" = 2;\n\nconst z = 1;\n", []string{"my var"}, []string{"@\"my var\"", "z"}},
+		{"a number for a name", zigFlatErrorSrc + "\nconst 7 = 5;\n\nconst z = 1;\n", []string{"7", ""}, []string{"z"}},
+		{"the value is the last token", zigFlatErrorSrc + "\nconst tail = x y", []string{"tail"}, nil},
 		{"a comma ends it", zigFlatErrorSrc + "\npub const t = 5,\n\npub const u = 6;\n", []string{"t"}, []string{"u"}},
 		{"an import with no string target", zigFlatErrorSrc + "\npub const root = @import(foo);\n\npub const next = 2;\n", []string{"root"}, []string{"next"}},
 		{"a quoted name", "const std = @import(\"std\");\n\n(\n\nconst @\"my var\": u8 = 2;\n\nconst z = 1;\n", []string{"@\"my var\"", "my var"}, []string{"z"}},
@@ -411,6 +414,24 @@ export const Ninth = struct {
 pub const Tenth = struct {
     value: u8,
 };
+
+pub const Eleventh = struct {
+    value: u8,
+}
+;
+pub const Twelfth = struct {
+    value: u8,
+};
+
+/// Detached above.
+
+/// Attached to Thirteenth.
+pub const Thirteenth = struct {
+    value: u8,
+};
+
+/// Documents a constant, which a typed constant's comment does not reach either.
+pub const fourteenth = 14;
 `
 
 func TestZig_RecoveredTypeCarriesItsDocComment(t *testing.T) {
@@ -421,10 +442,43 @@ func TestZig_RecoveredTypeCarriesItsDocComment(t *testing.T) {
 	nodes, _ := zigExtractSrc(t, zigDocErrorSrc)
 	src := []byte(zigDocErrorSrc)
 	assertDocSpans(t, src, nodes, map[string]string{
-		"Seventh": "/// Seventh doc.\n/// Seventh more.",
-		"Ninth":   "/// Ninth doc.",
+		"Seventh":    "/// Seventh doc.\n/// Seventh more.",
+		"Ninth":      "/// Ninth doc.",
+		"Thirteenth": "/// Attached to Thirteenth.",
 	})
-	for _, name := range []string{"Fourth", "Eighth", "Tenth"} {
+	// Neither a container comment, a comment a blank line away, a token above
+	// that is not a comment, nor a constant is given a doc span.
+	for _, name := range []string{"Fourth", "Eighth", "Tenth", "Twelfth", "fourteenth"} {
 		assertNoDocSpan(t, src, nodes, name)
+	}
+}
+
+// The first token of a run has no token above it, and a token that is not in
+// the run has no place in it: neither has a doc span.
+func TestZig_RecoveredDocSpanNeedsATokenAbove(t *testing.T) {
+	lang := NewZig().lang.get()
+	src := []byte(zigDocErrorSrc)
+	ran := false
+	_, _, err := extractWith(context.Background(), lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
+		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: map[string]int64{}}
+		for _, c := range root.Children() {
+			if c.Type(lang) != "ERROR" {
+				continue
+			}
+			kids := w.flattenError(c, nil)
+			for _, first := range []*tsg.Node{kids[0], root} {
+				if s, e := w.recoveredDocSpan(kids, first); s != 0 || e != 0 {
+					t.Errorf("doc span of %s = [%d,%d), want none", first.Type(lang), s, e)
+				}
+			}
+			ran = true
+		}
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ran {
+		t.Fatal("fixture has no ERROR under the root: find a new one")
 	}
 }
