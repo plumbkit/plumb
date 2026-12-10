@@ -1,0 +1,156 @@
+{
+  "capabilities": {
+    "experimental": {
+      "textDocument/doccDocumentation": {
+        "version": 1
+      },
+      "textDocument/tests": {
+        "version": 2
+      },
+      "workspace/tests/refresh": {
+        "version": 1
+      },
+      "workspace/triggerReindex": {
+        "version": 1
+      },
+      "workspace/tests": {
+        "version": 2
+      },
+      "window/didChangeActiveDocument": {
+        "version": 1
+      },
+      "workspace/getReferenceDocument": {
+        "version": 1
+      },
+      "workspace/playgrounds/refresh": {
+        "version": 1
+      }
+    },
+    "callHierarchyProvider": true,
+    "typeHierarchyProvider": true,
+    "colorProvider": true,
+    "codeActionProvider": true,
+    "implementationProvider": true,
+    "documentFormattingProvider": {
+      "workDoneProgress": false
+    },
+    "textDocumentSync": {
+      "willSaveWaitUntil": false,
+      "openClose": true,
+      "change": 2,
+      "save": {
+        "includeText": false
+      },
+      "willSave": true
+    },
+    "workspaceSymbolProvider": true,
+    "codeLensProvider": {},
+    "hoverProvider": true,
+    "completionProvider": {
+      "triggerCharacters": [
+        ".",
+        "("
+      ],
+      "resolveProvider": true
+    },
+    "declarationProvider": true,
+    "inlayHintProvider": {
+      "resolveProvider": true
+    },
+    "documentRangeFormattingProvider": {
+      "workDoneProgress": false
+    },
+    "documentHighlightProvider": true,
+    "selectionRangeProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "(",
+        "["
+      ],
+      "retriggerCharacters": [
+        ",",
+        ":"
+      ]
+    },
+    "definitionProvider": true,
+    "workspace": {
+      "workspaceFolders": {
+        "supported": true,
+        "changeNotifications": true
+      }
+    },
+    "renameProvider": {
+      "prepareProvider": true
+    },
+    "foldingRangeProvider": true,
+    "executeCommandProvider": {
+      "commands": [
+        "semantic.refactor.command",
+        "expand.macro.command"
+      ]
+    },
+    "semanticTokensProvider": {
+      "range": true,
+      "legend": {
+        "tokenTypes": [
+          "namespace",
+          "type",
+          "class",
+          "enum",
+          "interface",
+          "struct",
+          "typeParameter",
+          "parameter",
+          "variable",
+          "property",
+          "enumMember",
+          "event",
+          "function",
+          "method",
+          "macro",
+          "keyword",
+          "modifier",
+          "comment",
+          "string",
+          "number",
+          "regexp",
+          "operator",
+          "decorator",
+          "bracket",
+          "label",
+          "concept",
+          "unknown",
+          "identifier"
+        ],
+        "tokenModifiers": [
+          "declaration",
+          "definition",
+          "readonly",
+          "static",
+          "deprecated",
+          "abstract",
+          "async",
+          "modification",
+          "documentation",
+          "defaultLibrary",
+          "deduced",
+          "virtual",
+          "dependentName",
+          "usedAsMutableReference",
+          "usedAsMutablePointer",
+          "constructorOrDestructor",
+          "userDefined",
+          "functionScope",
+          "classScope",
+          "fileScope",
+          "globalScope",
+          "parameterLabel"
+        ]
+      },
+      "full": true
+    },
+    "typeDefinitionProvider": true,
+    "referencesProvider": true,
+    "documentSymbolProvider": true
+  }
+}

@@ -37,9 +37,12 @@ var errNoLanguageServer = errors.New("language server unavailable")
 //	DocumentSymbols      read_symbol, and get_definition's by-name resolution
 //	PrepareCallHierarchy call_hierarchy, queried by position
 //	References           call_hierarchy's LSP callers, inside its own fallback
+//	Capabilities         call_hierarchy, to word its fallback banner (nil: nothing declared yet)
 type unavailableLSP struct {
 	lsp.Client
 }
+
+func (c *unavailableLSP) Capabilities() *protocol.ServerCapabilities { return nil }
 
 func (c *unavailableLSP) WorkspaceSymbols(context.Context, protocol.WorkspaceSymbolParams) ([]protocol.SymbolInformation, error) {
 	return nil, errNoLanguageServer

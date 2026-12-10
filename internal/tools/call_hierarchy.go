@@ -49,10 +49,11 @@ var callHierarchySchema = json.RawMessage(`{
 type CallHierarchy struct {
 	client    lsp.Client
 	timeout   time.Duration
-	topo      topologyStoreFn // optional; topology call-graph fallback when the server has no call hierarchy
+	topo      topologyStoreFn // optional; topology call-graph fallback when no call hierarchy item resolves
 	warmup    LSPWarmupFn     // optional; distinguishes a still-warming server from a genuine failure
 	ws        WorkspaceFn     // may be nil; anchors a workspace-relative uri to the pinned root
 	contested ContestedFn     // may be nil; refuses a relative uri once the pin is contested
+	caps      CapabilitiesFn  // may be nil; the capabilities of the server that owns a uri (see WithCapabilities)
 }
 
 // NewCallHierarchy creates a CallHierarchy tool.
@@ -61,8 +62,9 @@ func NewCallHierarchy(client lsp.Client, timeout time.Duration) *CallHierarchy {
 }
 
 // WithTopologyFallback wires the topology store so the tool can answer from the
-// indexed call graph when the language server provides no call hierarchy (e.g.
-// zls does not implement textDocument/prepareCallHierarchy). Nil-safe.
+// indexed call graph when the language server resolves no call hierarchy item:
+// zls does not implement textDocument/prepareCallHierarchy at all, and any other
+// server can find nothing at a given position. Nil-safe.
 func (t *CallHierarchy) WithTopologyFallback(fn topologyStoreFn) *CallHierarchy {
 	t.topo = fn
 	return t
@@ -221,10 +223,13 @@ func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited ti
 		Position:     protocol.Position{Line: q.line, Character: q.character},
 	})
 	if err != nil || len(items) == 0 {
-		// The server resolved no call-hierarchy item (it may not implement
-		// prepareCallHierarchy at all). Try the topology call graph before
-		// snapping or surfacing the original error / empty result.
-		if out, ok := t.topologyCallHierarchy(ctx, lspCtx, q); ok {
+		// The server resolved no call-hierarchy item: it may not implement
+		// prepareCallHierarchy at all, or it may have found nothing at this position.
+		// Its own declaration says which (see support), and the answer claims no more
+		// than that. Try the topology call graph before snapping or surfacing the
+		// original error / empty result.
+		sup := t.support(ctx, q.uri, err)
+		if out, ok := t.topologyCallHierarchy(ctx, lspCtx, q, sup); ok {
 			return out, nil
 		}
 		if err != nil {
@@ -233,8 +238,7 @@ func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited ti
 			}
 			return "", queryErr("call_hierarchy", q.symbolName, err)
 		}
-		return "No call hierarchy item found at the given position." +
-			coldLSPEmptyNote(t.warmup, q.uri), nil
+		return sup.emptyResult() + coldLSPEmptyNote(t.warmup, q.uri), nil
 	}
 	return t.renderLSP(ctx, q, items[0])
 }
@@ -337,13 +341,15 @@ func writeCallHierarchySection(sb *strings.Builder, heading string, refs []callR
 }
 
 // topologyCallHierarchy reconstructs a call hierarchy when the language server
-// provides none (e.g. zls has no prepareCallHierarchy). Callers come from the
-// language server's own find_references, mapped to the enclosing symbol at each
-// call site — this catches callers the topology call graph misses (e.g. calls
-// inside Zig `test "…" {}` blocks). Callees come from the topology call graph,
-// since references cannot answer "what does this call". ok is false when neither
-// source can resolve the symbol, so the caller keeps the original LSP behaviour.
-func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery) (string, bool) {
+// resolved no item (zls has no prepareCallHierarchy; any server can find nothing
+// at a position). Callers come from the language server's own find_references,
+// mapped to the enclosing symbol at each call site — this catches callers the
+// topology call graph misses (e.g. calls inside Zig `test "…" {}` blocks).
+// Callees come from the topology call graph, since references cannot answer
+// "what does this call". sup is what the server declared about call hierarchy,
+// and the banner says no more than that. ok is false when neither source can
+// resolve the symbol, so the caller keeps the original LSP behaviour.
+func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup callHierarchySupport) (string, bool) {
 	store := activeTopology(t.topo)
 	if store == nil {
 		return "", false
@@ -368,9 +374,10 @@ func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q cal
 	// and "no callers" from a failing index is the absence answer that misleads most
 	// (a reviewer picked this site first for exactly that reason).
 	fmt.Fprintf(&sb, "Call hierarchy for %s (%s) at %s:%d "+
-		"(reconstructed — this language server provides no call hierarchy; "+
+		"(reconstructed — %s; "+
 		"callers via LSP references, callees via topology; approximate)%s\n\n",
-		centre.Name, string(centre.Kind), centre.Path, centre.StartLine, staleIndexSuffixFor(store, time.Now()))
+		centre.Name, string(centre.Kind), centre.Path, centre.StartLine,
+		sup.reconstructedCause(), staleIndexSuffixFor(store, time.Now()))
 	if q.direction == "incoming" || q.direction == "both" {
 		// lspCallers takes the ATTEMPT context, not the live one: a server that
 		// never answers has already spent lspCtx, so this returns nil at once

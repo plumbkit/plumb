@@ -354,6 +354,22 @@ func (r *routingProxy) Capabilities() *protocol.ServerCapabilities {
 	return c.Capabilities()
 }
 
+// CapabilitiesFor returns the capabilities of the server that answers uri, the one
+// route would pick, or nil when that server is not ready. Capabilities alone is
+// the PRIMARY server's, which is the wrong server for a file another language
+// owns: in a Go workspace holding a Zig directory it would report gopls for a
+// .zig file, and a banner built on that would call a server that lacks call
+// hierarchy capable of it. It never blocks for a warming server (wait=false); a
+// caller asking after its own routed request has already started the server.
+func (r *routingProxy) CapabilitiesFor(ctx context.Context, uri string) *protocol.ServerCapabilities {
+	c, done, err := r.route(ctx, uri, false)
+	if err != nil {
+		return nil
+	}
+	defer done()
+	return c.Capabilities()
+}
+
 func (r *routingProxy) Subscribe(handler func(string, json.RawMessage)) func() {
 	c, done, err := r.primaryClient(context.Background())
 	if err != nil {

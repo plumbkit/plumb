@@ -1,0 +1,188 @@
+{
+  "capabilities": {
+    "textDocumentSync": {
+      "openClose": true,
+      "change": 2,
+      "save": {
+        "includeText": false
+      }
+    },
+    "completionProvider": {
+      "triggerCharacters": [
+        "."
+      ],
+      "resolveProvider": true
+    },
+    "hoverProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "(",
+        ","
+      ],
+      "retriggerCharacters": [
+        ","
+      ],
+      "workDoneProgress": false
+    },
+    "definitionProvider": true,
+    "typeDefinitionProvider": true,
+    "implementationProvider": true,
+    "referencesProvider": true,
+    "documentHighlightProvider": true,
+    "documentSymbolProvider": true,
+    "codeActionProvider": {
+      "codeActionKinds": [
+        "source.organizeImports",
+        "quickfix",
+        "quickfix.inspection",
+        "refactor",
+        "refactor.inline.variable",
+        "refactor.extract.variable",
+        "refactor.rewrite.surround",
+        "refactor.rewrite.safeDelete"
+      ],
+      "resolveProvider": false,
+      "workDoneProgress": false
+    },
+    "codeLensProvider": {
+      "workDoneProgress": false,
+      "resolveProvider": false
+    },
+    "documentFormattingProvider": true,
+    "documentRangeFormattingProvider": true,
+    "renameProvider": {
+      "prepareProvider": true
+    },
+    "foldingRangeProvider": true,
+    "executeCommandProvider": {
+      "commands": [
+        "decompile",
+        "applyModCommand",
+        "resolveModCommand",
+        "interpolateFileTemplate",
+        "wait-for-highwatermark",
+        "resolveLocation",
+        "jetbrains.stackTrace.patterns",
+        "jetbrains.stackTrace.resolve",
+        "start_debug_server",
+        "intellij.build",
+        "intellij.java.buildTool",
+        "intellij.java.resolveClassDocument",
+        "kotlin.organize.imports",
+        "jetbrains.kotlin.completion.apply",
+        "kotlin.applyCompilerDiagnosticFix",
+        "kotlin.inline.variable",
+        "refactor.extract.variable",
+        "exportWorkspace",
+        "intellij.jvm.discoverTestsInFile",
+        "intellij.jvm.discoverTestModules",
+        "intellij.jvm.discoverTestsInModule",
+        "intellij.jvm.resolveTestLaunch"
+      ]
+    },
+    "callHierarchyProvider": true,
+    "semanticTokensProvider": {
+      "legend": {
+        "tokenTypes": [
+          "namespace",
+          "class",
+          "enum",
+          "interface",
+          "struct",
+          "typeParameter",
+          "type",
+          "parameter",
+          "variable",
+          "property",
+          "enumMember",
+          "event",
+          "function",
+          "method",
+          "macro",
+          "keyword",
+          "modifier",
+          "comment",
+          "string",
+          "number",
+          "regexp",
+          "operator",
+          "decorator",
+          "label"
+        ],
+        "tokenModifiers": [
+          "declaration",
+          "definition",
+          "readonly",
+          "static",
+          "deprecated",
+          "abstract",
+          "async",
+          "modification",
+          "documentation",
+          "defaultLibrary",
+          "namedArgument"
+        ]
+      },
+      "range": true,
+      "full": true
+    },
+    "typeHierarchyProvider": true,
+    "inlayHintProvider": {
+      "resolveProvider": true
+    },
+    "diagnosticProvider": {
+      "interFileDependencies": true,
+      "workspaceDiagnostics": false,
+      "workDoneProgress": false
+    },
+    "workspaceSymbolProvider": {
+      "resolveProvider": true,
+      "workDoneProgress": true
+    },
+    "workspace": {
+      "workspaceFolders": {
+        "supported": true,
+        "changeNotifications": true
+      },
+      "fileOperations": {
+        "didRename": {
+          "filters": [
+            {
+              "pattern": {
+                "glob": "**/*"
+              }
+            }
+          ]
+        },
+        "willRename": {
+          "filters": [
+            {
+              "pattern": {
+                "glob": "**/*"
+              }
+            }
+          ]
+        }
+      },
+      "textDocumentContent": {
+        "schemes": [
+          "jar",
+          "jrt"
+        ]
+      }
+    },
+    "experimental": {
+      "licensing": true,
+      "indexDir": "<local path redacted>",
+      "logFile": "<local path redacted>",
+      "workspaceImport": true,
+      "serverStatus": true,
+      "inspectCode": true,
+      "inheritedMembers": true
+    }
+  },
+  "serverInfo": {
+    "name": "IntelliJ Language Server by JetBrains",
+    "version": "ILS-271.3588.0"
+  }
+}

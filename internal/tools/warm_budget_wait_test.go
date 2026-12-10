@@ -85,6 +85,10 @@ func (f *warmBudgetLSP) IncomingCalls(_ context.Context, _ protocol.CallHierarch
 	}}}, nil
 }
 
+// Capabilities is reached when a slow prepare falls through to call_hierarchy's
+// banner, which words its cause from what the server declared. Nothing declared.
+func (f *warmBudgetLSP) Capabilities() *protocol.ServerCapabilities { return nil }
+
 // warmSymbolEdit drives the symbol-edit warm path through the real tool: the
 // resolver closure inside ReplaceSymbolBody.Execute is the site the wall-clock
 // bound used to guard.
