@@ -77,8 +77,9 @@ func TestIOFailure_OverridesTheEditClass(t *testing.T) {
 }
 
 func TestToolFeedback_DescriptionStatesTheFieldLimit(t *testing.T) {
-	if d := NewToolFeedback().Description(); !strings.Contains(d, fmt.Sprintf("at most %d bytes", toolFeedbackMaxBytes)) {
-		t.Errorf("description does not state the %d-byte field limit: %s", toolFeedbackMaxBytes, d)
+	d := NewToolFeedback().Description()
+	if !strings.Contains(d, fmt.Sprintf("about %d bytes", toolFeedbackMaxBytes)) || !strings.Contains(d, fmt.Sprintf("over %d is refused", toolFeedbackHardMaxBytes)) {
+		t.Errorf("description does not state the %d-byte guide and the %d-byte limit: %s", toolFeedbackMaxBytes, toolFeedbackHardMaxBytes, d)
 	}
 }
 
