@@ -78,6 +78,21 @@ func TestMergeWalks_TakesOnlyWhatIsReliable(t *testing.T) {
 	}
 }
 
+// A property of a class only the other walk found comes with it: the class is
+// what makes the property reliable.
+func TestMergeWalks_TakesThePropertiesOfAClassItAdds(t *testing.T) {
+	widget := mergeNode(topology.KindClass, "Widget", "Widget")
+	gadget := mergeNode(topology.KindClass, "Gadget", "Gadget")
+	ready := mergeNode(topology.KindVariable, "ready", "Gadget.ready")
+	got, edges := mergeWalks([]topology.Node{widget}, nil, []topology.Node{gadget, ready}, []topology.Edge{contains(0, 1)}, nil)
+	if objcSummary(got) != "class:Widget class:Gadget variable:ready" {
+		t.Errorf("nodes = %s", objcSummary(got))
+	}
+	if len(edges) != 1 || edges[0] != contains(1, 2) {
+		t.Errorf("edges = %+v, want the class to contain the property", edges)
+	}
+}
+
 // An edge is taken when it reaches something added; one between declarations
 // both walks hold is the primary's to keep, and one that reaches a declaration
 // that was not taken goes with it.
