@@ -1,4 +1,4 @@
-// Package service owns plumb's service launch profile (PLAN-528): the record of
+// Package service owns plumb's service launch profile: the record of
 // which binary is THE account's daemon, and which global directories it serves
 // from.
 //
@@ -409,7 +409,7 @@ func localeEnv() []string {
 	return []string{"LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "LC_TIME", "LC_NUMERIC", "LC_COLLATE", "LC_MONETARY"}
 }
 
-// seamEnv names the account test seam's variables (PLAN-527). They are carried
+// seamEnv names the account test seam's variables. They are carried
 // into the launched daemon for one reason: a launcher and the daemon it starts
 // must resolve the SAME account, and in a container harness the account is
 // redirected by these. Dropping them would make the child resolve the real
@@ -430,7 +430,7 @@ func seamEnv() []string {
 // The [service.env] entries are applied from the profile alone. An inherited
 // symbol was captured when it was configured; the CALLER's value for it is never
 // read here, so a transient client cannot freeze its proxy or agent socket into
-// the account's one daemon (PLAN-554).
+// the account's one daemon.
 //
 // It is built from nothing, deliberately: the daemon does not inherit the
 // calling client's environment, so no client variable can retarget the
@@ -451,7 +451,7 @@ func (p Profile) LaunchEnv(u account.User) []string {
 			continue
 		}
 		// A recorded runtime base the XDG spec's own checks refuse is not handed
-		// to the daemon either (PLAN-550): paths.accountRuntimeDir refuses it for
+		// to the daemon either: paths.accountRuntimeDir refuses it for
 		// the sockets, and a child of the daemon must not be told to use it.
 		if v.Name == "XDG_RUNTIME_DIR" && !account.UsableRuntimeBase(v.Value, u.UID) {
 			continue

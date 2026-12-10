@@ -47,8 +47,8 @@ type symbolTreeResolver func(syms []protocol.DocumentSymbol, uri, namePath strin
 // and is what the fallback runs on. Handing the fallback lspCtx — which is what
 // every symbol-edit tool used to do — makes it inoperative rather than merely
 // late: topology's safeExtract refuses to start a parse on an expired context,
-// so the tool surfaces the very timeout the fallback exists to replace
-// (PLAN-390, PLAN-403). See withFallbackLSPDeadline.
+// so the tool surfaces the very timeout the fallback exists to replace.
+// See withFallbackLSPDeadline.
 func resolveSymbolOrFallback(ctx, lspCtx context.Context, client lsp.Client, topo topologyStoreFn, warmup LSPWarmupFn, uri, namePath string) (sym *protocol.DocumentSymbol, reason symbolFallbackReason, err error) {
 	return resolveSymbolWith(ctx, lspCtx, client, topo, warmup, uri, namePath, findInSymbolTree)
 }

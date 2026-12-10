@@ -13,7 +13,7 @@ package cli
 // concluded its workspace had drifted during a daemon restart.
 //
 // plumb cannot tell those agents apart — neither declared a session_id, so
-// PLAN-286's per-agent shards never engaged (see conn_logical_agent.go). But it
+// per-agent shards never engaged (see conn_logical_agent.go). But it
 // can see the SHAPE: a pin force-taken between different roots, repeatedly, in
 // a short window. That is not a project switch, and it is enough to stop
 // recommending the move that produces it.
@@ -169,7 +169,7 @@ func (p *pinContestState) summary(now time.Time) (count int, roots []string) {
 // between its own worktrees forces the pin from root to root, but displaces
 // nobody. Before this term it was latched as contested, which then refused its
 // relative paths and run_task for the life of the connection and told it that
-// "several agents" were sharing it (PLAN-567).
+// "several agents" were sharing it.
 //
 // Counting forcers alone is not enough. A declared agent that takes an
 // undeclared peer's pin and then moves again would look like one agent on its

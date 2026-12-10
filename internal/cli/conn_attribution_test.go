@@ -19,7 +19,7 @@ import (
 // line that makes per-agent attribution real — lifting the identity off the
 // call's ctx — is reachable only through registerAllTools, so replacing it with
 // "" left every stats row attributed to the connection again with the whole
-// suite, integration included, still green (PLAN-401 review, finding B1).
+// suite, integration included, still green.
 func TestAfterToolAttributionIsWired(t *testing.T) {
 	src, err := os.ReadFile("conn_register.go")
 	if err != nil {
@@ -31,7 +31,7 @@ func TestAfterToolAttributionIsWired(t *testing.T) {
 	}
 	if !strings.Contains(body, "srv.OnAfterTool = s.afterToolFromCtx") {
 		t.Error("OnAfterTool is not registered as s.afterToolFromCtx: the recorded row would name " +
-			"the connection rather than the agent that wrote (PLAN-401)")
+			"the connection rather than the agent that wrote")
 	}
 }
 

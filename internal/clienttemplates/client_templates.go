@@ -2,9 +2,9 @@
 // prose that plumb hands to an agent: one doctrine — lane rules, the
 // refuse-to-break-the-build pointer, the mailbox pointer, the subagent
 // session_start hint — rendered into the MCP `initialize` response's
-// `instructions` field by internal/mcp, per connection (PLAN-366).
+// `instructions` field by internal/mcp, per connection.
 //
-// This is the ONLY channel. PLAN-364 also wrote these bodies into a managed
+// This is the ONLY channel. Plumb once also wrote these bodies into a managed
 // block inside a project's own AGENTS.md/CLAUDE.md/GEMINI.md; that writer is
 // gone, because plumb does not write prose into files it does not own. A
 // body here must therefore describe what plumb is and what it needs, and must
@@ -23,7 +23,7 @@ import (
 )
 
 // Per-client instruction bodies, embedded as data files rather than string
-// constants in code (PLAN-364 PR 2, relocated here by PLAN-366). Each is
+// constants in code. Each is
 // size-guarded by internal/mcp's MaxInstructionsBytes
 // (TestInstructions_KnownClientsWithinBudget) and each holds even under a
 // lean/allowlisted client

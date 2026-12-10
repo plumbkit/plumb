@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// context_affected_test.go — the compact test-impact estimate (PLAN-462 A4),
+// context_affected_test.go — the compact test-impact estimate,
 // measured against the gold's test_packages and test_package_counts.
 
 // sectionRows are the two-space rows under heading in a rendered pack, up to the
@@ -71,7 +71,7 @@ var executionWords = regexp.MustCompile(`(?i)\b(passed|passes|failed|fails|green
 // C07: a broad test package is one row with its count, never a list of its tests,
 // and nothing in the estimate says a test was run (Invariant 10). Under the row,
 // one line names the closest of the tests a call edge reaches, as a ready run_task
-// filter, and counts the rest (PLAN-543): 60 tests call Summarise, so 8 are named.
+// filter, and counts the rest: 60 tests call Summarise, so 8 are named.
 func TestContextForTask_Affected_C07_OneRowWithTheCountAndNoTestNames(t *testing.T) {
 	s := newShop(t)
 	c := oracle(t, "C07")

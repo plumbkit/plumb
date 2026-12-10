@@ -2,7 +2,7 @@
 
 package cli
 
-// config_file_watch_lock_test.go — PLAN-485: a config watcher must never hold
+// config_file_watch_lock_test.go — a config watcher must never hold
 // a descriptor on, and so never drop this process's locks on, the SQLite
 // files that share its directory.
 //
@@ -39,7 +39,7 @@ const lockProbeEnv = "PLUMB_TEST_FCNTL_PROBE"
 func TestHelperFcntlLockProbe(t *testing.T) {
 	path := os.Getenv(lockProbeEnv)
 	if path == "" {
-		t.Skip("helper process for the PLAN-485 lock tests")
+		t.Skip("helper process for the lock tests")
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
@@ -107,7 +107,7 @@ func writeSQLiteSiblings(t *testing.T, dir, name string) []string {
 	return out
 }
 
-// TestProjectWatchManager_KeepsSQLiteLocksInPlumbDir is the PLAN-485
+// TestProjectWatchManager_KeepsSQLiteLocksInPlumbDir is the
 // regression, end to end: a lock this process holds on a database in .plumb
 // must survive a watch being attached, a sidecar churning, and the watcher
 // being closed. Before the fix the close alone released it.

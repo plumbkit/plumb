@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// mutationtest_journal_test.go covers PLAN-459's acceptance: a mutant that outlives
+// mutationtest_journal_test.go covers the acceptance criteria: a mutant that outlives
 // its run is put back on the next daemon start, a file someone else edited is left
 // alone and reported, and an entry whose file is already clean is simply forgotten.
 //
@@ -159,7 +159,7 @@ func TestSweepMutantJournal_ForgetsAnEntryWhoseFileIsGone(t *testing.T) {
 }
 
 // TestMutantJournalStates_ClassifiesEveryEntry is the read-only query the reconnect
-// note uses (PLAN-459). It must tell apart the four things a journalled file can be:
+// note uses. It must tell apart the four things a journalled file can be:
 // still holding the mutant (say so, so the caller re-reads it), already back (there is
 // nothing to undo), gone, or a third party's edit — the one case the sweep leaves alone.
 func TestMutantJournalStates_ClassifiesEveryEntry(t *testing.T) {
@@ -396,7 +396,7 @@ func killInWindow(t *testing.T) {
 	t.Cleanup(func() { mutationKillWindowHook = nil })
 }
 
-// TestMutantJournal_AKilledRunLeavesAMutantTheSweepCanRestore is PLAN-459's
+// TestMutantJournal_AKilledRunLeavesAMutantTheSweepCanRestore is the
 // acceptance for the WIRING rather than for the sweep: a REAL run — preflight,
 // baseline, journal, mutate, compile, test — is killed in the window, and what
 // it leaves on disk is put back by the next daemon start's sweep.

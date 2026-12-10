@@ -46,7 +46,7 @@ func (m *notReadyOnceMock) Rename(ctx context.Context, p protocol.RenameParams) 
 	return m.mockLSP.Rename(ctx, p)
 }
 
-// TestGetDefinition_RetriesOnceOnServerNotReady is the PLAN-363 item-5 repro
+// TestGetDefinition_RetriesOnceOnServerNotReady is the repro
 // for get_definition: a "No language service for" rejection is retried once,
 // transparently, instead of failing the call.
 func TestGetDefinition_RetriesOnceOnServerNotReady(t *testing.T) {
@@ -68,7 +68,7 @@ func TestGetDefinition_RetriesOnceOnServerNotReady(t *testing.T) {
 	}
 }
 
-// TestFindReferences_RetriesOnceOnServerNotReady is the PLAN-363 item-5 repro
+// TestFindReferences_RetriesOnceOnServerNotReady is the repro
 // for find_references.
 func TestFindReferences_RetriesOnceOnServerNotReady(t *testing.T) {
 	m := &notReadyOnceMock{mockLSP: &mockLSP{
@@ -89,7 +89,7 @@ func TestFindReferences_RetriesOnceOnServerNotReady(t *testing.T) {
 	}
 }
 
-// TestRenameSymbol_RetriesOnceOnServerNotReady is the PLAN-363 item-5 repro
+// TestRenameSymbol_RetriesOnceOnServerNotReady is the repro
 // for rename_symbol ("Failed to find snapshot for", sourcekit-lsp's rename
 // flavour of the same build-graph race).
 func TestRenameSymbol_RetriesOnceOnServerNotReady(t *testing.T) {

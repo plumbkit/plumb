@@ -1,8 +1,8 @@
 package cli
 
-// conn_mail_follows_repin_test.go is PLAN-567's acceptance 3, through the real
+// conn_mail_follows_repin_test.go is an acceptance test, through the real
 // daemon tool path: a mail thread opened while pinned at A can be replied to
-// after a re-pin to a worktree of A — and read there. Before PLAN-574 the thread
+// after a re-pin to a worktree of A — and read there. Previously the thread
 // lived in A's own collab.db, which a session pinned to the worktree never opens.
 
 import (

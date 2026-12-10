@@ -11,7 +11,7 @@ import (
 
 // contextpackCase is the slice of testdata/contextpack/cases.json this test
 // checks: the declared seeds and the gold lists. The gold is the evaluation
-// oracle for context_for_task (PLAN-462), so it is validated on its own,
+// oracle for context_for_task, so it is validated on its own,
 // before any collector exists to agree with it.
 type contextpackCase struct {
 	ID    string `json:"id"`
@@ -42,7 +42,7 @@ func goldFileOf(item string) string {
 }
 
 // TestContextpackCases_ResidualIsDerivedFromSeeds pins the residual rule the
-// PLAN-462 contract measures expansion recall by: residual gold is every gold
+// context-pack contract measures expansion recall by: residual gold is every gold
 // item outside the declared seed files. A hand-written list that disagrees
 // would silently move the headline metric, so it is recomputed here.
 func TestContextpackCases_ResidualIsDerivedFromSeeds(t *testing.T) {

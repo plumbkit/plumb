@@ -1,6 +1,6 @@
 package tools
 
-// session_start_savings.go — the session_start economics banner (PLAN-367),
+// session_start_savings.go — the session_start economics banner,
 // split out from session_start_sections.go so the file-size cap has room.
 
 import (
@@ -13,7 +13,7 @@ import (
 )
 
 // writeSessionStats renders the tool-usage summary and, below it, three
-// honest economics lines (PLAN-367) in place of the single "tokens saved"
+// honest economics lines in place of the single "tokens saved"
 // headline the daemon used to lead with: what plumb's own tool surface costs
 // this client at most per step (the advertised catalogue), what the counterfactual read/tool
 // model estimates it saved (netted of the ranged-read arithmetic a native
@@ -29,7 +29,7 @@ func (t *SessionStart) writeSessionStats(sb *strings.Builder, ws string) {
 	if err != nil || db == nil {
 		return
 	}
-	// The caller's namespace only (PLAN-520): a namespaced run's session_start
+	// The caller's namespace only: a namespaced run's session_start
 	// does not report the user's tool use, nor the other way round.
 	all, _ := session.List()
 	ns := t.callerNamespace(all)
@@ -47,8 +47,7 @@ func (t *SessionStart) writeSessionStats(sb *strings.Builder, ws string) {
 	if t.surchargeFn != nil {
 		// bytes is the MEASURED primary figure; tokens is a labelled ESTIMATE
 		// derived from it (clientcaps.surchargeCharsPerToken) — never state the
-		// token count without naming it as an estimate over the measured bytes
-		// (PLAN-367 review round 1).
+		// token count without naming it as an estimate over the measured bytes.
 		if bytes, tokens, n := t.surchargeFn(); n > 0 {
 			fmt.Fprintf(sb, "advertised tool catalogue: %d bytes across %d tool schemas — ~%s tokens estimated, an UPPER BOUND on what a client sends per step; deferred tool loading and prompt caching cut the real cost, and plumb cannot observe either\n",
 				bytes, n, stats.FormatSavings(tokens))

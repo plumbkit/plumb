@@ -10,7 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// TestRunMail_AnswersWhenTheRegistryLockCannotBeOpened is PLAN-495's sandbox
+// TestRunMail_AnswersWhenTheRegistryLockCannotBeOpened is the sandbox
 // case end to end through runMail: the session-directory lock file exists but
 // this process may not open it, as in a harness that denies writes under the data
 // dir. The probe still resolves the session and counts its mail, and the report

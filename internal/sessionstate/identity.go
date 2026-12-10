@@ -45,7 +45,7 @@ import (
 // collect mail written before the restart. Storing the ID beside the name is
 // what makes that provable rather than assumed from the name alone.
 //
-// ExternalID joined them in PLAN-426. It used to be recoverable only from the
+// ExternalID joined them later. It used to be recoverable only from the
 // predecessor's session JSON file, which is garbage collected 24 h after that
 // session ends — so an outage longer than the grace window dropped the linkage
 // while the identity itself survived, and `plumb mail --external-id` stopped
@@ -76,7 +76,7 @@ type Identity struct {
 //     holds, and the live session is authoritative for its own identity.
 //   - ExternalID is replaced only by a NON-EMPTY value. A caller that has not
 //     yet learned the linkage passes "" and must not thereby erase the linkage
-//     the record already proves — that is how PLAN-404's carry-forward used to
+//     the record already proves — that is how the carry-forward used to
 //     be lost on the first save after a reconnect.
 //   - NameRevision auto-increments when, and only when, the name actually
 //     changes. A save that re-records the same name (the common case: every

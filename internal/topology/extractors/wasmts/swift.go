@@ -18,7 +18,7 @@ import (
 // unwrapped optionals (`var x: T!`, fixed in v0.47). Since v0.54 it fails on a
 // `#` token (`#if`, `#warning`, `#Preview`, `#expect`) that follows a statement;
 // TestSwift_HashTokenAfterStatement_GotreesitterStillBroken is the tripwire. The
-// canonical grammar parses both cleanly. The retirement gate is PLAN-1.
+// canonical grammar parses both cleanly.
 //
 //go:embed swift.wasm
 var swiftWasm []byte

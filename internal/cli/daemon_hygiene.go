@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Socket and runtime-marker hygiene (PLAN-529).
+// Socket and runtime-marker hygiene.
 //
 // A daemon that loses its runtime directory is the shape that leaked 64 daemons:
 // after a kill -9 the pid, socket and version files all survive, a successor
@@ -54,7 +54,7 @@ const daemonSocketCheckInterval = 30 * time.Second
 // at one path reused the same inode — a stranger's file created at this path
 // after the daemon's own was removed carries the SAME pair, so a marker that
 // compared only those two would delete a file it did not create (exactly what
-// PLAN-529's D7 forbids) and would never notice a replaced socket either. The
+// the hygiene rule forbids) and would never notice a replaced socket either. The
 // change time is kernel metadata that userspace cannot set and that necessarily
 // differs for a file created later, so the triple is a claim about THIS file
 // rather than about an inode number.
@@ -76,7 +76,7 @@ func (id fileIdentity) known() bool { return id.ino != 0 }
 // is either a marker this daemon recorded or a record it published.
 //
 // The change time is compared when the OTHER identity carries one. A record
-// written before PLAN-529 (or by a build whose platform cannot read a change
+// written before socket identities were recorded (or by a build whose platform cannot read a change
 // time) has none, and treating that as a mismatch would accuse every healthy
 // daemon an older binary started; the fallback there is the weaker (device,
 // inode) claim such a record can support.
@@ -204,7 +204,7 @@ func bindOwnUnixSocket(path string) (*net.UnixListener, error) {
 	ln.SetUnlinkOnClose(false)
 	// Private whatever the umask: the directory's mode is the first fence, and a
 	// socket left group- or world-connectable is a second way in if that fence is
-	// ever weaker than it should be (PLAN-549's bridge binds in legacy
+	// ever weaker than it should be (the bridge binds in legacy
 	// directories). Done before the guard marks it, so the change time recorded is
 	// the final one.
 	if err := os.Chmod(path, 0o600); err != nil {
@@ -460,7 +460,7 @@ func (g *socketGuard) refreshPublication() {
 
 // republish rewrites the authority record now, for a change it would otherwise
 // only carry at the next check (the legacy bridge's bind, re-bind or first
-// client, PLAN-549).
+// client).
 func (g *socketGuard) republish() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -496,8 +496,8 @@ func (g *socketGuard) removeSocketIfOurs(what string) {
 // daemon, and therefore the right to re-bind the account's socket paths?
 //
 // It is a predicate rather than a known lock path so the hygiene does not care
-// which lock is the authority: PLAN-527's account lock answers yes here, and a
-// pre-527 daemon whose authority was its runtime lifetime lock would answer the
+// which lock is the authority: the account lock answers yes here, and a
+// pre-account-lock daemon whose authority was its runtime lifetime lock would answer the
 // same question the same way. Every daemon that got as far as serving holds both
 // locks — daemonLaunchLocks returns both or an error — so this is true for any
 // daemon that could be running.

@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// TestRestartTier_MatchesTheComparison is the one-source-of-truth check
-// (PLAN-539): the registry's ReloadRestart keys are exactly the fields
+// TestRestartTier_MatchesTheComparison is the one-source-of-truth check:
+// the registry's ReloadRestart keys are exactly the fields
 // RestartSensitiveEqual compares — less log_file, which is registered
 // restart-tier but has no reader at all (project_classification.go), so no
 // restart applies it either and warning about it would mislead — each of them

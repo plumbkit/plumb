@@ -15,7 +15,7 @@ import (
 )
 
 // This file applies a changed [lsp.<lang>] config to the servers already
-// running (PLAN-539). Before, any [lsp.*] edit only logged "config change
+// running. Before, any [lsp.*] edit only logged "config change
 // requires a restart", and a whole-daemon restart re-warmed every project. Now a
 // change restarts exactly the entries whose effective config it changes — that
 // language's, under the roots it governs — and leaves every other server, and
@@ -183,8 +183,8 @@ func serverChange(a, b config.LSPConfig) bool {
 	return !reflect.DeepEqual(a, b)
 }
 
-// Why an entry is restarted in place, for its log lines: a changed config
-// (PLAN-539), or a resync after its file watcher lost events (PLAN-538), which
+// Why an entry is restarted in place, for its log lines: a changed config,
+// or a resync after its file watcher lost events, which
 // restarts it on the config it already has.
 const (
 	restartReasonConfig = "its new config"
@@ -319,7 +319,7 @@ func (p *workspacePool) wakeHeld(e *poolEntry) {
 
 // afterWake finishes a restart's wake outside p.mu: it reports a failed wake
 // (the next acquire retries), and otherwise reattaches the file watcher
-// hibernation dropped — the wake does not rebuild it (attachWatcher, PLAN-536)
+// hibernation dropped — the wake does not rebuild it (attachWatcher)
 // — and watches for a late start failure.
 func (p *workspacePool) afterWake(e *poolEntry, woke bool, readyCh <-chan error, err error) {
 	if err != nil {

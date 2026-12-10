@@ -123,14 +123,14 @@ type ctrlHandlers struct {
 	reload           func() error                 // reload-config
 	reloadProject    func(string)                 // reload-project <workspace>
 	lspStatus        func() string                // lsp-status
-	lspStatusV2      func() string                // lsp-status-v2 (PLAN-534)
+	lspStatusV2      func() string                // lsp-status-v2
 	enableLSP        func(string) (string, error) // enable-lsp <lang> → status line
 	xcodeStatus      func(string) string          // xcode-status <workspace>
 	webStart         func(int) (string, error)    // web-start [port] → URL
 	webStatus        func() string                // web-status
 	webStop          func() error                 // web-stop
 	// subsystemUse records one use of a non-tool subsystem:
-	// subsystem-use <name> (subsystem_use.go, PLAN-580).
+	// subsystem-use <name> (subsystem_use.go).
 	subsystemUse func(stats.Subsystem) error
 	// conversationCleared records that a Claude Code conversation was started by
 	// /clear: conversation-cleared <new session id> (conn_clear_markers.go).
@@ -140,12 +140,12 @@ type ctrlHandlers struct {
 	// context-hint <json> (context_hint.go).
 	contextHint func(context.Context, contextHintRequest) contextHintReply
 	// namespace answers a namespace admin request: namespace <json>
-	// (namespace_cmd.go, PLAN-520).
+	// (namespace_cmd.go).
 	namespace func(namespaceRequest) namespaceReply
 }
 
 // ctrlAcceptor is the accept surface serveControlSocket needs. Production passes
-// the daemon's socketGuard (PLAN-529), which re-binds the control socket if its
+// the daemon's socketGuard, which re-binds the control socket if its
 // path is deleted under a running daemon and refuses to remove a live socket
 // somebody else put there; tests pass a plain net.Listener.
 type ctrlAcceptor interface {

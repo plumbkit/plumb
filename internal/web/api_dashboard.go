@@ -63,7 +63,7 @@ type savingsDTO struct {
 	Efficiency int64            `json:"efficiency"`
 	ByTool     []savingsToolDTO `json:"byTool"`
 	// ModelVersion is the savings-model version (clientcaps.ModelVersion) these
-	// totals are netted to — PLAN-367: a consumer of this JSON must never sum
+	// totals are netted to: a consumer of this JSON must never sum
 	// it against a value fetched before a model-version bump and present the
 	// result as one figure.
 	ModelVersion int `json:"modelVersion"`
@@ -101,8 +101,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if err == nil && db != nil {
 		// Top-tools ranking wants EVERY call regardless of savings-model
 		// version (it's a usage count, not an estimate); the savings breakdown
-		// must NOT blend an earlier model's scoring into today's (PLAN-367
-		// review round 1 — see stats.DB.SummarySinceVersion's doc comment). The
+		// must NOT blend an earlier model's scoring into today's (see
+		// stats.DB.SummarySinceVersion's doc comment). The
 		// #64 single-scan optimisation this used to share no longer applies:
 		// a version-netted aggregate is a genuinely different query, not the
 		// same rows sliced two ways.

@@ -1,7 +1,7 @@
 package cli
 
 // trace.go — `plumb trace`: one session's tool calls in order, with what each
-// cost and the patterns worth fixing (PLAN-579 §2). The data is what stats.db
+// cost and the patterns worth fixing. The data is what stats.db
 // already records; this command is the per-session view an agent could
 // otherwise get only through raw sqlite.
 

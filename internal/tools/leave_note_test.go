@@ -131,7 +131,7 @@ func TestLeaveNote_BoundMessageIsUnreadableByANameReuser(t *testing.T) {
 	}
 }
 
-// TestLeaveNote_TruncationWarnsSenderAndWithholdsFullBody is PLAN-301 D1's
+// TestLeaveNote_TruncationWarnsSenderAndWithholdsFullBody is the
 // send half. A body over chat_budget_bytes must not be echoed back whole
 // under a success line — that echo is what made the eventual delivery-time
 // cut invisible to the sender.
@@ -164,7 +164,7 @@ func TestLeaveNote_TruncationWarnsSenderAndWithholdsFullBody(t *testing.T) {
 	}
 }
 
-// TestLeaveNote_ReportsByteBudgetOnSuccess is PLAN-301 D3: a send under
+// TestLeaveNote_ReportsByteBudgetOnSuccess pins that a send under
 // budget should tell the sender the shape of the limit before they lose
 // content to it, not just silently succeed.
 func TestLeaveNote_ReportsByteBudgetOnSuccess(t *testing.T) {
@@ -182,7 +182,7 @@ func TestLeaveNote_ReportsByteBudgetOnSuccess(t *testing.T) {
 	}
 }
 
-// TestLeaveNote_RefusesCrossProjectWhenTargetHasNotOptedIn is PLAN-334: a note
+// TestLeaveNote_RefusesCrossProjectWhenTargetHasNotOptedIn pins that a note
 // addressed to a live peer pinned to a DIFFERENT workspace must not be silently
 // accepted and reported sent when that project has not opted in to
 // [collab] cross_project — it would sit unclaimed until it expires, with the

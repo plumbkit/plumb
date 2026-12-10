@@ -32,7 +32,7 @@ type statsDTO struct {
 	Tools []fullToolStatDTO `json:"tools"`
 	// ModelVersion is the savings-model version (clientcaps.ModelVersion) the
 	// TokensSaved/CapabilityTokens/EfficiencyTokens fields above are netted
-	// to — PLAN-367 review round 2: a consumer must never plot this figure
+	// to: a consumer must never plot this figure
 	// next to one fetched before a model-version bump as though they were the
 	// same measurement (the live DB has calls scored under earlier versions
 	// that credited a different, since-retired counterfactual).
@@ -58,7 +58,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Netted to the current savings-model version (PLAN-367 review round 2):
+	// Netted to the current savings-model version:
 	// Calls/AvgMs/P95Ms/Errors/bytes below still reflect every row matching
 	// filter, whatever version it was scored under, but the token axes are
 	// scoped to ModelVersion only — see SummarySinceVersion's doc comment.

@@ -55,7 +55,7 @@ const MaxPreviewedPerCall = maxDeliveredPerCall
 // them in one place. The two stores are deliberately distinct: the workspace's
 // own collab.db, which holds "next" mail and older notes, and the daemon-level
 // store, which holds every note BOUND to a session — read by that identity from
-// whatever workspace the session is pinned to (PLAN-574) — and unbound mail to a
+// whatever workspace the session is pinned to — and unbound mail to a
 // session pinned somewhere else. Cross-project consent on that unbound mail is
 // enforced by the recipient at delivery, through the claimant's CrossProject flag,
 // which the store's read scope applies: without it the session reads only the

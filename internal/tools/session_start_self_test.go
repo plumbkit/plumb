@@ -205,7 +205,7 @@ func TestShortSessionID(t *testing.T) {
 	}
 }
 
-// PLAN-440 item 3, recorded as a decision rather than left open: a resume by
+// Recorded as a decision rather than left open: a resume by
 // linkage recovers the predecessor's NAME but never its internal session ID —
 // only the proxy credential proves that — so the continuation keeps a new ID
 // and DISCLOSES what did not follow it.

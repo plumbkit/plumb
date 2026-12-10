@@ -11,7 +11,7 @@ func TestDefaults_TasksPresentForGo(t *testing.T) {
 		t.Errorf("go build default missing: %+v", got)
 	}
 	// The test slot carries a DEFAULTED placeholder rather than a bare `./...`.
-	// That is the whole of PLAN-326: with no placeholder, run_task's target and
+	// That is the whole point: with no placeholder, run_task's target and
 	// mutation_test's test_target are refused on an unmodified install, so a
 	// mutation run costs the entire suite per mutant. The default inside it is
 	// what keeps a bare `run_task {slot: "test"}` running everything, unchanged.

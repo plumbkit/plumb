@@ -232,7 +232,7 @@ func TestApplyProjectConfig_UntrustedGitStaysGlobal(t *testing.T) {
 	s := projectGitSessionWithBase(t, ws, base)
 
 	// The one restriction applies: a narrowing grants nothing, so it needs no
-	// trust (PLAN-575). The grants, the trailer flip and the shortened
+	// trust. The grants, the trailer flip and the shortened
 	// protected-branch list do not.
 	wantBase := tools.GitPolicy{
 		AllowWrites:       false,
@@ -287,7 +287,7 @@ func TestProjectGitStatus_UnparseableConfig(t *testing.T) {
 	}
 }
 
-// TestProjectGitStatus_RePinDropsThePreviousGrant is PLAN-309, through the real
+// TestProjectGitStatus_RePinDropsThePreviousGrant is the regression test, through the real
 // trust store rather than a hand-built view.
 //
 // This test used to assert the OPPOSITE — it was the deliberate tripwire that

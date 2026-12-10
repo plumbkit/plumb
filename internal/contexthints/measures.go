@@ -1,7 +1,7 @@
 package contexthints
 
 // measures.go — the outcome half of the holdout experiment, and the decision
-// rule it exists to serve (PLAN-573).
+// rule it exists to serve.
 //
 // Follow-through (uptake.go) says whether an agent named what a hint named. It
 // cannot say whether the hint helped, and the owner's rule for keeping the hint

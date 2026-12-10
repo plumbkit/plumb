@@ -80,7 +80,7 @@ func TestCensus_MergesEverySource(t *testing.T) {
 }
 
 func TestCensus_ReportsWhatItCouldEstablishAboutEachSocket(t *testing.T) {
-	// The per-path reading is what PLAN-529's socket state is built on, so the
+	// The per-path reading is what the socket state is built on, so the
 	// difference between "nobody serves this path" and "this census could not
 	// tell" has to survive the census rather than being flattened into an empty
 	// owner list.
@@ -301,8 +301,8 @@ func includesSocket(d Daemon, path string) bool {
 
 const legacyLock = "/home/a/.cache/plumb/plumb.daemon.lock"
 
-// TestCensus_ALegacyLifetimeLockIsEvidenceNotTheAuthority is PLAN-530's half of
-// the census finding on its card. The account authority decides "holds the launch
+// TestCensus_ALegacyLifetimeLockIsEvidenceNotTheAuthority is the legacy-fence half of
+// the census finding. The account authority decides "holds the launch
 // authority"; the legacy lifetime lock only ever says a process is a daemon of an
 // older binary's runtime directory.
 func TestCensus_ALegacyLifetimeLockIsEvidenceNotTheAuthority(t *testing.T) {

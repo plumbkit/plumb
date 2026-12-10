@@ -12,7 +12,7 @@ import (
 // byte budget. It is deliberately the dense end, not the average
 // (clientcaps' 3.5 for code): the budget must hold for markup, which is what
 // spilled. A 79 KB index.html read went over Claude Code's 25,000-token limit,
-// so that HTML ran under 3.2 characters a token (PLAN-613).
+// so that HTML ran under 3.2 characters a token.
 const resultBudgetCharsPerToken = 2.5
 
 // resultBudgetShare is the part of the client's limit the tool's own text may

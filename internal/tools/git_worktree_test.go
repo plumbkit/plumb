@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// git_worktree_test.go covers PLAN-454's worktree half: the tier of each
+// git_worktree_test.go covers the worktree half: the tier of each
 // sub-verb, the acceptance that the newly readable calls mutate nothing, and the
 // confirm guard on the one form that destroys work.
 

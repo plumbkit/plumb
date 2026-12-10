@@ -12,7 +12,7 @@ import (
 // has no per-client body for. Per the MCP spec, clients that surface this
 // field show it to the model as a system-prompt-style hint.
 //
-// It is internal/clienttemplates.DefaultTemplate verbatim. PLAN-364 once also
+// It is internal/clienttemplates.DefaultTemplate verbatim. Plumb once also
 // wrote that body into a managed block inside the project's own AGENTS.md/
 // CLAUDE.md/GEMINI.md; that writer is gone, so this field is now the sole
 // channel carrying the doctrine — which is why its substance must stay
@@ -33,7 +33,7 @@ const MaxInstructionsBytes = 1536
 // reported at initialize — to that client's instruction body
 // (internal/clienttemplates), the single source of this doctrine. Content: the edit
 // lane, the refuse-to-break-the-build pointer (fail_on_new_errors /
-// await_diagnostics, post PLAN-362), the peer mailbox pointer, and — for
+// await_diagnostics), the peer mailbox pointer, and — for
 // claude-code, the only body that carries it — the session_start({detail:
 // "brief"}) hint for a subagent that never sees this field itself (a
 // subagent shares its parent's already-negotiated MCP connection, so

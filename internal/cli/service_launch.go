@@ -20,7 +20,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// What a managed launch starts (PLAN-528).
+// What a managed launch starts.
 //
 // Before this, `plumb serve` started os.Executable() with the calling process's
 // environment. That made the account's ONE daemon a function of whichever client
@@ -35,11 +35,11 @@ import (
 // `plumb service install` instruction as the remedy.
 //
 // LEGACY MODE IS UNTOUCHED. `daemon.account_authority` defaults to ON from the
-// default flip (PLAN-518 rollout invariant 1, satisfied by PLAN-530's legacy
+// default flip (the rollout invariant, satisfied by the legacy
 // detection landing first), so a shipped build takes the profile branch below;
-// a user who turns the setting off gets exactly the pre-528 launch — this binary,
+// a user who turns the setting off gets exactly the earlier launch — this binary,
 // this environment — and every managed launch still takes the account authority
-// before starting anything, in EVERY mode (PLAN-518 D4).
+// before starting anything, in EVERY mode.
 
 // daemonLaunchSpec is what to start and the environment to start it in.
 type daemonLaunchSpec struct {
@@ -78,7 +78,7 @@ func resolveLaunchSpec() (daemonLaunchSpec, error) {
 		return daemonLaunchSpec{}, fmt.Errorf("resolving the account to launch the plumb service: %w", err)
 	}
 	// The NAMES of the recorded variables, never their values: a proxy URL can
-	// carry credentials, and this lands in the log (PLAN-554).
+	// carry credentials, and this lands in the log.
 	if names := p.Env.AppliedNames(); len(names) > 0 {
 		slog.Info("serve: launching the daemon with the recorded service environment", "names", names)
 	}
@@ -163,7 +163,7 @@ func daemonCommand(spec daemonLaunchSpec, locks launchLocks) (*exec.Cmd, *os.Fil
 	cmd.Stderr = logFile
 	// fd 3 in the child is the authority and fd 4 the lifetime lock: the order
 	// the daemon adopts them in, and the order it holds them in. The legacy
-	// lifetime locks follow on fd 5 onwards (PLAN-530).
+	// lifetime locks follow on fd 5 onwards.
 	cmd.ExtraFiles = files
 	env := append(append([]string{}, spec.Env...),
 		fmt.Sprintf("%s=%d", authorityLockFDEnv, inheritedAuthorityLockFD),
@@ -244,7 +244,7 @@ func attachOnly(ctx context.Context, socketPath string) (net.Conn, error) {
 		// An older binary's daemon is a running daemon too, and the flag forbids
 		// STARTING one rather than using one: --attach-only must not fail with "no
 		// plumb daemon is running" while one is demonstrably serving a directory
-		// over (PLAN-530). An incompatible one is refused exactly as it is
+		// over. An incompatible one is refused exactly as it is
 		// elsewhere.
 		if conn, err := attachLegacyDaemon(); conn != nil || err != nil {
 			return conn, err

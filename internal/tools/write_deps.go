@@ -50,7 +50,7 @@ type WriteDeps struct {
 	// minute. nil disables rate limiting.
 	Limiter *RateLimiter
 	// LimiterFor, when set, resolves the rate limiter for the logical agent
-	// carried in the call ctx (PLAN-286: a shared connection budgets each agent
+	// carried in the call ctx (a shared connection budgets each agent
 	// independently). It takes precedence over Limiter when it returns non-nil.
 	LimiterFor func(ctx context.Context) *RateLimiter
 	// Strict, when non-nil, reports whether strict mode applies to this
@@ -62,7 +62,7 @@ type WriteDeps struct {
 	// tracking (strict mode becomes a no-op for the requires-read check).
 	Reads *ReadTracker
 	// ReadsFor, when set, resolves the ReadTracker for the logical agent in the
-	// call ctx (PLAN-286). Takes precedence over Reads when it returns non-nil.
+	// call ctx. Takes precedence over Reads when it returns non-nil.
 	ReadsFor func(ctx context.Context) *ReadTracker
 	// Writes is the per-session WriteTracker recording paths plumb has written
 	// this session. The dirty-guard consults it so re-editing a file plumb
@@ -71,7 +71,7 @@ type WriteDeps struct {
 	// blocks unless dirty_ok is set).
 	Writes *WriteTracker
 	// WritesFor, when set, resolves the WriteTracker for the logical agent in
-	// the call ctx (PLAN-286). Takes precedence over Writes when non-nil.
+	// the call ctx. Takes precedence over Writes when non-nil.
 	WritesFor func(ctx context.Context) *WriteTracker
 	// Boundary rejects paths outside the workspace pinned to this MCP
 	// connection. nil disables boundary checks (tests / unattached sessions).
@@ -182,7 +182,7 @@ type WriteDeps struct {
 	// path so undo_edit can safely revert it. nil disables undo capture.
 	Undo *UndoStore
 	// UndoFor, when set, resolves the UndoStore for the logical agent in the
-	// call ctx (PLAN-286). Takes precedence over Undo when it returns non-nil.
+	// call ctx. Takes precedence over Undo when it returns non-nil.
 	UndoFor func(ctx context.Context) *UndoStore
 	// HistoryFn, when non-nil, receives every successful write from mutating
 	// tools to record in write-diff history. nil disables history recording.
@@ -191,17 +191,17 @@ type WriteDeps struct {
 	// session/call. nil means enabled when HistoryFn is non-nil.
 	HistoryEnabledFn func() bool
 	// Owed is the per-session ledger of writes whose post-write diagnostics
-	// were never confirmed (PLAN-590), so a later confirmed pass on the same
+	// were never confirmed, so a later confirmed pass on the same
 	// file names the errors they left behind. nil disables it.
 	Owed *DiagLedger
 	// OwedFor, when set, resolves the ledger for the logical agent in the call
-	// ctx (PLAN-286). Takes precedence over Owed when it returns non-nil.
+	// ctx. Takes precedence over Owed when it returns non-nil.
 	OwedFor func(ctx context.Context) *DiagLedger
 }
 
 // limiter resolves the rate limiter for this call: the per-logical-agent limiter
-// (LimiterFor) on a shared connection, else the connection-level Limiter
-// (PLAN-286). nil-safe — a bare WriteDeps{} has neither and disables limiting.
+// (LimiterFor) on a shared connection, else the connection-level Limiter.
+// nil-safe — a bare WriteDeps{} has neither and disables limiting.
 func (d WriteDeps) limiter(ctx context.Context) *RateLimiter {
 	if d.LimiterFor != nil {
 		if l := d.LimiterFor(ctx); l != nil {
@@ -212,7 +212,7 @@ func (d WriteDeps) limiter(ctx context.Context) *RateLimiter {
 }
 
 // reads resolves the ReadTracker for this call: per-logical-agent (ReadsFor) on
-// a shared connection, else the connection-level Reads (PLAN-286).
+// a shared connection, else the connection-level Reads.
 func (d WriteDeps) reads(ctx context.Context) *ReadTracker {
 	if d.ReadsFor != nil {
 		if r := d.ReadsFor(ctx); r != nil {
@@ -223,7 +223,7 @@ func (d WriteDeps) reads(ctx context.Context) *ReadTracker {
 }
 
 // writes resolves the WriteTracker for this call: per-logical-agent (WritesFor)
-// on a shared connection, else the connection-level Writes (PLAN-286).
+// on a shared connection, else the connection-level Writes.
 func (d WriteDeps) writes(ctx context.Context) *WriteTracker {
 	if d.WritesFor != nil {
 		if w := d.WritesFor(ctx); w != nil {
@@ -234,7 +234,7 @@ func (d WriteDeps) writes(ctx context.Context) *WriteTracker {
 }
 
 // undo resolves the UndoStore for this call: per-logical-agent (UndoFor) on a
-// shared connection, else the connection-level Undo (PLAN-286).
+// shared connection, else the connection-level Undo.
 func (d WriteDeps) undo(ctx context.Context) *UndoStore {
 	if d.UndoFor != nil {
 		if u := d.UndoFor(ctx); u != nil {
@@ -356,7 +356,7 @@ func (d WriteDeps) notifyTopology(path string) {
 // creation); after is the content plumb wrote. A before larger than the
 // snapshot cap is skipped, so undo is simply unavailable for very large files.
 // nil-safe (no-op when no UndoStore resolves). The UndoStore is resolved per
-// logical agent (PLAN-286), so one agent's snapshot never overwrites another's.
+// logical agent, so one agent's snapshot never overwrites another's.
 func (d WriteDeps) recordUndo(ctx context.Context, path, before, after string, existedBefore bool, tool string) {
 	defer callphase.Begin(ctx, callphase.Undo)()
 	u := d.undo(ctx)
@@ -441,7 +441,7 @@ func writeDepsOrZero(deps *WriteDeps) *WriteDeps {
 // that process's content as this session's version: the session's next write
 // then passed both guards over a change it never saw (issue #528). A zero v
 // (version unknown) records the write but leaves the read state alone. nil-safe
-// on both trackers. Both trackers resolve per logical agent (PLAN-286), so a
+// on both trackers. Both trackers resolve per logical agent, so a
 // write is recorded against the calling agent's own read/write state.
 func (d WriteDeps) recordWritten(ctx context.Context, path string, v fileSnapshot) {
 	if w := d.writes(ctx); w != nil {

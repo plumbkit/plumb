@@ -22,7 +22,7 @@ var rootCmd = &cobra.Command{
 	SilenceErrors: true,
 	RunE: func(_ *cobra.Command, _ []string) error {
 		tui.Version = Version
-		// Counted in the background so the dashboard never waits on it (PLAN-580).
+		// Counted in the background so the dashboard never waits on it.
 		go noteSubsystemUse(daemonCtrlSocketPath(), stats.SubsystemTUI)
 		return tui.Run(daemonLogPath(), daemonCtrlSocketPath())
 	},

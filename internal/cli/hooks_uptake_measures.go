@@ -1,7 +1,7 @@
 package cli
 
 // hooks_uptake_measures.go — the holdout's outcome comparison and verdict in
-// `plumb hooks uptake` (PLAN-573). The measures and the rule live in
+// `plumb hooks uptake`. The measures and the rule live in
 // internal/contexthints; this file feeds them from stats.db and lays them out.
 
 import (

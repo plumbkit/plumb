@@ -114,7 +114,7 @@ func TestLegacyPumpNamespaceGuard(t *testing.T) {
 
 // TestCaptureHandshake_DeclaresTheProxyBuild pins the call site that sends the
 // proxy's build at initialize: the version with its source revision, so
-// daemon_info can tell two builds of one version apart (PLAN-609). Not
+// daemon_info can tell two builds of one version apart. Not
 // parallel: it swaps the package's Provenance.
 func TestCaptureHandshake_DeclaresTheProxyBuild(t *testing.T) {
 	orig := Provenance

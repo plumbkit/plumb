@@ -95,7 +95,7 @@ func TestFormatWorkspaceSessions_MultiplePeersAndWrites(t *testing.T) {
 	if !strings.Contains(out, "git") {
 		t.Errorf("a path-less write (git) should still be listed:\n%s", out)
 	}
-	// PLAN-301 D5: with a peer present, the names listed must be told to be
+	// With a peer present, the names listed must be told to be
 	// usable as leave_note's `to` — otherwise there is no documented way to
 	// reach a peer without already knowing its name.
 	if !strings.Contains(out, "leave_note") {
@@ -104,7 +104,7 @@ func TestFormatWorkspaceSessions_MultiplePeersAndWrites(t *testing.T) {
 }
 
 // TestFormatWorkspaceSessions_AloneOmitsAddressabilityHint guards against the
-// D5 hint firing when there is nobody to address — alone, "leave_note" would
+// addressability hint firing when there is nobody to address — alone, "leave_note" would
 // be a dead pointer rather than useful guidance.
 func TestFormatWorkspaceSessions_AloneOmitsAddressabilityHint(t *testing.T) {
 	now := time.Now()

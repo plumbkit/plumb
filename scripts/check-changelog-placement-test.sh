@@ -877,7 +877,7 @@ echo ""
 echo "check-changelog-placement-test: the base branch moving on under a branch"
 echo ""
 
-# THE DEFECT (PLAN-399, and PR #404 on 2026-08-22). The branch forked while 0.2.0 was
+# THE DEFECT (and PR #404 on 2026-08-22). The branch forked while 0.2.0 was
 # the unreleased section and correctly wrote its entry there; 0.2.0 then SHIPPED on the
 # base. Nothing about the branch changed, and a rebase replays the entry into the dated
 # section without conflicting — so merging it puts a line into released history that

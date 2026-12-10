@@ -17,7 +17,7 @@ import (
 // reach a row without passing through it.
 //
 // A scope has two ARMS, because a row answers "who may read me?" in one of two
-// ways (PLAN-574):
+// ways:
 //
 //   - BOUND rows (addressee_id set) name the session they belong to, and that
 //     identity is the whole gate. The workspace a bound row was written in, or is

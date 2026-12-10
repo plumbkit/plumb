@@ -36,7 +36,7 @@ func splitRecordedGitCall(sub string, args []string) (gitToolArgs, bool) {
 // the verb plus leading args, the way the agent meant it. Agents send that
 // shape often enough to matter: the live call log held 15 refused
 // `worktree list` / `worktree add` calls and about ten more whole command
-// lines (PLAN-600), each a failed call and, as often as not, a switch to the
+// lines, each a failed call and, as often as not, a switch to the
 // shell.
 //
 // It changes nothing about what is allowed: the words land in args exactly

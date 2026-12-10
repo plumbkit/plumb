@@ -409,7 +409,7 @@ func TestWatcher_HardLinkAndChmod(t *testing.T) {
 	orig := filepath.Join(root, "orig.go")
 	// The chmod goes to a file the link leaves alone. A chmod of orig right
 	// after the link was sometimes never reported: once on a loaded macOS
-	// runner, and once in 300 runs under CPU load (PLAN-617). The suspected
+	// runner, and once in 300 runs under CPU load. The suspected
 	// cause is FSEvents folding it into the link's change to orig, which the
 	// backend maps to the same Chmod op. A raw-stream probe did not confirm it,
 	// so the test avoids the question rather than relying on the explanation.

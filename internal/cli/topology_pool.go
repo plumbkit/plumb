@@ -24,7 +24,7 @@ import (
 // instance, re-opening it when the caller's config changed (so per-project
 // tuning takes effect on attach and after a config reload). Stores run until
 // StopAll, or until the store drain closes an idle, unattached root
-// (store_drain.go, PLAN-535).
+// (store_drain.go).
 //
 // cfg is the global topology config, used only by Reconcile on a global reload.
 // cfgs records the effective config each open store was opened with, so Acquire
@@ -37,7 +37,7 @@ type topologyPool struct {
 	cfgs   map[string]config.TopologyConfig
 	cfg    config.TopologyConfig
 	// flight lets a root's store be opened or re-opened without p.mu: opening
-	// starts SQLite, a file watcher and the indexer (PLAN-536). closed marks the
+	// starts SQLite, a file watcher and the indexer. closed marks the
 	// pool stopped, so an open that finishes afterwards closes its store.
 	flight keyedFlight
 	closed bool
@@ -45,14 +45,14 @@ type topologyPool struct {
 	// whose open spans one does not publish its store (it would outlive the
 	// sweep on a pool the reload just disabled).
 	sweeps uint64
-	// used stamps each root's last lookup, so the store drain (store_drain.go,
-	// PLAN-535) can close an idle, unattached root's store.
+	// used stamps each root's last lookup, so the store drain (store_drain.go)
+	// can close an idle, unattached root's store.
 	used map[string]time.Time
 	// openStore opens a store; nil means topology.Open with every extractor. A
 	// test seam for a slow or probing open.
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
-	// watchHub shares the root's OS file watcher with its language servers
-	// (PLAN-503); nil gives each store its own. Set by the daemon before use.
+	// watchHub shares the root's OS file watcher with its language servers;
+	// nil gives each store its own. Set by the daemon before use.
 	watchHub *fswatch.Hub
 }
 
@@ -70,7 +70,7 @@ func newTopologyPool(cfg config.TopologyConfig) *topologyPool {
 // so the new tuning (resync interval, excludes, size caps) takes effect.
 // Returns nil when root is empty or the store cannot be opened.
 //
-// The close and the open run WITHOUT p.mu (PLAN-536); a concurrent Acquire for
+// The close and the open run WITHOUT p.mu; a concurrent Acquire for
 // the same root waits for them, one for another root does not.
 func (p *topologyPool) Acquire(root string, cfg config.TopologyConfig) *topology.Store {
 	if root == "" {
@@ -209,7 +209,7 @@ func (p *topologyPool) forRoot(root string) *topology.Store {
 }
 
 // reapIdle drains every root whose store no connection holds and that has gone
-// storeIdleGrace without a lookup (PLAN-535; see drainIdle). The close stops
+// storeIdleGrace without a lookup (see drainIdle). The close stops
 // and joins the store's watcher and indexer. Returns how many it closed.
 func (p *topologyPool) reapIdle(now time.Time, held func(root string) bool) int {
 	return drainIdle(drainSet[*topology.Store]{
@@ -247,8 +247,8 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 // database-closed error, and the session's handle re-acquires on its next use
 // (topologyStoreLive).
 //
-// The map is snapshotted under p.mu; every close and re-open runs without it
-// (PLAN-536), one root at a time through that root's flight.
+// The map is snapshotted under p.mu; every close and re-open runs without it,
+// one root at a time through that root's flight.
 func (p *topologyPool) Reconcile(cfg config.TopologyConfig) {
 	p.mu.Lock()
 	if reflect.DeepEqual(cfg, p.cfg) {

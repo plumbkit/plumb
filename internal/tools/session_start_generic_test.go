@@ -196,7 +196,7 @@ func TestGenericGuidance_AllowlistClientStillGetsRouting(t *testing.T) {
 	}
 }
 
-// TestGenericGuidance_AllowlistBannerTruthful is the PLAN-369 fix for the
+// TestGenericGuidance_AllowlistBannerTruthful is the fix for the
 // defect profile.go's ProfileNote doc comment used to admit by name: a
 // ClientSideAllowlist client (Kimi Code, Codex, Gemini CLI) was told "full"
 // with no caveat at all, even though `plumb setup <client> --lean` may have

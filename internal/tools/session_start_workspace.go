@@ -83,7 +83,7 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 	connScope := a.Scope == "connection"
 	// The daemon's attached root is authoritative. An attached connection is
 	// re-pinned or answered from its root below; an UNATTACHED one that declares
-	// an identity was deliberately not pre-pinned by onBeforeTool (PLAN-395),
+	// an identity was deliberately not pre-pinned by onBeforeTool,
 	// so the attach below is the one that routes it to the right layer.
 	if t.ws != nil {
 		if current := t.ws(ctx); current != "" {
@@ -108,7 +108,7 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 
 // resolveUnattachedWorkspace attaches a workspace argument on a connection
 // that has no attached root yet. It routes through the re-pin callback
-// whenever that is wired — PLAN-395: onBeforeTool DEFERS the pre-Execute pin
+// whenever that is wired — onBeforeTool DEFERS the pre-Execute pin
 // for calls that declare an identity, so this is the path that attaches them,
 // after withDeclaredAgent has put the declared identity on the ctx and
 // repinWorkspaceFrom can route it to the right layer (the agent's shard when

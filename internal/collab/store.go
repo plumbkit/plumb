@@ -376,7 +376,7 @@ func (s *Store) ConversationFor(ctx context.Context, conversationID string, who 
 		return rows, err
 	}
 	// A thread the reader is IN, by identity, is the reader's wherever it is
-	// pinned (PLAN-574): mail follows the agent, and so does the transcript it is
+	// pinned: mail follows the agent, and so does the transcript it is
 	// part of. Names never count here — a name is not an identity, and on the
 	// daemon-level store a name collision would hand one project another's thread.
 	member, err := s.isParticipant(ctx, conversationID, who.identities(), "")

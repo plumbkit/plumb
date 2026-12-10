@@ -183,7 +183,7 @@ func peerArea(ctx context.Context, ws, absPath string, store *topology.Store) st
 	return dir
 }
 
-// callerNamespace is the namespace the caller sees (PLAN-520): its
+// callerNamespace is the namespace the caller sees: its
 // connection's, or — unwired — the one on its own session row.
 func (t *SessionStart) callerNamespace(all []session.Info) string {
 	if t.namespaceFn != nil {

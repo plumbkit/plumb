@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// The edges of PLAN-536's unlocked opens, from #689's review: an open that
+// The edges of the unlocked opens, from #689's review: an open that
 // finishes after shutdown, or after a sweep, must not publish; a panicking open
 // must not wedge its key; a waiter re-checks what the leader published.
 

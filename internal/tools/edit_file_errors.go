@@ -76,7 +76,7 @@ func (t *EditFile) notFoundError(ctx context.Context, i int, path, sent, searche
 	}
 	// One RANGE call, not two: the withheld block already names the exact call for
 	// the window it found, and rangeModeHint would name it a second time (review nit
-	// on PLAN-456). Its generic pointer still helps when no window was found, so the
+	// on the sensitive-path hint). Its generic pointer still helps when no window was found, so the
 	// hint is only suppressed alongside a rendered withheld block.
 	if !withheld || diff == "" {
 		b.WriteString(rangeModeHint(content, searched))

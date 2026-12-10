@@ -2,7 +2,7 @@
 // running on this account, and is the one that should be?
 //
 // It exists because 64 leaked daemons went unnoticed until somebody ran `ps` by
-// hand (PLAN-518). A daemon that has lost its runtime directory is silent: its
+// hand. A daemon that has lost its runtime directory is silent: its
 // socket is unlinked, so nothing dials it, and nothing complains. The census is
 // the positive evidence E1 needs — "exactly one daemon, and it is the one
 // holding the launch authority" — and it is deliberately incapable of changing
@@ -41,11 +41,11 @@ import (
 
 // Options tells the census what the calling process knows about plumb's layout
 // on this account, because the paths are resolved by the caller (the CLI, and
-// from PLAN-528 the service profile) and this package deliberately does not
+// the service profile) and this package deliberately does not
 // carry a second copy of that rule.
 type Options struct {
 	// Authority is the file whose exclusive flock marks the account's launch
-	// authority — the ACCOUNT lock (PLAN-527), not a runtime lock: since 527 the
+	// authority — the ACCOUNT lock, not a runtime lock: the
 	// account authority is what every launcher takes and every daemon holds, and a
 	// runtime lifetime lock is no longer evidence of anything on its own. The
 	// daemon holding it is the one clients should reach and the only one E1
@@ -56,15 +56,15 @@ type Options struct {
 	// account, most-preferred first (the canonical runtime dir, then any legacy
 	// location). A process owning one of them is a daemon whatever its argv.
 	Sockets []string
-	// LegacyLocks are the runtime LIFETIME locks of the legacy runtime locations
-	// (PLAN-530): the files an older binary's daemon holds and a pre-527 launcher
+	// LegacyLocks are the runtime LIFETIME locks of the legacy runtime locations:
+	// the files an older binary's daemon holds and a pre-account-lock launcher
 	// contends for.
 	//
 	// Holding one is EVIDENCE, and evidence of exactly one thing: this process is
 	// a daemon of an OLDER binary's runtime directory. It is deliberately not the
 	// launch authority — a daemon can hold a lifetime lock whose FILE has been
 	// deleted with its runtime directory while the flock lives on the unlinked
-	// inode, which is the state PLAN-529's self-heal creates and which once made a
+	// inode, which is the state the self-heal creates and which once made a
 	// perfectly healthy daemon read as a violation. The account authority above
 	// decides that question; these decide only whether a daemon that does NOT hold
 	// it is a legacy survivor worth naming.
@@ -139,7 +139,7 @@ func (d *Daemon) Confirmed() bool { return d.Identity >= IdentityArgv }
 // SocketReading is what the census could establish about one socket path it was
 // given. It is separate from a daemon's OwnsSocket because it also records the
 // question that could NOT be answered — the difference between "nobody serves
-// this path" and "this census cannot tell who does" (PLAN-529).
+// this path" and "this census cannot tell who does".
 type SocketReading struct {
 	// Path is the socket path the caller asked about.
 	Path string
@@ -307,7 +307,7 @@ func (r *Report) Verdict() Verdict {
 // reader has to act on, and because the E1 remedy differs for it: `plumb restart`
 // migrates it, while a daemon that holds neither lock is one that simply lost the
 // authority. The verdict is the same either way. Holding a legacy lock is
-// EVIDENCE, never an excuse: a daemon that holds no authority is the breach D9
+// EVIDENCE, never an excuse: a daemon that holds no authority is the breach the census
 // exists to surface, and the lock it does hold is what says which kind.
 func notHoldingAuthority(d Daemon, authority string) string {
 	if len(d.HoldsLegacyLock) > 0 {

@@ -166,7 +166,7 @@ func TestAttachWorkspacePinFrom_LiveStillWidensToRoot(t *testing.T) {
 // one — a handful of statements inside one synchronous function call, with no
 // injection point this test can reach from the outside. Traced through
 // restoreRootIntact (conn_persist.go) and SynthesiseRoot (pool_synthesise.go)
-// before writing this rather than assumed; see PLAN-347 item 5. The call is
+// before writing this rather than assumed. The call is
 // kept anyway for the same reason shardFor's identity-not-re-Detect shape is
 // kept where it is never exercised by a currently-known race either: defence
 // in depth, and consistency with sites 1 and 2's identical contract.

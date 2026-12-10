@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestExpand_AWorktreeCaughtMidAddIsNotReported is PLAN-570, the macOS flake in
+// TestExpand_AWorktreeCaughtMidAddIsNotReported covers the macOS flake in
 // TestWatcher_GitWorktreeAddAndRemoveAreQuiet that leaked exactly one event,
 // the new worktree's .git. git writes the admin gitdir back-link, then the
 // checkout's .git, then commondir. A directory that arrives between the last

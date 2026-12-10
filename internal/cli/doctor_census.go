@@ -4,7 +4,7 @@ import (
 	"github.com/plumbkit/plumb/internal/daemons"
 )
 
-// The daemon census as doctor reports it (PLAN-531).
+// The daemon census as doctor reports it.
 //
 // It is its own file because it answers a different question from the rest of
 // doctor_checks.go: checkDaemon asks "can I reach a daemon?" and answers yes
@@ -13,7 +13,7 @@ import (
 // perfectly healthy.
 
 // checkDaemonCensus answers E1 in doctor: exactly one plumb daemon for this
-// account, it is the one holding the launch authority, and — since PLAN-529 — the
+// account, it is the one holding the launch authority, and the
 // socket path it published still holds the socket it bound. The three questions
 // come from ONE census, so the rows cannot disagree about what was seen.
 func checkDaemonCensus() []checkResult {

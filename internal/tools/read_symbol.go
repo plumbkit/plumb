@@ -45,7 +45,7 @@ type ReadSymbol struct {
 	ttl          time.Duration
 	timeout      time.Duration
 	tracker      *ReadTracker
-	readsFor     func(ctx context.Context) *ReadTracker // PLAN-286: per-agent resolver; overrides tracker
+	readsFor     func(ctx context.Context) *ReadTracker // per-agent resolver; overrides tracker
 	topo         topologyStoreFn
 	warmup       LSPWarmupFn // may be nil; distinguishes a warming server from an unavailable one in the fallback note
 	guard        BoundaryGuard
@@ -59,14 +59,14 @@ func NewReadSymbol(client lsp.Client, c *cache.Cache, ttl, timeout time.Duration
 	return &ReadSymbol{client: client, cache: c, ttl: ttl, timeout: timeout, tracker: tracker}
 }
 
-// WithReadsFor wires a per-call ReadTracker resolver (PLAN-286): on a shared
+// WithReadsFor wires a per-call ReadTracker resolver: on a shared
 // connection each logical agent records its reads against its own tracker.
 func (t *ReadSymbol) WithReadsFor(fn func(ctx context.Context) *ReadTracker) *ReadSymbol {
 	t.readsFor = fn
 	return t
 }
 
-// readTracker resolves the ReadTracker for this call (PLAN-286).
+// readTracker resolves the ReadTracker for this call.
 func (t *ReadSymbol) readTracker(ctx context.Context) *ReadTracker {
 	if t.readsFor != nil {
 		if r := t.readsFor(ctx); r != nil {

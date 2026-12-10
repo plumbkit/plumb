@@ -1,7 +1,7 @@
 package cli
 
 // This file holds the routing proxy's session leases on entries it routes to
-// beyond its primary (PLAN-533). The primary is pinned by attach / re-pin; every
+// beyond its primary. The primary is pinned by attach / re-pin; every
 // other entry a connection calls into — a secondary language under its root, a
 // nested root such as plumb-ops routing into plumb, a fan-out target — is
 // BORROWED: the connection takes a lease the first time it reaches the entry and

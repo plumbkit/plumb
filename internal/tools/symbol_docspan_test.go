@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
 )
 
-// TestDocCommentStartColumnAgreement pins PLAN-288: the topology path
+// TestDocCommentStartColumnAgreement pins that the topology path
 // (topologyDocCommentStart, via byteOffsetToPosition on the extractor's doc
 // span) and the line-scan fallback (docCommentStart) must return the SAME edit
 // position for an indented member — column 0 of the comment's first line, not

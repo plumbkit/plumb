@@ -10,8 +10,8 @@ import (
 	"github.com/plumbkit/plumb/internal/daemons"
 )
 
-// Tests for the socket path as a process other than the daemon sees it
-// (PLAN-529): the record the daemon publishes in the account authority's
+// Tests for the socket path as a process other than the daemon sees it:
+// the record the daemon publishes in the account authority's
 // metadata, the state that record yields against the file at the path, and the
 // doctor/`plumb debug daemons` rows and exit code built from it. The daemon-side
 // hygiene these read from lives in daemon_hygiene_test.go.
@@ -501,7 +501,7 @@ func TestDaemonSocketResults(t *testing.T) {
 	if len(faulted) != 1 || faulted[0].ok || faulted[0].fix == "" {
 		t.Fatalf("a socket fault must be one failed row with a fix, got %+v", faulted)
 	}
-	// The facts, not the sentence (PLAN-551): the row names the daemon that
+	// The facts, not the sentence: the row names the daemon that
 	// published the path, and the path itself is the row.
 	if !strings.Contains(faulted[0].detail, "4242") {
 		t.Errorf("the row must name the publishing daemon (4242), got %q", faulted[0].detail)
@@ -534,8 +534,8 @@ func TestDaemonSocketResults(t *testing.T) {
 	}
 }
 
-// TestSocketPathState_NotesAnIdentityLessRecord pins PLAN-551 MINOR-2: a record
-// with a socket and no identity — what a pre-529 daemon writes — must not silence
+// TestSocketPathState_NotesAnIdentityLessRecord pins that a record
+// with a socket and no identity — what an older daemon writes — must not silence
 // the reader. It is a note, never a fault (the file may well be that daemon's
 // socket), and it says so when the census found the publisher does NOT hold it.
 func TestSocketPathState_NotesAnIdentityLessRecord(t *testing.T) {
@@ -575,7 +575,7 @@ func TestSocketPathState_NotesAnIdentityLessRecord(t *testing.T) {
 }
 
 // TestDaemonSocketPublication_KeepsALongLivedIdentityLessRecord pins the reach of
-// PLAN-551's note: a pre-529 daemon publishes once and never refreshes, so its
+// that note: an older daemon publishes once and never refreshes, so its
 // record ages past the freshness window within 90 s. While its pid is still a
 // `plumb daemon` the record stays a publication; once the pid is not one (it was
 // recycled), it does not. A record WITH an identity is unaffected: a current
@@ -616,8 +616,8 @@ func TestDaemonSocketPublication_KeepsALongLivedIdentityLessRecord(t *testing.T)
 }
 
 // TestSocketPathState_AnIdentityLessRecordOverAMissingSocketIsAFault: the one new
-// fault the long-lived identity-less record brings (PLAN-551 review) — an older
-// daemon whose socket path is gone is unreachable, which is PLAN-529's original
+// fault the long-lived identity-less record brings — an older
+// daemon whose socket path is gone is unreachable, which is the original
 // defect, now visible past the freshness window.
 func TestSocketPathState_AnIdentityLessRecordOverAMissingSocketIsAFault(t *testing.T) {
 	gone := socketPathState{Path: "/run/plumb/plumb.sock", Publisher: 4242, Answered: true, OwnedBy: []int{4242}}

@@ -204,7 +204,7 @@ func (p *workspacePool) effectiveLanguages(root string) []langConfig {
 // resolveLanguages is effectiveLanguages plus whether the project config
 // governing root fails to parse (the languages are then the global fallback),
 // both from ONE resolution: asking twice could straddle an edit to the file and
-// pair one state's languages with the other's verdict (PLAN-539 follow-up).
+// pair one state's languages with the other's verdict.
 func (p *workspacePool) resolveLanguages(root string) ([]langConfig, bool) {
 	p.langResolves.Add(1)
 	// LogLevel is written once at construction and never mutated, so it needs no
@@ -289,7 +289,7 @@ func (s *connSession) invalidatePoolLanguages(workspace string) {
 	}
 	s.pool.invalidateLanguageConfig(workspace)
 	// The project's [lsp.<lang>] overrides may have changed what the running
-	// servers under it should be: restart exactly those (PLAN-539).
+	// servers under it should be: restart exactly those.
 	s.pool.reconfigureRoot(workspace)
 }
 

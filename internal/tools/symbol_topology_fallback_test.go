@@ -146,7 +146,7 @@ func TestReadSymbol_TopologyFallback_ReceiverSegmentNotSubstring(t *testing.T) {
 	}
 }
 
-// TestReadSymbol_TopologyFallback_PointerReceiverMethod pins the PLAN-16 item 11
+// TestReadSymbol_TopologyFallback_PointerReceiverMethod pins the
 // case: when the LSP cannot answer at all (an error, not merely an empty cold
 // answer), read_symbol's tree-sitter fallback must resolve a pointer-receiver
 // method looked up by BARE name (e.g. resolveSessionWorkspace) AND by dotted
@@ -172,7 +172,7 @@ func TestReadSymbol_TopologyFallback_PointerReceiverMethod(t *testing.T) {
 	for _, name := range []string{"SomeMethod", "SomeType.SomeMethod"} {
 		t.Run(name, func(t *testing.T) {
 			// brokenLSP errors, so the fallback is the ONLY path that can answer —
-			// exactly the cold/absent-LSP case PLAN-16 item 11 was about.
+			// exactly the cold/absent-LSP case.
 			tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
 				WithTopologyFallback(func() *topology.Store { return s })
 			args, _ := json.Marshal(map[string]any{"path": "file://" + fpath, "name": name})
@@ -538,7 +538,7 @@ export function add(a, b) {
 	}
 }
 
-// TestReplaceSymbolBody_IncludeDocComment_IndentedMember is the PLAN-288
+// TestReplaceSymbolBody_IncludeDocComment_IndentedMember is the
 // end-to-end pin: replacing an indented Python method with
 // include_doc_comment must start the edit range at column 0 of the comment's
 // line, so replacement content carrying its own four-space indentation lands at

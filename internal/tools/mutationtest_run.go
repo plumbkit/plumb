@@ -190,7 +190,7 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		res.outcome, res.reason = MutationInvalid, reason
 		return res, nil
 	}
-	// Journalled BEFORE the write (PLAN-459): a process killed between these two
+	// Journalled BEFORE the write: a process killed between these two
 	// statements leaves an entry with nothing mutated, which the startup sweep
 	// resolves by finding the original digest already in place.
 	if err := journalMutant(tgt, mutated); err != nil {

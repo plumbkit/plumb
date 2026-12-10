@@ -96,7 +96,7 @@ func TestUnclassifiedBucketsAreThemselvesBounded(t *testing.T) {
 	}
 }
 
-// TestClassifiedTruncatedNamesTheLimitedSide is PLAN-290's first nit at its
+// TestClassifiedTruncatedNamesTheLimitedSide is the first nit at its
 // source: a caller must be able to tell whether --limit (the classified side)
 // or the unclassified side's own fixed cap is what shrank a bounded view,
 // since only one of the two responds to raising --limit.

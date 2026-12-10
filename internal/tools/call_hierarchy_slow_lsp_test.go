@@ -11,8 +11,8 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// call_hierarchy_slow_lsp_test.go covers the EIGHTH site of the PLAN-403 defect,
-// which the card's affected list did not name (review §3). call_hierarchy is the
+// call_hierarchy_slow_lsp_test.go covers the EIGHTH site of the slow-LSP fallback defect,
+// which the original affected list did not name. call_hierarchy is the
 // one of the four position-taking query tools wired with a topology fallback,
 // and it shared executeLSPQuery's single-context skeleton: ctx was shadowed by
 // the LSP deadline, so when PrepareCallHierarchy missed that deadline the

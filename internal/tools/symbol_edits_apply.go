@@ -49,7 +49,7 @@ func treeSitterFallbackNote(reason symbolFallbackReason, fn LSPWarmupFn, uri str
 		return fmt.Sprintf("[topology fallback — LSP still warming%s; symbol located by tree-sitter, range is line-granular]\n\n",
 			warmupElapsedSuffix(elapsed))
 	case reason == fallbackLSPTimedOut && waited > 0:
-		// The trade-off PLAN-403 makes explicit WHERE THE AGENT READS IT: the
+		// The trade-off, made explicit WHERE THE AGENT READS IT: the
 		// server attempt is now bounded well inside the tool's budget so the
 		// parse can still run, which means a server slower than that budget —
 		// one that would previously have answered — now yields a line-granular

@@ -1,6 +1,6 @@
 package tools
 
-// error_class_coverage_test.go — PLAN-580: the failure paths that the stats
+// error_class_coverage_test.go — the failure paths that the stats
 // table showed reaching agents with a blank error_kind, each pinned to the
 // classification it now carries, plus a lexical guard so an argument-validation
 // refusal cannot ship bare again.

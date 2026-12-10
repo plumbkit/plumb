@@ -16,7 +16,7 @@ import (
 	goext "github.com/plumbkit/plumb/internal/topology/extractors/golang"
 )
 
-// slow_lsp_fallback_test.go is the PLAN-403 guard set: the same defect PLAN-390
+// slow_lsp_fallback_test.go is the guard set: the same defect
 // fixed in read_symbol, in the tools it was deliberately deferred from.
 //
 // Every case here drives a language server that completes nothing — the limit
@@ -97,8 +97,8 @@ type fallbackToolCase struct {
 	setup            func(t *testing.T, client *mockLSP) (exec func(context.Context) (string, error), checks []diskCheck)
 }
 
-// writeToolCases covers every tool PLAN-403 names whose fallback also WRITES.
-// The write is the reason these were deferred from PLAN-390, so the verifier
+// writeToolCases covers every tool whose fallback also WRITES.
+// The write is the reason these were deferred from the read_symbol fix, so the verifier
 // always reads the file back.
 func writeToolCases() []fallbackToolCase {
 	return []fallbackToolCase{
@@ -171,7 +171,7 @@ func writeToolCases() []fallbackToolCase {
 	}
 }
 
-// readToolCases covers the two read tools PLAN-403 names for the no-headroom
+// readToolCases covers the two read tools for the no-headroom
 // half: their fallbacks already ran on the live parent context, but the server
 // attempt was allowed to consume the caller's entire budget first.
 func readToolCases() []fallbackToolCase {
@@ -271,14 +271,14 @@ func TestSymbolWriteTools_SlowLSPWritesViaFallback(t *testing.T) {
 				}
 				if elapsed >= slowFallbackBudget {
 					t.Errorf("answered after %v — at or past the whole %v budget. A caller whose "+
-						"patience equals the budget never sees the fallback, which is the PLAN-390 "+
+						"patience equals the budget never sees the fallback, which is the timeout "+
 						"inversion; the server attempt must leave headroom for the parse.",
 						elapsed, slowFallbackBudget)
 				}
 				if !strings.Contains(out, "topology fallback") {
 					t.Errorf("response does not name the tree-sitter fallback:\n%s", out)
 				}
-				// The disclosure PLAN-403 owes the agent: the server was up and
+				// The disclosure the fix owes the agent: the server was up and
 				// merely slow, so "LSP unavailable" would be a lie and the range
 				// is line-granular either way.
 				if !strings.Contains(out, "did not answer within") {

@@ -473,7 +473,7 @@ def scenario_affected(s: Serve) -> dict:
     #
     # The row LABEL is deliberately not pinned to a command shape. It used to be
     # matched as `go test ./<pkg>/...`, which silently stopped matching anything
-    # the moment topology_affected became language-aware (PLAN-378) and dropped
+    # the moment topology_affected became language-aware and dropped
     # the hardcoded `go test ` prefix — this scenario then reported "0 tests in 0
     # packages" with no error, which reads as a tool regression rather than a
     # broken parser. Anchor on the stable part of the row (the count and reason)

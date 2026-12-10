@@ -35,7 +35,7 @@ Five honest results, correctness and coordination first:
   **2.9×** smaller here, depending on how much of the file that function is. **Batching reads is
   the other side of that coin: a turns win, not a token one** — `read_multiple_files` still costs
   more bytes than reading the same files one at a time (**76 bytes** over, down from a **1.32×**
-  loss before PLAN-357), but the gap is now small and honest, not padded by a decorative separator
+  loss before the fix), but the gap is now small and honest, not padded by a decorative separator
   or a wrong byte count. It buys one round trip instead of three and, as of that same fix,
   edit-safety parity with `read_file` under strict mode — it no longer trades a batch read for a
   broken next edit.
@@ -378,14 +378,14 @@ three separate `read_file` calls, for one round trip instead of three.** That nu
 times while this page was being kept honest — including once backwards, on a review round that
 caught a real correctness bug in the byte-saving itself:
 
-- **691 → 109 bytes** (PLAN-13-era fix). The batching-specific framing used to include three
+- **691 → 109 bytes** (an early fix). The batching-specific framing used to include three
   horizontal-rule separators — `strings.Repeat("─", 60)`, and U+2500 is *three* bytes in UTF-8, so
   each rule cost 180 — seventeen percent of the response spent on a decorative line the `###`
   heading already made redundant. Removing it, and a byte count that was simply wrong (it
   reported the length of the *rendered* response, header and gutters included, not the file — a
   677-byte file was announced as "933 bytes" one line above its own header reading
   `chars=675 baseline=677`), took the batching overhead from 691 bytes to 109.
-- **109 → 7 bytes, then corrected to 76** (PLAN-357). While wiring `read_multiple_files` up to
+- **109 → 7 bytes, then corrected to 76**. While wiring `read_multiple_files` up to
   parity with `read_file`, its per-file header was first rebuilt to drop `chars`/`baseline`
   entirely, on the theory that they "describe the same whole-file read three ways" as `mtime`/
   `sha256`. True for an *unranged* read — false for a ranged one, which is exactly the case the
@@ -406,7 +406,7 @@ caught a real correctness bug in the byte-saving itself:
 > built its inner reader with no `ReadTracker` wired in, so a batch read was never recorded —
 > under `[edits] strict` mode, `edit_file` on a file you had just batch-read failed with "has not
 > been read in this daemon session". Batching was strictly worse than reading the same files one
-> at a time, on top of costing more bytes. Fixed alongside the bytes (PLAN-357); see the
+> at a time, on top of costing more bytes. Fixed alongside the bytes; see the
 > `Fixed` entry in `CHANGELOG.md`.
 
 There is still no BYTES argument *for* `read_multiple_files` — three individual `read_file` calls

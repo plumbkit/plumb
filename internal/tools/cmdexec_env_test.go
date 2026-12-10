@@ -8,7 +8,7 @@ import (
 )
 
 // A task child does not inherit the daemon's own variables, but a per-call env
-// may still set one on purpose (PLAN-604).
+// may still set one on purpose.
 func TestRunTaskArgv_ScrubsTheDaemonsOwnVariables(t *testing.T) {
 	t.Setenv("PLUMB_ACCOUNT_AUTHORITY", "true")
 	t.Setenv("PLUMB_DAEMON_LOCK_FD", "4")

@@ -17,7 +17,7 @@ type daemonBoot struct {
 }
 
 // exeSnapshot is the daemon's executable as it was at exec: its path and the
-// identity of the file there, taken first thing in runDaemon (PLAN-609). The
+// identity of the file there, taken first thing in runDaemon. The
 // "binary on disk" row compares what is at that path now against it.
 type exeSnapshot struct {
 	path string
@@ -40,7 +40,7 @@ func snapshotExecutable(exe func() (string, error), stat func(string) (fileIdent
 }
 
 // binaryOnDiskRow is daemon_info's "binary on disk" row: whether the
-// executable this daemon was started from has been replaced since (PLAN-601).
+// executable this daemon was started from has been replaced since.
 // After `make install` or a Homebrew upgrade the daemon keeps running the old
 // code until `plumb restart`, and nothing said so: the only restart row was
 // the config store's.

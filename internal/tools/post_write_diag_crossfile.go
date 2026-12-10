@@ -72,7 +72,7 @@ type diagBaseline struct {
 	editedPre []protocol.Diagnostic      // its diagnostics just before the write
 
 	// verifiedPre and owedWrites are set when earlier writes by this agent to
-	// the file were never confirmed (PLAN-590, post_write_diag_ledger.go):
+	// the file were never confirmed (post_write_diag_ledger.go):
 	// the file's diagnostics before the first of them, and how many there were.
 	// editedPre stays the live snapshot, so this write's own delta is unchanged.
 	verifiedPre []protocol.Diagnostic

@@ -179,8 +179,8 @@ func (p *workspacePool) markXcodeSemanticProven(root string) {
 // restartSwift reuses the pool's hibernate/wake lifecycle so refs, the proxy,
 // supervisor hooks, and the watcher remain coherent for every attached session.
 //
-// A call in progress holds a call lease, which hibernation refuses to cut short
-// (PLAN-533), so the restart waits for running calls to finish — retrying the
+// A call in progress holds a call lease, which hibernation refuses to cut short,
+// so the restart waits for running calls to finish — retrying the
 // hibernation every restartSwiftLeasePoll, up to restartSwiftLeaseWait — rather
 // than failing the moment a query happens to be in flight.
 //
@@ -221,7 +221,7 @@ func (p *workspacePool) shutdownCtx() context.Context {
 // end: a call that finished between the refusal and the read made a refusal
 // for a lease look like a refusal for some other reason, and the restart
 // failed with "entry did not hibernate" when the next attempt would have
-// succeeded (PLAN-606, a -race CI flake).
+// succeeded (a -race CI flake).
 func (p *workspacePool) hibernateForRestart(e *poolEntry) error {
 	deadline := time.Now().Add(restartSwiftLeaseWait)
 	for {

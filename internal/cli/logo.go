@@ -60,7 +60,7 @@ func printLogo(w io.Writer) {
 
 // printLogoIfNeeded prints the banner once per process, and never into a
 // pipe: there it is five lines of box drawing on every command an agent's
-// shell or a script runs, read by nobody (PLAN-602).
+// shell or a script runs, read by nobody.
 func printLogoIfNeeded(w io.Writer) {
 	if logoPrinted {
 		return

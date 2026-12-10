@@ -17,8 +17,8 @@ var ErrIDTaken = errors.New("session ID is already in use by a live session")
 // every field of the ADOPTER's record except the ID and EndedAt, and marks the
 // old record ended. When the adopter has no ExternalID, it carries that field
 // forward from the predecessor record at newID so external session linkage
-// survives a daemon restart (PLAN-404). It is the daemon's session-ID adoption
-// path (PLAN-296): a reconnecting
+// survives a daemon restart. It is the daemon's session-ID adoption
+// path: a reconnecting
 // connection presents the stable session ID the serve proxy replayed, and the
 // daemon adopts it so stats, memories and collab see one continuous identity
 // across the restart.

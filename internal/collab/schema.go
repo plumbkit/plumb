@@ -107,7 +107,7 @@ var chatColumns = []struct{ name, ddl string }{
 // idx_collab_delivered_id serves the one identity arm of membershipPredicate no
 // other index leads with. Without it the arms cannot be a MULTI-INDEX OR, so the
 // membership subquery in ConversationSummaries scans every row. Since mail
-// follows the agent (PLAN-574) the daemon store holds every bound thread on the
+// follows the agent the daemon store holds every bound thread on the
 // machine, and that scan ran on every workspace_sessions listing (PR #742
 // review).
 const chatIndexes = `

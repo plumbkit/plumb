@@ -65,17 +65,16 @@ type LSPConfig struct {
 	// attached. The poolEntry and its warm cache are kept; the next tool call
 	// transparently restarts the process. Aimed at heavyweight servers (jdtls
 	// reaches ~1.5 GB RSS). 0 disables hibernation. Default 30m for every
-	// language, java 20m (PLAN-534). Applied live: a change is adopted by the running
-	// entries without restarting their servers (PLAN-539).
+	// language, java 20m. Applied live: a change is adopted by the running
+	// entries without restarting their servers.
 	IdleTimeout Duration `toml:"idle_timeout"`
 	// MaxWorkspaces caps the number of simultaneously-running servers of this
 	// language across all workspaces. When a server starts or wakes at the cap,
 	// the pool hibernates idle ones of the same language — one no session holds
 	// first, then the least recently used — and never one a call is using: with
 	// every server busy, the newcomer runs over the cap and the language is
-	// reported over it (PLAN-534). 0 means unlimited (the default for every
-	// language except java). Applied live, without restarting any server
-	// (PLAN-539).
+	// reported over it. 0 means unlimited (the default for every
+	// language except java). Applied live, without restarting any server.
 	MaxWorkspaces int `toml:"max_workspaces"`
 	// Diagnostics selects how plumb negotiates this language server's
 	// diagnostics: "auto" (or empty) defers to plumb's per-adapter policy —
@@ -84,14 +83,13 @@ type LSPConfig struct {
 	// capability and, when the server advertises diagnosticProvider, negotiates
 	// the pull model (otherwise it degrades to pull-requested-but-unavailable).
 	// Empty is treated as "auto" in the resolver so user configs stay minimal.
-	// Applied live: a change restarts that language's affected servers
-	// (PLAN-539).
+	// Applied live: a change restarts that language's affected servers.
 	Diagnostics string `toml:"diagnostics"`
 	// InitializationOptions is a free-form table passed verbatim to the language
 	// server as the LSP `initializationOptions` at initialize. Empty or absent
 	// sends nothing (the default; init params stay byte-identical). An advanced
 	// escape hatch — keys are server-specific and unvalidated by plumb. Applied
-	// live: a change restarts that language's affected servers (PLAN-539).
+	// live: a change restarts that language's affected servers.
 	//
 	// Zig/zls example — surface real compile/semantic diagnostics (not just the
 	// default ast-check syntax errors) by enabling build-on-save. WARNING: this
@@ -533,7 +531,7 @@ type HistoryConfig struct {
 // Concurrency: read-only after Load returns.
 type Config struct {
 	// Daemon governs the account-wide service: one daemon per account, and
-	// where it lives (PLAN-518 D3).
+	// where it lives.
 	Daemon    DaemonConfig         `toml:"daemon"`
 	History   HistoryConfig        `toml:"history"`
 	LogLevel  string               `toml:"log_level"`

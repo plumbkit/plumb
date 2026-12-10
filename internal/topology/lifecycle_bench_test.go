@@ -32,14 +32,14 @@ const (
 	lifecycleBenchResolvedCalls = 14802
 
 	// lifecycleSaveBudget is a REGRESSION bound, not a performance target. The
-	// per-save numbers stay logged for PLAN-377; this only has to catch a save
+	// per-save numbers stay logged; this only has to catch a save
 	// that stopped being incremental.
 	//
 	// It was 5s, which is roughly what a slow runner actually takes: on
 	// macos-latest the same three files measured 1.3s–5.03s, and CI run
 	// 33288975634 went red at 5033.84ms — over by 34ms, 0.7%. A bound that a
 	// green machine lands within one percent of is a coin toss, and every merge
-	// paid for it in re-runs (PLAN-419). 15s keeps roughly 3× headroom over the
+	// paid for it in re-runs. 15s keeps roughly 3× headroom over the
 	// worst observed CI save while still catching the regression that matters:
 	// a save that re-indexes the corpus takes tens of seconds, not single-digit
 	// ones, so the failure this guards against is an order of magnitude away
@@ -118,7 +118,7 @@ func walBytes(tb testing.TB, dbPath string) int64 {
 // TestLifecycleSaveCost measures and enforces the wall-clock and WAL budgets for
 // representative single-file saves on a warm index of plumb's own tree. Each save
 // must complete in under five seconds and grow the WAL by no more than 2 MiB; the
-// exact before/after numbers remain published for PLAN-377.
+// exact before/after numbers remain published.
 func TestLifecycleSaveCost(t *testing.T) {
 	ws := benchCorpus(t)
 	// Always index from scratch: a pinned corpus that kept its index would give

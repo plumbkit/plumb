@@ -3,7 +3,7 @@
 // cold server still loading the package graph, which is what a real gopls looks
 // like on a CI runner with a cold module cache.
 //
-// It exists so the PLAN-390 regression can be driven deterministically end to
+// It exists so the cold-server timeout regression can be driven deterministically end to
 // end over the wire, instead of waiting for a slow runner to reproduce it by
 // luck. Nothing here is a general-purpose fake: internal/lsp/lsptest is the
 // scenario-driven fake for protocol behaviour. This one has exactly one

@@ -1,6 +1,6 @@
 package tools
 
-// session_start_mail_mode_test.go — PLAN-496. session_start DELIVERS mail by
+// session_start_mail_mode_test.go — session_start DELIVERS mail by
 // claiming it, and a client that calls the tool automatically (a hook, or a
 // plugin that does it on nearly every connection) therefore consumes notes
 // before its model ever reads them. The opt-in `mail: "preview"` shows the same

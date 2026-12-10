@@ -36,7 +36,7 @@ func (g *Greeter) Farewell() string {
 // waitIndexBuilt waits for the store's first full pass to finish (or fail), so
 // an answer carries no INCOMPLETE INDEX notice: a test that sizes a byte
 // budget from one answer, or checks an answer's length or first line, would
-// otherwise race the build that the notice describes (PLAN-567, #733).
+// otherwise race the build that the notice describes (#733).
 func waitIndexBuilt(t *testing.T, s *topology.Store) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)

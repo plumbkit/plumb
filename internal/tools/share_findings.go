@@ -38,7 +38,7 @@ type ShareFindingsDeps struct {
 	Workspace func() string
 	// SessionID is this session's stable ID — the provenance author and the seed
 	// for the memory's distinguishing name suffix. An accessor, so an adopted ID
-	// is seen live (PLAN-296).
+	// is seen live.
 	SessionID func() string
 	// Policy returns the resolved [collab] snapshot; KnowledgeHandoff gates the tool.
 	Policy func() CollabPolicy

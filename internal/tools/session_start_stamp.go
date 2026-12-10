@@ -9,7 +9,7 @@ import "context"
 // logical-agent identity (internal/cli/conn_logical_agent.go, refuse). A
 // session_start `session_id` registers the agent — which is what makes the
 // connection count as shared — but deliberately does not admit a later
-// anonymous call (PLAN-394 removed that fallback, because admitting a call on
+// anonymous call (that fallback was removed, because admitting a call on
 // the strength of an identity it did not present is attribution by guesswork).
 //
 // The two facts therefore come apart, and a client can sit in the gap: it
@@ -30,7 +30,7 @@ import "context"
 // channel is not live for this client. The probe must read the identity the
 // call carried PER CALL — Execute captures it before the declared session_id
 // is applied to the ctx, or the hook's own session_id masks the absence. That is an observation, not a guess, and
-// it costs nothing on a client whose channel works. PLAN-440 acceptance (b).
+// it costs nothing on a client whose channel works.
 
 // StampChannelState is what the connection knows about the per-call identity
 // channel at the moment session_start runs.

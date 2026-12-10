@@ -1,6 +1,6 @@
 package cli
 
-// hooks_codex_clear_test.go — Codex's SessionStart hook announcing a /clear (PLAN-465),
+// hooks_codex_clear_test.go — Codex's SessionStart hook announcing a /clear,
 // the Codex half of what hooks_claude_clear_test.go pins for Claude Code.
 
 import (
@@ -116,7 +116,7 @@ func TestCodexHookInput_DecodesSourceFromTheWire(t *testing.T) {
 }
 
 // repoCWD is a JSON-quoted working directory inside a plumb workspace: outside
-// one, SessionStart prints no linkage at all (PLAN-563).
+// one, SessionStart prints no linkage at all.
 func repoCWD(t *testing.T) string {
 	t.Helper()
 	root, _ := hintWorkspace(t)
@@ -187,7 +187,7 @@ func TestCodexSessionStartHook_ClearReachesTheRealControlHandler(t *testing.T) {
 // unstamped call, so the marker stays unconsumed and expires. It is announced
 // anyway because the relink is not the whole handover — the new id still counts as
 // a second conversation on the connection — and the marker is the only evidence
-// that the old one ended (PLAN-465's follow-up card).
+// that the old one ended.
 func TestConversationIdentity_CodexUnstampedClearRelinksWithoutTheMarker(t *testing.T) {
 	w := newIdentityWorld(t)
 	ws := identityRepo(t)

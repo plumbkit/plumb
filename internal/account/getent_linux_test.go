@@ -77,7 +77,7 @@ func TestRunGetent_ResolvesThisAccount(t *testing.T) {
 		t.Fatalf("runGetent(%d) refused although %s exited 0 for it: queryGetent must return the answer "+
 			"a status of 0 carries", uid, path)
 	}
-	// parsePasswdEntry returns the whole entry (name, home, ok) since PLAN-528
+	// parsePasswdEntry returns the whole entry (name, home, ok) since the lookup
 	// needed the account NAME as well as its home; this test only cares about
 	// the home, and discarding the name here keeps it asserting what it always
 	// asserted rather than quietly widening its claim.
@@ -143,13 +143,13 @@ func TestRunGetent_RefusesAKeyTheNameServiceDoesNotHold(t *testing.T) {
 // requires a seam root in a test binary by design (seam_off.go); the account
 // lookup is what is under test here, not the seam.
 //
-// The test NAMES follow the function: PLAN-528 renamed it to platformAccount
+// The test NAMES follow the function: it was renamed to platformAccount
 // because it now resolves the account's name as well as its home, and the tests
 // were renamed with it to match what they exercise. The receipts that killed
 // mutants against these tests (the CGO_ENABLED=0 gate's positive control, and
 // the independent review's M-R1) cite the OLD TestPlatformHome_* names — those
 // are pinned to the merged head 441e9023, where the old names existed verbatim,
-// and git history plus the PLAN-528 card log preserve that chain. A receipt is a
+// and git history preserves that chain. A receipt is a
 // historical record, not a contract on future names.
 func TestPlatformAccount_ResolvesThisAccount(t *testing.T) {
 	uid := os.Getuid()

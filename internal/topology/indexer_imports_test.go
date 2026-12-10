@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestMatchImportDir covers the FALLBACK matcher. Since PLAN-380 a Go import
+// TestMatchImportDir covers the FALLBACK matcher. Now a Go import
 // reaches it only in a workspace that declares no module the index has seen;
 // every other language reaches it always. The residue cases below are therefore
 // still true of this function, and no longer true of Go in an ordinary

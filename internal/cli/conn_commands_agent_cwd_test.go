@@ -17,7 +17,7 @@ import (
 // That is the dangerous sibling of the wrong-root READ in issue #472's
 // observation 5, and silent for the same reason: a worktree sits inside its
 // parent checkout, so every path still resolves and the commands still succeed
-// — against the wrong tree. PLAN-440 item 4.
+// — against the wrong tree.
 func TestRunCommandResolvesTheCallingAgentsRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

@@ -5,7 +5,7 @@ package mcp
 // any registered tool, not just the advertised set. Lets a caller probe the
 // REAL object a registration path (e.g. registerAllTools) built and wired,
 // rather than reconstructing a parallel instance that could drift from it.
-// Introspection, or routing to the tool's own Execute (lsp_query, PLAN-582);
+// Introspection, or routing to the tool's own Execute (lsp_query);
 // do not mutate the returned tool.
 func (s *Server) Lookup(name string) (Tool, bool) {
 	s.mu.RLock()

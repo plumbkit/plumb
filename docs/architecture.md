@@ -298,7 +298,7 @@ Key design properties:
   at the expected path. Lock release is automatic via fd close on process exit
   (clean or crash) — see `internal/cli/lock.go` and
   `internal/cli/daemon_launch.go`.
-- **Legacy migration and the handover fence (PLAN-530)** — an upgrade moves where
+- **Legacy migration and the handover fence** — an upgrade moves where
   the daemon lives, but not the daemon an older binary already started: it is
   still serving at the runtime directory *its* environment resolved. Every
   runtime location is one directory with five paths — MCP socket, control socket,
@@ -319,7 +319,7 @@ Key design properties:
   process scan, and starts the successor only once the old daemon's exit *and*
   the release of every lock are confirmed, within the same 30 s deadline;
   otherwise it fails closed and starts nothing.
-- **The legacy bridge (PLAN-549), and what retires it** — an old `plumb serve`
+- **The legacy bridge, and what retires it** — an old `plumb serve`
   proxy from before the account authority (0.24.0 and earlier; the account
   authority first ships in 0.25.0) knows only its legacy socket
   path, and after a migration its daemon is gone and it cannot start another (the
@@ -359,7 +359,7 @@ Key design properties:
   **Secondary** servers start lazily on the first file of their language. A
   secondary activates automatically when its server binary is on PATH
   (`[lsp.<lang>] enabled = false` excludes it).
-- **Leases decide when a server goes** (PLAN-533). The pool owns every entry;
+- **Leases decide when a server goes**. The pool owns every entry;
   nothing else closes one. A connection holds a *session lease* on its primary
   (the pin) and on every other server it routes to — a secondary language, a
   nested root such as a parent repository routing into a submodule, a
@@ -372,7 +372,7 @@ Key design properties:
   the same 90 s grace. A server no connection holds is therefore reclaimed, not
   kept until daemon shutdown. Entries move through `starting`, `active`,
   `hibernating`, `hibernated` and `waking`.
-- **Namespaces isolate an end-to-end run inside the one daemon** (PLAN-520, the
+- **Namespaces isolate an end-to-end run inside the one daemon** (the
   owner's decision E2). `plumb namespace create` returns a token; a serve started
   with `--namespace <token>` joins it at initialize, before any other hook runs,
   and a refused token refuses the connection outright. A namespace is the set of
@@ -672,7 +672,7 @@ CREATE TABLE tool_calls (
     remediation_class     TEXT    NOT NULL DEFAULT '',
     logical_agent         TEXT    NOT NULL DEFAULT '',
     call_id               TEXT    NOT NULL DEFAULT '',
-    namespace             TEXT    NOT NULL DEFAULT '', -- PLAN-520; '' is the default namespace
+    namespace             TEXT    NOT NULL DEFAULT '', -- '' is the default namespace
     phases_json           TEXT    NOT NULL DEFAULT ''  -- v25: {"phase": ms} from internal/callphase; '' when nothing was timed
 );
 CREATE INDEX idx_tc_tool      ON tool_calls(tool);
@@ -1146,7 +1146,7 @@ a file releases every fcntl lock the process holds on it — the locks SQLite's
 WAL mode depends on. `<workspace>/.plumb` holds `collab.db`, `topology.db` and
 `memory.db`, and the global config directory can be the data directory, so a
 directory watch silently stripped the daemon's database locks; another process
-then checkpointed and unlinked a WAL the daemon was still writing (PLAN-485).
+then checkpointed and unlinked a WAL the daemon was still writing.
 `internal/cli/config_file_watch.go` holds the single-file watch both watchers
 share.
 
@@ -1158,7 +1158,7 @@ sgtdi/fswatcher's inotify and ReadDirectoryChangesW backends on Linux and
 Windows, and nothing elsewhere. None of these opens a watched file. Release
 builds used to get sgtdi/fswatcher's kqueue backend on macOS, which opened every
 file in the tree, `.plumb`'s databases included, and released their locks
-whenever a watcher stopped (PLAN-488).
+whenever a watcher stopped.
 
 Every backend keeps one contract (`internal/fswatch/fswatch.go`, tested by
 `scenarios_test.go` on each platform): event paths are the changed entry's own
@@ -1175,7 +1175,7 @@ a resync that follows cannot finish inside an unwatched gap. A directory moved
 away is reported under its own name only, so deleting a path in the topology
 index also deletes every file indexed below it.
 
-A root's consumers share one OS watcher (`internal/fswatch/hub.go`, PLAN-503):
+A root's consumers share one OS watcher (`internal/fswatch/hub.go`):
 the daemon's `fswatch.Hub` opens it on the first subscription for a root —
 with the topology index's cooldown and exclusions, the set every consumer
 excludes — and closes it on the last unsubscribe. Each subscription has its own

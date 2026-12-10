@@ -1,7 +1,7 @@
 package contexthints
 
 // uptake.go — what the ledger says about whether hints are used: invoked,
-// emitted, refused and why, and the consumption proxy (PLAN-462 §Phase 3b).
+// emitted, refused and why, and the consumption proxy.
 //
 // The proxy is deliberately weak and labelled as such: a hint counts as
 // consumed when a tool call by the SAME logical agent, soon after, mentions one

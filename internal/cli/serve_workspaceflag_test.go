@@ -10,7 +10,7 @@ import (
 
 // TestResolveWorkspaceHint pins the resolution order for the serve workspace
 // pre-pin: --workspace flag > PLUMB_WORKSPACE env > nothing. There is
-// deliberately no serve-cwd fallback (PLAN-350): cwd is not intent — an MCP
+// deliberately no serve-cwd fallback: cwd is not intent — an MCP
 // client spawns serve from its own launcher's directory — so with neither set
 // the serve starts unattached and session_start pins the workspace. Blank
 // values are treated as unset, and explicit values are $VAR-expanded and made
@@ -92,7 +92,7 @@ func TestServeWorkspaceHint_EnvFallbackInjected(t *testing.T) {
 }
 
 // TestServeWorkspaceHint_NoFlagNoEnvStartsUnattached is the acceptance check
-// for the unattached default (PLAN-350): with neither flag nor env, the serve
+// for the unattached default: with neither flag nor env, the serve
 // process's working directory is NEVER transported — the frame carries no
 // workspace key, so the daemon has no hint to auto-attach from and
 // session_start stays the sole workspace-pin authority. This test replaces the

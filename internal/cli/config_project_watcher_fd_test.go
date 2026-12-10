@@ -98,7 +98,7 @@ var perWatchDescriptors = slices.Contains([]string{"darwin", "ios", "freebsd", "
 // directory, and when the directory goes away one of the descriptors is never
 // closed: one leaked descriptor per .plumb created while a session is
 // attached. The loop now never adds .plumb at all — it watches only
-// .plumb/config.toml, on a watcher of its own (PLAN-485) — which
+// .plumb/config.toml, on a watcher of its own — which
 // TestProjectWatchManager_PlumbDirNeverSharesTheRootWatcher pins directly;
 // this test is the symptom check, and catches a race only under load.
 //
@@ -281,7 +281,7 @@ func TestProjectWatchManager_PlumbDirNeverSharesTheRootWatcher(t *testing.T) {
 				t.Fatalf(".plumb was added to the watcher that watches the root (%v): that Add races the watcher's own registration of the directory", rootWatcher.WatchList())
 			}
 			// The config watcher watches the FILE, never .plumb itself: on
-			// kqueue a .plumb watch opens every database in it (PLAN-485).
+			// kqueue a .plumb watch opens every database in it.
 			configWatcher := nextWatcher(t, built)
 			cfg := filepath.Join(plumbDir, "config.toml")
 			if got := configWatcher.WatchList(); !slices.Equal(got, []string{cfg}) {

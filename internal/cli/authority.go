@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/account"
 )
 
-// The account authority (PLAN-527).
+// The account authority.
 //
 // #649 made the daemon's lifetime lock the right to launch one: serve takes it
 // before starting a child and hands it over, so a launcher that finds it held
@@ -58,7 +58,7 @@ type authorityMetadata struct {
 	// which is how a client under a different HOME still reaches the one daemon.
 	Socket string `json:"socket"`
 	// SocketDev and SocketIno identify the SOCKET FILE the holder bound at
-	// Socket: the device and inode os.Stat reports for it (PLAN-529). A reader
+	// Socket: the device and inode os.Stat reports for it. A reader
 	// compares them with the file at Socket, so a path that was deleted or
 	// replaced under a live daemon is reported as exactly that instead of reading
 	// as healthy — which is how `plumb debug daemons` and `plumb doctor` see the
@@ -69,12 +69,12 @@ type authorityMetadata struct {
 	// SocketCtime is the socket inode's change time, in nanoseconds since the
 	// epoch — the kernel metadata that tells the socket this holder created from a
 	// different file that later inherited the same (device, inode) on a
-	// filesystem that reuses freed inodes (PLAN-529). Absent, not zero, in a
+	// filesystem that reuses freed inodes. Absent, not zero, in a
 	// record written before that field existed; a reader then compares device and
 	// inode alone, which is all such a record can support.
 	SocketCtime int64 `json:"socket_ctime,omitempty"`
-	// Bridges are the legacy MCP socket paths this holder also answers on
-	// (PLAN-549), each with the identity of the file it bound and when an old
+	// Bridges are the legacy MCP socket paths this holder also answers on,
+	// each with the identity of the file it bound and when an old
 	// client first used it. A reader compares the identity with the file at the
 	// path, so the holder's own bridge is never read as a legacy daemon.
 	Bridges []bridgeRecord `json:"bridges,omitempty"`
@@ -162,7 +162,7 @@ func publishAuthority(f *os.File, m authorityMetadata) error {
 // identity of that socket file. A launcher that finds the authority held reads
 // that record and dials the socket, which is how a client whose HOME or XDG
 // resolves elsewhere reaches the one daemon instead of failing; a reader that is
-// only diagnosing compares the identity with what is at the path (PLAN-529).
+// only diagnosing compares the identity with what is at the path.
 //
 // The daemon calls it again when its socket guard re-binds the path, so the
 // record always names the socket the holder serves now — and never a file that

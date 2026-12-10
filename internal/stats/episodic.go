@@ -11,7 +11,7 @@ import (
 // Episodic is a rule-based summary of one session's activity, generated when the
 // session goes idle and surfaced in the next session_start for the workspace.
 type Episodic struct {
-	Namespace    string // PLAN-520; "" is the default namespace
+	Namespace    string // "" is the default namespace
 	Workspace    string
 	SessionID    string
 	SessionName  string
@@ -49,8 +49,7 @@ func (d *DB) recordEpisodic(e Episodic) error {
 // connection, and in practice this runs on the SharedReadOnly handle. d.mu
 // guards only the writer's critical sections.
 //
-// namespace scopes it: a namespace sees only its own sessions' summaries
-// (PLAN-520).
+// namespace scopes it: a namespace sees only its own sessions' summaries.
 func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error) {
 	if d == nil || workspace == "" {
 		return Episodic{}, false, nil
@@ -119,7 +118,7 @@ func (d *DB) ToolCallsForSession(workspace, sessionID string, since time.Time) (
 }
 
 // PurgeNamespace deletes every tool-call row and episodic summary of namespace
-// ns (PLAN-520) and reports how many tool-call rows went. The default namespace
+// ns and reports how many tool-call rows went. The default namespace
 // ("") is refused: nothing purges it.
 func (d *DB) PurgeNamespace(ns string) (int64, error) {
 	if d == nil {

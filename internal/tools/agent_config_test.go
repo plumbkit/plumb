@@ -36,7 +36,7 @@ func TestAgentConfig_DescribeAlwaysWorks(t *testing.T) {
 }
 
 // op defaults to the read-only describe, so a bare call looks around instead of
-// failing on a missing verb (PLAN-580). An unknown op is still refused.
+// failing on a missing verb. An unknown op is still refused.
 func TestAgentConfig_OpDefaultsToDescribe(t *testing.T) {
 	tool := NewAgentConfig(describeDeps(true))
 	bare, err := agentExec(t, tool, `{}`)

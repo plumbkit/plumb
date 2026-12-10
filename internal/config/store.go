@@ -117,8 +117,7 @@ func (s *Store) RestartNeeded() bool {
 // daemon cannot apply without a restart: cache sizing, log format, and the
 // account authority that decides where the daemon's sockets, locks and
 // state live. Everything else is applied live or on the next attach/session —
-// [lsp.<lang>] included, which restarts only the affected language servers
-// (PLAN-539).
+// [lsp.<lang>] included, which restarts only the affected language servers.
 //
 // The set stays in lock-step with the ReloadRestart members of the field
 // registry (internal/config/fields_registry.go) and with the TUI's reloadRestart

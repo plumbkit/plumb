@@ -23,7 +23,7 @@ type outstandingReq struct {
 	gen uint64
 	// tool is the tools/call name this request carried, or "" for anything else. It
 	// exists so the synthesised error can say something specific when the killed
-	// request was a mutation_test (PLAN-459): the journal knows which files may still
+	// request was a mutation_test: the journal knows which files may still
 	// hold a mutant, and "re-read the file" is useless advice without a path.
 	tool string
 }
@@ -122,7 +122,7 @@ func calledTool(e rpcEnvelope) string {
 // proxyRestartMessage is the retryable error a reconnect owes an interrupted
 // request. For a mutation_test it names what the mutant journal still holds, because
 // that tool can leave a source file holding a mutant when the daemon is killed, and
-// "re-read the file" without a path is exactly the advice PLAN-459 was filed about.
+// "re-read the file" without a path is exactly the advice to avoid.
 //
 // Each entry's own state is worded for what is true of it: a file still holding the
 // mutant needs a re-read, one already back does not, and only a file matching neither
@@ -141,7 +141,7 @@ func proxyRestartMessage(tool, workspace string) string {
 		return base + ". This was a mutation_test: nothing is left journalled, so any mutant it had applied has been put back"
 	}
 	// Keep only THIS workspace's mutants: a note about this request that names another project's
-	// files would be worse than saying less (PLAN-459 SHOULD-FIX 3). Containment, not provenance —
+	// files would be worse than saying less. Containment, not provenance —
 	// an entry records an absolute target path, and a path under this workspace is this
 	// workspace's business. An EMPTY workspace filters nothing, the contract for a caller that
 	// cannot resolve one: better to describe every entry than to describe none.

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// git_amend_wait_test.go covers PLAN-493: `amend` (folding a fix into HEAD, with
+// git_amend_wait_test.go covers `amend` (folding a fix into HEAD, with
 // the published-history guard) and `wait` (the caller asking for the child's real
 // result instead of a detach notice, which is what a slow pre-commit hook made
 // impossible). The detach notice itself stays the default: a call that does not

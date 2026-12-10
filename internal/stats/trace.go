@@ -1,6 +1,6 @@
 package stats
 
-// trace.go — one session's calls, in order, for `plumb trace` (PLAN-579 §2).
+// trace.go — one session's calls, in order, for `plumb trace`.
 //
 // The rest of this package answers questions about many sessions at once (per
 // tool, per day, per kind). An agent asking "what did MY last calls cost, and
@@ -69,7 +69,7 @@ type TraceSession struct {
 }
 
 // LatestSession returns the default namespace's session with the most recent
-// call in workspace. A namespaced session (PLAN-520) is traced only when named,
+// call in workspace. A namespaced session is traced only when named,
 // the same rule every other unfiltered stats view follows (db_query.go).
 func (d *DB) LatestSession(workspace string) (TraceSession, error) {
 	if d == nil {

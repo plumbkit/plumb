@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// git_clean_clone_test.go covers merge-tree's opt-in clean-clone preview
-// (PLAN-454 gap 5): the answer a machine with no local git configuration and no
+// git_clean_clone_test.go covers merge-tree's opt-in clean-clone preview:
+// the answer a machine with no local git configuration and no
 // system attributes would compute, which is the answer a hosted forge computes.
 
 // cleanCloneFixture builds the scenario the feature exists for: two branches that

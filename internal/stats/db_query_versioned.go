@@ -1,7 +1,7 @@
 package stats
 
-// db_query_versioned.go — the savings-model-version-netted per-tool summary
-// (PLAN-367 review round 1), split out from db_query.go so the file-size cap
+// db_query_versioned.go — the savings-model-version-netted per-tool summary,
+// split out from db_query.go so the file-size cap
 // has room.
 
 import (
@@ -22,7 +22,7 @@ import (
 // count is honest across a model bump, but a plain Summary(filter) axis total
 // is not: it silently sums a v4 row's honest zero next to a v3 row that still
 // credited a plain ranged read, understating the drop as though it were real
-// usage decline rather than a scoring-model change (PLAN-367 review round 1).
+// usage decline rather than a scoring-model change.
 // A `plumb stats` table that put the versioned total in its header but the
 // unversioned total in its per-tool rows would show the exact contradiction
 // this card exists to remove — this is the fix for that.

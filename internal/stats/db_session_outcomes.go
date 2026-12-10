@@ -1,7 +1,7 @@
 package stats
 
-// db_session_outcomes.go — the outcome half of the context-hint holdout
-// (PLAN-573): what a conversation's own tool calls say about how its work went,
+// db_session_outcomes.go — the outcome half of the context-hint holdout:
+// what a conversation's own tool calls say about how its work went,
 // so `plumb hooks uptake` can put the hint arm's sessions beside the holdout
 // arm's on more than "did it name the hinted file".
 //

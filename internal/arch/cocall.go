@@ -63,7 +63,7 @@ var CoCallRules = []CoCallRule{{
 		"internal/tools.MutationTest.restore":       "temporary mutant restored within the call (owner decision)",
 		"internal/tools.MutationTest.restoreFailed": "temporary mutant restored within the call (owner decision)",
 
-		// A clean-clone merge preview (PLAN-454): plumb builds a throwaway bare
+		// A clean-clone merge preview: plumb builds a throwaway bare
 		// repository beside the real one, points its object store at the real one with
 		// an alternates file, and deletes the whole directory again before returning.
 		// Nothing the user owns is written, so there is no user-visible change to
@@ -71,7 +71,7 @@ var CoCallRules = []CoCallRule{{
 		"internal/tools.writeAlternateRepo": "writes the alternates file of a throwaway preview clone, removed in the same call",
 		"internal/tools.Git.runCleanClone":  "removes that throwaway preview clone; no user file is touched",
 
-		// mutation_test's crash journal (PLAN-459). The entry lives under the daemon's
+		// mutation_test's crash journal. The entry lives under the daemon's
 		// own state dir, and the sweep's write is plumb UNDOING its own temporary
 		// mutation: the mutant was never a user edit, so neither the mutation nor its
 		// reversal is a user-visible change to record.

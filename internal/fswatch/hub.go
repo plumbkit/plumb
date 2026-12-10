@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Hub shares one OS watcher per root among the daemon's consumers (PLAN-503).
+// Hub shares one OS watcher per root among the daemon's consumers.
 // A polyglot workspace used to run one recursive watcher for its topology index
 // and one per language server — three FSEvents streams, or three inotify watch
 // sets counted against fs.inotify.max_user_watches, over the same tree. Each

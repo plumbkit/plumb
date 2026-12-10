@@ -29,7 +29,7 @@ func TestNewGlobalConfigWatcher_ResolvesPaths(t *testing.T) {
 // raised its events before any watch existed, and the stat tick sees the same
 // inode it attached to, so only a reload scheduled at start catches it. The
 // store here is seeded with defaults and the file written before Run, which is
-// that window made certain (PLAN-544: tests that wrote after `go Run` lost this
+// that window made certain (tests that wrote after `go Run` lost this
 // race on a loaded CI runner and timed out at 10 s).
 func TestGlobalConfigWatcher_ReloadsAFileWrittenBeforeTheWatch(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

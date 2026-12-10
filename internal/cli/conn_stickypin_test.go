@@ -743,7 +743,7 @@ func TestStickyPin_MarkerlessExplicitPinPinsUnderDefaultAutoAttach(t *testing.T)
 	// arg must synthesise a root for a markerless directory even under the
 	// DEFAULT config (workspace.auto_attach = false), which used to gate the
 	// synthesis and leave the connection unpinned while the workspace+language
-	// path synthesised regardless (PLAN-266 item 2).
+	// path synthesised regardless.
 	store, ss := newOriginStore(t) // config.Defaults(): auto_attach = false
 
 	rootA, rootB := freshTempDir(t), freshTempDir(t) // deliberately NO markers
@@ -770,7 +770,7 @@ func TestStickyPin_LanguageOverrideOnStickyPinLogsBreadcrumb(t *testing.T) {
 	// A peer can flip the shared connection's primary language without force:
 	// the same-root language override takes the teardown path and resets the
 	// read/write/undo trackers. The deliberate call stays honoured (accepted
-	// design, PLAN-266 item 3), but a Warn breadcrumb must surface the reset to
+	// design), but a Warn breadcrumb must surface the reset to
 	// the operator rather than let it pass silently.
 	store, ss := newOriginStore(t)
 	root := freshTempDir(t)

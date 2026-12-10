@@ -26,7 +26,7 @@ import (
 // server) and skipped it exactly where the tool is least sure of itself: a cold
 // or slow server leaves the answer to a line-granular tree-sitter parse, and
 // topologyNodesByPath answers a plain name with the FIRST node of that name, so
-// the move proceeded on a silent guess and rewrote two files (PLAN-403 review §1).
+// the move proceeded on a silent guess and rewrote two files.
 func (t *MoveSymbol) resolveMoveTarget(ctx, lspCtx context.Context, uri, namePath string) (*protocol.DocumentSymbol, symbolFallbackReason, error) {
 	sym, reason, err := resolveSymbolWith(ctx, lspCtx, t.client, t.topo, t.warmup, uri, namePath, resolveMoveInTree)
 	if err != nil {

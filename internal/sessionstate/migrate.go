@@ -148,7 +148,7 @@ func migrateV5(tx *sql.Tx) error {
 // migrateV6 is schema step v6. Extracted so migrate stays a dispatch loop;
 // the narrative for this step lives with the statements it runs.
 func migrateV6(tx *sql.Tx) error {
-	// PLAN-286: a shared connection keys mutable state per logical agent, so
+	// A shared connection keys mutable state per logical agent, so
 	// both persisted tables gain a logical_agent_id dimension. SQLite cannot
 	// alter a WITHOUT-ROWID primary key, so each table is recreated with the
 	// new column folded into its key; pre-existing rows back-fill to "" (the
@@ -199,7 +199,7 @@ ALTER TABLE pinned_workspace_v6 RENAME TO pinned_workspace;`
 // history grows; every step is still gated on the on-disk version by its one
 // caller, so it runs exactly once per database.
 func migrateV7(tx *sql.Tx) error {
-	// PLAN-426: session_names becomes the CANONICAL durable identity record,
+	// session_names becomes the CANONICAL durable identity record,
 	// so it has to carry everything a recovery needs on its own.
 	//
 	// external_id is the authorised external-conversation linkage. It used to
@@ -250,7 +250,7 @@ func migrateV7(tx *sql.Tx) error {
 // under the complexity cap as the history grows. Gated on the on-disk version by
 // its one caller, so it runs exactly once per database.
 func migrateV8(tx *sql.Tx) error {
-	// PLAN-440 item 2: the durable record of WHICH logical agents were
+	// The durable record of WHICH logical agents were
 	// multiplexed over a connection, independent of whether any of them
 	// pinned a workspace.
 	//

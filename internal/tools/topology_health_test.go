@@ -24,7 +24,7 @@ func TestIndexHealthNote(t *testing.T) {
 		t.Errorf("a healthy index with a historical error got a notice: %q", got)
 	}
 
-	// PLAN-567: a first build in progress answers from part of the tree, so an
+	// A first build in progress answers from part of the tree, so an
 	// empty answer must say so. A failing index keeps the stale notice instead,
 	// and indexHealthNote (context_for_task's) stays stale-only.
 	if got := indexHealthNote(topology.Health{State: "running"}, now); got != "" {
@@ -97,7 +97,7 @@ func TestIndexFreshness(t *testing.T) {
 
 // injectPersistFault makes every write to topology_files raise, so the next
 // indexing cycle that touches a file fails — standing in for the disk I/O error
-// that held the live index in error (PLAN-467). It returns the function that
+// that held the live index in error. It returns the function that
 // removes the fault. The same trigger SQL lives in internal/topology's
 // indexer_health_test.go and internal/cli's injectTopologyFilesFault
 // (daemon_web_test.go): a change here should be a decision about all three.
@@ -137,7 +137,7 @@ func waitForHealth(t *testing.T, s *topology.Store, what string, cond func(topol
 	t.Fatalf("timed out waiting for the index to be %s; health = %+v", what, s.Health())
 }
 
-// TestTopologyTools_LabelAFailingIndex is the PLAN-467 regression for the tool
+// TestTopologyTools_LabelAFailingIndex is the regression for the tool
 // surface: every topology-backed answer served while the indexer is failing
 // leads with the stale-index notice — errors included, since "not found" from a
 // failing index is the absence answer that most needs it — and the notice goes

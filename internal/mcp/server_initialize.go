@@ -6,7 +6,7 @@ package mcp
 // refusals) and the wire plumbing. Initialize is a distinct responsibility with
 // its own contract: it is the one exchange every connection performs exactly
 // once, it negotiates the protocol revision, it dispatches the per-connection
-// param hooks, and — since PLAN-426 — it carries the application's identity
+// param hooks, and it carries the application's identity
 // `_meta` back to the client.
 
 import (

@@ -10,7 +10,7 @@ import (
 // The identity behind every pid `plumb restart` will signal. A pid read from a
 // file is a claim; these tests pin what it takes to act on one, and what a reused
 // pid looks like when a record outlives its daemon. Split from legacy_test.go by
-// responsibility (PLAN-530 review findings).
+// responsibility.
 
 // stubDaemonIdentity substitutes the identity check every FILE-recorded pid must
 // pass. It is a package variable precisely so this is possible: a real `plumb
@@ -68,8 +68,8 @@ func TestRestartDaemonPIDs_RefusesAPIDFileThatIsNotADaemon(t *testing.T) {
 //
 // The identity check is stubbed to call the stand-in a daemon, so the free lock is
 // the only thing that can refuse it: without the stub the `sleep` is refused by
-// identity and deleting `authorityHeld()` from restartDaemonPIDs survives this test
-// (PLAN-552 MINOR-A). _RefusesAnAuthorityRecordThatIsNotADaemon pins the other half.
+// identity and deleting `authorityHeld()` from restartDaemonPIDs survives this test.
+// _RefusesAnAuthorityRecordThatIsNotADaemon pins the other half.
 func TestRestartDaemonPIDs_IgnoresAStaleAuthorityRecord(t *testing.T) {
 	withShortTempRuntime(t)
 	withAccountAuthority(t)

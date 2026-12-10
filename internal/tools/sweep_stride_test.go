@@ -7,7 +7,7 @@ package tools
 // the budget: Collect fans its index call-site reads out to the same
 // goroutines at every max_bytes, so every sample runs the same concurrent
 // paths, and fewer samples lose no race coverage. The plain test job runs every sample on both
-// operating systems (PLAN-568).
+// operating systems.
 //
 // Only a sweep that asserts it reached each of its outcomes may use it, so that
 // a stride too coarse fails instead of passing vacuously. Under -race the

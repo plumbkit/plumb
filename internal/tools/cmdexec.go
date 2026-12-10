@@ -82,7 +82,7 @@ func RunTaskArgv(ctx context.Context, workdir string, argv, env, unset []string,
 // stamps on every launch. A task child inheriting them runs in a world its user
 // never configured — a `go test ./internal/cli/` run through run_task failed
 // about ten tests that pass from a shell, because the stamped authority moved
-// the runtime directory they compute (PLAN-604). internal/cli pins this list
+// the runtime directory they compute. internal/cli pins this list
 // against the launcher's own names.
 var DaemonInternalEnv = []string{"PLUMB_DAEMON_AUTHORITY_FD", "PLUMB_DAEMON_LOCK_FD", "PLUMB_DAEMON_LEGACY_LOCKS", "PLUMB_ACCOUNT_AUTHORITY"}
 

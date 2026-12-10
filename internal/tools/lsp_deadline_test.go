@@ -63,7 +63,7 @@ func TestLSPTimeoutErr_WrapsOtherErrors(t *testing.T) {
 }
 
 // TestWithFallbackLSPDeadline_LeavesHeadroom is the structural half of the
-// PLAN-390 guard: the language-server attempt of a fallback-capable tool must
+// cold-server timeout guard: the language-server attempt of a fallback-capable tool must
 // end STRICTLY BEFORE the time available to the tool, so the tree-sitter parse
 // still has a live context to run on. Re-point read_symbol at withLSPDeadline
 // and the third case here goes red, because that helper hands an
@@ -137,8 +137,8 @@ func TestWithFallbackLSPDeadline_LeavesHeadroom(t *testing.T) {
 	})
 }
 
-// TestFallbackDeadlines_KeepsToolBudgetAndReservesHeadroom pins the PLAN-403
-// decision that the card turns on, and pins it as a RELATIONSHIP so no literal
+// TestFallbackDeadlines_KeepsToolBudgetAndReservesHeadroom pins the
+// decision that the fix turns on, and pins it as a RELATIONSHIP so no literal
 // can drift out from under it: bounding a symbol tool's language-server lookup
 // must not unbound the WRITE that follows it.
 //
@@ -162,7 +162,7 @@ func TestFallbackDeadlines_KeepsToolBudgetAndReservesHeadroom(t *testing.T) {
 	toolDL, ok := toolCtx.Deadline()
 	if !ok {
 		t.Fatal("the tool context lost its deadline — the write path downstream of the " +
-			"lookup would run unbounded, which is exactly what PLAN-403 refused to do")
+			"lookup would run unbounded, which is exactly what the fix refuses to do")
 	}
 	if d := toolDL.Sub(refDL); d < -time.Second || d > time.Second {
 		t.Errorf("tool budget moved by %v from what withLSPDeadline grants; the write path "+

@@ -60,7 +60,7 @@ func TestRunStats_NoStatsPrintsLogo(t *testing.T) {
 	// deterministically observes the banner regardless of earlier tests in the
 	// package having already printed it.
 	logoPrinted = false
-	// captureStdout reads through a pipe, which gets no banner (PLAN-602);
+	// captureStdout reads through a pipe, which gets no banner;
 	// TTY_FORCE makes it count as the terminal this path prints to; TERM
 	// because colorprofile counts a terminal without one as dumb.
 	t.Setenv("TTY_FORCE", "1")

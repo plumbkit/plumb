@@ -22,7 +22,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// Tests for PLAN-530's legacy migration and fence.
+// Tests for the legacy migration and fence.
 //
 // The isolation helper is withShortTempRuntime, plus the account authority: with
 // the authority OFF the runtime directory IS the environment's answer, so on a
@@ -545,7 +545,7 @@ func TestRestartDaemonPIDs_NamesIdentityNeverAScan(t *testing.T) {
 	unnamed := startSleep(t) // live, and named by nothing at all
 	writeRuntimeFile(t, loc.PID, fmt.Sprintf("%d\n", named))
 	// The pid file names a stand-in, not a daemon: a real `plumb daemon` cannot be
-	// started here (PLAN-518 §2 says exactly one runs on the owner's host, and it is
+	// started here (the single-daemon rule says exactly one runs on the owner's host, and it is
 	// not a test's to start). The claim IS trusted once verified, and what is
 	// substituted here is the verification itself;
 	// TestRestartDaemonPIDs_RefusesAPIDFileThatIsNotADaemon pins the same path with
@@ -822,7 +822,7 @@ func TestLegacyLocationAt_NamesOneDirectorysPaths(t *testing.T) {
 // CREATED the runtime directory they were reporting on — proved with a seam root,
 // which is exactly how this test proves it. A check that brings its subject into
 // existence cannot answer "there is no runtime directory", and that is the answer
-// PLAN-529's self-heal case needs from it.
+// the self-heal case needs from it.
 //
 // Both authority modes are covered because the directory at stake differs: with the
 // authority off the runtime directory IS the environment's (the cache dir), and with

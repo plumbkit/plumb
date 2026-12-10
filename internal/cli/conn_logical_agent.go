@@ -4,7 +4,7 @@ package cli
 // connection declares, the shared-connection signature that keys on them, and
 // the fail-closed ceiling that refuses what cannot be attributed.
 //
-// PLAN-286 (§3) promotes a stable, client-supplied logical-agent ID into the
+// A stable, client-supplied logical-agent ID is promoted into the
 // primary identity key. One `plumb serve` connection may multiplex several
 // logical agents, and the daemon can only tell them apart — or refuse to share
 // state — by the IDs they declare. The ID arrives on two channels:
@@ -62,7 +62,7 @@ type logicalAgentState struct {
 // two committed identities to two.
 //
 // Two returns, not one, because the two consumers need different questions
-// answered (PLAN-396). The announcement is an EVENT: the operator needs telling
+// answered. The announcement is an EVENT: the operator needs telling
 // once, so re-announcing on every declaration was the noise this card set out to
 // remove. The health note is a STATE: it describes a condition that stays true
 // for the connection's life, and conn_repin clears Health on ordinary successes
@@ -227,7 +227,7 @@ func (l *logicalAgentState) refuse(callID string) bool {
 // observed). A non-shared connection needs no ID — the connection itself is the
 // identity.
 //
-// PLAN-394 removed the attach-time fallback from this decision. Before it, an
+// The attach-time fallback was removed from this decision. Before that, an
 // anonymous call was admitted whenever ANY session_start had attached — and
 // shardFor then attributed the call to the agent that attached LAST, so an
 // unattributable write landed in a peer's trackers and, after that peer's
@@ -255,7 +255,7 @@ func (l *logicalAgentState) refusal(callID string) refusalKind {
 		return refusalNone
 	}
 	// No exemption for a connection where no caller has stamped yet. That
-	// exemption (PLAN-440) let every anonymous write through on Claude
+	// exemption let every anonymous write through on Claude
 	// desktop's connector, whose stamp was being dropped in transit, and a
 	// worktree edit landed in another agent's checkout (2026-09-30). An
 	// unattributable write is refused; the refusal names the remedy.
@@ -343,7 +343,7 @@ func (s *connSession) declaredAgentCtx(ctx context.Context, id string) context.C
 // sees one consistent view regardless of how the ID arrived.
 //
 // The announcement and the health note are driven by different halves of
-// record's answer, because they answer different questions (PLAN-396). The Warn
+// record's answer, because they answer different questions. The Warn
 // fires on the TRANSITION — once per connection, so peers declaring themselves
 // do not re-announce a condition the operator has already been told about. The
 // health note is re-asserted on every declaration while the connection is
@@ -378,7 +378,7 @@ func (s *connSession) recordLogicalAgent(id string) {
 //
 // It never downgrades a more specific, more actionable note another path has
 // written (contested_pin, blocked): Health is a single field per session, and
-// before PLAN-396 this mark rewrote it on every identity declaration, making any
+// before the latch this mark rewrote it on every identity declaration, making any
 // other note's lifetime "until the next peer call". Writing is therefore
 // conditional and idempotent — the note lands when Health is empty or already
 // this same mark, and re-asserting it is a no-op — which is what lets the caller
@@ -438,8 +438,8 @@ func undeclaredIdentityErr(name, logicalAgent string) error {
 }
 
 // sharedIdentityRemedy names the ways an agent on a shared connection gets an
-// identity, cheapest first. Identity comes before topology on purpose
-// (PLAN-417): the previous wording led with "one plumb serve per agent", the
+// identity, cheapest first. Identity comes before topology on purpose:
+// the previous wording led with "one plumb serve per agent", the
 // one remedy an agent cannot apply from inside a tool call.
 const sharedIdentityRemedy = "every call must carry its agent's identity. On Claude Code (terminal or the desktop app), `plumb hooks install claude-code` stamps every call; on Claude desktop, restart the app after upgrading plumb so it re-reads the tool list. A client whose transport can set it sends a per-call _meta[" + mcp.MetaLogicalAgentKey + "]. A session_start session_id alone identifies that call, not later ones. Otherwise, run one plumb serve per agent"
 
@@ -448,14 +448,14 @@ const sharedIdentityRemedy = "every call must carry its agent's identity. On Cla
 // session_start is stamped like any other plumb tool when the channel works, so
 // an unstamped arrival here is the SAME absence refuse will reject a write on —
 // which is why it can be reported at orientation instead of at the first refused
-// write (PLAN-440 acceptance b).
+// write.
 //
 // Shared is read through sharedWith rather than restated, so the note and the
 // gate cannot drift apart: when no identity is carried — the only case where
 // Shared is consulted at all, since a stamped call short-circuits before it —
 // sharedWith("") reduces to len(seen) > 1, which is exactly refuse's own
 // predicate. A named method rather than a closure so the parity is testable;
-// PLAN-440 item 1 is the standing lesson that a gate nobody derives a test from
+// the standing lesson is that a gate nobody derives a test from
 // is a gate that silently loses coverage.
 func (s *connSession) stampChannelState(ctx context.Context) tools.StampChannelState {
 	id := mcp.LogicalAgentFromCtx(ctx)

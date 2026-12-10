@@ -43,7 +43,7 @@ func buildTestConnSession(t *testing.T) (*connSession, *mcp.Server) {
 	t.Cleanup(s.close)
 	// Never census the host: with XDG_DATA_HOME in a temp dir, the developer's
 	// live daemon looks like one that lost the launch authority, and the row's
-	// remedy is to stop every daemon of the account (PLAN-583).
+	// remedy is to stop every daemon of the account.
 	s.daemonCensus = func() string { return testCensusRow }
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	s.registerAllTools(srv, time.Now())
@@ -53,11 +53,11 @@ func buildTestConnSession(t *testing.T) (*connSession, *mcp.Server) {
 // testCensusRow is the daemon-count row a test session reports.
 const testCensusRow = "not counted (test session)"
 
-// TestToolWiringParity is the registration-parity guard (PLAN-361, worth-it
-// W1-7): every read-recording tool (read_file, read_symbol,
+// TestToolWiringParity is the registration-parity guard:
+// every read-recording tool (read_file, read_symbol,
 // read_multiple_files, context_for_task) must be registered with its ReadTracker/readsFor
 // wiring non-nil, or [edits] strict mode's edit_file gate silently rejects
-// every edit that follows a read via that tool — the exact defect PLAN-357
+// every edit that follows a read via that tool — the exact defect that was
 // fixed for read_multiple_files, which shipped registered with NO tracker at
 // all (conn_register.go's registration line had 2 setters where
 // read_file/read_symbol had 8; ReadTracker.Record is nil-safe, so the gap
@@ -83,17 +83,17 @@ func TestToolWiringParity(t *testing.T) {
 		tracker, readsFor, writes, client := rt.ReadDeps()
 		// Both legs are required, not either/or: tracker alone still records
 		// reads at the session level, so dropping readsFor and leaving tracker
-		// wired does NOT break strict mode — it silently reverts PLAN-286
+		// wired does NOT break strict mode — it silently reverts
 		// per-agent read tracking to session-wide tracking instead, which is
 		// its own regression and must fail here on its own axis.
 		if !tracker {
 			t.Errorf("tool %q: tracker (constructor-supplied ReadTracker) not wired at "+
 				"registration — ReadTracker.Record never runs for a read via this tool, so "+
 				"[edits] strict mode's edit_file gate rejects every edit that follows "+
-				"(the PLAN-357 defect)", name)
+				"(the unwired-tracker defect)", name)
 		}
 		if !readsFor {
-			t.Errorf("tool %q: readsFor (PLAN-286 per-agent resolver) not wired at "+
+			t.Errorf("tool %q: readsFor (per-agent resolver) not wired at "+
 				"registration — reads silently fall back to session-wide tracking instead of "+
 				"per-agent tracking on a shared connection", name)
 		}
@@ -121,7 +121,7 @@ func TestToolWiringParity(t *testing.T) {
 	}
 }
 
-// pinnedHiddenUnderLean is the deliberate PLAN-355 divergence: these pinned
+// pinnedHiddenUnderLean is the deliberate divergence: these pinned
 // tools are NOT members of tools.LeanTools ∨ tools.BootstrapTools, so under
 // the lean profile toolVisible legitimately hides them from tools/list (they
 // stay callable by name — hidden ≠ unregistered). tools.PinnedTools is
@@ -138,7 +138,7 @@ var pinnedHiddenUnderLean = map[string]bool{
 	"check_messages":   true,
 }
 
-// TestPinMembership guards pin/profile drift (PLAN-361, after PLAN-355): every
+// TestPinMembership guards pin/profile drift: every
 // tool name tools.IsPinned reports true for must (1) actually exist in the
 // REAL registered tool set (registerAllTools) — catching a rename/typo that
 // silently orphans a pin entry in tools.PinnedTools — and (2) have a KNOWN
@@ -188,7 +188,7 @@ func TestPinMembership(t *testing.T) {
 			t.Errorf("pinned tool %q is hidden under the lean profile and not in "+
 				"pinnedHiddenUnderLean — a new pinned tool must either be added to "+
 				"tools.LeanTools/tools.BootstrapTools, or acknowledged here as a deliberate "+
-				"PLAN-355 exception; as-is its pin silently no-ops for any lean-resolved client", name)
+				"exception; as-is its pin silently no-ops for any lean-resolved client", name)
 		case visible && accepted:
 			t.Errorf("pinned tool %q is listed in pinnedHiddenUnderLean but is actually "+
 				"visible under the lean profile — the exception list is stale; remove it", name)

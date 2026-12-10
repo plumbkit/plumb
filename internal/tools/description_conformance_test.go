@@ -7,7 +7,7 @@ import (
 )
 
 // TestDescriptionConformance is the per-client generalisation of
-// TestDescriptionRuneCeiling (PLAN-370). That test pins every description
+// TestDescriptionRuneCeiling. That test pins every description
 // under one hand-copied constant (maxDescriptionChars, itself a Claude-Code
 // measurement with headroom); this one renders every registered tool's
 // description and checks it against EVERY client in clientcaps' registry,
@@ -15,7 +15,7 @@ import (
 // row is covered automatically, with no second constant to remember to
 // update.
 //
-// "Rendered form, not the source constant" (the PLAN-370 trap): as of this
+// "Rendered form, not the source constant" (a known trap): as of this
 // writing internal/mcp/server_handlers.go's snapshotTools deliberately calls
 // Tool.Description() under a lock that forbids any client-aware rendering —
 // its own doc comment states "Every description in the tree is a fixed

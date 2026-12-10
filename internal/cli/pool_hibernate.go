@@ -35,8 +35,8 @@ func (p *workspacePool) lspStatusReport() string { return p.lspStatusReportV(fal
 
 // lspStatusReportV2 is lsp-status-v2: the seven lsp-status fields plus refs,
 // in-flight calls and whether the language is over its max_workspaces (0/1)
-// — PLAN-534 — and seconds since the server was last resynced after lost file
-// events, -1 for never (PLAN-538). A separate command so a CLI that predates it, which reads exactly
+// and seconds since the server was last resynced after lost file
+// events, -1 for never. A separate command so a CLI that predates it, which reads exactly
 // seven fields, keeps reading lsp-status.
 func (p *workspacePool) lspStatusReportV2() string { return p.lspStatusReportV(true) }
 
@@ -100,7 +100,7 @@ func (p *workspacePool) lspStatusReportV(v2 bool) string {
 }
 
 // janitorTick is one idle-ticker pass: hibernate idle servers, trim long-
-// hibernated entries, and sample the advisory budget (PLAN-534).
+// hibernated entries, and sample the advisory budget.
 func (p *workspacePool) janitorTick(now time.Time) {
 	p.hibernateIdle()
 	p.trimLongHibernated(now)
@@ -232,7 +232,7 @@ func (p *workspacePool) overBudgetVictimLocked(language string, maxRunning int, 
 	// A server with a call in progress is never the victim; when every one is
 	// busy there is none, and the new server starts over budget. Among the idle
 	// ones an unpinned server (no session leases it) goes first, then a pinned
-	// one, least recently used within each tier (PLAN-534).
+	// one, least recently used within each tier.
 	var victim *poolEntry
 	for _, e := range running {
 		if e.proxy.inflight.Load() > 0 {
@@ -280,7 +280,7 @@ func (p *workspacePool) hibernateEntry(e *poolEntry) {
 //
 // Invariant: it refuses a RUNNING entry only for a call lease, and leaves the
 // state unchanged when it refuses. hibernateForRestart relies on that to tell
-// "wait for the call" from "fail now" (PLAN-606); a new refusal reason here
+// "wait for the call" from "fail now"; a new refusal reason here
 // would turn that restart's fail-fast into a 30 s wait.
 func (p *workspacePool) beginHibernateLocked(e *poolEntry) func() {
 	if !e.state.running() {

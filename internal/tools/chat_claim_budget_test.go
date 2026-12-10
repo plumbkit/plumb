@@ -12,7 +12,7 @@ import (
 // bounded by the claim's context (a reader takes none), so a store that is slow
 // to open must not use up the claim budget before the claim runs. Charged to the
 // budget, a slow open turned mail that was readable into "context deadline
-// exceeded", which check_messages renders as an incomplete mailbox (PLAN-545:
+// exceeded", which check_messages renders as an incomplete mailbox (seen in
 // TestHookMailbox_InboxKeepsOneRootAcrossRepin under -race on CI).
 func TestInboxClaimResult_SlowOpenDoesNotSpendTheClaimBudget(t *testing.T) {
 	deps, local, _ := chatTestDeps(t, CollabPolicy{Mailbox: true}, "alice")

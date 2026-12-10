@@ -243,7 +243,7 @@ func (s *connSession) onBeforeTool(toolCtx context.Context, name string, args js
 	if explicit {
 		origin = sessionstate.PinSourceSessionStart
 	}
-	// PLAN-395 — identity before workspace, completed end to end. A call that
+	// Identity before workspace, completed end to end. A call that
 	// DECLARES an identity (per-call _meta, or session_start's own session_id
 	// argument) must not have its workspace argument pin the CONNECTION here:
 	// this hook runs before Execute commits the identity, so a pin taken now

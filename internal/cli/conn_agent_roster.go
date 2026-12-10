@@ -146,7 +146,7 @@ func (s *connSession) registerAgentRow(sh *agentShard, root, language string) {
 // ownerMailboxID is the MailboxID an agent's row carries: the connection's session
 // ID on the OWNER's row, so a peer addressing the owner by the name it is listed
 // under at this root binds the note to the identity the owner claims under
-// everywhere (PLAN-574, mailboxIdentityOf); "" on every other row, whose own ID is
+// everywhere (mailboxIdentityOf); "" on every other row, whose own ID is
 // already its mailbox.
 func (s *connSession) ownerMailboxID(sh *agentShard) string {
 	if !s.ownsConnectionID(sh.id) {

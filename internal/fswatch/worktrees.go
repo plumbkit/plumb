@@ -195,7 +195,7 @@ func (s *worktreeSkip) forgetLocked(path string, op Op) {
 
 // arrivalLocked re-decides what a directory arriving at path replaces: the
 // worktree verdicts and records at and beneath path whose directory is now a
-// DIFFERENT one (PLAN-558). An ordinary tree moved in where a worktree's parent
+// DIFFERENT one. An ordinary tree moved in where a worktree's parent
 // was holds no worktree, but the old verdict for <path>/<wt> would otherwise
 // silence it, and the arrival's expansion judges its subdirectories with
 // arrived(), which a superseded record no longer answers.

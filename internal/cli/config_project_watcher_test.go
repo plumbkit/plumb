@@ -1,6 +1,6 @@
 package cli
 
-// config_project_watcher_test.go — PLAN-414 coverage for the daemon-owned
+// config_project_watcher_test.go — coverage for the daemon-owned
 // per-workspace project-config watcher and its session integration.
 //
 // The manager tests use a short debounce and a signalling dispatch closure so
@@ -25,7 +25,7 @@ import (
 )
 
 // testDebounce is the debounce window every manager test runs with. It is
-// deliberately LONGER than production's 250ms, not shorter (PLAN-419).
+// deliberately LONGER than production's 250ms, not shorter.
 //
 // The debouncer re-arms on each event, so a burst collapses into one dispatch
 // only if consecutive events arrive less than one window apart. That makes the
@@ -263,7 +263,7 @@ func TestProjectWatchManager_ConfigCreatedAfterAttach(t *testing.T) {
 // TestProjectWatchManager_ConfigCreatedInExistingPlumbDir covers the common
 // case the root watch cannot see: .plumb already exists (it holds the
 // databases) and config.toml appears inside it later. The config watcher
-// watches only the file (PLAN-485), so the stat tick attaches it.
+// watches only the file, so the stat tick attaches it.
 func TestProjectWatchManager_ConfigCreatedInExistingPlumbDir(t *testing.T) {
 	m, sig := testWatchManager(t, nil)
 	ws := watchedTempDir(t, m)
@@ -292,7 +292,7 @@ func TestProjectWatchManager_DebounceBurstCollapsesToOneDispatch(t *testing.T) {
 	}
 	// The burst must finish well inside one debounce window, or the rest of
 	// this test is asserting against a race rather than against the debouncer
-	// (PLAN-419: at a 30ms window it was the race that failed on CI, not the
+	// (at a 30ms window it was the race that failed on CI, not the
 	// code). Five small writes take microseconds; failing here means the
 	// window is too small for the machine, which is a test bug worth saying
 	// out loud rather than a coalescing bug.
@@ -497,7 +497,7 @@ func watchTestSession(t *testing.T, ctx context.Context, store *config.Store, re
 	return s
 }
 
-// TestProjectConfigWatcher_TwoSessionsReloadLive is the PLAN-414 regression:
+// TestProjectConfigWatcher_TwoSessionsReloadLive is the regression:
 // two sessions already attached to one workspace, global cross_project=false.
 // Writing (and trusting) a project override must flip BOTH sessions' live
 // collab policy through the watcher — no reconnect, no daemon restart, no
@@ -632,7 +632,7 @@ func TestReconcileProjectConfig_FallbackOnlyWhenWatcherUnhealthy(t *testing.T) {
 	}
 
 	// No manager wired at all (unit-test construction): the poll still works,
-	// exactly as before PLAN-414.
+	// exactly as before the watcher was added.
 	s2 := &connSession{ctx: ctx, store: store}
 	s2.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 	writeProjectCfg(t, ws, "[edits]\nstrict = false\n")

@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// TestGit_RefusalNamesThePinnedPolicyForAnotherRepo is PLAN-567's finding 4: a
+// TestGit_RefusalNamesThePinnedPolicyForAnotherRepo is a regression test: a
 // tier refusal for a call whose `repo` is a worktree under the pinned
 // repository names the pinned workspace as the policy's source, and says how
 // to use the target's own policy. A call into the pinned repository itself,

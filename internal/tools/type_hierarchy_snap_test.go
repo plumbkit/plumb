@@ -11,8 +11,8 @@ import (
 )
 
 // TestTypeHierarchy_ByName resolves a symbol_name against the document-symbol
-// tree and queries the type hierarchy at its identifier position — PLAN-363
-// item 1 (symbol_name primary) applied to type_hierarchy, which previously
+// tree and queries the type hierarchy at its identifier position, with
+// symbol_name as the primary input, applied to type_hierarchy, which previously
 // took only a raw line/character.
 func TestTypeHierarchy_ByName(t *testing.T) {
 	m := &mockLSP{

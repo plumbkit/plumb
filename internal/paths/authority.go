@@ -12,18 +12,18 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// The account-authority mode (PLAN-527) and the service profile (PLAN-528).
+// The account-authority mode and the service profile.
 //
 // Plumb used to resolve every global directory from the environment, which is
 // why a client with a different HOME was a legal second daemon and why a branch
 // build could cold-start the account's daemon rooted in temporary directories.
 // With the authority enabled the directories come from the OS account database,
-// and the SERVICE PROFILE (PLAN-528) records them once, at install, so that what
+// and the SERVICE PROFILE records them once, at install, so that what
 // a client's environment says can never move them again.
 //
 // THE GATE IS USER-SETTABLE NOW. It is `daemon.account_authority`, default TRUE,
-// resolved by internal/config and recorded in internal/account (PLAN-518 D3) —
-// the default flip, which PLAN-530's legacy detection made safe to ship. In
+// resolved by internal/config and recorded in internal/account —
+// the default flip, which the legacy detection made safe to ship. In
 // LEGACY mode the profile is ignored entirely — not read, not consulted, not
 // missed — and every directory comes from the environment again.
 //
@@ -35,7 +35,7 @@ import (
 //
 // What the gate does NOT decide is whether the authority is taken: every managed
 // launch takes the account authority lock and refuses to start beside a holder
-// in every mode, opted out included (PLAN-518 D4).
+// in every mode, opted out included.
 
 // AuthorityEnabled reports whether this process resolves its global directories
 // — and launches its daemon — through the account authority.
@@ -250,7 +250,7 @@ func ClientEnvDivergence() []Divergence {
 // own terms (a directory this uid owns, mode 0700) — the check both writers
 // already make (install's adoption and set-xdg), because the daemon binds its
 // MCP and control sockets under it and a hand-edited profile must not be trusted
-// because one writer was correct (PLAN-550). A base that fails is REFUSED, never
+// because one writer was correct. A base that fails is REFUSED, never
 // used: the answer is the account's own runtime directory, which every reader of
 // the same file reaches the same way, so no two clients disagree about the socket
 // path; and the warning names the remedy. The rest of the profile still holds —

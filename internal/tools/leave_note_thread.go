@@ -130,7 +130,7 @@ func (t *LeaveNote) threadParticipants(ctx context.Context, convID string) (part
 	// A bound thread lives in the daemon-level store, an older or "next" thread
 	// in this workspace's own, and the caller does not say which. The global store
 	// is read through the reader's scope. A thread the caller is IN, by identity,
-	// is its own wherever it is pinned (PLAN-574). Any other thread is visible only
+	// is its own wherever it is pinned. Any other thread is visible only
 	// as before: without this workspace's cross_project consent, only the rows this
 	// repository family wrote — so a session here cannot learn the participants of
 	// a thread between two OTHER projects, precisely what the consent setting

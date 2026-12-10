@@ -1,7 +1,7 @@
 package tools
 
-// post_write_diag_delta.go — the STRUCTURED post-write diagnostics delta
-// (PLAN-362 PR2). PR1 made every non-empty post-write block carry one of three
+// post_write_diag_delta.go — the STRUCTURED post-write diagnostics delta.
+// An earlier change made every non-empty post-write block carry one of three
 // fixed labels; prose alone still forces an agent to parse English to answer
 // "did my edit break anything?". This file renders the same computed result as
 // one machine-parseable line:
@@ -98,7 +98,7 @@ type diagDelta struct {
 	OmittedNewErrors   int         `json:"omitted_new_errors,omitempty"`
 	OmittedResolved    int         `json:"omitted_resolved,omitempty"`
 	// OwedErrors are errors the agent's earlier, unconfirmed writes to this
-	// file left behind (PLAN-590). They are counted in PreExisting, never in
+	// file left behind. They are counted in PreExisting, never in
 	// NewErrors, so they never roll this write back.
 	OwedErrors []diagEntry `json:"owed_errors,omitempty"`
 }
@@ -106,7 +106,7 @@ type diagDelta struct {
 // unconfirmedDelta is the delta for every path that could not confirm
 // re-analysis of the edited file. It never carries findings: reporting a
 // pre-write snapshot's diagnostics as a "delta" is exactly the false confidence
-// PLAN-362 exists to remove.
+// this feature exists to remove.
 func unconfirmedDelta(editedScope string) diagDelta {
 	return diagDelta{
 		Fresh:     false,

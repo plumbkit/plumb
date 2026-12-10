@@ -32,7 +32,7 @@ func clientHasNativeEditConflict(fn func() string) bool {
 // verbatim — they are the recognition hook for an agent that has already hit
 // one. Everything else is deliberately terse and defers to the skill.
 //
-// PLAN-366 kept this call site, even though Claude Code's MCP initialize
+// This call site was kept, even though Claude Code's MCP initialize
 // `instructions` field (internal/mcp.InstructionsForClient) now ALSO states an
 // edit-lane doctrine: that field's version never quotes these two harness
 // error strings (see clienttemplates.DefaultTemplate's doc comment for why —

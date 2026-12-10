@@ -58,7 +58,7 @@ func TestInstructions_KnownClientsWithinBudget(t *testing.T) {
 
 // TestInstructions_MatchesSharedTemplate is the substance-parity check: a
 // known client's rendered instructions must be EXACTLY its
-// internal/clienttemplates body — the single source PLAN-366 draws from, and
+// internal/clienttemplates body — the single source they are drawn from, and
 // since the managed-block writer's removal the only one. Byte-identical
 // rather than "contains the same ideas" is what
 // makes this check structural: it can never silently drift the way two
@@ -80,8 +80,8 @@ func TestInstructions_MatchesSharedTemplate(t *testing.T) {
 }
 
 // TestInstructions_ClaudeCodeCarriesRequiredContent pins the four doctrine
-// pieces the card requires: lane rules, the refuse-to-break-the-build
-// pointer (post PLAN-362's fail_on_new_errors), the peer mailbox pointer, and
+// pieces the guidance requires: lane rules, the refuse-to-break-the-build
+// pointer (post fail_on_new_errors), the peer mailbox pointer, and
 // the session_start({detail:"brief"}) hint for a subagent that never
 // receives this field itself (a subagent shares its parent's already-
 // negotiated connection).
@@ -89,7 +89,7 @@ func TestInstructions_ClaudeCodeCarriesRequiredContent(t *testing.T) {
 	got := mcp.InstructionsForClient("claude-code")
 	for _, want := range []string{
 		"Edit lane",                       // lane rules
-		"fail_on_new_errors",              // refuse-to-break-the-build pointer (PLAN-362)
+		"fail_on_new_errors",              // refuse-to-break-the-build pointer
 		"check_messages",                  // mailbox pointer
 		`session_start({detail:"brief"})`, // subagent hint
 	} {

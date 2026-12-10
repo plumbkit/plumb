@@ -259,7 +259,7 @@ func TestPool_HibernateAndWakeRestartsServer(t *testing.T) {
 		t.Fatal("wake created a new entry instead of restarting the existing one")
 	}
 	// The no-op process never completes the handshake, so the woken entry stays
-	// waking: running, but not yet active (PLAN-533's explicit states).
+	// waking: running, but not yet active (the pool's explicit states).
 	pool.mu.Lock()
 	state := e.state
 	pool.mu.Unlock()

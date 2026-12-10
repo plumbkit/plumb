@@ -46,7 +46,7 @@ echo "coverage: running tests with -covermode=atomic (this takes a few minutes)â
 # "coverage floor", the failure READ as a coverage regression when it was an
 # ordinary test failure â€” sending the reader to `go tool cover` and to FLOOR,
 # neither of which is the problem. It cost a full diagnostic cycle on PR #293,
-# and it is why PLAN-315 exists as an open question rather than a fixed bug: the
+# and it is why the cause stayed an open question rather than a fixed bug: the
 # flake that job caught could not be identified, because its output was thrown
 # away.
 #

@@ -1,6 +1,6 @@
 package collab
 
-// follow_test.go pins the store's half of "mail follows the agent" (PLAN-574): a
+// follow_test.go pins the store's half of "mail follows the agent": a
 // bound row in the daemon-level store is read by its identity from any
 // workspace, an unbound one keeps its workspace, family and consent gates, and a
 // bound row is admitted only by one project, consent, or a thread its addressee
@@ -247,7 +247,7 @@ func TestFollow_AnUnplacedBoundNoteIsAdmittedOnlyByItsThread(t *testing.T) {
 	}
 }
 
-// legacyInsert is the INSERT a plumb from before PLAN-574 wrote, frozen here as
+// legacyInsert is the INSERT a plumb from before mail followed the agent wrote, frozen here as
 // text rather than calling PutNote: the compatibility claim is about rows an
 // OLDER binary put on disk, so the oracle must not move with the code under
 // test. Schema v5 columns, the default namespace.

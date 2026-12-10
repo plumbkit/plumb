@@ -91,7 +91,7 @@ var scratchRemediation = toolerror.Remediation{
 // agent to re-pin there, which for a client's scratch space is the wrong cure:
 // a pin on a temp directory moves every later call out of the project. Agents
 // told to keep temporary files in such a scratchpad then switched to native
-// file tools for the rest of the session (PLAN-604), so this names the two
+// file tools for the rest of the session, so this names the two
 // ways that keep them in plumb.
 func tempBoundaryMessage(workspace, path, tmp string) string {
 	return fmt.Sprintf(

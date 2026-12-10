@@ -140,7 +140,7 @@ func runStats(cmd *cobra.Command, _ []string) error {
 
 	tui.RebuildStyles()
 
-	// PLAN-367: scoped to the CURRENT savings-model version only. Rows scored
+	// Scoped to the CURRENT savings-model version only. Rows scored
 	// under an earlier version measured a different counterfactual (v4 stopped
 	// crediting a capable client's plain ranged read — see
 	// clientcaps.ModelVersion) and must never be summed alongside it as one
@@ -260,8 +260,8 @@ func scaledAge(orig, n, unitName string, unit time.Duration) (time.Duration, err
 // bytes cover every row matching filter, whatever savings-model version it
 // carries (or none); the Capability/Efficiency columns are netted to
 // modelVersion ONLY (SummarySinceVersion) — the same rule the header line
-// above this table follows, so the two never contradict each other (PLAN-367
-// review round 1: a v3+v4-summed row here used to sit directly under a
+// above this table follows, so the two never contradict each other
+// (a v3+v4-summed row here used to sit directly under a
 // v4-only total in the header).
 func statsToolSummaryTable(db *stats.DB, filter stats.Filter, modelVersion int) (string, error) {
 	summary, err := db.SummarySinceVersion(filter, modelVersion)

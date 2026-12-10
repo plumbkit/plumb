@@ -155,8 +155,8 @@ func (t *SessionStart) writeClaudeCodeGuidance(sb *strings.Builder) {
 			"has the rest.\n")
 		// The "await_diagnostics on edit_file/write_file returns the authoritative
 		// post-write pass" doctrine is deliberately NOT restated here: Claude Code's
-		// MCP initialize `instructions` field (internal/mcp.InstructionsForClient,
-		// PLAN-366) already carries it verbatim in its "Compile truth on write"
+		// MCP initialize `instructions` field (internal/mcp.InstructionsForClient)
+		// already carries it verbatim in its "Compile truth on write"
 		// paragraph, delivered once per connection before session_start ever runs.
 		// This decision-point pointer stays: it is the live fact that diagnostics
 		// exists and is free, not a restatement of the write-time doctrine.

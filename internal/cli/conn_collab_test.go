@@ -282,7 +282,7 @@ func writeLiveSessionFile(t *testing.T, info session.Info) {
 	}
 }
 
-// TestTargetAllowsCrossProject_NoProjectConfigRefuses is PLAN-334's real-wiring
+// TestTargetAllowsCrossProject_NoProjectConfigRefuses is the real-wiring
 // half: a target workspace with no .plumb/config.toml at all must resolve to
 // the compiled default (cross_project = false), not error out ambiguously.
 func TestTargetAllowsCrossProject_NoProjectConfigRefuses(t *testing.T) {

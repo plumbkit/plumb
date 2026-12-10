@@ -1,7 +1,7 @@
 package cli
 
 // keyedFlight lets a pool open a key's resource WITHOUT holding the pool's
-// mutex (PLAN-536): the first caller for a key becomes its leader and opens it
+// mutex: the first caller for a key becomes its leader and opens it
 // unlocked; a later caller for the SAME key waits for the leader and then
 // re-checks; callers for other keys never wait at all. Opening a SQLite store,
 // starting an indexer or walking a tree for a watcher can take seconds, and

@@ -135,7 +135,7 @@ func TestTopologyAffected_FormatAggregatesRatherThanEnumerates(t *testing.T) {
 }
 
 // TestGraphBudgetSurvivesTheTraversalCeilings is the cross-package guard the
-// first round of PLAN-407 was missing.
+// first round of the fix was missing.
 //
 // The budget lives here and the ceilings that can overrule it live in
 // internal/topology, so nothing at either edit site shows that raising one past

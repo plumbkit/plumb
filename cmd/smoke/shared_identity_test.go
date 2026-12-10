@@ -2,7 +2,7 @@
 
 package smoke_test
 
-// shared_identity_test.go — PLAN-563 item 5: the shared-client identity check.
+// shared_identity_test.go — the shared-client identity check.
 //
 // identity_recovery_test.go proves a serve that holds ONE agent comes back as
 // itself after a daemon restart. A shared client is the other shape: Claude

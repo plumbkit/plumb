@@ -10,7 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// TestMinimalDiffReview_ReviewsAWorktreeUnderThePin is PLAN-567's finding: an
+// TestMinimalDiffReview_ReviewsAWorktreeUnderThePin is a regression test: an
 // agent pinned at a repository works a linked worktree that lives inside it
 // (one worktree per PR). Reviewing that worktree's files must diff the
 // worktree's own checkout, not run git diff in the pinned repository, where

@@ -7,7 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// This file is a connection's side of PLAN-520's namespaces: the gate that binds
+// This file is a connection's side of namespaces: the gate that binds
 // it at initialize, the stamp that marks its session row, and the renewal every
 // call carries. The registry itself is namespaces.go.
 
@@ -72,7 +72,7 @@ func (s *connSession) touchNamespace() {
 func (s *connSession) namespaceID() string { return s.view().namespace }
 
 // nsCollab narrows a pooled collab store to the connection's namespace: its
-// mail and intents are invisible outside it (PLAN-520). The pool's store is
+// mail and intents are invisible outside it. The pool's store is
 // shared; the view only scopes the rows. nil stays nil.
 func (s *connSession) nsCollab(st *collab.Store) *collab.Store {
 	if st == nil {

@@ -126,7 +126,7 @@ func TestRunArgv_OutputCapped(t *testing.T) {
 	if !strings.Contains(res.Stdout, "lines omitted") {
 		t.Error("expected a truncation marker")
 	}
-	// The tail survives the cap: a runner's verdict lands at the end (PLAN-441).
+	// The tail survives the cap: a runner's verdict lands at the end.
 	if !strings.Contains(res.Stdout, "\n500\n") {
 		t.Error("the last line of output was dropped by the cap")
 	}

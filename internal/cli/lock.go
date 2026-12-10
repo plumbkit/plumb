@@ -24,7 +24,7 @@ import (
 //                           the first has spawned and finds the daemon already
 //                           running.
 //
-//   daemon.authority.lock — the ACCOUNT authority (PLAN-527), under the
+//   daemon.authority.lock — the ACCOUNT authority, under the
 //                           account's data directory. It is outside the runtime
 //                           subtree and derived from the OS account database
 //                           rather than the environment, so a client whose HOME
@@ -35,7 +35,7 @@ import (
 //
 //   plumb.daemon.lock     — the RUNTIME lifetime lock. It stays where it always
 //                           was, because an older binary's launcher knows only
-//                           this file: it is what makes a pre-527 daemon lose to
+//                           this file: it is what makes a pre-account-lock daemon lose to
 //                           the daemon that holds the authority.
 //
 // Both daemon locks are also the right to launch one: `plumb serve` and
@@ -153,7 +153,7 @@ var errDaemonAlreadyRunning = errors.New("another plumb daemon is already runnin
 
 // daemonLocks are the flocks a daemon holds for its whole life: the account
 // authority, then the runtime lifetime lock (see the contract above), then every
-// LEGACY lifetime lock the launcher fenced (PLAN-530). The first two are non-nil
+// LEGACY lifetime lock the launcher fenced. The first two are non-nil
 // in a daemon that got as far as serving.
 type daemonLocks struct {
 	Authority *os.File
@@ -194,7 +194,7 @@ type lockHandover struct {
 }
 
 // legacyLocksEnv names the LEGACY lifetime locks a launcher handed its daemon, as
-// JSON: [{"fd":5,"path":"/…/plumb.daemon.lock"}, …] (PLAN-530).
+// JSON: [{"fd":5,"path":"/…/plumb.daemon.lock"}, …].
 //
 // The paths travel with the fds because the daemon cannot recompute them: a
 // canonical daemon is launched with the SERVICE PROFILE's environment, so the
@@ -224,7 +224,7 @@ type heldLegacyLock struct {
 
 // acquireLegacyLocks takes the lifetime lock of every known legacy runtime
 // location without blocking, in a fixed order, and returns them all — the FENCE
-// of PLAN-530, and the reason the handover has no gap.
+// against a legacy daemon, and the reason the handover has no gap.
 //
 // A lock that is HELD is a legacyLockHeldError: an older launcher's daemon owns
 // that location, so the caller must start nothing and say so. Any other failure —
@@ -310,7 +310,7 @@ func holdLegacyLocks() ([]heldLegacyLock, error) {
 	// client while this daemon runs with the service profile's environment, so the
 	// two name different runtime locations. Holding only the handed ones would
 	// leave THIS daemon's own legacy location free — and that is where an ordinary
-	// pre-527 proxy dials and respawns: an old binary knows nothing of the account
+	// pre-account-lock proxy dials and respawns: an old binary knows nothing of the account
 	// authority, so the legacy lifetime lock is the only thing that stops it
 	// starting a successor beside this daemon. Hold the union, which is what the
 	// probe (refuseBesideLegacyDaemon) and the census already reason about.
@@ -454,7 +454,7 @@ func daemonLaunchLocks() (daemonLocks, error) {
 
 // daemonStartLocks is how runDaemon comes to hold every lock it needs, and the
 // point at which it refuses to serve beside a daemon an older binary left
-// running (PLAN-530).
+// running.
 //
 // The locks fence the LAUNCH side: while this process holds them no old launcher
 // can start a successor. They say nothing about a daemon that is already serving

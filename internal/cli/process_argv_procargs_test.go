@@ -32,7 +32,7 @@ func TestArgvFromProcArgs(t *testing.T) {
 		{"a daemon", procArgs2("/opt/homebrew/bin/plumb", "/opt/homebrew/bin/plumb", "daemon"), []string{"/opt/homebrew/bin/plumb", "daemon"}, true},
 		{"a path with a space", procArgs2("/Users/a b/plumb", "/Users/a b/plumb", "daemon"), []string{"/Users/a b/plumb", "daemon"}, true},
 		{"an exec path filling its 8 bytes exactly", procArgs2("/x/plumb", "plumb", "daemon"), []string{"plumb", "daemon"}, true},
-		// The PLAN-552 review's case: an empty argv[0] is not padding. Read as
+		// The review's case: an empty argv[0] is not padding. Read as
 		// padding, this argv became ["plumb", "daemon", "PATH=/usr/bin"].
 		{"an empty argv[0]", procArgs2("/x/plumbd", "", "plumb", "daemon"), []string{"", "plumb", "daemon"}, true},
 		{"argc beyond the buffer is cannot-read", binary.LittleEndian.AppendUint32(nil, 3), nil, false},

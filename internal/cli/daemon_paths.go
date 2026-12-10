@@ -45,7 +45,7 @@ func daemonPIDPath() string {
 // With the socket gone first, that window reads as an empty marker, which never
 // matches a cache.
 //
-// Only a STALE socket is cleared (PLAN-529): one something is still listening on
+// Only a STALE socket is cleared: one something is still listening on
 // is somebody else's, and unlinking it is exactly the file-a-live-process-is-
 // using defect this phase removes. The bind below refuses a live occupant too, so
 // the two agree about what may be displaced. writeFile is os.WriteFile; it is a

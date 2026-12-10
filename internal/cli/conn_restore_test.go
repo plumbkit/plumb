@@ -131,7 +131,7 @@ func TestRestore_DegradedOverlapStillInheritsMail(t *testing.T) {
 // external-conversation linkage is recovered from the durable record when the
 // predecessor's session JSON is gone.
 //
-// Before PLAN-426 the linkage lived only in that JSON, which the session
+// Previously the linkage lived only in that JSON, which the session
 // directory collects 24 h after a session ends. So an outage longer than the
 // grace window recovered the ID and the name — both held durably — and silently
 // dropped the linkage, leaving `plumb mail --external-id` unable to resolve a
@@ -513,7 +513,7 @@ func TestRestore_IdentityMetaStatesTheOutcome(t *testing.T) {
 		t.Errorf("a connection with no proxy credential reports %v, want %q", got, recoveryUnavailable)
 	}
 	// It is still told its own name and ID — that costs nothing and is what
-	// PLAN-425 item 1 asks for, one exchange earlier than session_start.
+	// is wanted anyway, one exchange earlier than session_start.
 	if got := bare.identityMeta()[identityMetaSessionID]; got != bare.sessionID() {
 		t.Errorf("identity meta session_id = %v, want %q", got, bare.sessionID())
 	}
@@ -733,7 +733,7 @@ func TestRestore_RetryExhaustionLeavesRecordIntact(t *testing.T) {
 //
 // The shape is not hypothetical. An upgraded database back-fills external_id
 // to blank (schema v7), and a linkage that lived only in a session file — the
-// only place it existed before PLAN-426 — therefore reads as unknown to the
+// only place it existed before the durable record existed — therefore reads as unknown to the
 // resume path, which matches on the ROW. The 2026-09-06 reboot stranded an
 // identity this way: the file carried the conversation, the row did not, and
 // nothing would ever have written it, because a successful restore writes

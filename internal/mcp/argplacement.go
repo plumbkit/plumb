@@ -8,7 +8,7 @@ import (
 // unknownDetail renders the clause following `unknown parameter %q` in
 // unknownErr's message (argguard.go): the alias-collision explanation when key
 // names a curated alias whose canonical is already present at this level,
-// otherwise (PLAN-358) a nested-placement hint when key is an EXACT parameter
+// otherwise a nested-placement hint when key is an EXACT parameter
 // name of one of this level's array-of-objects children, otherwise a "did you
 // mean" fuzzy-typo suggestion against this level's own names, or "" when none
 // of those apply.

@@ -10,8 +10,7 @@ import (
 )
 
 // The daemon's half of the legacy fence: what a `plumb daemon` holds, and what it
-// refuses to start beside. Split from legacy_test.go by responsibility (PLAN-530
-// review findings).
+// refuses to start beside. Split from legacy_test.go by responsibility.
 
 // TestLegacyLocationsIncluding_CoversTheHandedLocations pins the union the daemon's
 // refusal and its census reason about: a location a LAUNCHER fenced belongs in it
@@ -44,7 +43,7 @@ func TestLegacyLocationsIncluding_CoversTheHandedLocations(t *testing.T) {
 // launcher is the client (whose HOME may be spoofed) and hands over the locks THAT
 // environment named, while the daemon runs with the service profile's environment.
 // Holding only the handed set leaves the daemon's OWN legacy location free — and
-// that is where an ordinary pre-527 proxy dials and respawns: an old binary knows
+// that is where an ordinary pre-account-lock proxy dials and respawns: an old binary knows
 // nothing of the account authority, so the legacy lifetime lock is the only thing
 // that stops it starting a successor beside the canonical daemon.
 func TestHoldLegacyLocks_HoldsTheDaemonsOwnEnvironmentToo(t *testing.T) {
@@ -116,8 +115,8 @@ func TestHoldLegacyLocks_HoldsTheDaemonsOwnEnvironmentToo(t *testing.T) {
 }
 
 // TestDaemonStartLocks_RefusesBesideALegacyDaemon pins the daemon's half of the
-// fence at its WIRING, not at the helper (PLAN-552 MINOR-3(a)): deleting the
-// refuseBesideLegacyDaemon call from daemonStartLocks left every PLAN-530 test
+// fence at its WIRING, not at the helper: deleting the
+// refuseBesideLegacyDaemon call from daemonStartLocks left every legacy-fence test
 // green, so a direct `plumb daemon` could have started beside a daemon an older
 // binary left serving. The refusal must also release every lock it took, or the
 // daemon that exits over it sits on the account's authority while it does.
@@ -148,7 +147,7 @@ func TestDaemonStartLocks_RefusesBesideALegacyDaemon(t *testing.T) {
 }
 
 // TestHeldLegacyLockAt_DedupsASymlinkedSpelling pins heldLegacyLockAt's inode
-// dedup (PLAN-552 MINOR-B). flock is per open file description, so acquiring one
+// dedup. flock is per open file description, so acquiring one
 // lock file a second time through another spelling returns EWOULDBLOCK and the
 // daemon refuses to start against its own fence — on macOS, where /tmp is a
 // symlink to /private/tmp, that is every start. Made portable with a symlink the

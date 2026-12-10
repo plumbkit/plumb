@@ -17,7 +17,6 @@ package tools
 // is the gate's (what must not run unattributed). A parity test derives the
 // gate's universe from the live tool registration, so a new tool fails until
 // somebody classifies it — see TestStateChangeGateCoversEveryMutatingTool.
-// PLAN-440 item 1.
 
 // stateChangingToolNames is every registered tool whose call changes state a
 // peer agent on the same connection could observe or lose: the filesystem, the

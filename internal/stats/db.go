@@ -145,12 +145,12 @@ SET input_json = CASE
     END,
     output_text = ''
 WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages', 'session_start')`},
-	// v18 adds the health_daily table (PLAN-368): three standing health metrics
+	// v18 adds the health_daily table: three standing health metrics
 	// (lane-defection rate, semantic-surface error rate, net economics),
 	// computed idempotently per day and upserted here — additive only, no
 	// existing column changes. See health.go.
 	{from: 17, to: 18, sql: healthDailyDDL},
-	// v19 adds the logical-agent id the call carried (PLAN-401): on a shared
+	// v19 adds the logical-agent id the call carried: on a shared
 	// connection several agents write under ONE session, and the row used to
 	// name only the connection. Defaults to '', which every existing row reads
 	// back as — "plumb makes no claim about which agent", never a guess.
@@ -161,18 +161,18 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// index there would fail on a pre-v20 table) and an addColumn step is skipped
 	// on a fresh database — so the index needs a step that always runs.
 	{from: 20, to: 21, sql: `CREATE INDEX IF NOT EXISTS idx_tc_call ON tool_calls(call_id)`},
-	// v22 and v23 tag each row with the namespace its session belonged to
-	// (PLAN-520): '' is the default namespace, which every existing row is. Reads
+	// v22 and v23 tag each row with the namespace its session belonged to:
+	// '' is the default namespace, which every existing row is. Reads
 	// see their own namespace only, and a namespace's purge deletes its rows.
 	{from: 21, to: 22, addColumn: "namespace", sql: `ALTER TABLE tool_calls ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
 	{from: 22, to: 23, addColumn: "namespace", table: "episodic_memories", sql: `ALTER TABLE episodic_memories ADD COLUMN namespace TEXT NOT NULL DEFAULT ''`},
-	// v24 adds the subsystem_uses table (PLAN-580): a count of TUI, web UI and
+	// v24 adds the subsystem_uses table: a count of TUI, web UI and
 	// quality-runner use. Additive only; shares subsystemUsesDDL with the
 	// baseline. Open runs the baseline (CREATE ... IF NOT EXISTS) before
 	// migrating, so the table exists either way: this step records the version
 	// it arrived in, as v18's does, and no test can tell it from a no-op.
 	{from: 23, to: 24, sql: subsystemUsesDDL},
-	// v25 records where a call's time went (PLAN-579 §2b): a JSON object of
+	// v25 records where a call's time went: a JSON object of
 	// phase name to milliseconds, '' when nothing was timed.
 	{from: 24, to: 25, addColumn: "phases_json", sql: `ALTER TABLE tool_calls ADD COLUMN phases_json TEXT NOT NULL DEFAULT ''`},
 }
@@ -301,14 +301,14 @@ func DBPathFor() string {
 //	15 — added error_retryable column (failure telemetry)
 //	16 — added remediation_class column (failure telemetry)
 //	17 — scrubbed historical collaboration bodies from tool-call telemetry
-//	18 — added health_daily table (three standing health metrics, PLAN-368)
-//	19 — added logical_agent column (per-agent write attribution, PLAN-401)
+//	18 — added health_daily table (three standing health metrics)
+//	19 — added logical_agent column (per-agent write attribution)
 //	20 — added call_id column
 //	21 — idx_tc_call
-//	22 — tool_calls.namespace (PLAN-520)
-//	23 — episodic_memories.namespace (PLAN-520)
-//	24 — added subsystem_uses table (PLAN-580)
-//	25 — added phases_json column (per-call phase timing, PLAN-579)
+//	22 — tool_calls.namespace
+//	23 — episodic_memories.namespace
+//	24 — added subsystem_uses table
+//	25 — added phases_json column (per-call phase timing)
 const SchemaVersion = 25
 
 // Open opens (or creates) the stats database at the conventional global path.

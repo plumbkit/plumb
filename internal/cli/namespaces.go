@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
-// namespaceRegistry is the daemon's side of PLAN-520: private slices of the one
+// namespaceRegistry is the daemon's side of namespaces: private slices of the one
 // daemon's per-connection state, each owned by whoever holds its token, so a
 // local end-to-end run is isolated without a daemon of its own (the owner's
 // decision E2).
@@ -55,7 +55,7 @@ type namespaceRegistry struct {
 	draining    map[string]time.Time
 	cancelledAt map[string]time.Time
 	// purgeExtra removes what lives outside session_state.db (session files are
-	// handled here; collab and stats rows join in PLAN-520's second slice).
+	// handled here; collab and stats rows join in a later slice).
 	purgeExtra []func(id string, sessionIDs []string)
 }
 

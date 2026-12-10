@@ -1,6 +1,6 @@
 package tools
 
-// post_write_diag_ledger.go — PLAN-590: errors an unverified write introduced
+// post_write_diag_ledger.go — errors an unverified write introduced
 // must not be absorbed into the next write's baseline.
 //
 // When a write's post-write wait expires, the agent is told "pending". The

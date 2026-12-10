@@ -1,7 +1,7 @@
 package cli
 
-// hooks_context_hint.go — the hook-process half of advisory context hints
-// (PLAN-462 Slice B): lifting explicit selectors out of a prompt, and asking the
+// hooks_context_hint.go — the hook-process half of advisory context hints:
+// lifting explicit selectors out of a prompt, and asking the
 // daemon for a hint over the control socket.
 //
 // The prompt itself never leaves this process. Only the tokens a prompt names

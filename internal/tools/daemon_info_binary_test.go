@@ -8,7 +8,7 @@ import (
 )
 
 // The binary row prints what the probe says, and is absent when nothing is
-// wired or the probe has nothing to say (PLAN-601).
+// wired or the probe has nothing to say.
 func TestDaemonInfo_BinaryOnDiskRow(t *testing.T) {
 	for _, c := range []struct {
 		name  string

@@ -12,8 +12,8 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_affected_named_test.go — the named tests under an affected-package row
-// (PLAN-543): only tests a call edge reaches, closest first, as a run_task filter.
+// context_affected_named_test.go — the named tests under an affected-package row:
+// only tests a call edge reaches, closest first, as a run_task filter.
 
 // C01's cart tests reach Total only through a same-package NAME match, which is no
 // call edge, so the cart row names none; C02's pricing test calls Apply through a

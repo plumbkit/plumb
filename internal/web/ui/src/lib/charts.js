@@ -233,7 +233,7 @@ export function latencyBoxplot(P, tools) {
 // bubble size/tooltip figure with the savings-model version it was netted to
 // (statsDTO.modelVersion) — the same DB can hold calls scored under an
 // earlier model that credited a different, since-retired counterfactual, so
-// the figure must never read as version-agnostic (PLAN-367 review round 2).
+// the figure must never read as version-agnostic.
 export function bubbleScatter(P, tools, modelVersion) {
   const data = tools
     .filter((t) => t.calls > 0)

@@ -569,7 +569,7 @@ func TestWorktreeSkip_AnArrivedWorktreeIsRemembered(t *testing.T) {
 	}
 }
 
-// TestWorktreeSkip_AParentsArrivalRedecidesWorktreesBeneathIt (PLAN-558): a
+// TestWorktreeSkip_AParentsArrivalRedecidesWorktreesBeneathIt: a
 // worktree verdict cached below a directory that is removed and then arrives
 // whole again — an ordinary tree moved in where a worktree's parent was — does
 // not silence the ordinary directory now at that path. A real worktree that
@@ -614,7 +614,7 @@ func TestWorktreeSkip_AParentsArrivalRedecidesWorktreesBeneathIt(t *testing.T) {
 	}
 }
 
-// TestWatcher_AnOrdinaryTreeMovedOverAWorktreesParentIsWatched (PLAN-558):
+// TestWatcher_AnOrdinaryTreeMovedOverAWorktreesParentIsWatched:
 // the real-backend shape — a worktree's parent removed, an ordinary tree with
 // the same layout moved into its place.
 func TestWatcher_AnOrdinaryTreeMovedOverAWorktreesParentIsWatched(t *testing.T) {

@@ -57,7 +57,7 @@ type WorkspaceSessions struct {
 	// agent is in and which row is its own; nil on a single-agent connection.
 	agentIdentityFn func(ctx context.Context) (workspace, selfID string)
 	agentNameFn     func(ctx context.Context) string
-	namespaceFn     func() string // the connection's namespace (PLAN-520); nil reads it off the caller's row
+	namespaceFn     func() string // the connection's namespace; nil reads it off the caller's row
 	collabStoreFor  func(workspace string) *collab.Store
 	inheritedFor    func(ctx context.Context) []string // may be nil; the predecessor identities the CALLER provably continues
 	boundaryCheck   func(string) error                 // read boundary guard

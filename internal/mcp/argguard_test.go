@@ -137,7 +137,7 @@ func TestResolveArgs(t *testing.T) {
 			wantErr: []string{`unknown parameter "edits[].foo"`, `Valid parameters: old_string, new_string`},
 		},
 		{
-			// PLAN-358: a schema-shape rejection for a parameter that IS declared,
+			// A schema-shape rejection for a parameter that IS declared,
 			// just nested wrong, names the correct placement with a minimal example
 			// instead of a bare "unknown parameter".
 			name:   "top-level key that belongs inside an array item gets a placement hint",
@@ -330,7 +330,7 @@ func TestResolveArgs(t *testing.T) {
 	}
 }
 
-// TestResolveArgs_PlacementHintOutranksFuzzySuggestion pins the PLAN-358
+// TestResolveArgs_PlacementHintOutranksFuzzySuggestion pins the
 // review fix: an EXACT nested-parameter match must outrank a Levenshtein-close
 // top-level "did you mean" guess, while a genuine typo with no nested match
 // must still fall back to the fuzzy suggestion (the pre-existing behaviour,

@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// tasks_path_test.go covers run_task's `path` re-root (PLAN-494): the resolved
+// tasks_path_test.go covers run_task's `path` re-root: the resolved
 // command keeps its argv, language, provenance and trust, and only the working
 // directory moves — inside the workspace, through the same boundary every other
 // tool uses (review round 1, B1: a work-tree of the same repository OUTSIDE the
@@ -218,7 +218,7 @@ func TestRunTask_PathRunsTheCommandInTheWorktree(t *testing.T) {
 }
 
 // TestNoCommandError_RendersTheMakefileRemedy pins the rendering half of the
-// PLAN-494 remedy: the tool supplies the sentence, the refusal carries it, and a
+// remedy: the tool supplies the sentence, the refusal carries it, and a
 // slot with nothing workspace-specific to say stays as it was.
 func TestNoCommandError_RendersTheMakefileRemedy(t *testing.T) {
 	withRemedy := noCommandError(TaskCommand{

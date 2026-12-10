@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// context_ack_test.go — have-acknowledgements (PLAN-462 A4, C15): a body the
+// context_ack_test.go — have-acknowledgements: a body the
 // caller still holds is acknowledged in place of the body, keyed by the exact hash
 // of the body the pack would deliver, and an acknowledgement is never a read.
 

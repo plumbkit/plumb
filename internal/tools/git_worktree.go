@@ -11,8 +11,8 @@ import (
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
-// git_worktree.go holds the checks `git worktree` needs beyond its tier
-// (PLAN-454). Adding and removing worktrees is how a reviewer inspects a branch
+// git_worktree.go holds the checks `git worktree` needs beyond its tier.
+// Adding and removing worktrees is how a reviewer inspects a branch
 // without disturbing the checkout they are working in, which is why the read
 // tier admits `worktree list` at all; everything here covers the directions that
 // write: where a worktree may be created or deleted at all, and the one

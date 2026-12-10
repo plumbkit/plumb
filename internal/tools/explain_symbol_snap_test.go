@@ -12,8 +12,8 @@ import (
 )
 
 // TestExplainSymbol_ByName resolves a symbol_name against the document-symbol
-// tree and queries hover at its identifier position — PLAN-363 item 1
-// (symbol_name primary) applied to explain_symbol, which previously took only
+// tree and queries hover at its identifier position, with
+// symbol_name as the primary input, applied to explain_symbol, which previously took only
 // a raw line/character.
 func TestExplainSymbol_ByName(t *testing.T) {
 	m := &mockLSP{

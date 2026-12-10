@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// serve_proxy_restart_message_test.go covers PLAN-459's third acceptance item: the
+// serve_proxy_restart_message_test.go covers one acceptance item: the
 // error a reconnect owes an interrupted request must NAME the file when the request
 // was a mutation_test, because "re-read the file to check whether it landed" is
 // useless advice without a path — and it must word that file's OWN state, because

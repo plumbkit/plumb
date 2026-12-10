@@ -4,7 +4,7 @@ import "fmt"
 
 // ContextConfig is the [context] section: plumb's advisory context hints, the
 // selector-only blocks lifecycle hooks put in front of an agent when it names
-// code in a prompt, resumes, compacts or starts a subagent (PLAN-462).
+// code in a prompt, resumes, compacts or starts a subagent.
 //
 // Global only. The daemon answers every hook from the global config, so a
 // project's value has no reader (classified ClassInert). PLUMB_CONTEXT_HINTS

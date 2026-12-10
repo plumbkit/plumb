@@ -11,7 +11,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// The profile's recorded environment, [service.env] (PLAN-554): the variables the
+// The profile's recorded environment, [service.env]: the variables the
 // daemon's CHILDREN need on a corporate or CI machine — a proxy, a custom CA
 // bundle, an ssh-agent socket, a private-module rule — and which a launch built
 // from nothing (LaunchEnv) would otherwise drop.

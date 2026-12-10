@@ -232,7 +232,7 @@ func issueFilenames(t *testing.T, data []byte) []string {
 	return names
 }
 
-// TestIntegration_SiblingFileIsNotUndefined is PLAN-599: a file that uses a
+// TestIntegration_SiblingFileIsNotUndefined pins that a file that uses a
 // type declared in a sibling file of its package gets no "undefined"
 // finding, and a real finding in a self-contained file of the same package
 // still arrives. (A file that needs its sibling gets no type-dependent

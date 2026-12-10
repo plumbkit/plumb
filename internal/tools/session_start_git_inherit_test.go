@@ -7,7 +7,7 @@ import (
 
 // The inherited source and the narrowed keys are named in the full packet,
 // so a tier that is on (or off) with nothing in this checkout's config to
-// explain it can be traced (PLAN-575).
+// explain it can be traced.
 func TestFormatProjectGitNotice_NamesTheInheritedSourceAndNarrowing(t *testing.T) {
 	ws := "/repo/super/wt"
 	st := ProjectGitStatus{

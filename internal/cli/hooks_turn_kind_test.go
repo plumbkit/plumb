@@ -1,6 +1,6 @@
 package cli
 
-// hooks_turn_kind_test.go — PLAN-563 slice 1: a user turn that carries only
+// hooks_turn_kind_test.go — a user turn that carries only
 // harness text (a background task's notification, a system reminder) is not a
 // prompt, and a SessionStart outside anything plumb serves gets no linkage.
 

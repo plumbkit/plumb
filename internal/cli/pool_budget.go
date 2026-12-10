@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
-// PLAN-534: admission and budgets for the language-server pool.
+// Admission and budgets for the language-server pool.
 //
 // A configured per-language max_workspaces is a cap with hibernate-LRU
 // semantics. Admission is SYNCHRONOUS: the victim's state flips to hibernating
@@ -225,7 +225,7 @@ func (p *workspacePool) budgetSummary() string {
 	if len(over) > 0 {
 		s += "; over max_workspaces: " + strings.Join(over, ", ")
 	}
-	if resyncs > 0 { // PLAN-538: servers restarted after their watcher lost events
+	if resyncs > 0 { // servers restarted after their watcher lost events
 		s += fmt.Sprintf("; resynced after lost file events: %d (last %s %s)", resyncs, last.language, last.root)
 	}
 	return s

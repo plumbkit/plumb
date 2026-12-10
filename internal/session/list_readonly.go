@@ -13,7 +13,7 @@ import (
 )
 
 // list_readonly.go is the registry's way in for a process that only READS it and
-// may run where the session-directory lock cannot be opened at all (PLAN-495).
+// may run where the session-directory lock cannot be opened at all.
 //
 // The lock needs an O_CREATE|O_RDWR open of .sessions.lock. A sandbox that denies
 // writes under the data directory answers that open with "operation not

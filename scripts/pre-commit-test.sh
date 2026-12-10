@@ -139,7 +139,7 @@ printf '%s' "$out" | grep -q 'ineffassign' || fail "the lint finding was not sho
 if printf '%s' "$out" | grep -q 'not formatted'; then fail "a non-formatting finding was reported as formatting" "$out"; fi
 
 # 5. With a CI pin, a mismatched golangci-lint first on PATH gives way to a
-#    matching one in $GOBIN (PLAN-604: the daemon's PATH found a package
+#    matching one in $GOBIN (the daemon's PATH found a package
 #    manager's newer linter, which failed commits through the git tool on
 #    findings in files they never touched). HOME and GOPATH are throwaway so
 #    the developer's own ~/go/bin cannot answer for the stub.

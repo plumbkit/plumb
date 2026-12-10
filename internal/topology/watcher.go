@@ -118,11 +118,11 @@ type fsWatcher struct {
 }
 
 // SharedWatchOptions are the options of the one OS watcher a root's consumers
-// share through an fswatch.Hub (PLAN-503): the topology index's cooldown and
+// share through an fswatch.Hub: the topology index's cooldown and
 // exclusions, which are the set every consumer excludes. A consumer that
 // excludes more (the language servers' target/ and out/) filters them on its
 // own subscription. The shared watcher also leaves out the root's linked
-// worktrees (PLAN-491); the index's [topology] index_worktrees opt-in watches
+// worktrees; the index's [topology] index_worktrees opt-in watches
 // with watchOptions(workspace, true), a watcher of its own.
 func SharedWatchOptions(workspace string) fswatch.Options {
 	return watchOptions(workspace, false)

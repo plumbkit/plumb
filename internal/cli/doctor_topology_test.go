@@ -66,7 +66,7 @@ func TestCheckTopology_EnabledButNoIndex(t *testing.T) {
 // connected `plumb serve` restarts the daemon), stop the daemon, and only then
 // remove the database with its WAL sidecars. Deleting it under a running daemon
 // leaves the daemon writing to an unlinked file with nothing rebuilt until it
-// restarts (PLAN-467/PLAN-485).
+// restarts.
 func TestCheckTopology_CorruptIndexFixStopsTheDaemonFirst(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ws := t.TempDir()

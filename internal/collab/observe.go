@@ -84,7 +84,7 @@ func (s *Store) ConversationSummaries(
 // including exchanges between two other sessions here. That is deliberate — the
 // question it answers is "how much traffic is aimed at this project", a property
 // of the project rather than of one session in it. Bound notes are excluded:
-// since mail follows the agent (PLAN-574) a bound row's workspace is a label, not
+// since mail follows the agent a bound row's workspace is a label, not
 // an address, and the daemon-level store holds every bound thread between two
 // sessions of one workspace — counting those here would hand their ids to any
 // session pinned there. A bound thread is listed to its participants, by

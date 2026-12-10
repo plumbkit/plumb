@@ -1,7 +1,7 @@
 package tools
 
 // leave_note_crossstore_test.go pins a thread that straddles the two stores
-// (PLAN-574) through the real send path: a conversation that began in a
+// through the real send path: a conversation that began in a
 // workspace's own collab.db — written before mail followed the agent, or opened
 // by a "next" note — continues in the daemon-level store on its first bound
 // reply, with one membership, one exchange budget, and replies bound to the

@@ -1,7 +1,7 @@
 package cli
 
 // conn_agent_shard.go — the per-logical-agent copy of the mutable facts a shared
-// connection must not let one agent reset for another (PLAN-286 §3).
+// connection must not let one agent reset for another.
 //
 // State is keyed per MCP connection today. On a SINGLE-agent connection that is
 // the right key: the connection IS the agent. On a SHARED connection — a
@@ -51,7 +51,7 @@ type agentShard struct {
 	// selfPinned records that THIS agent successfully re-pinned its shard to a
 	// root of its own choosing (repinAgent, changed=true). A shard that has
 	// never done so is where the CONNECTION seeded it, and follows the
-	// connection when it moves (followConnectionShards, PLAN-398): the stale
+	// connection when it moves (followConnectionShards): the stale
 	// sticky seed otherwise refused the agent's next legitimate call — the one
 	// defect where a fresh agent's identical request succeeded. Set only under
 	// sh.mu; never cleared.
@@ -93,8 +93,8 @@ type agentShard struct {
 // shardFor resolves the per-agent shard for the logical agent carried in ctx.
 // It returns nil — signalling "use the connection's own state" — when the
 // connection is not shared, or when ctx carries no logical-agent identity on a
-// shared connection: an unattributable call never inherits a peer's shard
-// (PLAN-394), it resolves against the connection, and OnToolRefusal has already
+// shared connection: an unattributable call never inherits a peer's shard,
+// it resolves against the connection, and OnToolRefusal has already
 // refused its state-changing half. On a shared connection the shard is created
 // lazily on first use and seeded from the connection's current pin/language,
 // with fresh trackers/limiter/undo so each agent starts isolated from its peers.
@@ -114,7 +114,7 @@ func (s *connSession) shardFor(ctx context.Context) *agentShard {
 		return nil
 	}
 	if id == "" {
-		// PLAN-394: on a shared connection an anonymous call has no trustworthy
+		// On a shared connection an anonymous call has no trustworthy
 		// attribution. The attach-time session_id is whichever agent attached
 		// LAST — inheriting it routed this call onto that peer's shard: the
 		// peer's workspace, its boundary policy, its trackers — so after a
@@ -182,7 +182,7 @@ func (s *connSession) seedShardRootLocked(sh *agentShard) {
 	// to a worktree into whichever checkout the connection held — another
 	// agent's — the exact misroute the declaration gate exists to prevent.
 	s.seedFromParentLocked(sh)
-	// Restore a pin this agent persisted before the restart (PLAN-286): it takes
+	// Restore a pin this agent persisted before the restart: it takes
 	// precedence over the connection's current pin. A pin that no longer verifies
 	// is ignored, so the shard keeps the connection's root rather than resurrecting
 	// a deleted or widened one.
@@ -403,8 +403,8 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// correctsSeededRoot, not !selfPinned alone, is the exemption: an agent that
 	// chose nothing may correct its root only WITHIN the tree it was seeded in.
 	// A move to an UNRELATED workspace stays refused however the shard got its
-	// root — that is the fail-closed #182/PLAN-395 guarantee, and relaxing it
-	// would be worse than the drift being fixed here. PLAN-398 closed the half of
+	// root — that is the fail-closed #182 guarantee, and relaxing it
+	// would be worse than the drift being fixed here. An earlier change closed the half of
 	// this where the connection moved afterwards; this closes the half where it
 	// did not.
 	if !force && prev != "" && root != prev &&
@@ -467,8 +467,7 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	}
 	changed = true
 	// The agent has CHOSEN this root (even back to the seeded one, via a
-	// deliberate re-pin): from here the shard no longer follows the connection
-	// (PLAN-398).
+	// deliberate re-pin): from here the shard no longer follows the connection.
 	sh.selfPinned = true
 	sh.root = root
 	sh.language = language
@@ -483,7 +482,7 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// it. A same-root language switch changes no file — and it is reachable
 	// without an override at all, since repinWorkspaceFrom passes Detect's
 	// language, so a bare re-orienting session_start after `plumb enable-lsp`
-	// used to wipe an agent's dirty-guard writes and undo history (PLAN-428).
+	// used to wipe an agent's dirty-guard writes and undo history.
 	// The connection path keeps them under the same rule.
 	if root != prev {
 		movedFrom = prev
@@ -574,7 +573,7 @@ func (s *connSession) rehydrateReadsForAgent(sh *agentShard, root string) {
 }
 
 // heldRoots lists the roots this connection holds: its workspace and every
-// logical agent shard's (PLAN-535's store drain keeps their databases open).
+// logical agent shard's (the store drain keeps their databases open).
 func (s *connSession) heldRoots() []string {
 	s.shardsMu.Lock()
 	shards := make([]*agentShard, 0, len(s.shards))

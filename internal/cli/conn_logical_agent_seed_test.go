@@ -16,7 +16,7 @@ import (
 // fail-closed ceiling is supposed to be holding.
 //
 // Seeding from the per-agent pins already persisted under this proxy session
-// closes it. PLAN-440 item 2.
+// closes it.
 
 func TestSeedArmsTheGateBeforeAnyAgentRedeclares(t *testing.T) {
 	var l logicalAgentState

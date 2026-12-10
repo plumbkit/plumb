@@ -54,7 +54,7 @@ func TestHookMailbox_ShardUsesRecipientProjectConsent(t *testing.T) {
 			}
 			// UNBOUND: delivery-time consent governs unbound mail only. A bound note's
 			// consent is decided when it is written (collab.ErrNotAdmitted), and it then
-			// follows its recipient regardless of the reader's policy (PLAN-574).
+			// follows its recipient regardless of the reader's policy.
 			global := world.pool.acquireGlobal()
 			_, err := global.PutNote(context.Background(), collab.NoteInput{
 				AuthorSession: "peer", AuthorID: "peer-id", Addressee: inbox.Self,

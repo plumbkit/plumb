@@ -79,7 +79,7 @@ func withShortTempRuntime(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	// Same three variables, and the same reasons, as withTempRuntime — plus the
-	// account seam (PLAN-527), which must point at this short directory too.
+	// account seam, which must point at this short directory too.
 	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))

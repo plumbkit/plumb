@@ -346,7 +346,7 @@ func TestShortRevision(t *testing.T) {
 
 // TestDeclaredProxyVersion pins what a serve proxy declares at initialize: the
 // revision travels as semver build metadata so daemon_info can tell two builds
-// of one version apart (PLAN-609), and an unknown revision adds nothing rather
+// of one version apart, and an unknown revision adds nothing rather
 // than a guess.
 func TestDeclaredProxyVersion(t *testing.T) {
 	t.Parallel()

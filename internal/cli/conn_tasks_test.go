@@ -42,7 +42,7 @@ func TestBuildTaskSteps_TargetWithoutPlaceholder(t *testing.T) {
 
 // Several packages in one target reach the command as separate argv elements:
 // `go test ./a/ ./b/`, never `go test "./a/ ./b/"`, which go would read as one
-// package path with a space in it (PLAN-604).
+// package path with a space in it.
 func TestSubstituteTarget_SeveralWordsAreSeparateArguments(t *testing.T) {
 	got, err := substituteTarget([]string{"go", "test", "-run", "X", "{target:./...}"}, "./a/  ./b/")
 	if err != nil {
@@ -54,7 +54,7 @@ func TestSubstituteTarget_SeveralWordsAreSeparateArguments(t *testing.T) {
 	}
 }
 
-// TestSubstituteTarget_DefaultedPlaceholder is PLAN-326's contract, in both
+// TestSubstituteTarget_DefaultedPlaceholder is the contract, in both
 // directions and in the same test, because either half alone is satisfiable by a
 // wrong implementation: substituting always would pass the scoped case, and
 // substituting never would pass the unscoped one.
@@ -118,7 +118,7 @@ func TestSubstituteTarget_DefaultedPlaceholder(t *testing.T) {
 }
 
 // TestBuildTaskSteps_ShippedGoDefaultScopesBothWays runs the SHIPPED default
-// through the real path, which is the claim PLAN-326 actually makes: not "the
+// through the real path, which is the claim that matters: not "the
 // substituter can do this" but "a user who has configured nothing can scope a
 // run, and still gets the whole suite when they ask for nothing".
 func TestBuildTaskSteps_ShippedGoDefaultScopesBothWays(t *testing.T) {
@@ -134,7 +134,7 @@ func TestBuildTaskSteps_ShippedGoDefaultScopesBothWays(t *testing.T) {
 
 	steps, err = buildTaskSteps(tc, "go", "test", "./internal/tools")
 	if err != nil {
-		t.Fatalf("scoping the shipped default was refused — this is the defect PLAN-326 is about: %v", err)
+		t.Fatalf("scoping the shipped default was refused — this is the defect under test: %v", err)
 	}
 	if got := strings.Join(steps[0], " "); got != "go test ./internal/tools" {
 		t.Errorf("scoped shipped default = %q", got)

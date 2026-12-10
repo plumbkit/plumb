@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The [service.env] section (PLAN-554): what it records, what a reader refuses or
+// The [service.env] section: what it records, what a reader refuses or
 // ignores, and what reaches the daemon — from the profile, never from the caller.
 
 func envProfile() Profile {

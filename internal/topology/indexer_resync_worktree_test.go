@@ -51,7 +51,7 @@ func initCommittedRepo(t *testing.T, dir string) {
 	gitIn(t, dir, "commit", "-m", "fixture")
 }
 
-// worktreeWorkspace builds a workspace of the shape PLAN-491 was filed against:
+// worktreeWorkspace builds a workspace of the shape the bug was found in:
 // a repository with a tracked file at its root, one real submodule, and one real
 // linked worktree, both living INSIDE the workspace.
 //
@@ -113,7 +113,7 @@ func TestResync_SkipsLinkedWorktreeAndKeepsSubmodule(t *testing.T) {
 	}
 
 	// The fix must not be conditional on the worktree being gitignored: the bug
-	// PLAN-491 was filed for is precisely a worktree that .gitignore does not
+	// is precisely a worktree that .gitignore does not
 	// mention, so assert the walk really saw the directory and pruned it rather
 	// than never reaching it.
 	if _, err := os.Stat(filepath.Join(root, "plumb-wt-1", ".git")); err != nil {
@@ -185,7 +185,7 @@ func TestResync_DoesNotGuessAtUnexpectedGitFile(t *testing.T) {
 // test above cannot cover: agent worktrees in a workspace whose code lives in a submodule
 // belong to THAT repository, so their gitdir is <root>/.git/modules/<sub>/worktrees/<name> —
 // not <root>/.git/worktrees. The old prefix rule matched only the latter, so every plumb-ops
-// agent worktree was indexed as another full copy of the repository, which is why PLAN-491 was
+// agent worktree was indexed as another full copy of the repository, which is why the bug was
 // filed. This test is the guard: a prefix rule cannot pass it.
 func TestResync_SkipsASubmoduleWorktree(t *testing.T) {
 	root := worktreeWorkspace(t)

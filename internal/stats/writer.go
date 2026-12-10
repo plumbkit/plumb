@@ -26,7 +26,7 @@ type writerCommand struct {
 	call     *Call
 	rename   *renameCommand
 	episodic *Episodic
-	purge    *string // a namespace to purge (PLAN-520)
+	purge    *string // a namespace to purge
 	use      *subsystemUse
 }
 
@@ -127,7 +127,7 @@ func (w *Writer) RecordEpisodic(e Episodic) {
 	}
 }
 
-// PurgeNamespace enqueues the deletion of every row of namespace ns (PLAN-520),
+// PurgeNamespace enqueues the deletion of every row of namespace ns,
 // ordered behind the inserts already queued so they are purged too. It waits for
 // room in the buffer rather than dropping: a lost purge would leave the
 // namespace's rows behind for good.

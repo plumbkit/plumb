@@ -47,7 +47,7 @@ func (s *connSession) recentLogicalAgentIDs(proxySessionID string) []string {
 // restart made a connection that WAS shared read as unshared: refuse admits
 // every anonymous state-changing call until two agents happen to re-declare.
 // The declarations recorded under this proxy session are the evidence that the
-// connection was shared, so they seed the set (PLAN-440 item 2).
+// connection was shared, so they seed the set.
 //
 // NOT WIRED IN PRODUCTION. Wired on 2026-09-21, it locked out a client with no
 // per-call identity channel (local-agent-mode-plumb) and was unwired the same
@@ -129,7 +129,7 @@ func (s *connSession) restoresShardFor(id string) bool {
 // Without it the fail-closed ceiling had a hole exactly where it was most
 // needed: after a restart, clients reconnect and start calling before they
 // re-declare, and refuse admits every anonymous state-changing call until the
-// second declaration lands (PLAN-440 item 2).
+// second declaration lands.
 //
 // It only ADDS, preserving the documented monotonicity of seen. A durable view
 // is a lower bound on what this connection has observed, never an upper one: it

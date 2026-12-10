@@ -142,8 +142,8 @@ func TestHealthLaneDefection_StaysZeroWithoutNativeEdit(t *testing.T) {
 }
 
 // TestSemanticErrorRates_AdvertisedFlagThreshold proves the flag is gated on
-// BOTH conditions the card names: the tool must be advertised (pinned,
-// PLAN-355) AND its rate must cross read_file's baseline × multiplier. A
+// BOTH conditions that apply: the tool must be advertised (pinned)
+// AND its rate must cross read_file's baseline × multiplier. A
 // tool with the same high error rate that is NOT advertised must not flag —
 // the whole point of the flag is to surface a regression in what an agent
 // actually sees pinned into context, not every noisy tool.
@@ -227,7 +227,7 @@ func TestHealthSemanticErrorRates_AdvertisedFlagThreshold(t *testing.T) {
 
 // TestEconomicsForDay_ScopesToCurrentModelVersionOnly proves the third
 // metric never sums a stale-model-version row into the current total — the
-// exact PLAN-367 review round 1 defect (db_query_versioned.go) restated for
+// exact earlier-review defect (db_query_versioned.go) restated for
 // the daily-trended figure.
 func TestHealthEconomicsForDay_ScopesToCurrentModelVersionOnly(t *testing.T) {
 	db := openHealthTestDB(t)

@@ -62,7 +62,7 @@ func agentInputsFixture(t *testing.T) (*DB, time.Time) {
 	declare("other", "conv-B", -time.Minute)
 	rec("other", "", "read_file", `{"conn":"other"}`, 45*time.Second)
 	// family: conv-A's connection that it shared with its own subagent (the
-	// Claude Code shape, PLAN-563). The subagent declared and stamped as
+	// Claude Code shape). The subagent declared and stamped as
 	// conv-A/sub1; the conversation's later unstamped calls are still conv-A's.
 	declare("family", "conv-A", -time.Hour)
 	declare("family", "conv-A/sub1", -30*time.Minute)

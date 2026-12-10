@@ -14,7 +14,7 @@ const maxCallerSites = 64
 // singleCallerSites refines a symbol whose only caller in the index is the
 // function caller: the call graph has one edge per calling function, so a
 // helper called six times from one test reads as "one caller", and the
-// caller's declaration line is not a call site (PLAN-567 finding 6). It counts
+// caller's declaration line is not a call site. It counts
 // the recorded calls to name inside caller.
 //
 // It returns 1 and the call's own line when there is exactly one, the number

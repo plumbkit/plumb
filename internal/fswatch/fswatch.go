@@ -9,7 +9,7 @@
 // (kqueue, as sgtdi/fswatcher and fsnotify both use on darwin without cgo)
 // strips SQLite's locks the moment it closes them. The next process to open the
 // database then believes it is alone, checkpoints, and unlinks the WAL the
-// daemon is still writing (PLAN-488). Filtering events cannot help: the
+// daemon is still writing. Filtering events cannot help: the
 // descriptor exists whether or not its events are delivered.
 //
 // The backends are therefore:

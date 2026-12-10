@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp"
 )
 
-// These tests pin PLAN-538: a watcher's lost events resync that entry's server
+// These tests pin that a watcher's lost events resync that entry's server
 // only, a storm collapses into one resync, and a failed watcher is recreated
 // and the server resynced.
 

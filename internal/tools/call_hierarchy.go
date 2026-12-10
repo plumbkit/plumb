@@ -134,7 +134,7 @@ func parseCallHierarchyArgs(raw json.RawMessage) (callHierarchyArgs, error) {
 // Execute deliberately does NOT route through executeLSPQuery, the skeleton the
 // other three position-taking query tools share. That skeleton shadows ctx with
 // the LSP deadline and hands the shadowed context onward, which is exactly the
-// PLAN-403 defect: call_hierarchy is the one of the four wired with a topology
+// slow-LSP fallback defect: call_hierarchy is the one of the four wired with a topology
 // fallback, so its fallback ran on an already-expired context (topology's
 // safeExtract refuses to start a parse on one) with no headroom left to run in,
 // and the tool surfaced the very timeout the fallback exists to replace.
@@ -214,7 +214,7 @@ func queryForSymbol(uri string, sym protocol.DocumentSymbol, direction, name str
 // is the tool's live budget and is what the topology fallback parses on. Once
 // the server HAS resolved an item the fallback is out of the picture, so
 // renderLSP gets ctx — the follow-up incoming/outgoing calls keep exactly the
-// budget they had before PLAN-403, and the warm path is unchanged.
+// budget they had before the fallback deadline was added, and the warm path is unchanged.
 func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited time.Duration, q callHierarchyQuery, allowSnap bool) (string, error) {
 	items, err := t.client.PrepareCallHierarchy(lspCtx, protocol.PrepareCallHierarchyParams{
 		TextDocument: protocol.TextDocumentIdentifier{URI: q.uri},
@@ -366,7 +366,7 @@ func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q cal
 	var sb strings.Builder
 	// The stale-index clause matters MOST here: this answer is a relationship list,
 	// and "no callers" from a failing index is the absence answer that misleads most
-	// (PLAN-490's reviewer picked this site first for exactly that reason).
+	// (a reviewer picked this site first for exactly that reason).
 	fmt.Fprintf(&sb, "Call hierarchy for %s (%s) at %s:%d "+
 		"(reconstructed — this language server provides no call hierarchy; "+
 		"callers via LSP references, callees via topology; approximate)%s\n\n",

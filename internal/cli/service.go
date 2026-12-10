@@ -15,7 +15,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// `plumb service` owns the account's launch profile (PLAN-528): the record of
+// `plumb service` owns the account's launch profile: the record of
 // which binary is THE daemon, and which global directories it serves from.
 //
 // It exists because a launch used to be "whatever binary the client was running,
@@ -24,8 +24,8 @@ import (
 // editing the file by hand. `plumb setup` writes it too, through the same
 // function, because no package manager can: a Homebrew post-install step runs
 // sandboxed away from the user's home. Without it a fresh install would have no
-// profile at all — and a canonical cold start without one refuses (PLAN-518
-// MUST-FIX 4). Nothing else writes it.
+// profile at all — and a canonical cold start without one refuses.
+// Nothing else writes it.
 
 func init() {
 	serviceCmd.AddCommand(serviceInstallCmd, serviceShowCmd, serviceSetExecutableCmd, serviceSetPathCmd, serviceSetXDXCmd)
@@ -132,7 +132,7 @@ func runServiceInstall(_ *cobra.Command, _ []string) error {
 
 // recordServiceProfileForSetup is what every `plumb setup` entry point calls
 // first: claude-code, claude-desktop, the target-backed clients, --all and the
-// interactive picker. It is a variable for one reason (PLAN-555): a dropped call
+// interactive picker. It is a variable for one reason: a dropped call
 // at any of the five re-bricks those installs silently, because the next
 // canonical cold start finds no profile and refuses, and the suite can only pin
 // "each entry point makes the call" by substituting it.
@@ -146,7 +146,7 @@ var recordServiceProfileForSetup = ensureServiceProfileForSetup
 // users, the ops reinstall loop, and `go install` (which has no hook at all) —
 // so it is where a first-run profile has to come from. Without it, the flip
 // would leave those installs with the account authority ON and no profile: the next cold start refuses with
-// `plumb service install`, which is the brick MUST-FIX 4 exists to prevent.
+// `plumb service install`, which is the brick this exists to prevent.
 //
 // It does nothing in legacy mode, where the profile is ignored entirely, so a
 // user who opted out is never handed a file that nothing reads and no setup test
@@ -162,10 +162,10 @@ func ensureServiceProfileForSetup() error {
 	return nil
 }
 
-// installServiceProfile writes the account's launch profile (PLAN-528) and is
+// installServiceProfile writes the account's launch profile and is
 // the ONE writer of it, shared by `plumb service install`, whose remedy every
 // other error names, and by `plumb setup`, which is how any install, Homebrew's
-// included, comes to have one (PLAN-518 MUST-FIX 4: without it, `make install` and a
+// included, comes to have one (without it, `make install` and a
 // `go install` binary would brick on their next cold start, because a canonical
 // launch with no profile refuses rather than guessing which binary is THE
 // daemon).

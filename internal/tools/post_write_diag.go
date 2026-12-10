@@ -24,7 +24,7 @@ const defaultPostWriteDiagWindow = 300 * time.Millisecond
 // diagnostics block carries. Before this, a stale snapshot (the language server
 // had not re-published since the write), or a failed pull, could be printed with
 // the same confidence as a genuinely fresh result — "agents learned to ignore
-// the block, which defeats its purpose" (worth-it strategy §2 pillar 2, W2-8).
+// the block, which defeats its purpose".
 // Never print diagnostic content without one of these four labels.
 //
 // SCOPE OF THE CLAIM: the labels cover every block plumb PRINTS. A file with no

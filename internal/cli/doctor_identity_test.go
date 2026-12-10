@@ -7,7 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-// The other half of PLAN-440's "honest session_start text plus a doctor
+// The other half of the "honest session_start text plus a doctor
 // warning". session_start tells the AGENT, at orientation, that its per-call
 // identity channel is dead; doctor tells the OPERATOR, from outside any
 // connection, that agents are being refused right now — which is the question

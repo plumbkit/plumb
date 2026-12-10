@@ -1,7 +1,7 @@
 package tools_test
 
 // guidance_alignment_test.go proves session_start's live guidance for a client
-// PLAN-366 gave a per-client MCP initialize `instructions` body no longer
+// given a per-client MCP initialize `instructions` body no longer
 // restates, at doctrine length, content that body already carries — it keeps
 // only live-state material (policy, diagnostics, profile) and short
 // decision-point pointers. See internal/tools/session_start_guidance.go's

@@ -261,7 +261,7 @@ func findAllDaemonByArgs() []int {
 // Every legacy location counts, not only the cache-directory one: in canonical
 // mode the environment-derived runtime directory ($XDG_RUNTIME_DIR/plumb) is a
 // legacy location too, and a daemon an older binary started there is ours to
-// stop (PLAN-552's note, carried to PLAN-551). legacyLocations is the one list
+// stop. legacyLocations is the one list
 // of both — the same one restart and the launch fence use.
 func ownedRuntimeDirs() []string {
 	locs := legacyLocations()
@@ -351,7 +351,7 @@ func openFilesUnderDir(lsofOutput, dir string) bool {
 // because a FALSE answer here is not neutral: it licenses nothing, so an
 // identity check that cannot run silently turns a migration into a no-op. `ps`
 // is absent from minimal images (debian:bookworm-slim), which is how `plumb
-// restart` stopped being able to replace a legacy daemon there (PLAN-553).
+// restart` stopped being able to replace a legacy daemon there.
 func isPlumbDaemonProcess(pid int) bool {
 	argv, ok := processArgv(pid)
 	return ok && processIsPlumbDaemon(argv)
@@ -359,10 +359,10 @@ func isPlumbDaemonProcess(pid int) bool {
 
 // processIsPlumbDaemon is the rule as a pure predicate over an argv, so every
 // platform can pin it without starting a daemon — a real `plumb daemon` cannot
-// be started outside a container (PLAN-518 §2), and the cases that matter are
+// be started outside a container, and the cases that matter are
 // the false positives.
 //
-// `daemon` must be argv[1], and that is not an approximation (PLAN-552, which
+// `daemon` must be argv[1], and that is not an approximation (which
 // asked whether `plumb --log-level debug daemon` should match): plumb's root
 // command has no flags of its own — `plumb --log-level debug version` exits
 // "unknown flag" — so no running daemon can have anything before its
@@ -425,9 +425,9 @@ func findPIDViaSocket(socketPath string) int {
 }
 
 // removeStalePIDFile unlinks a pid file only while it is still the file that
-// named stalePID (PLAN-551). `plumb stop` used to unlink the path outright, and
+// named stalePID. `plumb stop` used to unlink the path outright, and
 // between reading a dead daemon's pid and removing the file a new daemon may
-// have published its own: removing that is the defect class PLAN-529 closed for
+// have published its own: removing that is the defect class that was closed for
 // the daemon's four runtime files, one path over. So the file is marked by
 // identity BEFORE it is read, must still name the stale pid, and is removed
 // through the same identity check (fileMarker.removeIfOurs): a file that changed

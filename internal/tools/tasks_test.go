@@ -101,7 +101,7 @@ func TestRunTask_ResolverErrorPropagates(t *testing.T) {
 	}
 }
 
-// TestRunTask_RunsInTheResolvedWorkingDir is PLAN-325's acceptance criterion,
+// TestRunTask_RunsInTheResolvedWorkingDir is the acceptance criterion,
 // asserted where it is decided.
 //
 // The holder-repository shape: the workspace root holds no module (only a

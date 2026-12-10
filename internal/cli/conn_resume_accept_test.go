@@ -567,7 +567,7 @@ func TestResume_ReplacingTheLinkageRevokesTheCredential(t *testing.T) {
 	if got := second.s.recovery(); got != recoveryEstablished {
 		t.Errorf("recovery = %q, want the name-only outcome (established)", got)
 	}
-	// PLAN-515: the refusal is answered with a fresh credential for THIS connection, in
+	// The refusal is answered with a fresh credential for THIS connection, in
 	// the same response, so its proxy can file it over the dead entry.
 	fresh := r.credential()
 	if !resumeSecretShape.MatchString(fresh) || fresh == cred {

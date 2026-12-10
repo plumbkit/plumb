@@ -14,10 +14,10 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// Legacy migration and fencing (PLAN-530).
+// Legacy migration and fencing.
 //
-// An upgrade moves where the daemon lives. PLAN-527 added the ACCOUNT AUTHORITY
-// and the canonical runtime directory; PLAN-528 made the launched binary the
+// An upgrade moves where the daemon lives. The ACCOUNT AUTHORITY
+// and the canonical runtime directory were added, and the launched binary became the
 // service profile's. Neither moved the daemon an older binary had already
 // started: it is still serving at the runtime directory ITS environment
 // resolved, which this process may not use at all. The thing that must never
@@ -29,7 +29,7 @@ import (
 //     when it is not — never migrated silently, never spawned beside.
 //   - is a legacy LIFETIME LOCK held by somebody else? Then an older launcher's
 //     daemon owns that location even if its socket is gone (an unlinked socket
-//     is exactly the state PLAN-529 exists for), and the launch fails closed.
+//     is exactly the state the self-heal exists for), and the launch fails closed.
 //
 // # One directory, five paths
 //
@@ -85,7 +85,7 @@ func currentLocation() legacyLocation { return legacyLocationAt(plumbRuntimeDir(
 
 // currentLocationReadOnly is currentLocation without the side effect: the same five
 // paths, resolved from the environment and the account, created nowhere. The census
-// exists to report on a runtime directory that may be GONE (PLAN-529's self-heal case),
+// exists to report on a runtime directory that may be GONE (the self-heal case),
 // so "no runtime directory" is an answer it has to be able to give — never a state it
 // may repair by looking.
 func currentLocationReadOnly() legacyLocation { return legacyLocationAt(paths.RuntimeDir()) }
@@ -146,8 +146,8 @@ type legacyDaemon struct {
 // here is a refusal, because attaching an upgraded client to a daemon of unknown
 // build is how a migration turns into a version skew nobody can see. An empty
 // file, a file that cannot be read, and a file naming another build all answer
-// the same way — and so does a file the daemon serving there did not write
-// (PLAN-552 MINOR-5): a SIGKILL leaves the version file behind, and a daemon
+// the same way — and so does a file the daemon serving there did not write:
+// a SIGKILL leaves the version file behind, and a daemon
 // started there afterwards from a build older than the version file itself would
 // not overwrite it.
 func (d legacyDaemon) Compatible() bool {
@@ -263,7 +263,7 @@ func refuseBesideLegacyDaemon(locks []heldLegacyLock) error {
 // probeLegacyDaemons dials the MCP socket of every legacy runtime location and
 // reports the ones a daemon answered on.
 //
-// It is read-only in the strict sense PLAN-531 set for the census, and for the
+// It is read-only in the strict sense set for the census, and for the
 // same reason: it takes NO lock (a probe that took the lifetime lock would make a
 // concurrent `plumb serve` see it held, wait out its whole bounded start
 // deadline and fail) and creates NOTHING — not the directory, not the socket,
@@ -283,7 +283,7 @@ func probeLegacyDaemonsAt(locs []legacyLocation) []legacyDaemon {
 		}
 		_ = conn.Close()
 		// The account's own daemon answers here too when it holds this location's
-		// lock (the legacy bridge, PLAN-549): that is not a legacy daemon, and
+		// lock (the legacy bridge): that is not a legacy daemon, and
 		// reading it as one would refuse a client the account's daemon is serving.
 		if ourBridgeAt(loc.Socket) {
 			continue
@@ -332,7 +332,7 @@ func attachLegacyDaemon() (net.Conn, error) {
 // location is held by somebody else, so an older launcher's daemon owns that
 // location even though the authority is free.
 //
-// It is the fail-closed branch of PLAN-530's handover gap. Every lock a daemon
+// It is the fail-closed branch of the handover gap. Every lock a daemon
 // holds is released the instant it exits, so between an old daemon dying and its
 // successor taking over there is a window an old PROXY can win: it reconnects,
 // finds the legacy lifetime lock free, and starts a legacy daemon. A launcher

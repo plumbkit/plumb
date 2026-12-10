@@ -81,7 +81,7 @@ func runRestart(_ *cobra.Command, _ []string) error {
 	// launcher deadline: how long a plumb launch waits for a daemon before giving
 	// up. It starts HERE, after the confirmation and the stop — both bounded on
 	// their own (or by a human) — so a slow answer to the prompt cannot spend it and
-	// leave the account with no daemon at all (PLAN-552 MINOR-4).
+	// leave the account with no daemon at all.
 	deadline := time.Now().Add(daemonStartWait())
 	// Invariant 4, and the reason this is not folded into respawnDaemon: the
 	// successor starts only after the old daemon's EXIT is confirmed. A pid that
@@ -98,7 +98,7 @@ func runRestart(_ *cobra.Command, _ []string) error {
 // check every pid a restart read from a FILE must pass before it is signalled.
 //
 // It is a variable so the suite can pin the policy. A real `plumb daemon` cannot
-// be started outside a container (PLAN-518 §2: exactly one daemon runs on the
+// be started outside a container (exactly one daemon runs on the
 // owner's host, and it is not a test's to start), and the stand-ins the tests use
 // are ordinary processes — so a test that needs the POSITIVE direction, a claimed
 // pid that IS named, substitutes this, while the negative direction is pinned
@@ -106,7 +106,7 @@ func runRestart(_ *cobra.Command, _ []string) error {
 var daemonIdentityCheck = isPlumbDaemonProcess
 
 // restartDaemonPIDs names the daemons a restart must stop, by IDENTITY — never
-// by a process scan (PLAN-530, and the reason `plumb stop`'s third strategy is
+// by a process scan (and the reason `plumb stop`'s third strategy is
 // scoped so carefully: an unscoped `pgrep -f "plumb daemon"` sweep once SIGTERMed
 // an operator's live daemon three times mid-session while it served eleven other
 // connections).
@@ -211,7 +211,7 @@ func pidList(pids []int) string {
 }
 
 // respawnDaemon brings a daemon back up after a stop, and it is the half of
-// `plumb restart` that PLAN-530 had to change most.
+// `plumb restart` that the legacy migration had to change most.
 //
 // Before the successor is started, this command takes EVERY launch lock — the
 // account authority, the runtime lifetime lock, and the lifetime lock of every

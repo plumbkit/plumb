@@ -6,7 +6,7 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// daemon_mutant_sweep.go runs mutation_test's crash recovery (PLAN-459).
+// daemon_mutant_sweep.go runs mutation_test's crash recovery.
 //
 // mutation_test restores its mutant on every exit path a running process can take.
 // It cannot restore one when the process is killed — a daemon restart mid-run left
@@ -37,7 +37,7 @@ func sweepKilledMutants() {
 		// Two fields, never one: "path" is the file whose content is in question and is empty when
 		// the entry could not be parsed, while "journal_entry" is always the file holding the
 		// pre-mutation bytes. Reporting one key for both meanings is the defect the typed result
-		// fixed (PLAN-459).
+		// fixed.
 		slog.Error("daemon: a killed mutation_test left a mutant and the file has changed since — leaving it alone; "+
 			"the pre-mutation content is kept in the journal entry named here",
 			"path", att.Path, "journal_entry", att.Entry)

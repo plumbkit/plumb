@@ -13,7 +13,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// `plumb service env` owns the profile's [service.env] (PLAN-554): the variables
+// `plumb service env` owns the profile's [service.env]: the variables
 // the daemon's children get on top of the clean launch environment. Every value
 // is decided HERE, at configuration time, from the shell of the person running
 // the command; the spawn path reads the profile and never the caller's

@@ -17,8 +17,8 @@ func (s *connSession) sessionName() string {
 }
 
 // sessionID returns the current plumb session ID. It is read under sessIDMu
-// because onSessionID may adopt the stable ID the serve proxy replayed
-// (PLAN-296); reading fresh each call lets every consumer wired with the
+// because onSessionID may adopt the stable ID the serve proxy replayed;
+// reading fresh each call lets every consumer wired with the
 // accessor see the adopted ID rather than the value captured at registration.
 func (s *connSession) sessionID() string {
 	s.sessIDMu.RLock()

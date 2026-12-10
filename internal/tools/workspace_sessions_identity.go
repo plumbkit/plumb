@@ -121,7 +121,7 @@ func (t *WorkspaceSessions) resolveWSCaller(ctx context.Context) (workspace stri
 	return workspace, c
 }
 
-// WithNamespace wires the connection's namespace (PLAN-520), which scopes the
+// WithNamespace wires the connection's namespace, which scopes the
 // roster and the recent-writes feed. Unwired, the namespace is read off the
 // caller's own session row.
 func (t *WorkspaceSessions) WithNamespace(fn func() string) *WorkspaceSessions {

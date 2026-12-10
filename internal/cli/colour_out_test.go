@@ -83,7 +83,7 @@ func TestColourOut_PipedOutputHasNoEscapes(t *testing.T) {
 	}
 }
 
-// TestOutPrint_HumanCommandsPrintPlainTextIntoAPipe covers PLAN-607: the
+// TestOutPrint_HumanCommandsPrintPlainTextIntoAPipe covers this: the
 // human-output commands print through outPrint*, so an agent running one in
 // its shell reads text, not 24-bit escapes. hooks status is the live case the
 // card recorded ("\x1b[38;2;123;142;166m● Notes\x1b[m" into `| tail`). The

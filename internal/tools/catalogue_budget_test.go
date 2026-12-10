@@ -1,6 +1,6 @@
 package tools
 
-// catalogue_budget_test.go — PLAN-413 phase 3: the byte budget for the whole
+// catalogue_budget_test.go — the byte budget for the whole
 // tools/list catalogue, and a deterministic per-tool size report.
 //
 // Every client pays for the catalogue: at discovery, in its prompt cache, and
@@ -27,14 +27,14 @@ import (
 // alwaysLoad _meta on pinned tools.
 //
 // There is one per profile wider than lean, because they guard different
-// payloads (PLAN-598). maxFullCatalogueBytes bounds what a client loads under
+// payloads. maxFullCatalogueBytes bounds what a client loads under
 // "full", the profile every client without verified deferred discovery gets:
 // every tool but DefaultHiddenTools. maxAllCatalogueBytes bounds the opt-in
 // "all", which lists the hidden tools too. A single budget over all of them
 // charged the full profile for about 3.4 KB that no default client receives,
 // and by 2026-12-09 left 16 bytes for the next listed tool.
 //
-// Measured, not guessed. The PLAN-413 compaction brought 60 tools to 77,839
+// Measured, not guessed. The compaction brought 60 tools to 77,839
 // bytes (from about 118 KB) under one 82,000-byte cap. On 2026-12-09 the
 // full profile measured 78,530 bytes (58 tools) and all 81,984 (62 tools);
 // each cap is about 4-5% over its measurement. Both are ratchets. When a

@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// context_latency_test.go — how long a structural pack takes on the shop fixture
-// (PLAN-462 A5). The target is a warm p95 under 500 ms; the figures are LOGGED, and the
+// context_latency_test.go — how long a structural pack takes on the shop fixture.
+// The target is a warm p95 under 500 ms; the figures are LOGGED, and the
 // only thing asserted is the call's own 2 s deadline, because a timing assertion
 // tighter than the machine's worst day is a flaky test, not a guard. Run
 //

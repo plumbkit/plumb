@@ -40,8 +40,8 @@ import (
 // read-only — never mutate one in place.
 type sessionView struct {
 	acquiredRoot, acquiredLanguage string
-	// namespace is the public ID of the namespace this connection belongs to
-	// (PLAN-520), or "" for the default namespace. Set once, by the namespace
+	// namespace is the public ID of the namespace this connection belongs to,
+	// or "" for the default namespace. Set once, by the namespace
 	// gate at initialize, before any other hook runs.
 	namespace string
 	// lsRefRoot is the workspace root for which this session holds a PINNED
@@ -83,7 +83,7 @@ type sessionView struct {
 	// so projectViewFor keys on this, never on acquiredRoot (#522).
 	configRoot string
 	// projectWatchRoot: the canonical root this session holds a project-config
-	// watcher reference on (PLAN-414), acquired on every config apply, released
+	// watcher reference on, acquired on every config apply, released
 	// on re-pin / close. fallbackWarned latches the one-time poll-fallback log
 	// line. collabNotice is a pending one-shot [collab] capability-change
 	// notice, surfaced on the next tool result via enrichToolOutput.
@@ -191,7 +191,7 @@ type sessionView struct {
 	// held.
 	//
 	// Deliberately read by nothing in production. Recovery resolves from the
-	// proxy-keyed durable record instead (PLAN-426), because a plumb session ID
+	// proxy-keyed durable record instead, because a plumb session ID
 	// is echoed to clients and is therefore a claim rather than proof. It is kept
 	// because the claim is worth having recorded when the two disagree:
 	// onSessionID logs the mismatch, and this is the value that mismatch is
@@ -295,30 +295,30 @@ type connSession struct {
 	// daemonCensus renders daemon_info's daemon-count row. nil means the real
 	// census (daemonCensusRow). A test that builds a real session sets it, so the
 	// row never describes the developer's own live daemon — whose remedy line
-	// tells the reader to stop every daemon of the account (PLAN-583). Set
+	// tells the reader to stop every daemon of the account. Set
 	// before registerAllTools; never written after.
 	daemonCensus func() string
 
 	// sessID is the plumb session ID this connection is registered under. It is
-	// mutable: onSessionID may ADOPT the stable ID the serve proxy replayed
-	// (PLAN-296), which re-keys the session file and the connRegistry. Every
+	// mutable: onSessionID may ADOPT the stable ID the serve proxy replayed,
+	// which re-keys the session file and the connRegistry. Every
 	// read goes through sessionID(); the only writer is setSessionID.
 	sessIDMu sync.RWMutex
 	sessID   string
 
 	// registry is the daemon's live-connection registry, keyed by session ID.
-	// onSessionID re-keys it when the stable replayed ID is adopted (PLAN-296).
+	// onSessionID re-keys it when the stable replayed ID is adopted.
 	// nil in tests that construct connSession directly rather than via handleConn.
 	registry *connRegistry
 
 	// projectWatches is the daemon-owned per-workspace project-config watcher
-	// manager (PLAN-414); nil in tests — then the 30s poll is the only reload
+	// manager; nil in tests — then the 30s poll is the only reload
 	// mechanism, as before.
 	projectWatches *projectConfigWatchManager
 
 	// logicalAgents observes the distinct logical-agent identities this
 	// connection declares (session_start.session_id and per-call _meta), so a
-	// multiplexing client can be detected before it shares state (PLAN-286).
+	// multiplexing client can be detected before it shares state.
 	logicalAgents logicalAgentState
 
 	// pinContest is the connection's recent forced-pin-displacement history. It

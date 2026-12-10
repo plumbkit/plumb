@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// These tests pin PLAN-534: admission is synchronous, an idle unpinned server
+// These tests pin the pool budget: admission is synchronous, an idle unpinned server
 // is evicted before a pinned one, a wake joins the cap, a busy language is
 // admitted over its cap and reported, long-hibernated entries are trimmed, and
 // the pool's budget is visible.
@@ -161,7 +161,7 @@ func TestStart_JoinsTheCap(t *testing.T) {
 	})
 }
 
-// TestJanitorTick_TrimsAndSamples pins the janitor's PLAN-534 duties.
+// TestJanitorTick_TrimsAndSamples pins the janitor's pool-budget duties.
 func TestJanitorTick_TrimsAndSamples(t *testing.T) {
 	p := hibernatePool("go", 0, 0)
 	installEntryLang(p, "/free", "go", &stubClient{})

@@ -38,7 +38,7 @@ type connHandle struct {
 	// reaper once per idle spell. nil when episodic summaries are unavailable.
 	summarise func()
 	// heldRoots lists the roots this connection holds: its workspace and each
-	// logical agent's, so the store drain keeps their databases (PLAN-535).
+	// logical agent's, so the store drain keeps their databases.
 	heldRoots func() []string
 }
 
@@ -59,7 +59,7 @@ type connRegistry struct {
 	// stopMailSeen bounds both recipient gates and unchanged Stop notices.
 	// No database query or recipient policy resolution runs under mu.
 	stopMailSeen map[string]*stopMailboxState
-	// namespaces is the daemon's namespace registry (PLAN-520); nil for a
+	// namespaces is the daemon's namespace registry; nil for a
 	// registry built outside the daemon, where every namespace token is refused.
 	namespaces *namespaceRegistry
 }
@@ -102,7 +102,7 @@ func (r *connRegistry) cancelNamespace(id string) int {
 }
 
 // heldRoots is the canonical set of roots some live connection holds — its own
-// workspace or a logical agent's (PLAN-535). The handles are snapshotted under
+// workspace or a logical agent's. The handles are snapshotted under
 // r.mu and asked outside it.
 func (r *connRegistry) heldRoots() map[string]bool {
 	r.mu.Lock()
@@ -151,7 +151,7 @@ func (r *connRegistry) add(sessID string, h connHandle) {
 
 // rekey moves a connection's handle from oldID to newID, preserving the
 // summarisedAt timestamp. Called when a connection adopts the stable session ID
-// the serve proxy replayed (PLAN-296): the registry is keyed by session ID so
+// the serve proxy replayed: the registry is keyed by session ID so
 // summariseIdle/evictIdle — which look up handles by session.List()'s file ID —
 // must follow the re-key. oldID == newID or an absent oldID is a no-op.
 func (r *connRegistry) rekey(oldID, newID string) {

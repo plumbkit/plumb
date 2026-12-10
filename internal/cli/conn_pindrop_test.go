@@ -240,7 +240,7 @@ func TestAttachOnInit_ReplayedSubdirectorySpellingDropped(t *testing.T) {
 // The two keys used to share the workspace gate, which meant
 // `session_start({session_id})` — an agent linking its conversation without
 // re-pinning — told the proxy nothing at all, so the connection had no identity
-// to prove on the next reconnect (PLAN-426). Identity does not depend on a
+// to prove on the next reconnect. Identity does not depend on a
 // workspace and must not be gated on one; the resolved root still is, because
 // it answers a question only a workspace argument asks.
 func TestToolResultMeta_EchoesCanonicalRoot(t *testing.T) {

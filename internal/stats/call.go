@@ -13,7 +13,7 @@ import (
 
 // Call holds one tool invocation record.
 type Call struct {
-	// Namespace is the namespace the calling session belongs to (PLAN-520); ""
+	// Namespace is the namespace the calling session belongs to; ""
 	// is the default namespace.
 	Namespace     string
 	SessionID     string

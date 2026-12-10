@@ -732,7 +732,7 @@ Left explicitly open for the implementation review:
    replaced by the next credential disclosed for its conversation. A proxy keeps an
    entry whose presentation earned no successor, because it cannot tell a refusal from
    a restore that could not finish (a live session still holding the predecessor's
-   ID), which a later retry can still complete. Resolved for REVOKED (PLAN-515): the
+   ID), which a later retry can still complete. Resolved for REVOKED: the
    daemon answers a revoked presentation with a fresh credential for the presenting
    connection, in the same response, and a disclosed credential is what makes the
    proxy own the entry again, so it files the fresh one over the dead one with no

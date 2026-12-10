@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Tests for socket and runtime-marker hygiene (PLAN-529).
+// Tests for socket and runtime-marker hygiene.
 //
 // Every test here is host-safe: a short temp runtime directory (withShortTempRuntime
 // exists because t.TempDir() exhausts the sun_path ceiling on macOS), real unix

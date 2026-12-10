@@ -9,7 +9,7 @@ import (
 
 // TestSkillsSync_MarkerRetainingUserEditInManifestlessDirIsNotOverwritten is
 // the regression for a real data-loss defect found in independent review of
-// PLAN-365's first version: lastShippedHash's pre-manifest fallback computed
+// the first version: lastShippedHash's pre-manifest fallback computed
 // its "known prior hash" from the CURRENT on-disk content itself, so
 // diskHash == oldHash was true BY CONSTRUCTION for any marker-stamped file —
 // including one the user had hand-edited while leaving the (invisible,
@@ -90,7 +90,7 @@ func TestSkillsSync_MarkerRetainingUserEditInManifestlessDirIsNotOverwritten(t *
 }
 
 // TestSkillsSync_CleansShippedHashBackupsPreservesUserEditWritesPlumbNew is
-// PLAN-365's literal acceptance fixture: a skills directory carrying
+// the literal acceptance fixture: a skills directory carrying
 // directory-level ".bak" backups whose content is provably plumb's own
 // (shipped-hash litter, matching what a live `~/.claude/skills` looked like)
 // alongside one skill the user hand-edited. A sync must remove the matching

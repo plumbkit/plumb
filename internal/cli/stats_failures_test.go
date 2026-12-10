@@ -230,7 +230,7 @@ func TestPrintStatsFailures_TruncationIsAnnounced(t *testing.T) {
 	}
 }
 
-// TestPrintStatsFailures_TruncationNoteNamesTheRightSide is PLAN-290's first
+// TestPrintStatsFailures_TruncationNoteNamesTheRightSide is the first
 // nit: --limit only governs the classified side of the split, so a footer
 // recommending it when only the unclassified side's own fixed cap shrank the
 // view is telling the reader to do something that provably cannot help.

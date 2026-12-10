@@ -812,7 +812,7 @@ func TestPool_PinDuringGraceCancelsTeardown(t *testing.T) {
 	}
 }
 
-// TestPool_UnpinnedAcquireReapedAfterGrace pins PLAN-533's replacement of the
+// TestPool_UnpinnedAcquireReapedAfterGrace pins the replacement of the
 // old "an unpinned entry lives until daemon shutdown": an acquire that takes no
 // session lease leaves an entry that is reaped idleGrace after its call ends.
 // A stray release must not take a lease it never had (refs stays 0).

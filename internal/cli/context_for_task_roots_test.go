@@ -17,7 +17,7 @@ import (
 )
 
 // context_for_task_roots_test.go — the root-keyed topology accessor, as the daemon
-// wires it (PLAN-462 A4, Invariant 3): a pack and a hint are answered from the
+// wires it: a pack and a hint are answered from the
 // index of the calling agent's root, not the connection's.
 
 const (

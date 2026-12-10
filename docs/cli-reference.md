@@ -1167,7 +1167,7 @@ a daemon is running.
 | `--limit <n>` | `20` | Number of recent calls to show. Rejected together with `--health`. |
 | `--since <age>` | all history | Only count calls newer than this age: `90m`, `24h`, `7d`, `2w`. Rejected together with `--health`. |
 | `--failures` | `false` | Replace the default view with a failure breakdown grouped by kind, tool and client build. Rejected together with `--health`. |
-| `--health` | `false` | Replace the default view with the three standing health metrics (PLAN-368), computed for today (UTC) and upserted into `stats.db`'s `health_daily` table. |
+| `--health` | `false` | Replace the default view with the three standing health metrics, computed for today (UTC) and upserted into `stats.db`'s `health_daily` table. |
 | `--context` | `false` | Replace the default view with the `context_for_task` report, week by week (see below). `--since` defaults to `8w`. Rejected together with `--health`, `--failures` or `--limit`. |
 | `--all-workspaces` | `false` | With `--context`: count every workspace's calls (worktrees and scratch checkouts included), not only `--workspace`'s. Rejected together with `--workspace`. |
 | `--json` | `false` | With `--context`: print the report as JSON (no logo). |
@@ -1213,9 +1213,9 @@ counted at all, because `calls` can't tell their "changed since read" apart from
 their own "never read" refusal), **semantic-surface
 error rate** (a 7-day rolling per-tool error rate over the LSP query/edit surface,
 flagged only when the tool is advertised — pinned into a Claude Code connection's
-context, PLAN-355 — AND both its own sample and the `read_file` baseline sample
+context — AND both its own sample and the `read_file` baseline sample
 are large enough to trust), and **net economics per client** (the estimated read
-savings and guard-refusal count, trended per day per client; the third PLAN-367
+savings and guard-refusal count, trended per day per client; the third
 line, the advertised tool catalogue, is a live per-connection figure this offline
 view has no access to, the same reason the default view above omits it too).
 `--health` always covers today and has no recent-calls list or failure breakdown

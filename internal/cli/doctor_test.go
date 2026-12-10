@@ -70,7 +70,7 @@ func TestCheckDaemon_ReportsVersionMismatch(t *testing.T) {
 	// redirect it too — otherwise a CI environment that sets it would point
 	// the test at the developer's real runtime dir.
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	// And the account seam (PLAN-527), so this test cannot resolve the owner's
+	// And the account seam, so this test cannot resolve the owner's
 	// real data directory while the account authority is on.
 	t.Setenv("PLUMB_TEST_ACCOUNT_ROOT", home)
 
@@ -285,7 +285,7 @@ func TestPrintChecksBranchesSubChecksUnderParent(t *testing.T) {
 
 	t.Run("an attention sub carries its fix at the detail column", func(t *testing.T) {
 		// The styling assertion below is about a terminal: into a pipe, as the
-		// capture is, doctor now prints plain text (PLAN-607). Force a truecolour
+		// capture is, doctor now prints plain text. Force a truecolour
 		// terminal; colorprofile needs TERM as well as the force flag.
 		t.Setenv("CLICOLOR_FORCE", "1")
 		t.Setenv("TERM", "xterm-256color")

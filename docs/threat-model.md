@@ -450,7 +450,7 @@ that grants a *capability* must come from the user.
 There are **two** tiers, and the difference is whether the user may delegate the
 setting to the project at all.
 
-**`[git]` inheritance and narrowing (PLAN-575).** A workspace whose own config
+**`[git]` inheritance and narrowing.** A workspace whose own config
 sets no tier inherits the whole tier set (the `allow_*` switches and
 `protected_branches`) from the nearest project config above it, if that config
 is trusted, or else from a trusted checkout of its own repository family. Inheriting
@@ -564,7 +564,7 @@ do anything the user can.
 
 **Mailbox addressing.** A session *name* is not an identity: names come from a
 pool of a few thousand, and `rename_session` lets a live session take any free
-one. (An ended session used to reserve nothing at all. Since PLAN-426 its name
+one. (An ended session used to reserve nothing at all. Now its name
 stays reserved while its durable identity record survives — which is retained
 indefinitely — so the pool of genuinely free names shrinks over time. That
 narrows the window below rather than closing it, and a name is still not an
@@ -578,7 +578,7 @@ concurrent case; and unbound daemon-level rows remain scoped by
 Unbound rows — a peer that was not connected, `next`, and anything written before
 the binding existed — are still addressed by name alone, which is the residual.
 
-**Mail follows the agent (PLAN-574).** A bound row now lives in the daemon-level
+**Mail follows the agent.** A bound row now lives in the daemon-level
 store (`collab-xproject.db` in the user data directory) whichever workspaces its
 two sessions are pinned to, and its reader is decided by identity alone: the
 recorded `addressee_id`, matched against the claimant's own ID and the
@@ -622,7 +622,7 @@ bound rows: consent to receive mail is not a licence to read other agents'
 exchanges.
 
 Residuals of the change, all bounded. (a) Bound rows written to the daemon
-store before PLAN-574 were gated by consent at delivery; they are now read by
+store before mail followed the agent were gated by consent at delivery; they are now read by
 identity alone, so revoking `cross_project` no longer hides bound mail already
 written. Such rows were addressed to that identity, and they expire at their
 TTL. (b) The `max_exchanges` budget carried into the other store counts the

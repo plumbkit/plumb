@@ -59,7 +59,7 @@ type proxyDeps struct {
 	killDaemon func(pid int)
 
 	// namespaceToken is the token of the namespace this proxy's connections
-	// belong to (--namespace / PLUMB_NAMESPACE, PLAN-520), folded into every
+	// belong to (--namespace / PLUMB_NAMESPACE), folded into every
 	// initialize it sends, the first and each replay. Empty: the default namespace.
 	namespaceToken string
 
@@ -107,17 +107,17 @@ type reconnectingProxy struct {
 	fr     *frameReader
 	gen    uint64
 
-	// pinMu guards the caller's chosen workspace and the daemon-echoed session ID
-	// (PLAN-296). `pending` is written by the client pump; `pinned`/`heldSessionID`
+	// pinMu guards the caller's chosen workspace and the daemon-echoed session ID.
+	// `pending` is written by the client pump; `pinned`/`heldSessionID`
 	// by the daemon pump, read by replayHandshake on whichever pump noticed the
 	// failure. Deliberately its own mutex: it must survive a reconnect's sweep,
 	// and hsMu's critical sections stay tight.
 	pinMu         sync.Mutex
 	pending       map[string]pendingStart // in-flight session_start id → what that call asked for
 	pinned        string                  // last workspace the daemon accepted
-	heldSessionID string                  // last plumb session ID the daemon echoed (PLAN-296)
+	heldSessionID string                  // last plumb session ID the daemon echoed
 	// identity is the snapshot the daemon acknowledged in its initialize result
-	// (PLAN-426) — who this connection is, and whether that identity was
+	// — who this connection is, and whether that identity was
 	// recovered. See serve_proxy_identity.go for the rules that guard it.
 	identity proxyIdentity
 	// rc is the resume-credential state (serve_resume.go): the credential the daemon

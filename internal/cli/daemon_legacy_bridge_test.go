@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// The legacy bridge (PLAN-549): the account's daemon answers an old client at a
+// The legacy bridge: the account's daemon answers an old client at a
 // legacy MCP socket path whose lifetime lock it holds — and only the MCP socket,
 // never a live foreign one, and never mistaken for a legacy daemon by a reader.
 
@@ -102,7 +102,7 @@ func TestLegacyBridge_NeverServesTheLegacyControlSocket(t *testing.T) {
 	}
 }
 
-// TestLegacyBridge_NeverDisplacesALiveForeignSocket: PLAN-529's rule, unchanged —
+// TestLegacyBridge_NeverDisplacesALiveForeignSocket: the existing rule, unchanged —
 // a path somebody serves is reported and left alone, never removed or adopted.
 func TestLegacyBridge_NeverDisplacesALiveForeignSocket(t *testing.T) {
 	withShortTempRuntime(t)
@@ -262,7 +262,7 @@ func exitedPID(t *testing.T) int {
 
 // TestLegacyBridge_PublishesAtOnce: a bind, a re-bind and a first client each ask
 // for the authority record to be rewritten now, so a reader never sees the
-// account's own bridge as a legacy daemon for a tick (PLAN-549 review).
+// account's own bridge as a legacy daemon for a tick.
 func TestLegacyBridge_PublishesAtOnce(t *testing.T) {
 	f := newBridgeFixture(t)
 	if f.republished.Load() < 1 {

@@ -206,13 +206,13 @@ func (d *DB) failureTotals(where string, args []any) (FailureReport, error) {
 // (KindDirtyFile — the closest existing signal to "someone else's work is
 // here"), and the cross-session ref-movement guard (KindConcurrentRefMove —
 // a peer moved HEAD/branch since this session last observed it). This is a
-// deliberately conservative list: PLAN-367 also names "exactly-once ambiguity
+// deliberately conservative list: the banner's own definition also names "exactly-once ambiguity
 // rejections" (edit_file's old_string-must-be-unique refusal) as a prevented
 // incident, but that refusal is not yet classified under its own Kind — it
 // currently falls into the broad, unrelated-things-included KindInternal
 // bucket via editLogicErr, and counting that bucket here would inflate N with
 // ordinary internal faults it was never meant to include. Left as a follow-up
-// (recorded in the PLAN-367 card Log) rather than added by widening a bucket
+// rather than added by widening a bucket
 // past what it can support.
 var preventedIncidentKinds = []toolerror.Kind{
 	toolerror.KindUnreadOrStale,
@@ -224,7 +224,7 @@ var preventedIncidentKinds = []toolerror.Kind{
 // that retries after a refusal contributes one count per refusal) matching
 // filter whose error_kind is one plumb's write guards use to stop a caller
 // from silently clobbering something — see preventedIncidentKinds. This is
-// the number the PLAN-367 banner reports as "guard refusals": unlike the
+// the number the banner reports as "guard refusals": unlike the
 // savings axes, it is not an estimate reconstructed from a counterfactual
 // model — it is a direct count of refusals the daemon actually issued, so it
 // carries no model version and needs no version filter.

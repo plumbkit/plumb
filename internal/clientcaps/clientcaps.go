@@ -82,9 +82,9 @@ type Capabilities struct {
 	// the model as a system-prompt-style hint (internal/mcp/instructions.go's
 	// InstructionsForClient, internal/mcp/server_handlers.go — sent to every
 	// client today regardless of this flag, since an unaware client just
-	// ignores an unknown field). PLAN-366 renders a per-client body into that
+	// ignores an unknown field). A per-client body is rendered into that
 	// field from internal/clienttemplates, now the only channel carrying it
-	// (PLAN-364's managed AGENTS.md/CLAUDE.md/GEMINI.md block was removed) —
+	// (the managed AGENTS.md/CLAUDE.md/GEMINI.md block was removed) —
 	// this flag is evidence of observed CONSUMPTION, not a gate InstructionsForClient
 	// reads: it renders for every client with a clienttemplates body whether or
 	// not this flag is set. Unproven ⇒ false, the same evidence discipline as
@@ -93,8 +93,8 @@ type Capabilities struct {
 
 	// SupportsAlwaysLoadPin is true only where shipped evidence shows the
 	// client reads Claude Code's proprietary tools/list extension
-	// `_meta["anthropic/alwaysLoad"]=true` (internal/mcp/meta_keys.go,
-	// PLAN-355) to pin a tool's schema into context ahead of a ToolSearch
+	// `_meta["anthropic/alwaysLoad"]=true` (internal/mcp/meta_keys.go)
+	// to pin a tool's schema into context ahead of a ToolSearch
 	// round-trip. Claude Code is the only proven case. Declared data only:
 	// conn_register.go still sets srv.AlwaysLoad unconditionally for every
 	// client, since the meta key costs a few bytes per tool that an unaware
@@ -108,7 +108,7 @@ type Capabilities struct {
 	// reviewed measurement, the same rule ReliableDeferredToolDiscovery follows
 	// — guessing a number here would be fake precision, not a real cap.
 	//
-	// claude-code is the one measured row (PLAN-370): a live Claude Code
+	// claude-code is the one measured row: a live Claude Code
 	// session truncated six tool descriptions, and locating each one's last
 	// surviving word in its source string puts every cut at exactly 2048 —
 	// see internal/tools/profile_test.go's maxDescriptionChars comment for the
@@ -122,7 +122,7 @@ type Capabilities struct {
 	// MaxResultTokens, when nonzero, is the client's limit on one tool result.
 	// Over it the client does not show the result: it saves it to a file, and
 	// the agent must leave plumb's tools to read it. The connection cuts a result
-	// to fit (tools.FitResultBudget, PLAN-613). Zero means unmeasured, and
+	// to fit (tools.FitResultBudget). Zero means unmeasured, and
 	// nothing is cut; the same evidence rule as DescriptionCapRunes.
 	//
 	// claude-code: 25,000 is MAX_MCP_OUTPUT_TOKENS's default, and spills were
@@ -179,17 +179,17 @@ var registry = []Capabilities{
 		// this client's rendered `instructions` body as its own MCP server
 		// preamble and visibly acts on it (opens with session_start, per the
 		// tool's own description and the AGENTS.md quick reference this body's
-		// content is aligned with — PLAN-366), which is first-hand observed
+		// content is aligned with), which is first-hand observed
 		// behaviour, not a shipping blurb. The claude-desktop/gemini rows have no
 		// equivalent first-party evidence — their only source is the
 		// `instructions` field's own CHANGELOG entry naming them — so they stay
 		// false pending a real measurement.
-		// SupportsAlwaysLoadPin: shipped — PLAN-355's AlwaysLoad pin ladder
+		// SupportsAlwaysLoadPin: shipped — the AlwaysLoad pin ladder
 		// (conn_register.go) is Claude-Code-specific in practice today (the sole
 		// proven reader of _meta["anthropic/alwaysLoad"]).
 		SupportsMCPInstructions: true,
 		SupportsAlwaysLoadPin:   true,
-		// DescriptionCapRunes: measured (PLAN-370) — see the field's doc comment
+		// DescriptionCapRunes: measured — see the field's doc comment
 		// for the live-truncation evidence.
 		DescriptionCapRunes: 2048,
 		MaxResultTokens:     25000,
@@ -341,7 +341,7 @@ func Lookup(clientName string) Capabilities {
 }
 
 // All returns every registered client's Capabilities, in registry order. It
-// exists for callers — the PLAN-370 description-conformance check is the
+// exists for callers — the description-conformance check is the
 // first — that must iterate every known client without duplicating the
 // registry itself, so a client added here is covered automatically. The
 // slice is a copy; mutating it does not affect the package's registry.

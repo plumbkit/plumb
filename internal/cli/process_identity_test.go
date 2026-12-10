@@ -10,7 +10,7 @@ import (
 
 // TestProcessIsPlumbDaemon pins the identity rule itself, on every platform, over
 // argv SHAPES rather than over processes. That is deliberate: a real
-// `plumb daemon` cannot be started outside a container (PLAN-518 §2 — exactly one
+// `plumb daemon` cannot be started outside a container (exactly one
 // runs on the owner's host and it is not a test's to start), and the cases that
 // matter are the false positives, because a false positive is the one that ends
 // in a signal.
@@ -30,7 +30,7 @@ func TestProcessIsPlumbDaemon(t *testing.T) {
 		{"no arguments at all", []string{"/opt/homebrew/bin/plumb"}, false},
 		{"empty argv", nil, false},
 		{"an empty argv element", []string{"", "daemon"}, false},
-		// PLAN-552: plumb's root has no flags, so nothing can precede a daemon's
+		// plumb's root has no flags, so nothing can precede a daemon's
 		// subcommand; a word before `daemon` means it is not one.
 		{"a flag before daemon (root has none; it cannot run)", []string{"/opt/homebrew/bin/plumb", "--log-level", "debug", "daemon"}, false},
 		{"darwin's flattened argv of a quoted value", []string{"./plumb", "--msg", "\"hello", "daemon", "y\""}, false},
@@ -69,7 +69,7 @@ func TestProcessArgv_RefusesAPidThatCannotBeRead(t *testing.T) {
 	}
 }
 
-// TestProcessArgv_ReadsThisProcess is the PLAN-553 regression, in the shape a
+// TestProcessArgv_ReadsThisProcess is the regression, in the shape a
 // host can carry: the argv reader must work with no external command at all.
 //
 // The defect it pins was not that the identity rule was wrong but that the rule
@@ -82,7 +82,7 @@ func TestProcessArgv_RefusesAPidThatCannotBeRead(t *testing.T) {
 func TestProcessArgv_ReadsThisProcess(t *testing.T) {
 	argv, ok := processArgv(os.Getpid())
 	if !ok {
-		t.Fatal("processArgv could not read this process: every identity check here would answer false, which is the PLAN-553 defect")
+		t.Fatal("processArgv could not read this process: every identity check here would answer false, which is the defect this guards")
 	}
 	if len(argv) == 0 || argv[0] == "" {
 		t.Fatalf("processArgv returned %q", argv)
@@ -102,7 +102,7 @@ func TestProcessArgv_ReadsThisProcess(t *testing.T) {
 }
 
 // TestRootCommand_HasNoFlags is the premise processIsPlumbDaemon's argv[1] rule
-// rests on (PLAN-552): with no root flag, nothing can precede a daemon's
+// rests on: with no root flag, nothing can precede a daemon's
 // subcommand. A root flag added later must revisit that rule (and the census's
 // isPlumbDaemonArgv) rather than leave `plumb --flag daemon` unrecognised.
 func TestRootCommand_HasNoFlags(t *testing.T) {

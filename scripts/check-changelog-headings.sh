@@ -6,7 +6,7 @@
 # existing one — git sees a pure addition, so it never conflicts. This bit
 # main at least three times by hand (PR #320, #292, #293 each needed a
 # by-hand relocation) before an actual duplicate `## 0.16.6 (...)` heading
-# landed uncaught (PLAN-313). This guard fails when any version number
+# landed uncaught. This guard fails when any version number
 # appears in more than one heading.
 set -eu
 
@@ -26,7 +26,7 @@ if [ -n "$dupes" ]; then
 	echo ""
 	echo "Each version must have exactly one '## <version>' heading. Merge the"
 	echo "sections by hand — do not just delete one, entries under both may be"
-	echo "real (see plumb-ops board card PLAN-313 for a worked example)."
+	echo "real."
 	exit 1
 fi
 

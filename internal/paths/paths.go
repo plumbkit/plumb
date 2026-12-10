@@ -304,7 +304,7 @@ func RuntimeDirLever() string {
 //
 // It is RuntimeDir's legacy counterpart, not a fallback: in canonical mode this
 // process serves from the account's directory, and this is where a daemon of the
-// environment's own would be — the location PLAN-530 probes and fences. It is
+// environment's own would be — the location the legacy migration probes and fences. It is
 // deliberately not a second opinion about where to SERVE: RuntimeDir stays the
 // single definition of that.
 //

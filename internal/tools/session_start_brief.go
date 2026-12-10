@@ -12,8 +12,7 @@ import (
 // session_start_brief.go implements the `detail: "brief"` orientation
 // packet: a ≤1.5 KB subset of the full packet for a caller that just needs
 // cheap re-orientation — a subagent, or a session resuming under the same
-// session_id. See SessionStart.executeBrief for the exact field list and
-// worth-it strategy §4.1, §5 W1-2 / PLAN-356 for the rationale.
+// session_id. See SessionStart.executeBrief for the exact field list.
 
 // briefOrientationFooter is the exact closing line the card pins: it tells
 // the caller how to get the complete packet, so a brief response never reads
@@ -137,7 +136,7 @@ func (t *SessionStart) executeBrief(ws, lang, inheritedName, repinLine string, l
 
 // briefGitSource names the project whose trusted config the tiers were
 // inherited from, so a push that is on with nothing in this checkout's config to
-// explain it is traceable from the brief alone (PLAN-575).
+// explain it is traceable from the brief alone.
 func (t *SessionStart) briefGitSource() string {
 	if t.projectGitFn == nil {
 		return ""

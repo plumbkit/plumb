@@ -433,7 +433,7 @@ func TestServeReplacement_AgainstAnOldDaemon(t *testing.T) {
 	s2.assertNeverSaw(rcSecret(5))
 }
 
-// A revoked stored credential heals on the next replacement (PLAN-515). Before, the proxy
+// A revoked stored credential heals on the next replacement. Before, the proxy
 // that presented it was refused, given no successor, and so (by design) left the entry
 // alone: every later replacement presented the same dead credential, was refused again
 // and forked a new session ID, until someone deleted the file by hand. Now the daemon

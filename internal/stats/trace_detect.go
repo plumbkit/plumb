@@ -1,7 +1,7 @@
 package stats
 
 // trace_detect.go — the patterns `plumb trace` points out in one session's
-// calls (PLAN-579 §2). Each is a cost an agent can act on:
+// calls. Each is a cost an agent can act on:
 //
 //   - reread: read_file asked again for lines an earlier read_file by the same
 //     agent already returned, with nothing written by plumb in between (by any

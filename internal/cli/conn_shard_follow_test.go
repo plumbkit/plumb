@@ -1,6 +1,6 @@
 package cli
 
-// conn_shard_follow_test.go — PLAN-398: a shard seeded from the connection pin
+// conn_shard_follow_test.go — a shard seeded from the connection pin
 // belongs to the connection until its agent deliberately re-pins it. shardFor
 // caches the shard BEFORE repinAgent can refuse, so one refused ask left the
 // agent cached at a stale root whose sticky seed then refused the agent's next,
@@ -61,7 +61,7 @@ func TestShardSeededBeforeRefusalFollowsTheConnection(t *testing.T) {
 	// 3. The connection legitimately moves to Z (force: the pin is sticky).
 	// The connection moves through the attributable route: an identified agent
 	// asking for scope: "connection". The anonymous forced move it used to use is
-	// now refused, because it could not be attributed to anyone (PLAN-440 (a)).
+	// now refused, because it could not be attributed to anyone.
 	if _, err := s.repinConnection(ctxSub, rootZ, "", true); err != nil {
 		t.Fatalf("connection move to Z: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestShardSeededBeforeRefusalFollowsTheConnection(t *testing.T) {
 	// must be ACCEPTED. Before the fix the stale cached shard's sticky seed at
 	// X refused the identical request its peer's fresh shard admitted.
 	if _, err := s.repinWorkspace(ctxSub, rootZ, "", false, false); err != nil {
-		t.Fatalf("a legitimate call for the root the connection moved to was refused off a stale seeded shard (PLAN-398): %v", err)
+		t.Fatalf("a legitimate call for the root the connection moved to was refused off a stale seeded shard: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootZ {
 		t.Fatalf("sub resolves to %q, want %q", got, rootZ)
@@ -128,7 +128,7 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 	// The connection moves to Z. sub's own choice must survive it.
 	// The connection moves through the attributable route: an identified agent
 	// asking for scope: "connection". The anonymous forced move it used to use is
-	// now refused, because it could not be attributed to anyone (PLAN-440 (a)).
+	// now refused, because it could not be attributed to anyone.
 	if _, err := s.repinConnection(ctxSub, rootZ, "", true); err != nil {
 		t.Fatalf("connection move to Z: %v", err)
 	}
@@ -154,6 +154,6 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 		t.Fatalf("connection move away from W: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootW {
-		t.Fatalf("the move away from W dragged the self-pinned shard to %q — an agent's own choice survives the connection passing through it (PLAN-398)", got)
+		t.Fatalf("the move away from W dragged the self-pinned shard to %q — an agent's own choice survives the connection passing through it", got)
 	}
 }

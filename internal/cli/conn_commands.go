@@ -35,7 +35,7 @@ import (
 // run_command has no workspace argument, so before this an agent holding its
 // own shard ran the project's scripts against whichever project the connection
 // was pinned to — silent, because a worktree sits inside its parent checkout
-// and every path still resolved (PLAN-440 item 4). The allow-list, its policy
+// and every path still resolved. The allow-list, its policy
 // and the exec trust gating it are that agent's project's too (projectViewFor,
 // #522): a connection project's trusted entries do not run in another project.
 func (s *connSession) commandResolver(ctx context.Context, name, target string) (tools.ResolvedCommand, error) {

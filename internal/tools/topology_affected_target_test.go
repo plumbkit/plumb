@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestTestTarget covers what PLAN-378 was filed for: a target is emitted only
+// TestTestTarget covers that a target is emitted only
 // where one can be spelled correctly, and it is expressed relative to the
 // directory the test command runs in.
 func TestTestTarget(t *testing.T) {
@@ -103,7 +103,7 @@ func TestTestTargetIsAlwaysRunTaskSafe(t *testing.T) {
 // that appears nowhere in this file, so no code path could produce it and the
 // assertion could never fail. An adversarial review proved it by making every
 // scope return the run_task header (so a rust or no-language workspace is told
-// to hand a directory to run_task, the exact PLAN-378 defect class) and
+// to hand a directory to run_task, the exact defect class) and
 // watching the whole suite stay green. Negative assertions about absent
 // literals are not tests.
 func TestRunHeaderSuffix(t *testing.T) {

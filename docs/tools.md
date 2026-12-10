@@ -588,7 +588,7 @@ either `line` + `character` or `symbol_name`, and `direction` (`supertypes` |
 `subtypes` | `both`, the default). Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `lsp_query`
-One listed schema for the four default-hidden navigation tools (PLAN-582).
+One listed schema for the four default-hidden navigation tools.
 **Inputs:** `op` (required: `definition` → `get_definition`, `hover` →
 `explain_symbol`, `calls` → `call_hierarchy`, `types` → `type_hierarchy`),
 `uri` (required), either `line` + `character` or `symbol_name`, and for `calls`

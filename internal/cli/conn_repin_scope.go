@@ -131,7 +131,7 @@ func (s *connSession) connScopeCallerRoot(id string, out repinOutcome) string {
 }
 
 // refuseAnonymousForcedMove refuses a forced connection re-pin that carries no
-// identity on a connection serving several agents (PLAN-440 acceptance a).
+// identity on a connection serving several agents.
 //
 // session_start sits outside the write gate so identity stays declarable, and
 // repinShard returns nil without a per-call identity, so an anonymous forced

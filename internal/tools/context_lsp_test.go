@@ -14,8 +14,8 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// context_lsp_test.go — the language-server refinement of the top symbol seeds
-// (PLAN-462 A5, C08): a server that answers adds and confirms edges at evidence 4 and
+// context_lsp_test.go — the language-server refinement of the top symbol seeds:
+// a server that answers adds and confirms edges at evidence 4 and
 // says so; one that is slow is cut at the sub-deadline; one that is absent, warming or
 // failing leaves the structural pack as it was, labelled. None of them blocks the pack
 // or fails it.

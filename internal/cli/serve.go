@@ -242,7 +242,7 @@ func dialOrAttach(ctx context.Context, socketPath string, attachOnlyOnly bool) (
 // up to daemonStartWait (30 s by default) in all.
 //
 // A daemon an OLDER binary left running at a legacy runtime location is answered
-// FIRST, before any launch is considered (PLAN-530): one of the same build is
+// FIRST, before any launch is considered: one of the same build is
 // reused, and one of a different build refuses the launch with an instruction
 // rather than being migrated silently or spawned beside. Only when there is no
 // legacy daemon does this start one — and then under a fence, so an old launcher

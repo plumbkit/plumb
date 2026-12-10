@@ -29,7 +29,7 @@ const MetaProxySessionKey = "dev.plumbkit/proxy-session-id"
 
 // MetaNamespaceTokenKey is the MCP initialize-params `_meta` key under which
 // `plumb serve --namespace` transports the token of the namespace the connection
-// belongs to (PLAN-520). The daemon checks it before any other initialize hook:
+// belongs to. The daemon checks it before any other initialize hook:
 // an unknown, revoked or expired token refuses the connection outright, and a
 // namespaced connection never falls back to the default namespace.
 const MetaNamespaceTokenKey = "dev.plumbkit/namespace-token" //nolint:gosec // G101: a _meta key name, not a credential
@@ -59,13 +59,13 @@ const CodeNamespaceRefused = -32010
 //
 // The value is the proxy's version with its source revision as semver build
 // metadata when known ("0.30.1+71e086a6c4f1", ".dirty" for a modified tree),
-// because two builds can share a version string (PLAN-609).
+// because two builds can share a version string.
 const MetaProxyVersionKey = "dev.plumbkit/proxy-version"
 
 // MetaSessionIDKey is the session_start-result `_meta` key under which the
 // daemon echoes its plumb session ID, so the serve proxy can hold it and replay
 // it in the initialize `_meta` after a daemon restart — the stable session ID
-// across restarts (PLAN-296), distinct from the per-proxy MetaProxySessionKey.
+// across restarts, distinct from the per-proxy MetaProxySessionKey.
 const MetaSessionIDKey = "dev.plumbkit/session-id"
 
 // MetaSessionIdentityKey is the initialize-RESULT `_meta` key under which the
@@ -198,7 +198,7 @@ const MetaToolErrorKey = "dev.plumbkit/error"
 // several logical agents over one `plumb serve` connection; the daemon keys
 // mutable state by this ID (alongside session_start's session_id) so one agent's
 // pin/trackers/rate budget/undo state cannot be reset by a peer's call. A client
-// that cannot supply one fails closed on state-changing calls (PLAN-286 §3).
+// that cannot supply one fails closed on state-changing calls.
 // Reverse-DNS namespaced per the MCP `_meta` convention.
 const MetaLogicalAgentKey = "dev.plumbkit/logical-agent"
 

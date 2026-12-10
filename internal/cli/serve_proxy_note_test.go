@@ -129,7 +129,7 @@ func TestReconnectNoteText_StartsItsOwnBlock(t *testing.T) {
 	}
 }
 
-// TestReconnectNoteText_ReportsObservedFactsOnly is the PLAN-426 half: the note
+// TestReconnectNoteText_ReportsObservedFactsOnly pins that the note
 // may state only what the proxy actually established.
 //
 // The old note asserted two things it had not: it read as a daemon RESTART when

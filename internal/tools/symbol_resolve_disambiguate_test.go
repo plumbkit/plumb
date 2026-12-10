@@ -8,7 +8,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
 
-// assertRoundTrips is the MANDATORY round-trip guard (PLAN-363 review round 1
+// assertRoundTrips is the MANDATORY round-trip guard (review round 1
 // — both blocking defects were candidate strings that never got fed back
 // through the real resolver): for every candidate disambiguatedNames(syms,
 // matches) emits with a non-empty SymbolName, re-resolving that SymbolName

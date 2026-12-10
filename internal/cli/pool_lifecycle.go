@@ -34,7 +34,7 @@ func (p *workspacePool) reapEntry(e *poolEntry) {
 	// goroutine and may not have done so yet when this timer fires. The idle
 	// clock it touched already says when the entry was last used, so a grace
 	// that has not run its full length since then is re-armed for the rest of
-	// it here, whatever the scheduler did (PLAN-571). A closed pool has torn
+	// it here, whatever the scheduler did. A closed pool has torn
 	// every entry down already and arms nothing more.
 	if rest := p.graceLeft(e); rest > 0 && !p.closed {
 		p.cancelGraceLocked(e)

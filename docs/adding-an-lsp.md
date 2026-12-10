@@ -587,7 +587,7 @@ forced a shadowed method.
   it mounts a multi-module workspace whose modules may live in subdirectories.
 - **Init options**: `analyses` (`unusedresult`, `unusedparams`) on by default,
   `staticcheck` off, `diagnosticsDelay = "0s"` (gopls's 1s default held each
-  post-write diagnostics pass back by 1.4-1.7s, PLAN-587); `pullDiagnostics` is
+  post-write diagnostics pass back by 1.4-1.7s); `pullDiagnostics` is
   set only under a forced pull mode.
 - **Adapter-specific surface**: the only `lsp.PullInitializer` in the tree
   (`EnablePullDiagnostics`), plus `SupportsPullDiagnostics`, `Diagnostic` and

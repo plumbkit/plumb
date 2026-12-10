@@ -1,6 +1,6 @@
 package tools
 
-// post_write_diag_label_test.go — PLAN-362 PR1: every non-empty post-write
+// post_write_diag_label_test.go — every non-empty post-write
 // diagnostics block carries one of three fixed, machine-parseable labels so an
 // agent (or a script) can tell a genuine post-write re-analysis from a
 // pre-write snapshot, or an outright failed pull, without parsing prose.
@@ -123,8 +123,8 @@ func TestPostWriteDiagLabel_StaleEmptyNeverLabelled(t *testing.T) {
 	})
 }
 
-// TestPostWriteDiagLabel_DisabledWindowNeverBlamesAWait closes a PR1 review nit
-// (PLAN-362 PR2): when the post-write window is switched off there IS no wait,
+// TestPostWriteDiagLabel_DisabledWindowNeverBlamesAWait closes a review nit:
+// when the post-write window is switched off there IS no wait,
 // so telling the caller their answer did not arrive "within the wait" names
 // something that never ran. The disabled case says so instead.
 func TestPostWriteDiagLabel_DisabledWindowNeverBlamesAWait(t *testing.T) {

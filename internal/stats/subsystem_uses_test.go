@@ -6,7 +6,7 @@ import (
 )
 
 // One RecordSubsystemUse is one row: the count a reader sees is the number of
-// launches, not of anything else (PLAN-580).
+// launches, not of anything else.
 func TestSubsystemUses_OneRowPerUse(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	w, err := NewWriter()

@@ -8,7 +8,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 )
 
-// TestLSPToolTimeoutOutlastsServer is the PLAN-390 re-inversion guard.
+// TestLSPToolTimeoutOutlastsServer is the re-inversion guard.
 //
 // The client-side budget for the first LSP-backed tool call must exceed the
 // SERVER-side [lsp_query] deadline the daemon applies to that same call.
@@ -33,7 +33,7 @@ func TestLSPToolTimeoutOutlastsServer(t *testing.T) {
 		t.Fatalf("lspToolTimeout (%v) must exceed the default [lsp_query] deadline (%v): "+
 			"a client that gives up first can never observe the daemon's own degradation "+
 			"(tree-sitter fallback or timeout message), so a slow cold start surfaces as a "+
-			"bare transport timeout — see PLAN-390",
+			"bare transport timeout",
 			lspToolTimeout, serverDeadline)
 	}
 	// toolTimeout stays deliberately tight for warm calls; the point of the

@@ -75,7 +75,7 @@ func TestLeaveNote_BudgetHoldsUnderConcurrentReplies(t *testing.T) {
 			"agent, not a tool failure", len(errs), errs[0])
 	}
 	// One thread, two stores: the opening note is in the workspace's, and the
-	// replies, bound to bob, follow him in the daemon-level one (PLAN-574).
+	// replies, bound to bob, follow him in the daemon-level one.
 	n, err := local.ConversationCount(context.Background(), conv)
 	if err != nil {
 		t.Fatal(err)

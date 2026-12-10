@@ -50,7 +50,7 @@ type lspFSWatcher struct {
 	failed  <-chan struct{}
 	closeOS func()
 
-	// onLost and onFailed are the pool's reactions (pool_resync.go, PLAN-538):
+	// onLost and onFailed are the pool's reactions (pool_resync.go):
 	// resync this entry's server, and recreate this watcher. nil in tests that
 	// build a watcher alone. Set before Start.
 	onLost   func()
@@ -65,7 +65,7 @@ func newLSPFSWatcher(workspace string, client *clientProxy) (*lspFSWatcher, erro
 	return newLSPFSWatcherVia(nil, workspace, client)
 }
 
-// newLSPFSWatcherVia subscribes to hub's shared watcher for workspace (PLAN-503):
+// newLSPFSWatcherVia subscribes to hub's shared watcher for workspace:
 // the root's one OS watcher, with the topology index's exclusions, filtered on
 // this subscription by what the language servers exclude beyond them. A nil hub
 // opens a private watcher with the same effective exclusions.

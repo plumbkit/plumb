@@ -279,7 +279,7 @@ func TestPruneByTTL(t *testing.T) {
 	if _, _, _, ok, _ := s.LoadPin("p"); ok {
 		t.Fatalf("pin survived prune")
 	}
-	// The identity record is NOT expendable and must survive any age (PLAN-426).
+	// The identity record is NOT expendable and must survive any age.
 	// It is the only proof of who a reconnecting serve is; deleting it does not
 	// shed a cache, it forks the session under a new ID and name and orphans the
 	// mail addressed to the old one. This assertion was inverted deliberately —

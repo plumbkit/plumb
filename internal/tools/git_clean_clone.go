@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// git_clean_clone.go implements `merge-tree`'s opt-in clean-clone preview
-// (PLAN-454 gap 5): the answer a machine with no local git configuration and no
+// git_clean_clone.go implements `merge-tree`'s opt-in clean-clone preview:
+// the answer a machine with no local git configuration and no
 // system attributes would compute — what a fresh clone of the repository computes.
 //
 // Why it is needed: `git merge-tree` reads the LOCAL repository's merge drivers,

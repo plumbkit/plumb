@@ -57,7 +57,7 @@ func TestSessionStart_UnlinkedNotice(t *testing.T) {
 		t.Parallel()
 		tool := NewSessionStart(func(context.Context) string { return t.TempDir() }, nil, nil, nil, func() string { return "" }, nil).
 			WithExternalID(func(string) string { return "alice" })
-		// An inherited name is exactly the auto-brief signal (PLAN-356), so this
+		// An inherited name is exactly the auto-brief signal, so this
 		// scenario now defaults to the brief packet; ask for detail:"full"
 		// explicitly since the identity-block behaviour under test—does the
 		// resumed name render—is a full-packet concern.

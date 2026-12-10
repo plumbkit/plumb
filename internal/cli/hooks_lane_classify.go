@@ -1,4 +1,4 @@
-// hooks_lane_classify.go — which native Claude Code calls plumb covers (PLAN-603).
+// hooks_lane_classify.go — which native Claude Code calls plumb covers.
 //
 // The classifier is deliberately narrow. A call it calls covered may be refused
 // by the lane hook, so a false positive stalls an agent on work plumb cannot

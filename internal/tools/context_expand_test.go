@@ -13,7 +13,7 @@ import (
 )
 
 // context_expand_test.go — the fixture cases measured against the frozen gold in
-// testdata/contextpack/cases.json (PLAN-462 A3): expansion, evidence, ranking,
+// testdata/contextpack/cases.json: expansion, evidence, ranking,
 // gap candidates, type members, freshness and language coverage. The seeds, the
 // intent and the task prose of each case are read from the gold file, so a case
 // cannot drift from its oracle.

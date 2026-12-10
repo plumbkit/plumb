@@ -5,12 +5,12 @@ import (
 	"sync"
 )
 
-// The resolved gate (PLAN-518 Phase 0A, the default flip).
+// The resolved gate (the default flip).
 //
 // AuthorityEnabled used to be reachable only from a test or a container
 // harness: no shipped build could take it, because rollout invariant 1 forbids a
 // release in which an upgraded serve can start a second daemon beside an
-// old-path one. PLAN-530 landed the legacy detection that closes that window, so
+// old-path one. The legacy detection that closes that window has landed, so
 // the gate is now a real, user-facing setting — `daemon.account_authority`,
 // default true — and this file is where its VALUE lives.
 //
@@ -68,7 +68,7 @@ const defaultAuthority = true
 // container-harness child expects the legacy, environment-derived resolution
 // unless it asked for the canonical one, so that the flip turns on code that is
 // already tested rather than promoting the existing suite into writing to a
-// developer's real account directories (PLAN-518 D5).
+// developer's real account directories.
 func authorityFromEnv() bool {
 	v, ok := ParseAuthorityEnv()
 	return ok && v

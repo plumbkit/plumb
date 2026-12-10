@@ -194,7 +194,7 @@ func TestDaemonCommand_UsesTheSpecAndHandsOverBothLocks(t *testing.T) {
 		"PLUMB_DAEMON_AUTHORITY_FD=3", "PLUMB_DAEMON_LOCK_FD=4",
 		// The third thing the launcher adds: the mode it resolved, so the daemon
 		// looks for the handed-over lifetime lock where the launcher took it
-		// (the PLAN-518 flip; see withAuthorityMode).
+		// (the default flip; see withAuthorityMode).
 		"PLUMB_ACCOUNT_AUTHORITY=false",
 	} {
 		if !slices.Contains(cmd.Env, want) {

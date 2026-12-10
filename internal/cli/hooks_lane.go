@@ -1,5 +1,5 @@
 // hooks_lane.go — the lane hook: steer a Claude Code agent back to plumb when it
-// reaches for a native tool plumb covers (PLAN-603).
+// reaches for a native tool plumb covers.
 //
 // Measured over 30 days of transcripts that used plumb, agents did about half
 // of the work plumb covers with native tools, and the share grew through a

@@ -20,7 +20,7 @@ import (
 //     workspaces the two sessions are pinned to, the same one included. A bound
 //     note follows the session it is bound to: that session reads it from
 //     whatever workspace it pins next, a sibling worktree, an unrelated
-//     repository or a submodule's worktree, without re-pinning back (PLAN-574).
+//     repository or a submodule's worktree, without re-pinning back.
 //     Only the daemon-level store can be reached from all of them, and only an
 //     identity — never a workspace — decides who reads it (scope.go).
 //   - UNBOUND mail to a session pinned in another workspace — a reply to a peer

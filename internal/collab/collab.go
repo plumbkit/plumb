@@ -112,7 +112,7 @@ type Row struct {
 	// session adopt any name it likes, so without this column a session in one
 	// project could claim another project's mail simply by being called the right
 	// thing. On a BOUND note it is only a label: the identity is the gate, and the
-	// note follows its recipient wherever it pins (PLAN-574).
+	// note follows its recipient wherever it pins.
 	TargetWorkspace string
 }
 
@@ -170,7 +170,7 @@ type NoteInput struct {
 	// Prior is what the OTHER store knows of this thread, for a conversation
 	// whose earlier notes live there: a thread opened in a workspace's own
 	// collab.db before mail followed the agent, or by a "next" note, continues
-	// in the daemon-level store on its first bound reply (PLAN-574). Filled by the
+	// in the daemon-level store on its first bound reply. Filled by the
 	// caller from that store's own answer (Store.ThreadPrior); zero for a thread
 	// that lives in one store.
 	Prior ThreadPrior

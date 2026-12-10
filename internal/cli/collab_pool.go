@@ -14,7 +14,7 @@ import (
 // connection to that workspace (collab.db is a WAL SQLite handle, so sharing
 // avoids redundant handles). Stores are opened lazily and closed once no
 // connection holds the workspace and it has gone storeIdleGrace unused
-// (store_drain.go, PLAN-535), or at daemon shutdown; the daemon-level store
+// (store_drain.go), or at daemon shutdown; the daemon-level store
 // lives until shutdown.
 //
 // Two open modes enforce the lazy-creation contract from the design: acquire
@@ -35,13 +35,13 @@ type collabPool struct {
 	// It lives on the pool because it must be shared by every connection,
 	// including connections pinned to different workspaces.
 	notify *collab.Notifier
-	// flight lets a store be opened without p.mu (PLAN-536): an open runs the
+	// flight lets a store be opened without p.mu: an open runs the
 	// schema migration. closed marks the pool shut, so an open that finishes
 	// afterwards closes its store.
 	flight keyedFlight
 	closed bool
 	// used stamps each per-workspace store's last open or lookup, so the store
-	// drain (store_drain.go, PLAN-535) can close an idle, unattached
+	// drain (store_drain.go) can close an idle, unattached
 	// workspace's store. The daemon-level store is never drained.
 	used map[string]time.Time
 	// openStore opens a store (workspace "" with global set: the daemon-level
@@ -299,7 +299,7 @@ func (p *collabPool) closeAll() {
 }
 
 // reapIdle closes every per-workspace store that no connection holds and that
-// has gone storeIdleGrace without an open or lookup (PLAN-535; see drainIdle).
+// has gone storeIdleGrace without an open or lookup (see drainIdle).
 // The daemon-level store is never drained. Returns how many it closed.
 func (p *collabPool) reapIdle(now time.Time, held func(root string) bool) int {
 	return drainIdle(drainSet[*collab.Store]{

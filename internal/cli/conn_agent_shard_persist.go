@@ -2,7 +2,7 @@ package cli
 
 // conn_agent_shard_persist.go — a logical agent's pin on disk: the per-agent
 // row under the proxy session that lets a shared connection's agent come back to
-// the workspace it chose after a daemon restart (PLAN-286).
+// the workspace it chose after a daemon restart.
 //
 // Split from conn_agent_shard.go, which owns creating and resolving a shard and
 // was near the file-size cap.
@@ -21,8 +21,8 @@ import (
 )
 
 // persistPinForAgent records the logical agent's pin under (proxy session,
-// agent), so a shared connection's per-agent workspace survives a daemon restart
-// (PLAN-286). Mirrors persistPin, scoped to the agent.
+// agent), so a shared connection's per-agent workspace survives a daemon restart.
+// Mirrors persistPin, scoped to the agent.
 func (s *connSession) persistPinForAgent(sh *agentShard, root, language string, origin sessionstate.PinSource) {
 	s.persistPinForAgentID(sh.id, root, language, origin)
 }

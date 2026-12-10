@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// git_window.go owns the read-tier output window (PLAN-454): the start_line,
+// git_window.go owns the read-tier output window: the start_line,
 // end_line and pattern arguments that let a caller ask a read command a
 // line-shaped question instead of receiving its whole output.
 //

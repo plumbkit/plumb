@@ -200,7 +200,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	// is refused BEFORE the override is validated. Validating first would send it
 	// to `plumb enable-lsp` for a language no override on this connection can
 	// ever apply — work done on the strength of an error, only to be refused on
-	// the retry (PLAN-428).
+	// the retry.
 	if err := s.refuseShardLanguageOverride(ctx, langOverride); err != nil {
 		return repinOutcome{}, err
 	}
@@ -247,7 +247,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	out := repinOutcome{root: root, scope: tools.PinScopeConnection, from: prevConnRoot, effective: root}
 	if changed {
 		s.applyProjectConfig(root)
-		// PLAN-398: shards seeded from the old connection pin follow the move,
+		// Shards seeded from the old connection pin follow the move,
 		// so a seeded agent is not left refusing its next legitimate call off a
 		// stale sticky root.
 		out.followed = s.followConnectionShards(prevConnRoot)
@@ -410,7 +410,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// written nothing in the new project yet, so the dirty-guard and strict-mode
 		// read check must start clean rather than inherit the old root's paths. A
 		// same-root language switch changes no file, so every read, write and undo
-		// record is still valid and stays (PLAN-428).
+		// record is still valid and stays.
 		if root != prev {
 			tools.ResetForWorkspaceMove(s.readTracker, s.writeTracker, s.undoStore, s.owedDiag)
 		}
@@ -475,7 +475,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 // language override on a sticky session_start pin (issue #182). The generic
 // "session re-pinned" line below also covers a project switch and cannot tell
 // the two apart, and this case tears down and re-acquires the language server
-// under a peer on a multiplexed connection. The trackers are KEPT (PLAN-428):
+// under a peer on a multiplexed connection. The trackers are KEPT:
 // switching a primary changes no file, so every recorded read, write and undo
 // entry is still valid, and the line says so — an operator debugging a
 // "has not been read" refusal must not be pointed at a reset that did not
@@ -491,7 +491,7 @@ func (s *connSession) logLanguageOverrideBreadcrumb(v *sessionView, prev, root, 
 // CONNECTION — sessionProxy, the diagnostics invalidator and session.Info are
 // all connection-scoped. Honouring it would retarget every peer agent's
 // primary, the inverse of what the shards exist for; storing it on the shard
-// alone (what plumb did before PLAN-428) told the caller it had a server it
+// alone (what plumb used to do) told the caller it had a server it
 // did not have.
 //
 // A request that asks for the primary the connection ALREADY has is not

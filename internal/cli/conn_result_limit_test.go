@@ -9,7 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 )
 
-// TestEnrichToolOutput_CutsToTheClientsResultLimit pins the PLAN-613 wiring:
+// TestEnrichToolOutput_CutsToTheClientsResultLimit pins the wiring:
 // the connection cuts a result over the connected client's own limit, before
 // anything is appended, and leaves an unmeasured client's result whole. The
 // unknown-client half is the control: the same text passes untouched, so the
@@ -40,7 +40,7 @@ func TestEnrichToolOutput_CutsToTheClientsResultLimit(t *testing.T) {
 
 // The cut to the client's result limit must happen before anything is
 // appended: a notice or message block added after it would otherwise be cut
-// away with the tail of the result (PLAN-613 review).
+// away with the tail of the result.
 func TestEnrichToolOutput_CutsBeforeAppending(t *testing.T) {
 	s := newChatTestSession(t, t.TempDir(), "alice", config.CollabConfig{Mailbox: true, ChatBudgetBytes: 512})
 	s.mutate(func(v *sessionView) {

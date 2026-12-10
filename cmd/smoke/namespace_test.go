@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// namespace_test.go is PLAN-520's acceptance against real binaries: a namespace
+// namespace_test.go is the acceptance test for namespaces against real binaries: a namespace
 // isolates an end-to-end run inside the ONE daemon (the owner's decision E2).
 // It runs only in CI or `make verify-full-container` (TestMain), because it
 // starts and restarts a daemon.

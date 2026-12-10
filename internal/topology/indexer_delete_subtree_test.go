@@ -16,7 +16,7 @@ import (
 
 // A directory renamed or removed is reported by every watcher backend only
 // under its own name, so the indexer must remove what it held from that name
-// alone (PLAN-488 review: a -> b left a/x.go and a/y/z.go indexed for good,
+// alone (review: a -> b left a/x.go and a/y/z.go indexed for good,
 // because a resync is suppressed while the watcher runs).
 
 // indexedPaths returns every indexed path, slash-separated and sorted.

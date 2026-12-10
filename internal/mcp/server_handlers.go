@@ -203,7 +203,7 @@ type logicalAgentCtxKey struct{}
 
 // WithLogicalAgent derives a per-request ctx carrying the logical-agent identity:
 // a child ctx for a tools/call. It is the transport half of the per-agent keying
-// contract (PLAN-286 §3) — the identity must ride ctx because mcp.Serve dispatches
+// contract — the identity must ride ctx because mcp.Serve dispatches
 // requests concurrently and a mutable per-connection field would let two racing
 // requests read each other's agent. An empty id returns the parent ctx unchanged
 // (no value stored), so a non-multiplexing client pays nothing. Exported so the
@@ -355,7 +355,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req mcpRequest) mcpRespons
 	// OnAfterTool all see the same value — it links history rows to the stats row.
 	ctx = WithCallID(ctx, NewCallID())
 	// Where the call's time goes: code on its path times phases into this, and
-	// OnAfterTool records the totals (internal/callphase, PLAN-579).
+	// OnAfterTool records the totals (internal/callphase).
 	ctx, _ = callphase.With(ctx)
 	// Progress is reported against the client's progressToken until this call
 	// returns; the deferred close runs before dispatchMessage writes the

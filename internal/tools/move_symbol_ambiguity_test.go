@@ -12,8 +12,8 @@ import (
 )
 
 // move_symbol_ambiguity_test.go guards the half of move_symbol's ambiguity
-// refusal that only exists once the tree-sitter fallback can actually run
-// (PLAN-403 review §1). Before the fix the refusal was gated on the language
+// refusal that only exists once the tree-sitter fallback can actually run.
+// Before the fix the refusal was gated on the language
 // server having ANSWERED, so a cold or slow server skipped it entirely and
 // topologyNodeByPath's "first node with this name" silently chose one of two
 // same-named declarations — and rewrote two files saying nothing about it.

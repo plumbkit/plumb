@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// This file holds the session registry's side of PLAN-520's namespaces: each
+// This file holds the session registry's side of namespaces: each
 // session row carries the namespace it belongs to (Info.Namespace), callers see
 // only their own, and a namespace's purge removes its rows outright.
 

@@ -184,7 +184,7 @@ things, and deliberately nothing else:
 
 - **It does** return the runtime, data, state, log and cache directories to the
   environment-derived resolution they had before the account authority existed,
-  and it **does** return a launch to the pre-528 behaviour: this binary, this
+  and it **does** return a launch to the earlier behaviour: this binary, this
   environment, the profile ignored entirely.
 - **It does not** stop plumb taking the **account authority lock**
   (`<account data dir>/daemon.authority.lock`) before it serves or starts

@@ -36,7 +36,7 @@ func DefaultHistorySensitiveGlobs() []string {
 var defaults = Config{
 	// The account authority is the default: one daemon per account, resolved
 	// from the OS account rather than from whichever environment a client
-	// happened to have (PLAN-518 D3, the flip).
+	// happened to have (the default flip).
 	Daemon: DaemonConfig{AccountAuthority: true},
 	History: HistoryConfig{
 		Enabled:         true,
@@ -122,7 +122,7 @@ var defaults = Config{
 		GeneratedMemoryKeep: 50,
 	},
 	// On by default since the owner promoted context_for_task and its hints to a
-	// core workflow (PLAN-462, 2026-10-15); the hooks still need installing.
+	// core workflow (2026-10-15); the hooks still need installing.
 	Context: ContextConfig{Hints: true},
 	Collab: CollabConfig{
 		PeerAwareness:    true,
@@ -298,7 +298,7 @@ var defaults = Config{
 
 // defaultLSPIdleTimeout is how long a language server may go without a tool
 // call before it is hibernated (its process stopped, its warm cache kept), for
-// every language that sets no timeout of its own (PLAN-534). An initial target,
+// every language that sets no timeout of its own. An initial target,
 // not a measured optimum; per-language configurable, and 0 disables.
 const defaultLSPIdleTimeout = 30 * time.Minute
 

@@ -24,7 +24,7 @@ func TestOnSessionIDStoresReplayedID(t *testing.T) {
 	}
 }
 
-// TestOnSessionIDAdoptsReplayedID pins the PLAN-296 adoption half: a live
+// TestOnSessionIDAdoptsReplayedID pins the adoption half: a live
 // connSession resumes the proven session ID as its own, so stats/memories/collab
 // keyed on sessionID() see one continuous identity across the restart.
 //

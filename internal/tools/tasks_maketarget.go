@@ -9,7 +9,7 @@ import (
 )
 
 // tasks_maketarget.go answers the "no command configured for this slot" refusal
-// with the thing the workspace itself already has (PLAN-494).
+// with the thing the workspace itself already has.
 //
 // The friction: `run_task slot:"vuln"` was refused with a config recipe while
 // the project's own gate — `make vuln`, which is what plumb's CI runs — sat

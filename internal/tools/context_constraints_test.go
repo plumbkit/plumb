@@ -12,7 +12,7 @@ import (
 )
 
 // context_constraints_test.go — memories and document sections as labelled
-// evidence (PLAN-462 A4): relevance, provenance, corpora, scope, sensitivity, the
+// evidence: relevance, provenance, corpora, scope, sensitivity, the
 // freshness of what is quoted, and the bounds.
 
 const privateMarker = "PRIVATE-FIXTURE-MARKER-7f3a"

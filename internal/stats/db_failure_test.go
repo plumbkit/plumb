@@ -344,7 +344,7 @@ func TestDeclaredClassificationsAllSurvive(t *testing.T) {
 	}
 }
 
-// TestBlankKindClearsClassSilently pins PLAN-290's second nit: a blank kind is
+// TestBlankKindClearsClassSilently pins the second nit: a blank kind is
 // the normal shape for every successful call, so a stray remediation class or
 // retryable flag riding along with it must be cleared before the row reaches
 // a bucket — and cleared SILENTLY, since a blank kind is not itself a fault

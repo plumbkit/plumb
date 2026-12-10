@@ -204,7 +204,7 @@ func TestClientCapsClientSideAllowlistEntries(t *testing.T) {
 	}
 }
 
-// TestZCodeRegistryEntry pins the PLAN-369 addition: ZCode is a CLI-style
+// TestZCodeRegistryEntry pins the addition: ZCode is a CLI-style
 // coding agent (native file/search/shell, like Claude Code/Codex/Kimi Code),
 // but carries no ClientSideAllowlist — setup_zcode.go documents that an
 // unrecognised key on ZCode's strict server schema drops the plumb entry
@@ -252,7 +252,7 @@ func TestClientCapsSupportsMCPInstructionsEntries(t *testing.T) {
 
 // TestSupportsAlwaysLoadPinEntries pins the sole proven case: Claude Code is
 // the only client with shipped evidence it reads the proprietary
-// `_meta["anthropic/alwaysLoad"]=true` tools/list extension PLAN-355
+// `_meta["anthropic/alwaysLoad"]=true` tools/list extension that was
 // introduced. Every other client, including its own claude-desktop sibling,
 // must stay false absent the same kind of evidence — the flag is declared data
 // only in this PR (conn_register.go still pins unconditionally for everyone).
@@ -269,7 +269,7 @@ func TestClientCapsSupportsAlwaysLoadPinEntries(t *testing.T) {
 }
 
 // measuredDescriptionCapRunes names the registry rows whose DescriptionCapRunes
-// is a reviewed measurement, and the value (PLAN-370). claude-code is the one
+// is a reviewed measurement, and the value. claude-code is the one
 // entry so far: see the field's doc comment in clientcaps.go for the
 // live-truncation evidence. A row absent from this map must stay at zero.
 var measuredDescriptionCapRunes = map[string]int{

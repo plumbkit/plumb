@@ -125,7 +125,7 @@ func TestCallHierarchy_TopologyFallback(t *testing.T) {
 // A type has no call hierarchy in any language, so the answer must say so and
 // point to the tools that do answer for a type, instead of blaming the server
 // ("this language server provides no call hierarchy") and listing the type's
-// uses as callers (PLAN-580).
+// uses as callers.
 func TestCallHierarchy_OnATypeSaysSoAndPointsElsewhere(t *testing.T) {
 	ws := t.TempDir()
 	path := filepath.Join(ws, "demo.go")

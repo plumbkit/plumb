@@ -8,7 +8,7 @@ import (
 
 // lsp_query must route to the very tools registerAllTools registered under
 // their own names — the same objects, with the same per-connection wiring — not
-// to parallel instances that could drift from them (PLAN-582). Probed on the
+// to parallel instances that could drift from them. Probed on the
 // real registration, as TestToolWiringParity does.
 func TestLSPQueryRoutesToTheRegisteredInstances(t *testing.T) {
 	s, srv := buildTestConnSession(t)
@@ -40,6 +40,6 @@ func TestLSPQueryRoutesToTheRegisteredInstances(t *testing.T) {
 		t.Error("lsp_query is not listed under the session's resolved profile")
 	}
 	if s.toolVisible("get_definition") {
-		t.Error("get_definition is listed, but PLAN-581 hides it by default")
+		t.Error("get_definition is listed, but it is hidden by default")
 	}
 }

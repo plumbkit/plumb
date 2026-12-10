@@ -1,6 +1,6 @@
 package tools
 
-// git_safe_bare_test.go — PLAN-566: a planted bare repository is not discovered
+// git_safe_bare_test.go — a planted bare repository is not discovered
 // implicitly by any git child plumb starts.
 
 import (

@@ -1,7 +1,7 @@
 package cli
 
-// context_hint.go — the daemon half of plumb's advisory context hints (PLAN-462
-// Slice B): the `context-hint` control command a lifecycle hook asks, and the
+// context_hint.go — the daemon half of plumb's advisory context hints:
+// the `context-hint` control command a lifecycle hook asks, and the
 // service that answers it.
 //
 // A hint is a few lines of selectors, locations and provenance that a hook can
@@ -40,7 +40,7 @@ const (
 	// contextHintBudget is the whole daemon-side answer, inside the hook's own
 	// 5 s timeout: a cold index or a slow collector costs the agent nothing.
 	contextHintBudget = 300 * time.Millisecond
-	// The gate-file allowances (PLAN-462 §Phase 3b).
+	// The gate-file allowances.
 	contextHintPerTurn  = 1024
 	contextHintPerAgent = 8192
 	// maxContextHintSelectors caps what one prompt may nominate. The adapter caps

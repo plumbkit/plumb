@@ -34,7 +34,7 @@ env:
   # it from this file, prefers a pinned copy in the Go tool bin dirs over a
   # mismatched one on PATH, and warns when only a mismatched one exists: a
   # local binary NEWER than this pin reports findings CI does not, and fails
-  # commits over files they never touched (PLAN-604).
+  # commits over files they never touched.
   GOLANGCI_LINT_VERSION: v2.16.0
 
 jobs:
@@ -73,7 +73,7 @@ jobs:
       # Release builds are CGO_ENABLED=0 (.goreleaser.yml), so a file behind
       # `linux && !cgo` — internal/account/home_linux_pure.go — was compiled by
       # no leg of this workflow at all. That is not a coverage gap in the
-      # abstract: it is where PLAN-527's account lookup read only /etc/passwd
+      # abstract: it is where the account lookup read only /etc/passwd
       # and would have refused every NSS account, so no LDAP/SSSD/AD host could
       # start a daemon, and every gate was green. `make test-pure` builds the
       # whole tree and runs the account tests in the mode that ships.
@@ -87,7 +87,7 @@ jobs:
         run: make test-pure
 
       # Release builds are CGO_ENABLED=0, while `make verify` on macOS builds with
-      # cgo, so it never runs the file watcher users actually get. PLAN-488: in
+      # cgo, so it never runs the file watcher users actually get. In
       # CGO_ENABLED=0 builds the old watcher backend (kqueue) opened every file in
       # the workspace, .plumb's SQLite databases included, and released their
       # locks whenever a watcher stopped. Run the watcher and lock tests the way

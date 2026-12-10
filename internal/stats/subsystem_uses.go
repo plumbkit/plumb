@@ -1,7 +1,7 @@
 package stats
 
 // subsystem_uses.go — how often the parts of plumb that are not MCP tools get
-// used: the terminal dashboard, the web UI and the quality runner (PLAN-580).
+// used: the terminal dashboard, the web UI and the quality runner.
 // tool_calls records every tool call, minimal_diff_review included (the only
 // way into internal/minchange), but these three had no row at all, so nothing
 // could weigh what they cost to maintain against how much they are used.

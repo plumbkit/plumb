@@ -441,7 +441,7 @@ func TestClaimant_InheritedIDsReadTheirPredecessorAndNothingWider(t *testing.T) 
 		{"bound to the predecessor under the name it then held", NoteInput{Addressee: "bob", AddresseeID: "sess-alice-1"}, true},
 		// Labelled with another workspace, bound to the predecessor: delivered. The
 		// workspace on a BOUND row is a label, not a gate — mail follows the agent
-		// it is bound to wherever it is pinned (PLAN-574) — and the inherited
+		// it is bound to wherever it is pinned — and the inherited
 		// identity is the predecessor's own, so this widens delivery to the row's
 		// rightful owner and to nobody else.
 		{

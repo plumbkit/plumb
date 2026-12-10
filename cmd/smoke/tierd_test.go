@@ -347,13 +347,13 @@ func extractAnyMtime(t *testing.T, readOut string) string {
 	return m[1]
 }
 
-// TestStrictReadRoundTrip is the PLAN-361 wiring guard, parameterized over
+// TestStrictReadRoundTrip is the wiring guard, parameterized over
 // EVERY read-recording tool (read_file, read_symbol, read_multiple_files):
 // under [edits] strict mode, an edit_file on a never-read path is rejected,
 // then reading the SAME path via the tool under test opens the strict-mode
 // gate and the follow-up edit_file succeeds. A future read-shaped tool added
 // to the registry without its ReadTracker/readsFor wiring threaded through
-// (the read_multiple_files defect, PLAN-357) goes red here immediately, not
+// (the read_multiple_files defect) goes red here immediately, not
 // just in the unit-level TestToolWiringParity (internal/cli) — this exercises
 // the full wire protocol end to end, over a live daemon.
 func TestStrictReadRoundTrip(t *testing.T) {

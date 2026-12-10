@@ -5,7 +5,7 @@
 # The hooks directory is shared by every worktree of the repository, so a
 # copy is one snapshot for all of them: a fix to scripts/pre-commit reached no
 # commit until someone re-ran `make install-hooks`, and a copy installed weeks
-# earlier kept failing commits the fixed script would have passed (PLAN-604).
+# earlier kept failing commits the fixed script would have passed.
 # Each worktree now runs the hook its own branch carries — the one CI on that
 # branch agrees with.
 #

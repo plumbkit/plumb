@@ -11,7 +11,7 @@ import (
 
 // This file holds the LIFECYCLE for the index's derived cross-file edges — the
 // `import-resolver` and `call-resolver` sources.
-// Historical pre-PLAN-372 baseline: both passes deleted and rebuilt every edge
+// Historical baseline before the incremental lifecycle: both passes deleted and rebuilt every edge
 // on every queue, costing ~0.9s and ~8 MB of WAL for a one-character save on plumb's own
 // tree. The current lifecycle preserves incoming edges and scopes caller rebuilds.
 //

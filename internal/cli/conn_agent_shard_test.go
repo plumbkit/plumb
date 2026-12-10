@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// TestAgentRepinIsolation is the headline acceptance for PLAN-286: two logical
+// TestAgentRepinIsolation is the headline acceptance for per-agent shards: two logical
 // agents multiplexed over one connection re-pin independently, so B's
 // session_start does not reset A's pin, and the per-agent sticky guard refuses a
 // SAME-agent non-forced re-pin while a different agent's re-pin lands on its own
@@ -119,8 +119,8 @@ func TestAgentTrackerIsolation(t *testing.T) {
 	}
 }
 
-// TestWriteDepsRoutePerAgent proves the live tool path resolves per-agent state
-// (PLAN-286): buildWriteDeps wires the ctx-aware resolvers, so a read recorded
+// TestWriteDepsRoutePerAgent proves the live tool path resolves per-agent state:
+// buildWriteDeps wires the ctx-aware resolvers, so a read recorded
 // through the resolver the tools use lands in that agent's shard tracker, not a
 // peer's, and distinct agents get distinct trackers and rate limiters.
 func TestWriteDepsRoutePerAgent(t *testing.T) {
@@ -147,7 +147,7 @@ func TestWriteDepsRoutePerAgent(t *testing.T) {
 	if wd.LimiterFor(ctxA) == wd.LimiterFor(ctxB) {
 		t.Fatal("agents must have separate rate limiters")
 	}
-	// PLAN-590: an unconfirmed write is owed to the agent that made it only.
+	// An unconfirmed write is owed to the agent that made it only.
 	if oa, ob := wd.OwedFor(ctxA), wd.OwedFor(ctxB); oa == nil || oa == ob || oa != s.owedDiagFor(ctxA) {
 		t.Fatal("agents must have separate owed-diagnostics ledgers, reached through OwedFor")
 	}
@@ -277,7 +277,7 @@ func TestRefusedRepinCommitsNoIdentity(t *testing.T) {
 // which is the bug this file exists to keep closed.
 func committedShared(s *connSession) bool { return s.logicalAgents.sharedWith("") }
 
-// TestAnonymousCallOnSharedConnectionFailsClosed pins PLAN-394: once two
+// TestAnonymousCallOnSharedConnectionFailsClosed pins that once two
 // identities have committed, a call carrying no per-call identity resolves
 // against the CONNECTION's state — its pin, its boundary policy. It must never
 // inherit the most recently attached agent's shard: after that agent force-pins
