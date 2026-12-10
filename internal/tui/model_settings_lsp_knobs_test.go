@@ -8,7 +8,7 @@ import (
 )
 
 // TestLSPKnobRows_RoundTrip pins the per-language idle timeout and max
-// workspaces rows (PLAN-539): every option renders back as itself, and applying
+// workspaces rows: every option renders back as itself, and applying
 // it writes the typed value into [lsp.<lang>].
 func TestLSPKnobRows_RoundTrip(t *testing.T) {
 	for _, opt := range lspIdleTimeoutOptions {

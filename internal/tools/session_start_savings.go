@@ -1,6 +1,6 @@
 package tools
 
-// session_start_savings.go — the session_start economics banner (PLAN-367),
+// session_start_savings.go — the session_start economics banner,
 // split out from session_start_sections.go so the file-size cap has room.
 
 import (
@@ -13,7 +13,7 @@ import (
 )
 
 // writeSessionStats renders the tool-usage summary and, below it, three
-// honest economics lines (PLAN-367) in place of the single "tokens saved"
+// honest economics lines in place of the single "tokens saved"
 // headline the daemon used to lead with: what plumb's own tool surface costs
 // this client at most per step (the advertised catalogue), what the counterfactual read/tool
 // model estimates it saved (netted of the ranged-read arithmetic a native
@@ -29,7 +29,7 @@ func (t *SessionStart) writeSessionStats(sb *strings.Builder, ws string) {
 	if err != nil || db == nil {
 		return
 	}
-	// The caller's namespace only (PLAN-520): a namespaced run's session_start
+	// The caller's namespace only: a namespaced run's session_start
 	// does not report the user's tool use, nor the other way round.
 	all, _ := session.List()
 	ns := t.callerNamespace(all)

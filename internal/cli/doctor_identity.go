@@ -1,7 +1,7 @@
 package cli
 
 // doctor_identity.go — the operator-facing half of the shared-connection
-// disclosure (PLAN-440).
+// disclosure.
 //
 // session_start tells the AGENT, at orientation, when its per-call identity
 // channel is dead. That is the right audience for the agent's own next call,

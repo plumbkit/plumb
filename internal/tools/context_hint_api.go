@@ -6,7 +6,7 @@ import (
 )
 
 // This file is the contract between context_for_task's collector and its
-// advisory lifecycle hooks (PLAN-462). A hook asks for a hint: selectors,
+// advisory lifecycle hooks. A hook asks for a hint: selectors,
 // locations and provenance only, never source, documentation, memory or mail
 // text, and never a read record. The collector implements ContextHinter; the
 // daemon's hook control command consumes it.

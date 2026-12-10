@@ -102,7 +102,7 @@ func TestProcessArgv_ReadsThisProcess(t *testing.T) {
 }
 
 // TestRootCommand_HasNoFlags is the premise processIsPlumbDaemon's argv[1] rule
-// rests on (PLAN-552): with no root flag, nothing can precede a daemon's
+// rests on: with no root flag, nothing can precede a daemon's
 // subcommand. A root flag added later must revisit that rule (and the census's
 // isPlumbDaemonArgv) rather than leave `plumb --flag daemon` unrecognised.
 func TestRootCommand_HasNoFlags(t *testing.T) {

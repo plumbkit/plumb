@@ -15,7 +15,7 @@ import (
 // applies. The same push was allowed pinned at a superproject and refused,
 // "network operations disabled", pinned at a worktree whose checkout has no
 // .plumb config, and nothing in the refusal said which workspace's config had
-// decided (PLAN-567).
+// decided.
 func (t *Git) policySourceNote(ctx context.Context, repo string) string {
 	if repo == "" || t.deps.WorkspaceFn == nil {
 		return "" // the call runs in the pinned workspace, so the policy's source is already the target

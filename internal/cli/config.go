@@ -313,7 +313,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// those that need a restart. Mirrors config.RestartSensitiveEqual; the daemon
 	// reports a concrete restart-pending state via the daemon_info tool. Project
 	// (<workspace>/.plumb/config.toml) edits to the live groups propagate to every
-	// attached session via the daemon's per-workspace fsnotify watcher (PLAN-414),
+	// attached session via the daemon's per-workspace fsnotify watcher,
 	// with the 30s per-session poll as the fallback for a failed watcher.
 	outPrintf("\nReload behaviour\n")
 	reloadTable := tableBase().Headers("Config group", "Applies")

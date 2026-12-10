@@ -370,7 +370,7 @@ func hookPeerCount(workspace, self string) int {
 	if err != nil {
 		return 0
 	}
-	// Peers are counted inside the caller's own namespace only (PLAN-520): a
+	// Peers are counted inside the caller's own namespace only: a
 	// session in another namespace cannot write to this mailbox, and counting it
 	// would both extend the watcher for nobody and reveal that it exists.
 	ns := ""

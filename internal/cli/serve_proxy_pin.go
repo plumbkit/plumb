@@ -288,7 +288,7 @@ func (p *reconnectingProxy) sessionID() string {
 
 // replayInitMeta builds the _meta folded into a replayed initialize frame: the
 // pinned workspace (when one was chosen) and the stable session ID the daemon
-// echoed (PLAN-296). Both are learned from a session_start result after the
+// echoed. Both are learned from a session_start result after the
 // handshake, so neither can be baked in at capture time; nil means no meta to
 // fold, leaving a first connect byte-identical.
 func (p *reconnectingProxy) replayInitMeta() map[string]json.RawMessage {

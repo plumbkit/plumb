@@ -121,7 +121,7 @@ type Index struct {
 	reindexing atomic.Bool
 	// The background reindexes (ReindexBackground, ReindexAsync) are cancelled
 	// and joined by Close, so closing an index — the daemon draining an idle
-	// workspace (PLAN-535) — leaves no goroutine behind. bgMu orders a start
+	// workspace — leaves no goroutine behind. bgMu orders a start
 	// against Close's join (a WaitGroup must not gain work once Wait begins).
 	bgMu     sync.Mutex
 	bgClosed bool

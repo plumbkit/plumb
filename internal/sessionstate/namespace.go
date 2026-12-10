@@ -12,7 +12,7 @@ import (
 )
 
 // A namespace is a private slice of the one daemon's per-connection state, owned
-// by whoever holds its token (PLAN-520, the owner's decision E2: a local
+// by whoever holds its token (the owner's decision E2: a local
 // end-to-end run is isolated by a namespace inside the one daemon, not by a
 // daemon of its own). Every sessionstate table is keyed by proxy session ID, so a
 // namespace needs no column on them: it is the set of proxy sessions that joined

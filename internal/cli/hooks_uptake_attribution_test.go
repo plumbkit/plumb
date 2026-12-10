@@ -13,7 +13,7 @@ import (
 
 // TestHooksUptake_FirstPromptHintOnAnUnsharedConnectionIsConsumed drives the real
 // `plumb hooks uptake` over both real stores, in the shape the live Codex
-// dogfood recorded (PLAN-511): a hint on the session's first prompt, before its
+// dogfood recorded: a hint on the session's first prompt, before its
 // first plumb call, then a session_start declaring that session and a read of
 // the hinted file. The connection is unshared, so none of its calls carries a
 // logical_agent; the hint must still read as consumed, through the connection

@@ -14,7 +14,7 @@ import (
 )
 
 // mutationtest_journal.go makes mutation_test's restoration survive a killed
-// process (PLAN-459).
+// process.
 //
 // The tool's contract is that a mutant is restored on every exit path, and a
 // deferred restore does cover every path a running process can take. It cannot

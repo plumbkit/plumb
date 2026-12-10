@@ -71,7 +71,7 @@ func classifyOnce(err error, op string) *toolerror.Error {
 // site that knows better still wins. The fix is the argument: check the path.
 //
 // Before this, such failures were one of the largest unclassified buckets in
-// the stats table (PLAN-580).
+// the stats table.
 //
 // A process that could not start is NOT the caller's path: os/exec reports a
 // missing binary as a *fs.PathError with Op "fork/exec" and a missing working

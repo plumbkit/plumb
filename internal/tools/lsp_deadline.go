@@ -81,7 +81,7 @@ func observeBudgetWait(ctx context.Context) context.Context {
 // can name it in a timeout message.
 //
 // It differs from withLSPDeadline in the two ways that made the fallback
-// unreachable for a server that is merely SLOW rather than broken (PLAN-390):
+// unreachable for a server that is merely SLOW rather than broken:
 //
 //   - The attempt ALWAYS ends strictly before the time available to the tool,
 //     including when the caller already imposed a deadline. withLSPDeadline
@@ -167,7 +167,7 @@ func attemptBudget(granted, configured time.Duration) time.Duration {
 //   - toolCtx keeps exactly the bound the tool has always had (withLSPDeadline,
 //     the [lsp_query] timeout). Everything downstream — including a WRITE — stays
 //     inside it. This is the deliberate half: a symbol-edit tool must not become
-//     unbounded just because its lookup learned to give up earlier (PLAN-403).
+//     unbounded just because its lookup learned to give up earlier.
 //   - lspCtx is the server attempt, half of what remains of toolCtx, so the
 //     fallback parse has both headroom and a LIVE context to run on. The ONE
 //     exception is a disabled cap ([lsp_query] = 0) with an unbounded caller:

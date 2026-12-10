@@ -1,7 +1,7 @@
 package cli
 
 // subsystem_use.go — counting the parts of plumb that are not MCP tools
-// (PLAN-580). The daemon owns the stats database, so a use observed in another
+//. The daemon owns the stats database, so a use observed in another
 // process (the terminal dashboard is its own `plumb` process) reaches it as one
 // control-socket line, `subsystem-use <name>`, and the daemon's stats writer
 // records it like every other row. A use the daemon observes itself (a web UI

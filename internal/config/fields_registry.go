@@ -275,7 +275,7 @@ var registryData = []Field{
 	// --- Collab ---
 	// All [collab] fields are ReloadLive: applyProjectConfig swaps the whole
 	// block into the session view on every attach / re-pin / reload, and every
-	// consumer reads it through collabConfig() per call (PLAN-414).
+	// consumer reads it through collabConfig() per call.
 	{
 		Key: "collab.peer_awareness", Type: FieldBool, ReloadTier: ReloadLive,
 		Description: "Tier-1 passive peer awareness: topology-annotated recent writes, peer-activity hints, and the session_start peer digest. Default on.",
@@ -409,7 +409,7 @@ var registryData = []Field{
 
 	// --- LSP per-language template ([lsp.<lang>]) ---
 	// Live: a change restarts exactly the <lang> servers whose effective config
-	// it changes, once no call holds them (PLAN-539); nothing else restarts.
+	// it changes, once no call holds them; nothing else restarts.
 	{
 		Key: "lsp.<lang>.enabled", Type: FieldBool, ReloadTier: ReloadLive, PerLanguage: true,
 		Description: "Enabled languages activate automatically once their server is installed. Set off to exclude <lang> even when installed.",

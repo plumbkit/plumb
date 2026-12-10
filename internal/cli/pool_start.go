@@ -14,7 +14,7 @@ import (
 // This file holds the steps startOrReuse (pool.go) takes once it has resolved a
 // workspace's language and config without the pool mutex: reusing or waking an
 // existing entry, starting a new one, and attaching its file watcher after the
-// unlock (PLAN-536).
+// unlock.
 
 // reuseUnlock hands back an existing entry — waking it when hibernated — and
 // RELEASES p.mu, which the caller holds on entry. A woken entry's file watcher
@@ -25,7 +25,7 @@ func (p *workspacePool) reuseUnlock(e *poolEntry, pin, call bool) (*poolEntry, <
 	// cancel the grace timer on an entry that stays hibernated.
 	switch e.state {
 	case poolHibernated:
-		// A wake joins its language's cap like a new server (PLAN-534).
+		// A wake joins its language's cap like a new server.
 		teardown := p.admitLocked(e.language, e.lspCfg.MaxWorkspaces, e)
 		readyCh, err := p.wakeLocked(e)
 		if err != nil {
@@ -65,7 +65,7 @@ func (p *workspacePool) reuseUnlock(e *poolEntry, pin, call bool) (*poolEntry, <
 // (attachWatcher).
 func (p *workspacePool) startLocked(key poolKey, lspCfg config.LSPConfig, env []string, goWorkOff string) (*poolEntry, <-chan error, error) {
 	root, language := key.root, key.language
-	// Admission (PLAN-534): at the language's max_workspaces, the victim's slot
+	// Admission: at the language's max_workspaces, the victim's slot
 	// is freed here, under this lock; its process teardown runs concurrently
 	// (it re-takes p.mu at the end, so it parks until the caller unlocks).
 	if teardown := p.admitLocked(language, lspCfg.MaxWorkspaces, nil); teardown != nil {

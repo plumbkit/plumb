@@ -385,7 +385,7 @@ caught a real correctness bug in the byte-saving itself:
   reported the length of the *rendered* response, header and gutters included, not the file — a
   677-byte file was announced as "933 bytes" one line above its own header reading
   `chars=675 baseline=677`), took the batching overhead from 691 bytes to 109.
-- **109 → 7 bytes, then corrected to 76** (PLAN-357). While wiring `read_multiple_files` up to
+- **109 → 7 bytes, then corrected to 76**. While wiring `read_multiple_files` up to
   parity with `read_file`, its per-file header was first rebuilt to drop `chars`/`baseline`
   entirely, on the theory that they "describe the same whole-file read three ways" as `mtime`/
   `sha256`. True for an *unranged* read — false for a ranged one, which is exactly the case the
@@ -406,7 +406,7 @@ caught a real correctness bug in the byte-saving itself:
 > built its inner reader with no `ReadTracker` wired in, so a batch read was never recorded —
 > under `[edits] strict` mode, `edit_file` on a file you had just batch-read failed with "has not
 > been read in this daemon session". Batching was strictly worse than reading the same files one
-> at a time, on top of costing more bytes. Fixed alongside the bytes (PLAN-357); see the
+> at a time, on top of costing more bytes. Fixed alongside the bytes; see the
 > `Fixed` entry in `CHANGELOG.md`.
 
 There is still no BYTES argument *for* `read_multiple_files` — three individual `read_file` calls

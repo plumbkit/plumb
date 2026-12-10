@@ -62,7 +62,7 @@ type logicalAgentState struct {
 // two committed identities to two.
 //
 // Two returns, not one, because the two consumers need different questions
-// answered (PLAN-396). The announcement is an EVENT: the operator needs telling
+// answered. The announcement is an EVENT: the operator needs telling
 // once, so re-announcing on every declaration was the noise this card set out to
 // remove. The health note is a STATE: it describes a condition that stays true
 // for the connection's life, and conn_repin clears Health on ordinary successes
@@ -255,7 +255,7 @@ func (l *logicalAgentState) refusal(callID string) refusalKind {
 		return refusalNone
 	}
 	// No exemption for a connection where no caller has stamped yet. That
-	// exemption (PLAN-440) let every anonymous write through on Claude
+	// exemption let every anonymous write through on Claude
 	// desktop's connector, whose stamp was being dropped in transit, and a
 	// worktree edit landed in another agent's checkout (2026-09-30). An
 	// unattributable write is refused; the refusal names the remedy.
@@ -343,7 +343,7 @@ func (s *connSession) declaredAgentCtx(ctx context.Context, id string) context.C
 // sees one consistent view regardless of how the ID arrived.
 //
 // The announcement and the health note are driven by different halves of
-// record's answer, because they answer different questions (PLAN-396). The Warn
+// record's answer, because they answer different questions. The Warn
 // fires on the TRANSITION — once per connection, so peers declaring themselves
 // do not re-announce a condition the operator has already been told about. The
 // health note is re-asserted on every declaration while the connection is
@@ -439,7 +439,7 @@ func undeclaredIdentityErr(name, logicalAgent string) error {
 
 // sharedIdentityRemedy names the ways an agent on a shared connection gets an
 // identity, cheapest first. Identity comes before topology on purpose
-// (PLAN-417): the previous wording led with "one plumb serve per agent", the
+// : the previous wording led with "one plumb serve per agent", the
 // one remedy an agent cannot apply from inside a tool call.
 const sharedIdentityRemedy = "every call must carry its agent's identity. On Claude Code (terminal or the desktop app), `plumb hooks install claude-code` stamps every call; on Claude desktop, restart the app after upgrading plumb so it re-reads the tool list. A client whose transport can set it sends a per-call _meta[" + mcp.MetaLogicalAgentKey + "]. A session_start session_id alone identifies that call, not later ones. Otherwise, run one plumb serve per agent"
 

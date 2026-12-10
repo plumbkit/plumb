@@ -31,7 +31,7 @@ func TestAfterToolAttributionIsWired(t *testing.T) {
 	}
 	if !strings.Contains(body, "srv.OnAfterTool = s.afterToolFromCtx") {
 		t.Error("OnAfterTool is not registered as s.afterToolFromCtx: the recorded row would name " +
-			"the connection rather than the agent that wrote (PLAN-401)")
+			"the connection rather than the agent that wrote")
 	}
 }
 

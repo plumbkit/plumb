@@ -6,7 +6,7 @@ package clientcaps
 // observes neither; PLAN-413 measures it on the wire in cmd/clientsmoke).
 // This is the honest counterweight to the read/efficiency savings scored in
 // score.go — plumb's own tool surface is not free, and the banner this feeds
-// must say so alongside any savings claim (PLAN-367).
+// must say so alongside any savings claim.
 //
 // Methodology follows the PLAN-323 measurement (notes-system-improvements-
 // 2026-08-15.md) for the CHAR count: sum the exact wire byte size of every

@@ -15,7 +15,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// `plumb service` owns the account's launch profile (PLAN-528): the record of
+// `plumb service` owns the account's launch profile: the record of
 // which binary is THE daemon, and which global directories it serves from.
 //
 // It exists because a launch used to be "whatever binary the client was running,
@@ -132,7 +132,7 @@ func runServiceInstall(_ *cobra.Command, _ []string) error {
 
 // recordServiceProfileForSetup is what every `plumb setup` entry point calls
 // first: claude-code, claude-desktop, the target-backed clients, --all and the
-// interactive picker. It is a variable for one reason (PLAN-555): a dropped call
+// interactive picker. It is a variable for one reason: a dropped call
 // at any of the five re-bricks those installs silently, because the next
 // canonical cold start finds no profile and refuses, and the suite can only pin
 // "each entry point makes the call" by substituting it.
@@ -162,7 +162,7 @@ func ensureServiceProfileForSetup() error {
 	return nil
 }
 
-// installServiceProfile writes the account's launch profile (PLAN-528) and is
+// installServiceProfile writes the account's launch profile and is
 // the ONE writer of it, shared by `plumb service install`, whose remedy every
 // other error names, and by `plumb setup`, which is how any install, Homebrew's
 // included, comes to have one (PLAN-518 MUST-FIX 4: without it, `make install` and a

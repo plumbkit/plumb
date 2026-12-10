@@ -39,7 +39,7 @@ func LoadProjectRaw(workspace string) (map[string]any, error) {
 		// Collapse fold variants in DOCUMENT order here, not in setNested: the raw
 		// map does not carry the variants' source order, and collapsing only the
 		// path being written lets duplicate variants elsewhere keep flipping on the
-		// next unrelated write (PLAN-330).
+		// next unrelated write.
 		order, err := buildFoldOrder(data)
 		if err != nil {
 			return nil, fmt.Errorf("scanning project config %s: %w", path, err)

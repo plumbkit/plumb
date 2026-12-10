@@ -39,7 +39,7 @@ const (
 	// macos-latest the same three files measured 1.3s–5.03s, and CI run
 	// 33288975634 went red at 5033.84ms — over by 34ms, 0.7%. A bound that a
 	// green machine lands within one percent of is a coin toss, and every merge
-	// paid for it in re-runs (PLAN-419). 15s keeps roughly 3× headroom over the
+	// paid for it in re-runs. 15s keeps roughly 3× headroom over the
 	// worst observed CI save while still catching the regression that matters:
 	// a save that re-indexes the corpus takes tens of seconds, not single-digit
 	// ones, so the failure this guards against is an order of magnitude away

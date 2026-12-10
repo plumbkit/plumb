@@ -61,7 +61,7 @@ type rpcEnvelope struct {
 	ID     json.RawMessage `json:"id"`
 	// Params is carried for the ONE thing the proxy needs from a request's body: the
 	// tools/call name, so an interrupted mutation_test can be answered with the path
-	// its journal still holds (PLAN-459). Nothing else reads it.
+	// its journal still holds. Nothing else reads it.
 	Params json.RawMessage `json:"params"`
 }
 

@@ -243,13 +243,13 @@ func (t *CheckMessages) outboxReceipt(ctx context.Context) string {
 // sent has been read. Silence is the common case and carries its own meaning.
 //
 // resolve (CollabDeps.ResolvePeer, may be nil) lets each row say whether its
-// recipient can still read it (PLAN-496). "Unread" alone left a sender unable to
+// recipient can still read it. "Unread" alone left a sender unable to
 // tell a peer that is merely busy from one whose session has ended — and a note
 // bound to an ended session expires unread whatever the sender waits for.
 //
 // notEnded (CollabDeps.RecordUnended, may be nil) separates the other two: a
 // session that is merely DISCONNECTED, its record not yet ended, from one that has
-// ended for good (PLAN-517). It is consulted only for a row with a bound
+// ended for good. It is consulted only for a row with a bound
 // AddresseeID and no live holder, and its case is worded as a possibility,
 // because an un-ended record is not a promise of return.
 func renderReceipt(unread []collab.Row, now time.Time, resolve func(name string) (PeerSession, bool), notEnded func(id string) bool) string {
@@ -305,7 +305,7 @@ func renderReceipt(unread []collab.Row, now time.Time, resolve func(name string)
 // the resolver cannot see. notEnded then splits that case: a bound session whose
 // record has not ended is disconnected rather than gone, and telling a sender to
 // re-send a note that is about to be delivered would bind a duplicate to a
-// different session (PLAN-517). A "next" note has no recipient yet, and a nil
+// different session. A "next" note has no recipient yet, and a nil
 // resolve means liveness is unknown; both add nothing.
 func recipientState(r collab.Row, resolve func(name string) (PeerSession, bool), notEnded func(id string) bool) string {
 	if resolve == nil || r.Addressee == collab.AddresseeNext {

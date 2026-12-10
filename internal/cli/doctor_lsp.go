@@ -193,7 +193,7 @@ func parseActiveLSP(resp string) []checkResult {
 	var results []checkResult
 	for line := range strings.SplitSeq(resp, "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) < 7 { // v2 appends fields (PLAN-534)
+		if len(f) < 7 { // v2 appends fields
 			continue
 		}
 		results = append(results, checkResult{

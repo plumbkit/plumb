@@ -378,7 +378,7 @@ func graceFromLastCall(t *testing.T, callFirst bool) {
 	time.Sleep(time.Second)
 	done() // the call ends inside the release's grace; its own runs to ~2500 ms
 	// Look between the two: the release's grace has expired (1500 ms), the
-	// call's has not, with 500 ms of margin on each side (PLAN-571).
+	// call's has not, with 500 ms of margin on each side.
 	time.Sleep(time.Until(released.Add(pool.idleGrace + 500*time.Millisecond)))
 	if pool.lookup(root, "go") == nil {
 		t.Fatal("reaped when the release's grace expired, although a call ended after the release")

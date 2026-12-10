@@ -14,7 +14,7 @@ import (
 )
 
 // context_index_building_test.go — a pack read from an index on its first full
-// pass says so (PLAN-547), and one read from a complete index the daemon has just
+// pass says so, and one read from a complete index the daemon has just
 // reopened does not.
 
 // openPausedStore opens root's index with its first pass paced to one file and

@@ -77,7 +77,7 @@ func (s *connSession) topologyEnabledFor(workspace string) bool {
 func (s *connSession) topologyStoreLive() *topology.Store {
 	st := s.view().topologyStore
 	if st != nil && st.Closed() {
-		// The pool drained or re-opened it (PLAN-535): re-acquire rather than
+		// The pool drained or re-opened it: re-acquire rather than
 		// hand out a closed database.
 		s.reconcileTopologyStore(s.workspace())
 		st = s.view().topologyStore
@@ -398,7 +398,7 @@ func statsToolData(toolName string, args json.RawMessage, output string) (string
 // client identity, raw sizes and body-free collaboration telemetry all co-exist.
 // logicalAgent is the id the call carried ("" when it carried none). It is
 // recorded only while the connection is SHARED, so the row names the agent
-// rather than merely the connection (PLAN-401) exactly when that distinction
+// rather than merely the connection exactly when that distinction
 // exists — on a single-agent connection the session name already names the
 // writer, and stamping every row with the conversation id would add a column
 // of noise that says nothing. A row therefore means what it says forever:

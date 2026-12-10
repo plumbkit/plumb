@@ -111,7 +111,7 @@ func (t *ReadMultipleFiles) WithContested(fn ContestedFn) *ReadMultipleFiles {
 	return t
 }
 
-// WithReadsFor wires a per-call ReadTracker resolver (PLAN-286): on a shared
+// WithReadsFor wires a per-call ReadTracker resolver: on a shared
 // connection each logical agent records its reads against its own tracker.
 // Takes precedence over the tracker passed to NewReadMultipleFiles.
 func (t *ReadMultipleFiles) WithReadsFor(fn func(ctx context.Context) *ReadTracker) *ReadMultipleFiles {
@@ -127,7 +127,7 @@ func (t *ReadMultipleFiles) WithWrites(w *WriteTracker) *ReadMultipleFiles {
 	return t
 }
 
-// WithWritesFor is the WriteTracker counterpart of WithReadsFor (PLAN-286).
+// WithWritesFor is the WriteTracker counterpart of WithReadsFor.
 func (t *ReadMultipleFiles) WithWritesFor(fn func(ctx context.Context) *WriteTracker) *ReadMultipleFiles {
 	t.writesFor = fn
 	return t

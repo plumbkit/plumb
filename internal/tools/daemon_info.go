@@ -137,7 +137,7 @@ func (t *daemonInfo) WithProxyVersion(fn func() string) *daemonInfo {
 // rather than a fact: knowing the numbers differ is useless without knowing that
 // restarting the DAEMON will not change it.
 //
-// Version strings alone cannot answer it (PLAN-609): a local build made on a
+// Version strings alone cannot answer it: a local build made on a
 // release tag stamps "v0.30.1" and any other "0.30.1", so the same release read
 // as DIFFERS while two different off-tag builds read as matching. A proxy now
 // declares its source revision as semver build metadata ("0.30.1+71e086a6c4f1",
@@ -240,7 +240,7 @@ func (t *daemonInfo) WithProtocol(fn func() ProtocolStatus) *daemonInfo {
 // WithDaemonCensus wires an accessor returning how many plumb daemons are
 // running for this account, and whether that is the one it should have — the
 // line that turns "one daemon per user" from a rule nobody checks into a fact
-// every client sees (PLAN-531). Nil or empty means nobody could count, and the
+// every client sees. Nil or empty means nobody could count, and the
 // row then says so rather than going quiet. Returns the receiver for chaining.
 func (t *daemonInfo) WithDaemonCensus(fn func() string) *daemonInfo {
 	t.daemonCensus = fn
@@ -395,7 +395,7 @@ func (t *daemonInfo) configStatusRows() string {
 	return fmt.Sprintf(
 		// "config" in the label: this row is the config store's alone, and
 		// read bare it was taken for "the daemon runs the installed code"
-		// (PLAN-601) — that is the binary row's question.
+		// — that is the binary row's question.
 		"\nconfig generation: %d\nconfig reloaded:   %s\nconfig restart needed: %s",
 		cs.Generation,
 		cs.LastReloaded.Format(time.RFC3339),

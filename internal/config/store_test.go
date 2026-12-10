@@ -220,7 +220,7 @@ func TestRestartSensitiveEqual(t *testing.T) {
 	}
 	lspChange.LSP["go"] = LSPConfig{Command: "some-other-gopls"}
 	if !RestartSensitiveEqual(a, lspChange) {
-		t.Error("an LSP server change restarts only that language's servers (PLAN-539), not the daemon")
+		t.Error("an LSP server change restarts only that language's servers, not the daemon")
 	}
 
 	// The account authority decides where the daemon's sockets, locks and state

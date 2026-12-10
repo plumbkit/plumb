@@ -235,7 +235,7 @@ func TestContextForTask_NodeCapIsSixtyAndTheCutIsDeterministic(t *testing.T) {
 }
 
 // One hop never fetches more than the traversal's own ceilings allow, so the walk
-// cannot silently be clamped smaller than it was sized (PLAN-407).
+// cannot silently be clamped smaller than it was sized.
 func TestContextTraversalOpts_StayInsideTopologysCeilings(t *testing.T) {
 	for _, derived := range []bool{false, true} {
 		for _, typeCentre := range []bool{false, true} {

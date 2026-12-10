@@ -120,7 +120,7 @@ func TestAgentTrackerIsolation(t *testing.T) {
 }
 
 // TestWriteDepsRoutePerAgent proves the live tool path resolves per-agent state
-// (PLAN-286): buildWriteDeps wires the ctx-aware resolvers, so a read recorded
+// : buildWriteDeps wires the ctx-aware resolvers, so a read recorded
 // through the resolver the tools use lands in that agent's shard tracker, not a
 // peer's, and distinct agents get distinct trackers and rate limiters.
 func TestWriteDepsRoutePerAgent(t *testing.T) {

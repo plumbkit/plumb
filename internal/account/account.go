@@ -1,5 +1,5 @@
 // Package account is the single source of truth for WHO this plumb process is
-// running as, and therefore for where the account-wide files live (PLAN-527).
+// running as, and therefore for where the account-wide files live.
 //
 // It exists because every other answer used to come from the environment.
 // `plumbRuntimeDir()` derived the daemon's singleton from $HOME, so every HOME
@@ -137,7 +137,7 @@ func cacheDirRelative() string {
 // The Linux spelling is deliberately the XDG default rather than
 // $XDG_CONFIG_HOME: this is the account-wide service's own anchor, and honouring
 // a per-process variable here is the retargeting problem in one line. An
-// explicit XDG setup is adopted into the service profile at install (PLAN-528).
+// explicit XDG setup is adopted into the service profile at install.
 func (u User) ConfigDir() string {
 	if runtime.GOOS == "darwin" {
 		return filepath.Join(u.Home, "Library", "Application Support", "plumb")
@@ -204,7 +204,7 @@ func (u User) RuntimeDir() string {
 
 // AuthorityLockPath returns the file whose exclusive flock is the account's
 // launch authority: held by the one daemon for its whole life, taken by every
-// managed launch before it starts a child (PLAN-527, generalising #649).
+// managed launch before it starts a child (generalising #649).
 //
 // It sits in the DATA directory rather than the runtime directory on purpose:
 // the runtime directory is removable (a tmpfs, or a directory somebody deletes),
@@ -215,7 +215,7 @@ func (u User) AuthorityLockPath() string {
 }
 
 // ServiceProfilePath returns the path of the service-owned launch profile
-// (PLAN-528): what `plumb serve` launches, and the global directories that build
+// : what `plumb serve` launches, and the global directories that build
 // inherits.
 func (u User) ServiceProfilePath() string {
 	return filepath.Join(u.DataDir(), "service.toml")

@@ -27,7 +27,7 @@ import (
 // alwaysLoad _meta on pinned tools.
 //
 // There is one per profile wider than lean, because they guard different
-// payloads (PLAN-598). maxFullCatalogueBytes bounds what a client loads under
+// payloads. maxFullCatalogueBytes bounds what a client loads under
 // "full", the profile every client without verified deferred discovery gets:
 // every tool but DefaultHiddenTools. maxAllCatalogueBytes bounds the opt-in
 // "all", which lists the hidden tools too. A single budget over all of them

@@ -2,7 +2,7 @@
 // running on this account, and is the one that should be?
 //
 // It exists because 64 leaked daemons went unnoticed until somebody ran `ps` by
-// hand (PLAN-518). A daemon that has lost its runtime directory is silent: its
+// hand. A daemon that has lost its runtime directory is silent: its
 // socket is unlinked, so nothing dials it, and nothing complains. The census is
 // the positive evidence E1 needs — "exactly one daemon, and it is the one
 // holding the launch authority" — and it is deliberately incapable of changing
@@ -45,7 +45,7 @@ import (
 // carry a second copy of that rule.
 type Options struct {
 	// Authority is the file whose exclusive flock marks the account's launch
-	// authority — the ACCOUNT lock (PLAN-527), not a runtime lock: since 527 the
+	// authority — the ACCOUNT lock, not a runtime lock: since 527 the
 	// account authority is what every launcher takes and every daemon holds, and a
 	// runtime lifetime lock is no longer evidence of anything on its own. The
 	// daemon holding it is the one clients should reach and the only one E1
@@ -57,7 +57,7 @@ type Options struct {
 	// location). A process owning one of them is a daemon whatever its argv.
 	Sockets []string
 	// LegacyLocks are the runtime LIFETIME locks of the legacy runtime locations
-	// (PLAN-530): the files an older binary's daemon holds and a pre-527 launcher
+	//: the files an older binary's daemon holds and a pre-527 launcher
 	// contends for.
 	//
 	// Holding one is EVIDENCE, and evidence of exactly one thing: this process is
@@ -139,7 +139,7 @@ func (d *Daemon) Confirmed() bool { return d.Identity >= IdentityArgv }
 // SocketReading is what the census could establish about one socket path it was
 // given. It is separate from a daemon's OwnsSocket because it also records the
 // question that could NOT be answered — the difference between "nobody serves
-// this path" and "this census cannot tell who does" (PLAN-529).
+// this path" and "this census cannot tell who does".
 type SocketReading struct {
 	// Path is the socket path the caller asked about.
 	Path string

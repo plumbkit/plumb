@@ -234,7 +234,7 @@ func detachWorkingDirectory() {
 func runDaemon(_ *cobra.Command, _ []string) error {
 	// First, before anything slow: the executable exec loaded, so daemon_info
 	// can tell when the file at its path is replaced, including by an install
-	// that lands while this daemon is still starting up (PLAN-609).
+	// that lands while this daemon is still starting up.
 	exe := snapshotExecutable(os.Executable, statFileIdentity)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -308,11 +308,11 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	socketPath := daemonSocketPath()
 
 	// The MCP socket is bound through the guard that owns it for the daemon's
-	// life (PLAN-529): it records which file this daemon created at the path,
+	// life: it records which file this daemon created at the path,
 	// re-binds it if it is deleted while the authority is held, and never removes
 	// a file that replaced it. The guard publishes the socket's identity in the
 	// authority metadata as it binds, which is what lets a launcher whose own
-	// environment resolved elsewhere dial THIS daemon (PLAN-527) and what lets
+	// environment resolved elsewhere dial THIS daemon and what lets
 	// doctor and `plumb debug daemons` report a replaced path from outside.
 	bridge := newLegacyBridge()
 	// Every rewrite of the record goes through the guard's own lock — its checks
@@ -329,7 +329,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	defer guard.close()
 	go guard.run(ctx)
 	// Old clients at the legacy socket paths whose locks this daemon holds
-	// (PLAN-549), published in the authority record as soon as they are bound.
+	//, published in the authority record as soon as they are bound.
 	bridge.bind(ctx, locks.Legacy, socketPath, guard.republish)
 	defer bridge.close()
 
@@ -378,7 +378,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 
 	topoPool := newTopologyPool(cfg.Topology)
 	// One OS file watcher per root, shared by its topology index and its
-	// language servers (PLAN-503).
+	// language servers.
 	watchHub := fswatch.NewHub()
 	pool.watchHub = watchHub
 	topoPool.watchHub = watchHub
@@ -416,11 +416,11 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	// control socket can reach it for the reload-project command, which targets
 	// the per-workspace config reload at the sessions on that workspace.
 	registry := newConnRegistry()
-	// Namespaces (PLAN-520) live in session_state.db; with no store, every
+	// Namespaces live in session_state.db; with no store, every
 	// namespace token is refused rather than silently ignored.
 	startNamespaces(ctx, sessState, registry, statsStore, collabPool)
 
-	// The per-workspace project-config watchers (PLAN-414) are the hot-reload
+	// The per-workspace project-config watchers are the hot-reload
 	// correctness mechanism: one fsnotify watch per live workspace, dispatching
 	// through the registry so every pinned session re-applies on a file change.
 	// The per-session 30s poll is the fallback for a failed watcher.
@@ -428,7 +428,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	defer projCfgWatches.close()
 
 	// Close the topology, memory and collab databases of a workspace no
-	// connection holds once it has been idle for a while (PLAN-535); before,
+	// connection holds once it has been idle for a while; before,
 	// they stayed open until the daemon stopped. Ends with ctx.
 	go runStoreDrain(ctx, storeDrainEvery, topoPool, memPool, collabPool, heldRootsOf(registry, projCfgWatches))
 
@@ -444,7 +444,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	ctrlPath := daemonCtrlSocketPath()
 	// The control socket is guarded exactly like the MCP socket, so a runtime
 	// directory deleted under a running daemon repairs the admin channel too
-	// (PLAN-529). A failure here has always been a warning rather than fatal: a
+	//. A failure here has always been a warning rather than fatal: a
 	// daemon without a control socket is degraded, not absent, and MCP still
 	// works.
 	ctrlGuard, ctrlErr := newSocketGuard(ctrlPath, func() bool { return daemonHoldsAuthority(locks) }, nil)
@@ -459,7 +459,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 			ctrlGuard.close()
 		}()
 		diagsFn := func(workspace string) string { return workspaceDiagnostics(pool, workspace) }
-		// Advisory context hints (PLAN-462): Slice A's collector over the daemon's
+		// Advisory context hints: Slice A's collector over the daemon's
 		// already-open indexes, never opening one.
 		contextHint, closeHints := startContextHints(ctx, registry, newDaemonContextHinter(topoPool.forRoot, registry),
 			func() bool { return store.Current().Context.Hints },
@@ -556,7 +556,7 @@ func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPoo
 	// The remove is deferred AFTER close so LIFO runs it FIRST: once the entry
 	// is gone, a project-config dispatch already in flight can no longer capture
 	// this session's reload hook and re-acquire a watcher reference nobody
-	// would release (PLAN-414).
+	// would release.
 	defer s.close()
 	defer func() { registry.remove(s.sessionID()) }()
 	srv := mcp.New(mcp.ServerInfo{Name: "plumb", Version: Version})

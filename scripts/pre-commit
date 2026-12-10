@@ -59,7 +59,7 @@ LOCAL_LINT_VERSION="$(lint_version "$GOLANGCI_LINT")"
 # golangci-lint ahead of ~/go/bin there failed commits on lint findings in
 # files the commit never touched, while the same commit passed from a shell
 # whose PATH put ~/go/bin first: an agent committing through a tool had no way
-# to choose (PLAN-604).
+# to choose.
 if [ -n "$PINNED_LINT_VERSION" ] && [ "$PINNED_LINT_VERSION" != "$LOCAL_LINT_VERSION" ]; then
 	for dir in "$GOBIN" "${GOPATH:-$HOME/go}/bin" "$HOME/go/bin"; do
 		if [ -n "$dir" ] && [ -x "$dir/golangci-lint" ] &&

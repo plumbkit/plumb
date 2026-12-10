@@ -1,6 +1,6 @@
 package cli
 
-// conn_agent_mailbox_id_test.go — one mailbox ID per logical agent (PLAN-574).
+// conn_agent_mailbox_id_test.go — one mailbox ID per logical agent.
 //
 // The owner of a shared connection that pins its own shard off the connection's
 // root is listed there under a roster row of its own, with a fresh session ID.

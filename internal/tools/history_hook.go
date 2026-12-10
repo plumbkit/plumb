@@ -79,7 +79,7 @@ func (d WriteDeps) wantContent() bool {
 // anything past maxResponseDiffBytes (sideOf turns it into unknownSide and the
 // diff says "file too large"). Reading — and, over history.HardMaxContentBytes,
 // hashing — such a file to print that marker is pure waste, so it is stat'ed and
-// answered with existence and size alone (PLAN-457). With history ON the store
+// answered with existence and size alone. With history ON the store
 // needs the bytes, so the read is unchanged.
 func (d WriteDeps) contentSide(path string) history.Side {
 	if !d.wantContent() {

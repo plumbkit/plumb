@@ -1,7 +1,7 @@
 package tools
 
 // WithBinaryOnDisk wires the row that says whether the executable this daemon
-// was started from has been replaced on disk since (PLAN-601). After
+// was started from has been replaced on disk since. After
 // `make install` or a Homebrew upgrade, daemon_info used to say only
 // "restart needed: no" — a row about the config store, which an agent read as
 // "the daemon runs the installed code". fn returns the row's value; nil or

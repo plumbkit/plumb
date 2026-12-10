@@ -135,7 +135,7 @@ func TestFindFrozenDefaults_EmptyAndInvalidTOML(t *testing.T) {
 	}
 }
 
-// TestFindFrozenDefaults_ZeroIdleTimeoutFromTheWholeStructSave (PLAN-534): a
+// TestFindFrozenDefaults_ZeroIdleTimeoutFromTheWholeStructSave: a
 // zero idle_timeout / max_workspaces beside other frozen keys is the old save's
 // signature and is reported; on its own it is a deliberate setting and is not.
 func TestFindFrozenDefaults_ZeroIdleTimeoutFromTheWholeStructSave(t *testing.T) {

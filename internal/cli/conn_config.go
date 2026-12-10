@@ -100,7 +100,7 @@ func (s *connSession) applyProjectConfigIf(workspace string, stillTarget func(v 
 		// Diff BEFORE the swap: a change in the collaboration capability switches
 		// is surfaced to the agent on its next tool result / session_start, so a
 		// newly granted (or revoked) mailbox / cross-project consent is never
-		// silent (PLAN-414).
+		// silent.
 		if notice := collabChangeNotice(v.collab, projectCfg.Collab); notice != "" {
 			v.collabNotice = notice
 		}
@@ -175,7 +175,7 @@ func (s *connSession) applyProjectConfigIf(workspace string, stillTarget func(v 
 		s.startXcodeForWorkspace(workspace, projectCfg.Xcode, execTrusted)
 	}
 	// Register this workspace with the daemon's per-workspace project-config
-	// watcher (PLAN-414): attach, re-pin and every reload funnel through here,
+	// watcher: attach, re-pin and every reload funnel through here,
 	// so this is the one place the watcher set follows the pin. Idempotent on a
 	// same-workspace reload; acquire-before-release on a re-pin.
 	s.trackProjectWatch(workspace)

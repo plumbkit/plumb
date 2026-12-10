@@ -137,7 +137,7 @@ func (t *WorkspaceSessions) collabObservations(
 	if callerID != "" {
 		// Every identity the caller's notes may be authored under: an owner
 		// listed under a row of its own authors under its connection's mailbox ID
-		// (PLAN-574), so the row's ID alone would show it an empty outbox.
+		//, so the row's ID alone would show it an empty outbox.
 		for _, id := range callerIdentities(caller) {
 			if rows, err := store.SentBy(ctx, id, now, collabSentCap); err == nil {
 				sent = append(sent, rows...)
@@ -182,7 +182,7 @@ func (t *WorkspaceSessions) collabObservations(
 			aimed = rows
 		}
 		// The caller's own bound threads, which follow it from workspace to
-		// workspace (PLAN-574). By identity only: on the daemon-level store a name
+		// workspace. By identity only: on the daemon-level store a name
 		// is not evidence of having been in another project's thread.
 		bySelf := self
 		bySelf.Name = ""
@@ -199,7 +199,7 @@ func (t *WorkspaceSessions) collabObservations(
 
 // pendingFor is every note waiting for the caller, newest first: this
 // workspace's own, and from the daemon-level store the mail bound to the caller —
-// which follows it to every workspace it pins (PLAN-574) — and the unbound mail
+// which follows it to every workspace it pins — and the unbound mail
 // this workspace's consent lets it read, exactly as delivery reads it.
 func (t *WorkspaceSessions) pendingFor(
 	ctx context.Context, store *collab.Store, workspace string, caller wsCaller, now time.Time,

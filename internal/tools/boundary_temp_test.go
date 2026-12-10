@@ -11,7 +11,7 @@ import (
 )
 
 // A path in a client's scratch directory is refused with advice that keeps the
-// agent in plumb, never with "re-pin there" (PLAN-604).
+// agent in plumb, never with "re-pin there".
 func TestWorkspaceBoundaryError_TempDirectoryIsNotAProject(t *testing.T) {
 	root := t.TempDir()
 	link := filepath.Join(t.TempDir(), "tmp-link")

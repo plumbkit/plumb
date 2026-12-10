@@ -151,7 +151,7 @@ const typecheckLinter = "typecheck"
 // Analyse names the written files, not their package, and golangci-lint then
 // type-checks those files alone, so every identifier declared in a sibling
 // file reads as "undefined". Measured on internal/cli/conn_chat.go
-// (PLAN-599): 2 phantom "undefined: connSession" findings on every run,
+// : 2 phantom "undefined: connSession" findings on every run,
 // printed under a CLEAN authoritative diagnostics pass in the same write
 // result. For such a file golangci-lint stops at the failed type check, so
 // the phantoms were all it printed; dropping them leaves that file unlinted

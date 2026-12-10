@@ -89,7 +89,7 @@ func TestInstructions_ClaudeCodeCarriesRequiredContent(t *testing.T) {
 	got := mcp.InstructionsForClient("claude-code")
 	for _, want := range []string{
 		"Edit lane",                       // lane rules
-		"fail_on_new_errors",              // refuse-to-break-the-build pointer (PLAN-362)
+		"fail_on_new_errors",              // refuse-to-break-the-build pointer
 		"check_messages",                  // mailbox pointer
 		`session_start({detail:"brief"})`, // subagent hint
 	} {

@@ -159,7 +159,7 @@ func newPersistSessionGated(t *testing.T, store *config.Store, ss *sessionstate.
 }
 
 // gatedRetry drives a degraded connection's bounded restore retry (C3) on the
-// test's schedule (PLAN-504). Two races made the convergence tests flake:
+// test's schedule. Two races made the convergence tests flake:
 //   - With a bare 1ms backoff, all three attempts could spend themselves before
 //     the test had detached the blocker, so convergence never came. Attempt 1
 //     now waits until awaitConverged releases it.

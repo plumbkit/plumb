@@ -8,7 +8,7 @@ import (
 )
 
 // git_inherit.go decides where a workspace's [git] tiers come from when its own
-// project config does not grant them (PLAN-575, the owner's option B for
+// project config does not grant them (the owner's option B for
 // PLAN-567 finding 4).
 //
 // The tiers used to come from the pinned workspace's own .plumb/config.toml or,

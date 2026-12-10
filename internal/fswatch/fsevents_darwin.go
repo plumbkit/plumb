@@ -11,7 +11,7 @@ package fswatch
 // It replaces github.com/fswatcher/fswatcher, whose darwin backend this follows
 // for the CoreFoundation, CoreServices and libdispatch calls (MIT licence,
 // Copyright (c) 2026 Yasuhiro Matsumoto; see NOTICE.md). Two of that library's
-// choices broke plumb, and are the reason this file exists (PLAN-488):
+// choices broke plumb, and are the reason this file exists:
 //
 //   - It resolves symlinks in every event path. Creating alias.go -> real.go
 //     then arrives as a change to real.go, and the topology index, which keeps

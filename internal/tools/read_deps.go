@@ -14,7 +14,7 @@ package tools
 //
 // This is the compile-time-ish contract PLAN-361 (registration-parity and
 // wiring tests) exists to make this class of defect structurally unrepeatable.
-// The read_multiple_files defect (PLAN-357) was exactly this: a read-shaped
+// The read_multiple_files defect was exactly this: a read-shaped
 // tool registered with its tracker/readsFor wiring entirely absent, so
 // ReadTracker.Record never ran and every subsequent edit_file failed strict
 // mode's "has not been read" gate even immediately after a batch read of that

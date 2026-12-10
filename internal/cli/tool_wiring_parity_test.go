@@ -43,7 +43,7 @@ func buildTestConnSession(t *testing.T) (*connSession, *mcp.Server) {
 	t.Cleanup(s.close)
 	// Never census the host: with XDG_DATA_HOME in a temp dir, the developer's
 	// live daemon looks like one that lost the launch authority, and the row's
-	// remedy is to stop every daemon of the account (PLAN-583).
+	// remedy is to stop every daemon of the account.
 	s.daemonCensus = func() string { return testCensusRow }
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	s.registerAllTools(srv, time.Now())
@@ -53,7 +53,7 @@ func buildTestConnSession(t *testing.T) (*connSession, *mcp.Server) {
 // testCensusRow is the daemon-count row a test session reports.
 const testCensusRow = "not counted (test session)"
 
-// TestToolWiringParity is the registration-parity guard (PLAN-361, worth-it
+// TestToolWiringParity is the registration-parity guard (worth-it
 // W1-7): every read-recording tool (read_file, read_symbol,
 // read_multiple_files, context_for_task) must be registered with its ReadTracker/readsFor
 // wiring non-nil, or [edits] strict mode's edit_file gate silently rejects
@@ -138,7 +138,7 @@ var pinnedHiddenUnderLean = map[string]bool{
 	"check_messages":   true,
 }
 
-// TestPinMembership guards pin/profile drift (PLAN-361, after PLAN-355): every
+// TestPinMembership guards pin/profile drift (after PLAN-355): every
 // tool name tools.IsPinned reports true for must (1) actually exist in the
 // REAL registered tool set (registerAllTools) — catching a rename/typo that
 // silently orphans a pin entry in tools.PinnedTools — and (2) have a KNOWN

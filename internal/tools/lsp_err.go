@@ -44,7 +44,7 @@ func resolvedSymbolErr(tool, name string, err error) error {
 // included the file, so it has nothing to analyse; neither the coordinate hint
 // nor the stale-index hint fits, and the stale-index one sent an agent to
 // re-run diagnostics on an //go:build integration file that no number of
-// retries would make analysable (PLAN-567). The usual cause is a build
+// retries would make analysable. The usual cause is a build
 // constraint the server's build does not satisfy.
 func noPackageErr(tool string, err error) error {
 	if !strings.Contains(err.Error(), "no package metadata for file") {

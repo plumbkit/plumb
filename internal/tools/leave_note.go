@@ -155,7 +155,7 @@ type noteTarget struct {
 	// workspace's own mailbox on the assumption the peer will attach here.
 	peerUnknown bool
 	// identity marks a BOUND note in the daemon-level store: it follows the
-	// session it is bound to wherever that session is pinned (PLAN-574), and
+	// session it is bound to wherever that session is pinned, and
 	// peerWorkspace is only a label of where it was when the note was sent.
 	identity bool
 	// consented carries the recipient project's confirmed [collab] cross_project
@@ -171,7 +171,7 @@ type noteTarget struct {
 // A BOUND message — one addressed to a session whose identity is known, because
 // it is live now or because the thread being answered recorded it — goes to the
 // daemon-level store, labelled with where its recipient was, and follows that
-// session to whatever workspace it pins next (PLAN-574). threadPeerID is the
+// session to whatever workspace it pins next. threadPeerID is the
 // identity the thread's own record binds the reply to; it wins over a live name
 // resolution, which can miss a peer that renamed since its last note, and an
 // unbound reply would be claimable by whoever later draws that name.
@@ -268,7 +268,7 @@ func (t *LeaveNote) placeFromThread(ctx context.Context, to, convID string) (Pee
 }
 
 // identityTarget routes a BOUND note to the daemon-level store, where it is read
-// by the identity it is bound to from any workspace (PLAN-574). peerWS is where
+// by the identity it is bound to from any workspace. peerWS is where
 // the recipient was last seen, a label; "" labels it with the sender's own.
 //
 // Admission is decided here and again, authoritatively, by the store: one project
@@ -425,7 +425,7 @@ func (t *LeaveNote) run(ctx context.Context, target noteTarget, policy CollabPol
 		MaxExchanges:       limit,
 	}
 	// A thread that began in the other store continues in this one: one
-	// membership, one budget (PLAN-574).
+	// membership, one budget.
 	in.Prior = t.priorElsewhere(ctx, target.store, in, now)
 	// The exchange budget is the backstop against two agents answering each other
 	// forever, and the store applies it as part of the insert. Counting here first

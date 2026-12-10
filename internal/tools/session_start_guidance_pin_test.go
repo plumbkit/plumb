@@ -10,7 +10,7 @@ import (
 )
 
 // TestGuidanceNamesPinnedToolsOnly is the fix for the contradiction the card
-// (PLAN-355) describes: session_start told a Claude Code agent to "start with
+// describes: session_start told a Claude Code agent to "start with
 // workspace_search" while workspace_search's schema was deferred behind a
 // ToolSearch round-trip, because the pin set used to be derived from
 // tools.LeanTools rather than the tools Claude Code actually pins.

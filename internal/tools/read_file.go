@@ -117,7 +117,7 @@ func (t *ReadFile) WithWrites(w *WriteTracker) *ReadFile {
 	return t
 }
 
-// WithReadsFor wires a per-call ReadTracker resolver (PLAN-286): on a shared
+// WithReadsFor wires a per-call ReadTracker resolver: on a shared
 // connection each logical agent records its reads against its own tracker. The
 // resolver takes precedence over the tracker passed to NewReadFile.
 func (t *ReadFile) WithReadsFor(fn func(ctx context.Context) *ReadTracker) *ReadFile {
@@ -125,7 +125,7 @@ func (t *ReadFile) WithReadsFor(fn func(ctx context.Context) *ReadTracker) *Read
 	return t
 }
 
-// WithWritesFor is the WriteTracker counterpart of WithReadsFor (PLAN-286).
+// WithWritesFor is the WriteTracker counterpart of WithReadsFor.
 func (t *ReadFile) WithWritesFor(fn func(ctx context.Context) *WriteTracker) *ReadFile {
 	t.writesFor = fn
 	return t
@@ -147,7 +147,7 @@ func (t *ReadFile) readTracker(ctx context.Context) *ReadTracker {
 	return t.tracker
 }
 
-// writeTracker resolves the WriteTracker for this call (PLAN-286).
+// writeTracker resolves the WriteTracker for this call.
 func (t *ReadFile) writeTracker(ctx context.Context) *WriteTracker {
 	if t.writesFor != nil {
 		if w := t.writesFor(ctx); w != nil {

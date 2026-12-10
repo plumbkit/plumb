@@ -32,7 +32,7 @@ type ActivitySummary struct {
 
 // Filter narrows a stats query. Empty fields are not constrained.
 type Filter struct {
-	// Namespace restricts to rows of one namespace (PLAN-520). It applies to
+	// Namespace restricts to rows of one namespace. It applies to
 	// every filter that does not name a session: the zero value is the default
 	// namespace, so a namespaced run's calls never appear in the stats a
 	// default-namespace view shows. A SessionID filter needs no namespace — a
@@ -415,7 +415,7 @@ func (d *DB) CallsForTool(tool string, workspace string, limit int) ([]RecentCal
 // parameterised IN clause, so no caller value is ever interpolated. Returns nil
 // when writeTools is empty or d is nil.
 //
-// namespace scopes the feed to one namespace's writes (PLAN-520).
+// namespace scopes the feed to one namespace's writes.
 func (d *DB) RecentWritesByWorkspace(workspace, namespace string, writeTools []string, limit int) ([]RecentCall, error) {
 	if d == nil || len(writeTools) == 0 {
 		return nil, nil

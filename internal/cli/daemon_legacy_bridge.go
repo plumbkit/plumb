@@ -13,11 +13,11 @@ import (
 	"github.com/plumbkit/plumb/internal/account"
 )
 
-// The legacy bridge (PLAN-549): the canonical daemon also answers on the MCP
+// The legacy bridge: the canonical daemon also answers on the MCP
 // socket of every legacy runtime location whose lifetime lock it holds.
 //
 // The case it exists for is an OLD `plumb serve` proxy — a binary from before the
-// account authority (PLAN-527) — whose own daemon is gone: a long-lived IDE or
+// account authority — whose own daemon is gone: a long-lived IDE or
 // terminal session whose client has not restarted. That proxy only knows its
 // legacy socket path. Without the bridge it can neither reach the account's
 // daemon nor start one (PLAN-530's fence: the canonical daemon holds the legacy
@@ -27,7 +27,7 @@ import (
 // Holding the legacy lifetime lock is the ownership proof. No other daemon can
 // serve a location whose lock this daemon holds, so binding its socket takes
 // nothing from anybody — and the bind still refuses a LIVE socket that is not
-// ours (bindOwnUnixSocket, PLAN-529): a path somebody serves is reported, never
+// ours (bindOwnUnixSocket): a path somebody serves is reported, never
 // displaced. Each bridge socket is owned by a socketGuard exactly like the
 // canonical one, so it is recorded and removed by identity, re-bound if its path
 // is deleted, and never removed once somebody else's file replaces it.

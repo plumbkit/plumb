@@ -47,7 +47,7 @@ func TestAdoptMovesIdentity(t *testing.T) {
 // TestAdoptCarriesPredecessorExternalID keeps the external session linkage that
 // session_start wrote before the restart. The fresh adopter has none yet, so the
 // adopted live record must take the predecessor's value without a second
-// session_start call (PLAN-404).
+// session_start call.
 func TestAdoptCarriesPredecessorExternalID(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	predecessor, err := session.Register(session.Info{

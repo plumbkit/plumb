@@ -511,7 +511,7 @@ func firstUnknown(sh *shape, obj map[string]any) string {
 // unknownErr renders the rejection for an undeclared parameter. obj is the
 // object the key was found in; unknownDetail (argplacement.go) supplies the
 // clause explaining WHY — an alias collision, a "did you mean" typo
-// suggestion, or (PLAN-358) a nested-placement hint — or "" when none apply.
+// suggestion, or a nested-placement hint — or "" when none apply.
 func unknownErr(sh *shape, obj map[string]any, key, toolName string, synth aliasSynth) error {
 	prefix := ""
 	if toolName != "" {

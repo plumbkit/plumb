@@ -69,7 +69,7 @@ type TraceSession struct {
 }
 
 // LatestSession returns the default namespace's session with the most recent
-// call in workspace. A namespaced session (PLAN-520) is traced only when named,
+// call in workspace. A namespaced session is traced only when named,
 // the same rule every other unfiltered stats view follows (db_query.go).
 func (d *DB) LatestSession(workspace string) (TraceSession, error) {
 	if d == nil {

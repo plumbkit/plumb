@@ -450,7 +450,7 @@ that grants a *capability* must come from the user.
 There are **two** tiers, and the difference is whether the user may delegate the
 setting to the project at all.
 
-**`[git]` inheritance and narrowing (PLAN-575).** A workspace whose own config
+**`[git]` inheritance and narrowing.** A workspace whose own config
 sets no tier inherits the whole tier set (the `allow_*` switches and
 `protected_branches`) from the nearest project config above it, if that config
 is trusted, or else from a trusted checkout of its own repository family. Inheriting
@@ -578,7 +578,7 @@ concurrent case; and unbound daemon-level rows remain scoped by
 Unbound rows — a peer that was not connected, `next`, and anything written before
 the binding existed — are still addressed by name alone, which is the residual.
 
-**Mail follows the agent (PLAN-574).** A bound row now lives in the daemon-level
+**Mail follows the agent.** A bound row now lives in the daemon-level
 store (`collab-xproject.db` in the user data directory) whichever workspaces its
 two sessions are pinned to, and its reader is decided by identity alone: the
 recorded `addressee_id`, matched against the claimant's own ID and the

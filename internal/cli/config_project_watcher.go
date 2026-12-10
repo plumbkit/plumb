@@ -1,7 +1,7 @@
 package cli
 
 // config_project_watcher.go — the daemon-owned, per-workspace project-config
-// watcher (PLAN-414).
+// watcher.
 //
 // Correctness mechanism for project-config hot reload. Before it, each
 // connection polled its own <workspace>/.plumb/config.toml every 30 s
@@ -22,7 +22,7 @@ package cli
 // Watching the root makes a .plumb directory created or removed AFTER attach
 // visible at once. The config file is watched as a FILE, never through its
 // directory: on kqueue a directory watch opens every file in .plumb, which
-// strips the daemon's SQLite locks on the databases there (PLAN-485, see
+// strips the daemon's SQLite locks on the databases there (see
 // configFileWatch). The file watch re-arms after an atomic save swaps the
 // inode, and a one-second stat tick attaches a config.toml created inside an
 // existing .plumb. They cannot share one watcher: on kqueue the root watcher's

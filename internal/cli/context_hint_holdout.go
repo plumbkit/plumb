@@ -1,7 +1,7 @@
 package cli
 
 // context_hint_holdout.go — the holdout arm of advisory context hints
-// (PLAN-563): a share of sessions whose hints are composed and charged exactly
+//: a share of sessions whose hints are composed and charged exactly
 // as usual and then not sent, so `plumb hooks uptake` can compare how often an
 // agent follows a hint with how often it names the same code unprompted.
 

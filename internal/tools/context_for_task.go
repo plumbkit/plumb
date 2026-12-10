@@ -121,7 +121,7 @@ func (t *ContextForTask) WithReads(tracker *ReadTracker) *ContextForTask {
 	return t
 }
 
-// WithReadsFor wires a per-call ReadTracker resolver (PLAN-286): on a shared
+// WithReadsFor wires a per-call ReadTracker resolver: on a shared
 // connection each logical agent records its reads against its own tracker, so one
 // agent's delivered body never satisfies another's strict-mode edit.
 func (t *ContextForTask) WithReadsFor(fn func(ctx context.Context) *ReadTracker) *ContextForTask {

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Socket and runtime-marker hygiene (PLAN-529).
+// Socket and runtime-marker hygiene.
 //
 // A daemon that loses its runtime directory is the shape that leaked 64 daemons:
 // after a kill -9 the pid, socket and version files all survive, a successor
@@ -460,7 +460,7 @@ func (g *socketGuard) refreshPublication() {
 
 // republish rewrites the authority record now, for a change it would otherwise
 // only carry at the next check (the legacy bridge's bind, re-bind or first
-// client, PLAN-549).
+// client).
 func (g *socketGuard) republish() {
 	g.mu.Lock()
 	defer g.mu.Unlock()

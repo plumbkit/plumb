@@ -220,7 +220,7 @@ func (p *workspacePool) enableLanguage(name string) (already bool, err error) {
 	// enablement for cfgForWorkspace (LoadProject over baseConfig) without touching
 	// the store's map. This live change is deliberately pool-local: the config
 	// file does not record it, and a later reload keeps it unless that reload
-	// edits this language's enabled flag (applyGlobalLSP, PLAN-539).
+	// edits this language's enabled flag (applyGlobalLSP).
 	newLSP := make(map[string]config.LSPConfig, len(p.baseConfig.LSP))
 	maps.Copy(newLSP, p.baseConfig.LSP)
 	newLSP[name] = cfg

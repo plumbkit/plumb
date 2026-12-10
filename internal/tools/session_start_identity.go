@@ -182,7 +182,7 @@ func (t *SessionStart) linkageNote(linked bool) string {
 // input does not parse. This is THE reader of the argument: resolveLinkage and
 // withDeclaredAgent use it for Execute's own identity resolution, and cli's
 // onBeforeTool uses it to decide which calls the pre-Execute pin must defer
-// for (PLAN-395) — deferring exactly the calls Execute will attribute is only
+// for — deferring exactly the calls Execute will attribute is only
 // correct if both sides read the argument identically, so there is one reader.
 func SessionIDArg(raw json.RawMessage) string {
 	var a struct {

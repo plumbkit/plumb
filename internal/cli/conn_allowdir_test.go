@@ -85,7 +85,7 @@ func TestAllowDir_PreservedAcrossRepin(t *testing.T) {
 }
 
 // TestAllowDir_UnattachedServeInertUntilPin pins the --allow-dir contract on an
-// unattached serve (PLAN-350): the grant is stored but inert — buildPathPolicy
+// unattached serve: the grant is stored but inert — buildPathPolicy
 // has no workspace to be additive to while none is pinned, so the boundary keeps
 // failing closed and the grant can never act as a workspace source — and once
 // session_start pins a workspace the grant becomes additive to THAT pin, exactly

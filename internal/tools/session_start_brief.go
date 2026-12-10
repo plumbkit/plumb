@@ -137,7 +137,7 @@ func (t *SessionStart) executeBrief(ws, lang, inheritedName, repinLine string, l
 
 // briefGitSource names the project whose trusted config the tiers were
 // inherited from, so a push that is on with nothing in this checkout's config to
-// explain it is traceable from the brief alone (PLAN-575).
+// explain it is traceable from the brief alone.
 func (t *SessionStart) briefGitSource() string {
 	if t.projectGitFn == nil {
 		return ""

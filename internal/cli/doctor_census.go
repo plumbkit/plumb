@@ -4,7 +4,7 @@ import (
 	"github.com/plumbkit/plumb/internal/daemons"
 )
 
-// The daemon census as doctor reports it (PLAN-531).
+// The daemon census as doctor reports it.
 //
 // It is its own file because it answers a different question from the rest of
 // doctor_checks.go: checkDaemon asks "can I reach a daemon?" and answers yes

@@ -30,7 +30,7 @@ var uriSchemaProp = regexp.MustCompile(`"uri"\s*:\s*\{`)
 // left that skeleton in PLAN-403 (it needs two contexts, not one) and calls
 // toFileURIAnchored directly again.
 //
-// lsp_query (PLAN-582) is a router: it hands uri unchanged to one of those four
+// lsp_query is a router: it hands uri unchanged to one of those four
 // tools through LSPQueryTarget, and normalising it first would break the
 // workspace-relative form their toFileURIAnchored accepts. Routing through
 // LSPQueryTarget therefore satisfies the contract too.

@@ -25,7 +25,7 @@ import (
 )
 
 // testDebounce is the debounce window every manager test runs with. It is
-// deliberately LONGER than production's 250ms, not shorter (PLAN-419).
+// deliberately LONGER than production's 250ms, not shorter.
 //
 // The debouncer re-arms on each event, so a burst collapses into one dispatch
 // only if consecutive events arrive less than one window apart. That makes the
@@ -263,7 +263,7 @@ func TestProjectWatchManager_ConfigCreatedAfterAttach(t *testing.T) {
 // TestProjectWatchManager_ConfigCreatedInExistingPlumbDir covers the common
 // case the root watch cannot see: .plumb already exists (it holds the
 // databases) and config.toml appears inside it later. The config watcher
-// watches only the file (PLAN-485), so the stat tick attaches it.
+// watches only the file, so the stat tick attaches it.
 func TestProjectWatchManager_ConfigCreatedInExistingPlumbDir(t *testing.T) {
 	m, sig := testWatchManager(t, nil)
 	ws := watchedTempDir(t, m)

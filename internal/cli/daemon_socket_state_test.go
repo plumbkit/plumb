@@ -11,7 +11,7 @@ import (
 )
 
 // Tests for the socket path as a process other than the daemon sees it
-// (PLAN-529): the record the daemon publishes in the account authority's
+//: the record the daemon publishes in the account authority's
 // metadata, the state that record yields against the file at the path, and the
 // doctor/`plumb debug daemons` rows and exit code built from it. The daemon-side
 // hygiene these read from lives in daemon_hygiene_test.go.
@@ -501,7 +501,7 @@ func TestDaemonSocketResults(t *testing.T) {
 	if len(faulted) != 1 || faulted[0].ok || faulted[0].fix == "" {
 		t.Fatalf("a socket fault must be one failed row with a fix, got %+v", faulted)
 	}
-	// The facts, not the sentence (PLAN-551): the row names the daemon that
+	// The facts, not the sentence: the row names the daemon that
 	// published the path, and the path itself is the row.
 	if !strings.Contains(faulted[0].detail, "4242") {
 		t.Errorf("the row must name the publishing daemon (4242), got %q", faulted[0].detail)

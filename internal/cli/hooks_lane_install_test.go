@@ -52,7 +52,7 @@ func claudeEntriesWithLane(bin string) []hookEntry {
 // The lane guard and the identity stamp share PreToolUse. Installing both must
 // leave both (upsertHook deletes a second plumb handler on an event as a
 // duplicate, so each entry has to recognise only its own), the user's own hook
-// must survive, and a re-run must be a no-op (PLAN-603).
+// must survive, and a re-run must be a no-op.
 func TestLaneInstall_CoexistsWithIdentityAndUserHooks(t *testing.T) {
 	path := laneTestSettings(t)
 	if _, err := installHooksAt(path, claudeEntriesWithLane("/opt/plumb"), claudeHookOwned); err != nil {

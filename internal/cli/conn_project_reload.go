@@ -1,7 +1,7 @@
 package cli
 
 // conn_project_reload.go — the session half of project-config hot reload
-// (PLAN-414): keeping the daemon-owned per-workspace watcher set in step with
+//: keeping the daemon-owned per-workspace watcher set in step with
 // this session's pin, the bounded poll fallback, and the agent-facing notice
 // for a collaboration-policy change. Split from conn_config.go by
 // responsibility: that file owns the apply path; this one owns everything
@@ -74,7 +74,7 @@ func (s *connSession) releaseProjectWatch() {
 }
 
 // startConfigWatcher launches the bounded POLL FALLBACK for project-config
-// hot reload (PLAN-414): the daemon-owned per-workspace fsnotify watcher
+// hot reload: the daemon-owned per-workspace fsnotify watcher
 // (projectConfigWatchManager) is the correctness mechanism, and this
 // 30-second tick only reconciles a workspace whose watcher is absent (no
 // manager wired) or has failed — it never silently replaces the watcher. The

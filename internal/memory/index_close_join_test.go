@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestIndex_CloseJoinsTheBackgroundReindex (PLAN-535): Close does not return
+// TestIndex_CloseJoinsTheBackgroundReindex: Close does not return
 // while a background reindex it started is still running, and none starts after.
 func TestIndex_CloseJoinsTheBackgroundReindex(t *testing.T) {
 	ix, err := OpenIndex(t.TempDir())

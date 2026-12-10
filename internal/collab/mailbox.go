@@ -56,7 +56,7 @@ type Claimant struct {
 	// Workspace is the caller's pinned root, which scopes UNBOUND mail: an unbound
 	// row carrying a target_workspace is claimable only by a session pinned there.
 	// A bound row ignores it — the workspace is a label there, and the row follows
-	// the session it is bound to wherever that session pins (PLAN-574).
+	// the session it is bound to wherever that session pins.
 	Workspace string
 	// CrossProject is the caller's own [collab] cross_project consent. It decides
 	// what unbound mail the caller may read from the daemon-level store: everything
@@ -446,7 +446,7 @@ func (s *Store) ClaimableNotes(ctx context.Context, who Claimant, now time.Time,
 // it lives in. Without that a session could claim another project's mail just by
 // adopting the right name. A BOUND row names the session it is for, and only a
 // claimant presenting that ID reads it — from any workspace, since mail follows
-// the agent (PLAN-574) — so a later session that inherits the name, here or in
+// the agent — so a later session that inherits the name, here or in
 // another project, cannot read it.
 //
 // limit caps how many are claimed (non-positive means no cap). The cap is

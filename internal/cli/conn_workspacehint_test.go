@@ -191,7 +191,7 @@ func TestOnInitOrder_PersistedPinBeatsHint(t *testing.T) {
 }
 
 // TestAttachOnInit_NoPrepinLeavesUnattached is the daemon half of the
-// unattached default (PLAN-350): a serve started with no --workspace and no
+// unattached default: a serve started with no --workspace and no
 // PLUMB_WORKSPACE transports no hint, so the OnInit ladder for a roots-less
 // client must leave the connection unattached — never anchored to the serve's
 // or the daemon's working directory — and the boundary must keep failing closed

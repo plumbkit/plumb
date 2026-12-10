@@ -97,7 +97,7 @@ func TestIndexFreshness(t *testing.T) {
 
 // injectPersistFault makes every write to topology_files raise, so the next
 // indexing cycle that touches a file fails — standing in for the disk I/O error
-// that held the live index in error (PLAN-467). It returns the function that
+// that held the live index in error. It returns the function that
 // removes the fault. The same trigger SQL lives in internal/topology's
 // indexer_health_test.go and internal/cli's injectTopologyFilesFault
 // (daemon_web_test.go): a change here should be a decision about all three.

@@ -8,7 +8,7 @@ import (
 // The Claude Code and Codex hooks (`plumb hooks run-claude`, run-codex) speak
 // to the daemon's control socket for a session: its mailbox at Stop, its
 // context hints, the /clear handover. A session that runs in a namespace
-// (PLAN-520) has its serves started with PLUMB_NAMESPACE, and the hooks Claude
+// has its serves started with PLUMB_NAMESPACE, and the hooks Claude
 // Code runs for it inherit the same environment — so a hook forwards that token
 // and the daemon answers only from that namespace's connections. A hook without
 // a token speaks for the default namespace; an unknown, released or expired

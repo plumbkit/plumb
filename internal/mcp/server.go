@@ -247,14 +247,14 @@ type Server struct {
 	OnPinnedWorkspace func(ctx context.Context, dir string)
 
 	// OnSessionID is called once during initialize with the replayed stable
-	// plumb session ID (_meta[MetaSessionIDKey]) for adoption (PLAN-296).
+	// plumb session ID (_meta[MetaSessionIDKey]) for adoption.
 	OnSessionID func(ctx context.Context, id string)
 
 	// InitializeMeta, if set, contributes `_meta` to the initialize RESULT. It is
 	// called once per initialize, AFTER the param hooks above have run, so the
 	// application may report facts it only establishes while handling them —
 	// which session this connection turned out to be, and whether that identity
-	// was recovered or freshly minted (PLAN-426).
+	// was recovered or freshly minted.
 	//
 	// The map is opaque here on purpose. internal/mcp is transport: it owns the
 	// `_meta` key vocabulary (meta_keys.go) and the wire envelope, and knows

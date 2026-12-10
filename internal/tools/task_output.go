@@ -12,7 +12,7 @@ import (
 // A test runner's verdict lands at the END of its output, and the lines that
 // say WHICH test failed can sit anywhere in between. Keeping the first N lines —
 // what capTaskOutput used to do — kept a noisy package's log output and dropped
-// both, so a red `go test` through run_task named no test at all (PLAN-441).
+// both, so a red `go test` through run_task named no test at all.
 // The cap now keeps a short head, the tail, and up to maxLiftedFailureLines
 // failure-marker lines from the omitted middle.
 

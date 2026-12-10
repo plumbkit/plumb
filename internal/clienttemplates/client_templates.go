@@ -2,7 +2,7 @@
 // prose that plumb hands to an agent: one doctrine — lane rules, the
 // refuse-to-break-the-build pointer, the mailbox pointer, the subagent
 // session_start hint — rendered into the MCP `initialize` response's
-// `instructions` field by internal/mcp, per connection (PLAN-366).
+// `instructions` field by internal/mcp, per connection.
 //
 // This is the ONLY channel. PLAN-364 also wrote these bodies into a managed
 // block inside a project's own AGENTS.md/CLAUDE.md/GEMINI.md; that writer is

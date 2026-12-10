@@ -12,7 +12,7 @@ import (
 // workspace has its own HEAD and index, and diffing its files from the pinned
 // repository silently reviews nothing or compares them against the wrong
 // commit. Resolving it here means one agent working one worktree per PR does
-// not have to re-pin the connection before every review (PLAN-567).
+// not have to re-pin the connection before every review.
 //
 // Every file must sit in the same work tree, because one git diff runs in one.
 // The paths have already passed the boundary guard, so this only chooses

@@ -41,7 +41,7 @@ func TestOnBeforeTool_DeclaredSessionIDDoesNotPinTheConnection(t *testing.T) {
 
 	if got := s.workspace(); got != "" {
 		t.Fatalf("the pre-Execute pin moved the CONNECTION to %q for a call that declares session_id — "+
-			"it pinned, sticky, on behalf of an identity that has not been committed; Execute must own this pin (PLAN-395)", got)
+			"it pinned, sticky, on behalf of an identity that has not been committed; Execute must own this pin", got)
 	}
 }
 
@@ -56,7 +56,7 @@ func TestOnBeforeTool_PerCallIdentityDoesNotPinTheConnection(t *testing.T) {
 	s.onBeforeTool(mcp.WithLogicalAgent(context.Background(), "agent-a"), "session_start", []byte(`{"workspace":"`+root+`"}`))
 
 	if got := s.workspace(); got != "" {
-		t.Fatalf("the pre-Execute pin moved the CONNECTION to %q for a call carrying a per-call identity (PLAN-395)", got)
+		t.Fatalf("the pre-Execute pin moved the CONNECTION to %q for a call carrying a per-call identity", got)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestOnBeforeTool_UndeclaredWorkspaceArgStillPins(t *testing.T) {
 	s.onBeforeTool(context.Background(), "session_start", []byte(`{"workspace":"`+root+`"}`))
 
 	if got := s.workspace(); got != root {
-		t.Fatalf("an undeclared workspace-arg pre-pin landed on %q, want %q — the undeclared attach path must not change (PLAN-395)", got, root)
+		t.Fatalf("an undeclared workspace-arg pre-pin landed on %q, want %q — the undeclared attach path must not change", got, root)
 	}
 }
 

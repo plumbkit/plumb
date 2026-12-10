@@ -13,7 +13,7 @@ import (
 )
 
 // mutationtest_reroot_test.go holds the regressions found reviewing the first
-// version of re-rooting (PLAN-442): each test is one way that version tested the
+// version of re-rooting: each test is one way that version tested the
 // wrong tree, refused a valid run, or said something false. They share the
 // worktreeEnv fixture in mutationtest_root_test.go, whose two trees DISAGREE on
 // purpose, so a run in the wrong tree cannot produce the right verdict by accident.

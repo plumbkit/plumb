@@ -15,8 +15,8 @@ import (
 // The command line is split on whitespace, as `plumb stop`'s pgrep verification
 // always has: a path containing a space would defeat this split, which is
 // acceptable for the question it answers (is this process OURS) and is recorded
-// here rather than hidden. Linux reads /proc (process_argv_linux.go, PLAN-553)
-// and darwin asks the kernel (process_argv_darwin.go, PLAN-552).
+// here rather than hidden. Linux reads /proc (process_argv_linux.go)
+// and darwin asks the kernel (process_argv_darwin.go).
 func processArgv(pid int) ([]string, bool) {
 	if pid <= 0 {
 		return nil, false

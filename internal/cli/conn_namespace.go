@@ -72,7 +72,7 @@ func (s *connSession) touchNamespace() {
 func (s *connSession) namespaceID() string { return s.view().namespace }
 
 // nsCollab narrows a pooled collab store to the connection's namespace: its
-// mail and intents are invisible outside it (PLAN-520). The pool's store is
+// mail and intents are invisible outside it. The pool's store is
 // shared; the view only scopes the rows. nil stays nil.
 func (s *connSession) nsCollab(st *collab.Store) *collab.Store {
 	if st == nil {

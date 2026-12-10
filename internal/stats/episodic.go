@@ -50,7 +50,7 @@ func (d *DB) recordEpisodic(e Episodic) error {
 // guards only the writer's critical sections.
 //
 // namespace scopes it: a namespace sees only its own sessions' summaries
-// (PLAN-520).
+// .
 func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error) {
 	if d == nil || workspace == "" {
 		return Episodic{}, false, nil
@@ -119,7 +119,7 @@ func (d *DB) ToolCallsForSession(workspace, sessionID string, since time.Time) (
 }
 
 // PurgeNamespace deletes every tool-call row and episodic summary of namespace
-// ns (PLAN-520) and reports how many tool-call rows went. The default namespace
+// ns and reports how many tool-call rows went. The default namespace
 // ("") is refused: nothing purges it.
 func (d *DB) PurgeNamespace(ns string) (int64, error) {
 	if d == nil {

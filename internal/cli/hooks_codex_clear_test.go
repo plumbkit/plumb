@@ -1,6 +1,6 @@
 package cli
 
-// hooks_codex_clear_test.go — Codex's SessionStart hook announcing a /clear (PLAN-465),
+// hooks_codex_clear_test.go — Codex's SessionStart hook announcing a /clear,
 // the Codex half of what hooks_claude_clear_test.go pins for Claude Code.
 
 import (
@@ -116,7 +116,7 @@ func TestCodexHookInput_DecodesSourceFromTheWire(t *testing.T) {
 }
 
 // repoCWD is a JSON-quoted working directory inside a plumb workspace: outside
-// one, SessionStart prints no linkage at all (PLAN-563).
+// one, SessionStart prints no linkage at all.
 func repoCWD(t *testing.T) string {
 	t.Helper()
 	root, _ := hintWorkspace(t)

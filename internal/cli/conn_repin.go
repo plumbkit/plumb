@@ -200,7 +200,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	// is refused BEFORE the override is validated. Validating first would send it
 	// to `plumb enable-lsp` for a language no override on this connection can
 	// ever apply — work done on the strength of an error, only to be refused on
-	// the retry (PLAN-428).
+	// the retry.
 	if err := s.refuseShardLanguageOverride(ctx, langOverride); err != nil {
 		return repinOutcome{}, err
 	}
@@ -410,7 +410,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// written nothing in the new project yet, so the dirty-guard and strict-mode
 		// read check must start clean rather than inherit the old root's paths. A
 		// same-root language switch changes no file, so every read, write and undo
-		// record is still valid and stays (PLAN-428).
+		// record is still valid and stays.
 		if root != prev {
 			tools.ResetForWorkspaceMove(s.readTracker, s.writeTracker, s.undoStore, s.owedDiag)
 		}
@@ -475,7 +475,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 // language override on a sticky session_start pin (issue #182). The generic
 // "session re-pinned" line below also covers a project switch and cannot tell
 // the two apart, and this case tears down and re-acquires the language server
-// under a peer on a multiplexed connection. The trackers are KEPT (PLAN-428):
+// under a peer on a multiplexed connection. The trackers are KEPT:
 // switching a primary changes no file, so every recorded read, write and undo
 // entry is still valid, and the line says so — an operator debugging a
 // "has not been read" refusal must not be pointed at a reset that did not

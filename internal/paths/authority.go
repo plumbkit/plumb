@@ -12,13 +12,13 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// The account-authority mode (PLAN-527) and the service profile (PLAN-528).
+// The account-authority mode and the service profile.
 //
 // Plumb used to resolve every global directory from the environment, which is
 // why a client with a different HOME was a legal second daemon and why a branch
 // build could cold-start the account's daemon rooted in temporary directories.
 // With the authority enabled the directories come from the OS account database,
-// and the SERVICE PROFILE (PLAN-528) records them once, at install, so that what
+// and the SERVICE PROFILE records them once, at install, so that what
 // a client's environment says can never move them again.
 //
 // THE GATE IS USER-SETTABLE NOW. It is `daemon.account_authority`, default TRUE,
@@ -250,7 +250,7 @@ func ClientEnvDivergence() []Divergence {
 // own terms (a directory this uid owns, mode 0700) — the check both writers
 // already make (install's adoption and set-xdg), because the daemon binds its
 // MCP and control sockets under it and a hand-edited profile must not be trusted
-// because one writer was correct (PLAN-550). A base that fails is REFUSED, never
+// because one writer was correct. A base that fails is REFUSED, never
 // used: the answer is the account's own runtime directory, which every reader of
 // the same file reaches the same way, so no two clients disagree about the socket
 // path; and the warning names the remedy. The rest of the profile still holds —

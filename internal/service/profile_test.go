@@ -311,7 +311,7 @@ func usableRuntimeBase(t *testing.T) string {
 }
 
 // TestLaunchEnv_DropsAnUnusableRecordedRuntimeBase: a recorded XDG_RUNTIME_DIR
-// that fails the XDG spec's own checks is not handed to the daemon (PLAN-550),
+// that fails the XDG spec's own checks is not handed to the daemon,
 // the same refusal paths.accountRuntimeDir makes for the sockets.
 func TestLaunchEnv_DropsAnUnusableRecordedRuntimeBase(t *testing.T) {
 	u := testUser()

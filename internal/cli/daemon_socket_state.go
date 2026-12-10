@@ -11,7 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/daemons"
 )
 
-// The socket path as the rest of the world sees it (PLAN-529).
+// The socket path as the rest of the world sees it.
 //
 // A daemon publishes the socket it serves, and the identity of that socket file,
 // in the account authority's metadata — written through the held fd, never by
@@ -74,7 +74,7 @@ func daemonSocketPublication() (socketPublication, bool) {
 	// What a stale record risks is a recycled pid, and the identity check restart
 	// applies to every recorded pid answers that without taking any lock (this
 	// is a read-only census): if the pid is still a `plumb daemon`, the record is
-	// still that daemon's publication (PLAN-551).
+	// still that daemon's publication.
 	stale := time.Since(m.Published) > daemonSocketPublicationFreshness
 	if stale && (m.SocketIno != 0 || !daemonIdentityCheck(m.PID)) {
 		return socketPublication{}, false
@@ -187,7 +187,7 @@ func (s socketPathState) note() string {
 	case s.Publisher != 0 && !s.IdentityKnown && s.Exists:
 		// A record with a socket and no identity is what a daemon from before
 		// PLAN-529 writes. Silence here would discard what the census CAN say
-		// (PLAN-551): whether that daemon holds the path open. Not an accusation —
+		//: whether that daemon holds the path open. Not an accusation —
 		// the file may well be its socket — but never nothing.
 		detail := fmt.Sprintf("plumb daemon %d published this path without recording which file it bound (a daemon from an older build, or a launch still starting one), so whether the file there is still its socket cannot be checked; if it persists, `plumb restart` replaces the daemon with a build that records it", s.Publisher)
 		if s.Answered && !s.holderStillHolds() {

@@ -15,7 +15,7 @@ import (
 
 // runDaemonAcceptLoop serves connections until ctx is cancelled: those on the
 // account socket (guard) and, through the same handler and drain, those on the
-// legacy bridge sockets (PLAN-549).
+// legacy bridge sockets.
 func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacyBridge, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
 	// Idle-session reaper: cancel connections that have not called any tool
 	// for longer than the configured eviction TTL, prune expired persisted

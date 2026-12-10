@@ -26,7 +26,7 @@ type Store struct {
 	idx       *Indexer
 	watcher   *fsWatcher // nil when [topology] watch is off or the OS watcher could not start
 	// closed is set by Close, so a holder of a stale handle can tell it must
-	// re-acquire rather than query a closed database (PLAN-535).
+	// re-acquire rather than query a closed database.
 	closed atomic.Bool
 }
 
@@ -38,7 +38,7 @@ func Open(workspace string, cfg config.TopologyConfig, exts []Extractor) (*Store
 
 // OpenWith is Open with the daemon's shared file-watcher hub: the store's
 // watcher subscribes to the root's one OS watcher instead of opening its own
-// (PLAN-503). A nil hub opens a private watcher, as Open does.
+// . A nil hub opens a private watcher, as Open does.
 func OpenWith(workspace string, cfg config.TopologyConfig, exts []Extractor, hub *fswatch.Hub) (*Store, error) {
 	if workspace == "" {
 		return nil, errors.New("topology: workspace path is empty")
@@ -102,7 +102,7 @@ func (s *Store) Close() error {
 }
 
 // Closed reports whether Close has been called. A store the daemon pool drained
-// or re-opened is closed; its holder re-acquires (PLAN-535).
+// or re-opened is closed; its holder re-acquires.
 func (s *Store) Closed() bool { return s.closed.Load() }
 
 // Enqueue schedules a file for re-indexing. path may be absolute or workspace-relative.

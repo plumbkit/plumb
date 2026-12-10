@@ -196,7 +196,7 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 	// The attempt is bounded strictly inside the caller's budget so the Map
 	// fallback below — which runs on the live ctx, not lspCtx — has time left to
 	// answer in. withLSPDeadline handed the server the whole budget whenever the
-	// caller had already set a deadline (PLAN-403).
+	// caller had already set a deadline.
 	lspCtx, cancel, granted := withFallbackLSPDeadline(ctx, t.timeout)
 	defer cancel()
 	syms, err := t.client.WorkspaceSymbols(lspCtx, protocol.WorkspaceSymbolParams{Query: a.Query})

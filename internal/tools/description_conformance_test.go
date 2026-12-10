@@ -7,7 +7,7 @@ import (
 )
 
 // TestDescriptionConformance is the per-client generalisation of
-// TestDescriptionRuneCeiling (PLAN-370). That test pins every description
+// TestDescriptionRuneCeiling. That test pins every description
 // under one hand-copied constant (maxDescriptionChars, itself a Claude-Code
 // measurement with headroom); this one renders every registered tool's
 // description and checks it against EVERY client in clientcaps' registry,

@@ -175,7 +175,7 @@ func (t *MoveSymbol) Execute(ctx context.Context, raw json.RawMessage) (string, 
 
 // moveOrPreview drives the move. lspCtx bounds only the symbol lookup; ctx —
 // the tool's own budget — carries the tree-sitter fallback and every write, so
-// the fallback has a LIVE context to parse on (PLAN-403).
+// the fallback has a LIVE context to parse on.
 func (t *MoveSymbol) moveOrPreview(ctx, lspCtx context.Context, waited time.Duration, a moveSymbolArgs, src, srcPath, dstPath string, dryRun, includeDoc bool) (string, error) {
 	deps := writeDepsPtr(t.hasDeps, &t.deps)
 	if err := t.preflight(ctx, deps, srcPath, dstPath, dryRun, a.DirtyOK); err != nil {

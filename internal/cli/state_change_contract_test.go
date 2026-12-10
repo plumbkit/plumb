@@ -49,7 +49,7 @@ var stateChanging = map[string]string{
 	"context_for_task":    readOnly, // collects seeds from the index and the filesystem; changes nothing a peer could observe
 	"find_files":          readOnly, "search_in_files": readOnly, "find_references": readOnly,
 	"get_definition": readOnly, "explain_symbol": readOnly,
-	"lsp_query":      readOnly, // routes only to the four read-only navigation tools (PLAN-582)
+	"lsp_query":      readOnly, // routes only to the four read-only navigation tools
 	"call_hierarchy": readOnly, "type_hierarchy": readOnly,
 	"workspace_symbols": readOnly, "workspace_search": readOnly,
 	"diagnostics":     readOnly,

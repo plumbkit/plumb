@@ -485,7 +485,7 @@
       "split": "heldout",
       "intent": "understand",
       "env": {
-        "workspace_config": "private/ excluded by root/corpus scope configuration (PLAN-468), not by a request argument"
+        "workspace_config": "private/ excluded by root/corpus scope configuration, not by a request argument"
       },
       "seeds": {
         "files": [

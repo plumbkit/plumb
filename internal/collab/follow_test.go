@@ -1,6 +1,6 @@
 package collab
 
-// follow_test.go pins the store's half of "mail follows the agent" (PLAN-574): a
+// follow_test.go pins the store's half of "mail follows the agent": a
 // bound row in the daemon-level store is read by its identity from any
 // workspace, an unbound one keeps its workspace, family and consent gates, and a
 // bound row is admitted only by one project, consent, or a thread its addressee

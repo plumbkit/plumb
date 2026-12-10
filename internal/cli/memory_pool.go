@@ -12,18 +12,18 @@ import (
 // connections to that workspace (the index is a single-writer SQLite handle, so
 // sharing avoids redundant handles and reindexes). Indexes are opened lazily on
 // first Acquire and closed once no connection holds the workspace and it has
-// gone storeIdleGrace unused (store_drain.go, PLAN-535), or at daemon shutdown.
+// gone storeIdleGrace unused (store_drain.go), or at daemon shutdown.
 //
 // Concurrency: all methods are safe for concurrent use.
 type memoryIndexPool struct {
 	mu      sync.Mutex
 	indexes map[string]*memory.Index
-	// flight lets an index be opened without p.mu (PLAN-536); closed marks the
+	// flight lets an index be opened without p.mu; closed marks the
 	// pool shut, so an open that finishes afterwards closes its index.
 	flight keyedFlight
 	closed bool
 	// used stamps each workspace's last Acquire, so the store drain
-	// (store_drain.go, PLAN-535) can close an idle, unattached workspace's index.
+	// (store_drain.go) can close an idle, unattached workspace's index.
 	used map[string]time.Time
 	// openIndex opens an index; nil means memory.OpenIndex. A test seam.
 	openIndex func(workspace string) (*memory.Index, error)
@@ -90,7 +90,7 @@ func (p *memoryIndexPool) openAndPublish(workspace string) *memory.Index {
 		_ = ix.Close()
 		return nil
 	}
-	ix.ReindexBackground(workspace) // joined by ix.Close (PLAN-535)
+	ix.ReindexBackground(workspace) // joined by ix.Close
 	return ix
 }
 

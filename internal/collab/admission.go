@@ -5,7 +5,7 @@ package collab
 // Two questions are answered here and nowhere else. ADMISSION: may this note
 // enter this store at all? Only the daemon-level store asks it, and only of a
 // BOUND note — one read by identity alone, wherever its recipient is pinned
-// (scope.go), so its consent is decided at write time, once (PLAN-574).
+// (scope.go), so its consent is decided at write time, once.
 // MEMBERSHIP and BUDGET: when the note threads onto an existing conversation,
 // is its author (and, for an admission-by-thread, its addressee) in that thread,
 // and has the thread room left? Those are WHERE clauses on the INSERT itself, so
@@ -28,7 +28,7 @@ import (
 // recipient's project has not consented to cross-project mail, and the note is not
 // a reply to someone already in its thread. A bound row is read by identity alone,
 // wherever its recipient is pinned (scope.go), so this write-time check is where
-// [collab] cross_project protects a recipient from bound mail (PLAN-574).
+// [collab] cross_project protects a recipient from bound mail.
 var ErrNotAdmitted = errors.New("collab: a bound note needs the same project, the recipient's consent, or a thread it is in")
 
 // admission is what PutNote learns from admit: the origin stamp a daemon-level

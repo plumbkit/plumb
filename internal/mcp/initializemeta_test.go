@@ -4,7 +4,7 @@ package mcp
 // the initialize RESULT.
 //
 // The handshake is the one exchange every MCP connection performs exactly once,
-// before any tool is served, which is why identity travels on it (PLAN-426).
+// before any tool is served, which is why identity travels on it.
 // Two properties make that safe to add to a protocol message every client
 // parses: an unwired hook changes the response not at all, and the hook runs
 // after the param hooks so the application can report what it learned from them.

@@ -1,6 +1,6 @@
 package collab
 
-// prior_test.go pins one thread across two stores (PLAN-574): a conversation
+// prior_test.go pins one thread across two stores: a conversation
 // that began in a workspace's own collab.db continues in the daemon-level store
 // on its first bound reply, keeping one membership and one exchange budget.
 

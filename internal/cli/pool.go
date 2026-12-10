@@ -117,7 +117,7 @@ type workspacePool struct {
 
 	// afterHibernateAttempt, when set, runs after each of hibernateForRestart's
 	// attempts and before it reads the result: a test's way into the window a
-	// call's end once raced (PLAN-606). Always nil in production.
+	// call's end once raced. Always nil in production.
 	afterHibernateAttempt func()
 
 	// baseCtx is the supervisor lifetime context — the daemon root context, not
@@ -136,7 +136,7 @@ type workspacePool struct {
 	// watcherFactory builds an entry's file watcher; nil subscribes to watchHub
 	// (newLSPFSWatcherVia).
 	// A test seam: a slow or probing factory shows the watcher is built without
-	// p.mu (PLAN-536).
+	// p.mu.
 	watcherFactory func(root string, proxy *clientProxy) (*lspFSWatcher, error)
 
 	// closed is set by close(), under mu: a watcher whose build finishes after
@@ -144,16 +144,16 @@ type workspacePool struct {
 	closed bool
 
 	// budget is the janitor's last sample of the advisory global target
-	// (pool_budget.go, PLAN-534). Guarded by mu.
+	// (pool_budget.go). Guarded by mu.
 	budget poolBudget
 
 	// watchHub shares one OS file watcher per root between this pool's language
-	// servers and the topology index (PLAN-503); nil gives each its own. Set by
+	// servers and the topology index; nil gives each its own. Set by
 	// the daemon before first use.
 	watchHub *fswatch.Hub
 
 	// resyncs counts the language-server resyncs after lost watcher events and
-	// lastResynced names the latest (pool_resync.go, PLAN-538). The three
+	// lastResynced names the latest (pool_resync.go). The three
 	// durations override the resync and watcher-retry timings in tests (0 =
 	// the defaults). Guarded by mu.
 	resyncs           int
@@ -292,7 +292,7 @@ type poolEntry struct {
 	// resyncTimer is a pending resync after lost watcher events; lastResync is
 	// when the server was last resynced; watcherRetrying marks a running
 	// watcher-recreation loop and watcherFailures counts its attempts
-	// (pool_resync.go, PLAN-538). Guarded by workspacePool.mu.
+	// (pool_resync.go). Guarded by workspacePool.mu.
 	resyncTimer     *time.Timer
 	lastResync      time.Time
 	watcherRetrying bool
@@ -447,7 +447,7 @@ func existingDir(dir string) string {
 // pin takes a session lease (refs) and call takes a call lease (inflight), both
 // under the lock and only once the entry is known good; see leaseLocked.
 func (p *workspacePool) startOrReuse(root, language string, pin, call bool) (*poolEntry, <-chan error, error) {
-	// Everything slow runs OUTSIDE p.mu (PLAN-536): language detection and the
+	// Everything slow runs OUTSIDE p.mu: language detection and the
 	// per-workspace config walk the tree and may parse project TOML, the Go
 	// environment reads go.work / go.mod / go.env, and a file watcher's initial
 	// walk can take up to a minute on Linux. Holding the pool-wide mutex across

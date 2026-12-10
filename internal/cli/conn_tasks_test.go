@@ -42,7 +42,7 @@ func TestBuildTaskSteps_TargetWithoutPlaceholder(t *testing.T) {
 
 // Several packages in one target reach the command as separate argv elements:
 // `go test ./a/ ./b/`, never `go test "./a/ ./b/"`, which go would read as one
-// package path with a space in it (PLAN-604).
+// package path with a space in it.
 func TestSubstituteTarget_SeveralWordsAreSeparateArguments(t *testing.T) {
 	got, err := substituteTarget([]string{"go", "test", "-run", "X", "{target:./...}"}, "./a/  ./b/")
 	if err != nil {

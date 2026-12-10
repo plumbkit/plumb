@@ -753,7 +753,7 @@ func TestProjectPolicySpec_CapturesFalseValuedGitKey(t *testing.T) {
 
 	// Reported AND honoured, because it narrows. Against a base with the tier
 	// OPEN, an untrusted false closes it. A narrowing grants nothing, so it needs
-	// no trust (PLAN-575, git_inherit.go), and the status names the key that
+	// no trust (git_inherit.go), and the status names the key that
 	// did it.
 	base := defaults
 	base.Git.AllowDestructive = true

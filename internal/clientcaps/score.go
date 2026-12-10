@@ -89,7 +89,7 @@ var toolModels = map[string]toolModel{
 	"explain_symbol":    {cat: catSemantic, content: ContentCode, reconstruct: 400},
 	"get_definition":    {cat: catSemantic, content: ContentCode, reconstruct: 250},
 	// lsp_query routes to one of the four above by its op, which the score does
-	// not see, so it is credited as the cheapest of them (PLAN-582).
+	// not see, so it is credited as the cheapest of them.
 	"lsp_query":   {cat: catSemantic, content: ContentCode, reconstruct: 250},
 	"diagnostics": {cat: catSemantic, content: ContentProse, reconstruct: 100},
 }

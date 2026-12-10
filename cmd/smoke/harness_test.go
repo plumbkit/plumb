@@ -50,7 +50,7 @@ const (
 	// client gives up first, so the daemon's own degradation — the tree-sitter
 	// fallback, or its actionable timeout message — can never be observed, and
 	// a slow runner surfaces as a bare "timeout waiting for response" that
-	// looks like a product bug (PLAN-390). TestLSPToolTimeoutOutlastsServer is
+	// looks like a product bug. TestLSPToolTimeoutOutlastsServer is
 	// the guard.
 	lspToolTimeout = 90 * time.Second
 )
@@ -302,7 +302,7 @@ func isolatedEnv(tmpHome string) []string {
 		// fails the absolute-path check, so resolution falls back to
 		// XDG_CACHE_HOME above, which is what daemonPIDPath expects.
 		"XDG_RUNTIME_DIR=",
-		// The account seam (PLAN-527). The daemon resolves its global directories
+		// The account seam. The daemon resolves its global directories
 		// from the OS account database once the account authority is on, and the
 		// authority lock lives under the account's data directory — so a child that
 		// inherited the developer's real account would name, and contend for, the

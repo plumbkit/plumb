@@ -107,7 +107,7 @@ var mailboxSilentTools = map[string]bool{
 // the message block gets what is left (see messageHintWithin).
 func (s *connSession) enrichToolOutput(ctx context.Context, name string, args json.RawMessage, text string) string {
 	// First, before anything is appended: a result over the client's own limit
-	// would be saved to a file the agent can only open outside plumb (PLAN-613).
+	// would be saved to a file the agent can only open outside plumb.
 	text = s.fitClientResultLimit(name, text)
 	room := unboundedRoom
 	if r, bounded := tools.AppendRoom(name); bounded {
@@ -128,7 +128,7 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 	// returns, so it still rides on EVERY tool call rather than only the
 	// path-bearing ones the hints are restricted to.
 	text += fitRoom(s.pathHints(ctx, name, args), &room)
-	// Errors an earlier unconfirmed write left behind (PLAN-612). Only where the
+	// Errors an earlier unconfirmed write left behind. Only where the
 	// result is unbounded: the sweep settles what it names, so a trailer clamped
 	// to a bounded result's reserve would lose it; those entries wait for the
 	// next call instead.
@@ -139,7 +139,7 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 		}
 		text += tools.LateDiagnosticsNote(ctx, s.owedDiagFor(ctx), s.sessionInv, shown)
 	}
-	// A collaboration-policy change (PLAN-414) reaches the agent on its next
+	// A collaboration-policy change reaches the agent on its next
 	// result — including session_start, which the mailbox block below skips.
 	// Read-and-clear is safe here: it sits between the read-only hints (a panic
 	// there never reaches it) and message delivery (whose panic path discards

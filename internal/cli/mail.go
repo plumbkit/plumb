@@ -206,7 +206,7 @@ func resolveMailSessionReading(selector, value string) (session.Info, bool, erro
 	if err != nil {
 		return session.Info{}, false, fmt.Errorf("listing sessions: %w", err)
 	}
-	// One namespace's sessions only (PLAN-520): the default, or --namespace.
+	// One namespace's sessions only: the default, or --namespace.
 	matches := matchSessions(session.InNamespace(all, mailFlagNamespace), selector, value)
 	switch len(matches) {
 	case 1:
@@ -341,7 +341,7 @@ func mailWaitingIn(who collab.Claimant, openGlobal func() (*collab.Store, error)
 // mailClaimant is the claimant a session row reads its mail as: its mailbox
 // identity, plus the row's own ID when the two differ — an owner listed under a
 // row of its own claims under its connection's ID, and may also hold notes bound
-// to the row itself (PLAN-574).
+// to the row itself.
 func mailClaimant(info session.Info) collab.Claimant {
 	who := collab.Claimant{Name: info.Name, ID: info.MailboxIdentity(), Workspace: info.Folder}
 	if who.ID != info.ID {
@@ -351,7 +351,7 @@ func mailClaimant(info session.Info) collab.Claimant {
 }
 
 // mailWaitingNS returns the age in seconds of every message waiting for name in
-// the workspace's mailbox, oldest first — namespace ns's mail only (PLAN-520).
+// the workspace's mailbox, oldest first — namespace ns's mail only.
 //
 // It goes through collab.ClaimableNotes — the claim predicate as a pure read —
 // rather than collab.PendingNotes, so the probe counts exactly what a claim

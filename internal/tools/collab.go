@@ -136,7 +136,7 @@ type CollabDeps struct {
 	// SessionNameFor returns the calling agent's session name per call.
 	SessionNameFor func(ctx context.Context) string
 	// SessionID is this session's stable ID (intent replace + session-end clear).
-	// An accessor, so an ID adopted during initialize (PLAN-296) is seen live.
+	// An accessor, so an ID adopted during initialize is seen live.
 	SessionID func() string
 	// SessionIDFor returns the calling agent's session ID per call.
 	SessionIDFor func(ctx context.Context) string

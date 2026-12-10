@@ -58,7 +58,7 @@ func roundedDuration(d time.Duration) time.Duration {
 }
 
 // staleIndexSuffix appends the stale-index notice to a fallback banner when the
-// index's most recent cycle failed (PLAN-490), or returns "" when it succeeded.
+// index's most recent cycle failed, or returns "" when it succeeded.
 //
 // It reuses indexHealthNote rather than restating the wording, so the six
 // topology_* query tools and these fallbacks can never drift apart about what a
@@ -175,7 +175,7 @@ const topologyFillNote = "[topology fill — the language server returned no mat
 //
 // A fill's hits ARE the answer (the server is up, it simply had not analysed the
 // file yet), so a failing index makes them exactly as untrustworthy as a fallback's:
-// the stale-index clause goes inside the banner for the same reason (PLAN-490).
+// the stale-index clause goes inside the banner for the same reason.
 func formatTopologyFill(store *topology.Store, header string, nodes []topology.Node) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s%s\n%s:\n\n", topologyFillNote, staleIndexSuffixFor(store, time.Now()), header)

@@ -13,7 +13,7 @@ import (
 // cross-project collab store and each workspace's LIVE topology health.
 //
 // It is a function rather than a literal inside runDaemon so a test can build
-// the SAME deps the daemon serves from (PLAN-489). A test that assembled its own
+// the SAME deps the daemon serves from. A test that assembled its own
 // web.Deps would keep passing with the TopologyHealth wiring deleted from here,
 // and without that wiring the dashboard's failing flag is structurally false —
 // the "index is fine" answer the flag exists to stop giving.

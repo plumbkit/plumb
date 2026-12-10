@@ -347,7 +347,7 @@ func trustedGitOverrideNotice(ws string, overridden []string) string {
 //
 // This notice previously said the opposite — that the policy was "whatever this
 // session last resolved successfully", possibly another workspace's trusted
-// grant — and that was accurate while the carryover existed (PLAN-309). It is
+// grant — and that was accurate while the carryover existed. It is
 // now false, and saying it would be false in the direction that matters: a
 // reader told the tier might not be theirs will go looking for an elevation that
 // is no longer possible. internal/cli's TestProjectGitStatus_RePinDropsThePreviousGrant

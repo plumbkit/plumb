@@ -26,7 +26,7 @@ import (
 // agent half distinguishes it from its parent and only that half is rendered.
 // A `_meta`-stamping client's ids are distinct strings with no slash, and
 // render whole (truncated). Four agents on one connection are four labels,
-// which is the point (PLAN-401).
+// which is the point.
 //
 // The id is a client-supplied string. It is sanitised here as well as capped
 // at record time, because this output lands in a peer-facing attribution feed

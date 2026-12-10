@@ -59,7 +59,7 @@ func TestRefusedDeclarationGatesWorkspaceDependentCalls(t *testing.T) {
 	// because its shard is seeded from the connection root and never chose one.
 	pinErr, err := s.repinWorkspace(ctxAgent, other, "", false, false)
 	if err == nil {
-		t.Fatal("a cross-workspace first declaration must be refused (fail-closed, PLAN-395)")
+		t.Fatal("a cross-workspace first declaration must be refused (fail-closed)")
 	}
 	// The refusal must reach the WIRE with its classification intact: a client
 	// recovers from what the envelope says, never from parsing the sentence.

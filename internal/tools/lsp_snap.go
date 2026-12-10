@@ -23,7 +23,7 @@ import (
 // downstream of these three needs a live context after the server attempt
 // fails. call_hierarchy used to share this skeleton and does not any more: it
 // has a topology fallback, and handing that fallback the spent attempt context
-// made it inoperative rather than merely late (PLAN-403). A future query tool
+// made it inoperative rather than merely late. A future query tool
 // that gains a fallback must take fallbackDeadlines' two contexts instead of
 // being added here.
 func executeLSPQuery(ctx context.Context, tool string, ws WorkspaceFn, contested ContestedFn, timeout time.Duration,

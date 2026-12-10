@@ -108,7 +108,7 @@ type Capabilities struct {
 	// reviewed measurement, the same rule ReliableDeferredToolDiscovery follows
 	// — guessing a number here would be fake precision, not a real cap.
 	//
-	// claude-code is the one measured row (PLAN-370): a live Claude Code
+	// claude-code is the one measured row: a live Claude Code
 	// session truncated six tool descriptions, and locating each one's last
 	// surviving word in its source string puts every cut at exactly 2048 —
 	// see internal/tools/profile_test.go's maxDescriptionChars comment for the
@@ -122,7 +122,7 @@ type Capabilities struct {
 	// MaxResultTokens, when nonzero, is the client's limit on one tool result.
 	// Over it the client does not show the result: it saves it to a file, and
 	// the agent must leave plumb's tools to read it. The connection cuts a result
-	// to fit (tools.FitResultBudget, PLAN-613). Zero means unmeasured, and
+	// to fit (tools.FitResultBudget). Zero means unmeasured, and
 	// nothing is cut; the same evidence rule as DescriptionCapRunes.
 	//
 	// claude-code: 25,000 is MAX_MCP_OUTPUT_TOKENS's default, and spills were
@@ -189,7 +189,7 @@ var registry = []Capabilities{
 		// proven reader of _meta["anthropic/alwaysLoad"]).
 		SupportsMCPInstructions: true,
 		SupportsAlwaysLoadPin:   true,
-		// DescriptionCapRunes: measured (PLAN-370) — see the field's doc comment
+		// DescriptionCapRunes: measured — see the field's doc comment
 		// for the live-truncation evidence.
 		DescriptionCapRunes: 2048,
 		MaxResultTokens:     25000,

@@ -1,7 +1,7 @@
 package tools
 
 // lsp_query.go — one listed tool that reaches the four default-hidden
-// navigation tools (PLAN-582).
+// navigation tools.
 //
 // PLAN-581 left get_definition, explain_symbol, call_hierarchy and
 // type_hierarchy out of tools/list under every profile but "all": their four

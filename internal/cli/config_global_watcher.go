@@ -18,7 +18,7 @@ import (
 // fresh macOS install that directory is also the data directory holding
 // stats.db, session_state.db, history.db and collab-xproject.db, and on kqueue
 // a directory watch opens every file in it, which strips the daemon's SQLite
-// locks on them (PLAN-485, see configFileWatch). Both plumb's own atomic Save
+// locks on them (see configFileWatch). Both plumb's own atomic Save
 // (temp file → rename) and external editors (rename-replace) swap the inode;
 // the Remove or Rename that raises on the old inode detaches the watch and the
 // debounce fire re-attaches it to the new file before reloading. A config file

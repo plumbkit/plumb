@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// run_task's target takes several shell-safe words (PLAN-604): refusing
+// run_task's target takes several shell-safe words: refusing
 // `./a/ ./b/` sent agents to a native shell for the commonest scoped run.
 func TestValidateTaskTargets(t *testing.T) {
 	ok := []string{"", "./internal/tools/", "./a/ ./b/", "./a/\t./b/", "pkg/x:Test"}

@@ -84,7 +84,7 @@ func fallbackBannerLine(out, marker string) (string, bool) {
 
 // TestTopologyFallbacks_LabelAFailingIndex is the PLAN-497 regression for the
 // LSP tools' topology fallbacks: while the index's most recent cycle has failed,
-// the banner each one leads with must carry the stale-index clause (PLAN-490) —
+// the banner each one leads with must carry the stale-index clause —
 // these are the answers an agent is most likely to act on, since a fallback that
 // says "no callers" from a failing index is an absence claim the index cannot
 // support. When a cycle succeeds again the clause must go, or it stops meaning

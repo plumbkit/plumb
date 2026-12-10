@@ -25,7 +25,7 @@ const maxHealthErrorBytes = 200
 //
 // An index whose cycles fail keeps answering from its last good snapshot, and
 // nothing in that answer says so: the workspace index sat in error for most of
-// a day (PLAN-467) while explore, impact and affected answered as if current,
+// a day while explore, impact and affected answered as if current,
 // and only topology_status mentioned it. A "no callers" or "not found" from
 // that snapshot reads as fact. The notice leads rather than trails for the
 // reason truncation.go gives: nothing reaches the last line of a long result.
@@ -59,7 +59,7 @@ const incompleteIndexMarker = "⚠ INCOMPLETE INDEX"
 // The incomplete case matters as much as the stale one. A fresh worktree's
 // index answers from the part of the tree it has reached, and topology_affected
 // then reported "likely affected tests: (none found)" for five changed
-// production files with nothing to say the answer was partial (PLAN-567).
+// production files with nothing to say the answer was partial.
 // context_for_task words this itself (indexBuildingNote), so it keeps calling
 // indexHealthNote and is not given the notice twice.
 func answerHealthNote(h topology.Health, now time.Time) string {

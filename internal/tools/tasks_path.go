@@ -14,7 +14,7 @@ import (
 // tasks_path.go implements run_task's optional `path`: run the stored command in
 // another directory — in practice a git work-tree of the same repository, which
 // is where an agent reviews or fixes a branch without disturbing the checkout it
-// is working in (PLAN-494). Work in a worktree used to fall back to native `make`
+// is working in. Work in a worktree used to fall back to native `make`
 // and `go test` in a shell, losing run_task's bounded output and trust gate.
 //
 // The move is deliberately narrow in two directions.

@@ -86,7 +86,7 @@ type uptakeReport struct {
 	Hosts   []contexthints.HostUptake `json:"hosts"`
 	Evicted int                       `json:"evicted"`
 	// Measures and Decision are the holdout's outcome comparison and the decision
-	// rule applied to it (PLAN-573).
+	// rule applied to it.
 	Measures contexthints.Measures `json:"measures"`
 	Decision contexthints.Decision `json:"decision"`
 }

@@ -815,7 +815,7 @@
   (`allow_* = false`, extra `protected_branches`) but still never opens a tier.
   `session_start` and `plumb config show` name where inherited tiers came from.
   A project config is now read only as a regular file of at most 1 MiB
-  (PLAN-575).
+ .
 
 - Guidance gives one "start here" rule in every channel. When you know the files or symbols, use `context_for_task`. When you know only the concept, use the discovery ladder (`workspace_search`). Before this, `session_start` and the plumb-explore skill each said to start somewhere different.
 - The `session_start` brief names the workspace's git submodules in one line, so a subagent learns to pass the `git` tool a `repo` inside one.
@@ -966,7 +966,7 @@
 
 ### Fixed
 
-- **A project's databases are closed once nothing uses them** (PLAN-535). The
+- **A project's databases are closed once nothing uses them**. The
   daemon used to keep every project's `topology.db`, `memory.db` and `collab.db`
   open until it stopped — including projects whose sessions had long gone and
   scratch directories since deleted. Now a project no connection is attached to
@@ -974,7 +974,7 @@
   reindex are stopped and joined, and the next use simply re-opens it. A
   session's topology handle re-acquires instead of reading a closed database.
 - **Idle language servers are hibernated by default, and a cap never stops a
-  server in use** (PLAN-534). Every language now hibernates its server after
+  server in use**. Every language now hibernates its server after
   30 minutes without a tool call (Java keeps 20 m; `idle_timeout = 0` turns it
   off), and a server hibernated for 4 hours is trimmed — removed when no session
   holds it, otherwise its cache is dropped. A config saved by an older plumb's
@@ -991,7 +991,7 @@
   advisory target of 12 servers and 6 GiB — reported, not enforced), and
   `plumb debug lsp` gains REFS, CALLS and OVER CAP columns.
 - **A language server whose file watcher loses events is resynced, not left
-  stale** (PLAN-538). Before, a watcher that overflowed only logged that the
+  stale**. Before, a watcher that overflowed only logged that the
   snapshot "may need a daemon restart" — and that restart re-warmed every
   project. Now that one server is restarted in place, once no call holds it,
   and reads the tree afresh; every other server is untouched. A burst of losses
@@ -999,7 +999,7 @@
   interval doubling up to an hour while losses keep recurring). A watcher that
   fails is recreated with backoff until one attaches, and its server resynced
   once it is back.
-- **One file watcher per workspace, not one per consumer** (PLAN-503). The
+- **One file watcher per workspace, not one per consumer**. The
   topology index and every language server on a workspace each ran their own
   recursive OS watcher over the same tree — a Go and TypeScript workspace ran
   three FSEvents streams, or three inotify watch sets counted against
@@ -1021,10 +1021,10 @@
   server there is reclaimed after a SIGKILLed daemon only if it notices its
   stdin has closed, and a descendant that starts a process group of its own
   (the background `swift-build` that `sourcekit-lsp` launches) is outside a
-  group signal's reach (PLAN-537).
+  group signal's reach.
 ### Added
 
-- **Namespaces: an end-to-end run isolated inside the one daemon** (PLAN-520).
+- **Namespaces: an end-to-end run isolated inside the one daemon**.
   `plumb namespace create` returns a token; `plumb serve --namespace <token>`
   (or `PLUMB_NAMESPACE`) joins it. A namespace's sessions, identity records,
   workspace pins, read tracking, resume credentials, mail and intents, and
@@ -1043,7 +1043,7 @@
 
 ### Changed
 
-- **An `[lsp.<lang>]` change no longer needs a daemon restart** (PLAN-539).
+- **An `[lsp.<lang>]` change no longer needs a daemon restart**.
   Editing a language's server config — globally or in a project's
   `.plumb/config.toml` — restarts only the running servers whose effective config
   it changes, each once no call holds it, and leaves every other server warm.
@@ -1053,7 +1053,7 @@
   that language's `enabled`. A project config that does not parse leaves its
   servers as they are. The TUI gains per-language idle timeout and max
   workspaces rows.
-- **One slow workspace no longer stalls every other** (PLAN-536). Starting or
+- **One slow workspace no longer stalls every other**. Starting or
   waking a language server, opening a topology index, a memory index or a
   collab mailbox now runs without the pool-wide lock: the per-workspace config
   and language are resolved, the Go environment is read and the file watcher's
@@ -1077,7 +1077,7 @@
   disable fsevents' unnecessary native rebuild script for current npm. Update
   client conformance pins to Codex 0.162.1 and OpenCode 1.19.0.
 - **A language server no connection uses is reclaimed, not kept until the
-  daemon stops** (PLAN-533). The pool now owns each server and counts leases on
+  daemon stops**. The pool now owns each server and counts leases on
   it: a connection leases its primary and borrows every other server it routes
   to — a secondary language, a nested root such as a parent repository routing
   into a submodule, a workspace-symbol fan-out target — until it disconnects or
@@ -1094,7 +1094,7 @@
 ### Added
 
 - **`context_for_task` is a core tool: pinned, lean, and it starts from task
-  prose (PLAN-462).** A request may now give only `task`: the tool proposes
+  prose.** A request may now give only `task`: the tool proposes
   seeds, first the code the text names outright (a backticked selector, a path
   to an existing file), then, up to 3 resolved seeds in all, the functions,
   methods, types and classes whose names carry the task's words. It never
@@ -1197,7 +1197,7 @@
   captured, and an unreadable profile that `service install` replaces is kept as
   `service.toml.bak`. A shell variable that is not valid UTF-8 is skipped (and
   said) rather than failing the install, and the profile is made 0600 on every
-  write, whatever mode an older file had (PLAN-554).
+  write, whatever mode an older file had.
 - **An old `plumb serve` reaches the account's daemon through its legacy socket
   path.** A proxy from before the account authority knows only its legacy
   runtime directory; after a migration its daemon is gone and it cannot start
@@ -1210,7 +1210,7 @@
   `plumb doctor`, the legacy probe and `plumb debug daemons` see one daemon, not
   a legacy one. The first client through each path is logged with the remedy,
   and `plumb debug daemons` shows whether any old client still uses it. The
-  bridge is temporary: docs/architecture.md gives the removal horizon (PLAN-549).
+  bridge is temporary: docs/architecture.md gives the removal horizon.
 - **`plumb service install` records what the account's one daemon is.** A launch
   used to mean "whatever binary the client happened to be, with whatever
   environment it happened to have", so a branch build, a worktree checkout or a
@@ -1375,7 +1375,7 @@
   Hints are experimental: `context_for_task` is the supported path, and the
   `plumb-explore` skill now points at it as one call.
 
-- **`context_for_task`, an experimental seeds-first context tool (PLAN-462).** It
+- **`context_for_task`, an experimental seeds-first context tool.** It
   takes at least one explicit `files` or `symbols` seed and returns one bounded text
   pack: the seeds with their complete bodies and edit guards, the ranked
   neighbourhood, the test packages the seeds implicate, the memories and document
@@ -1483,7 +1483,7 @@
   which runs a program, and `grep --no-index`, which searches outside the
   repository, are refused.
 - **`plumb debug daemons` finds the daemons nobody can reach, and `plumb doctor`
-  fails when the account has more than one (PLAN-531).** A daemon that has lost
+  fails when the account has more than one.** A daemon that has lost
   its runtime directory is invisible in the usual way — its socket is unlinked,
   so nothing dials it and nothing complains — while it keeps memory and
   per-project databases open, which is exactly what "one daemon per user" exists
@@ -1653,7 +1653,7 @@
   `XDG_RUNTIME_DIR`, and the rest of the profile still applies. The docs also name `plumb web`
   as the third command that starts a daemon (they said two), and the
   `--attach-only` rule "takes no lock, not even briefly" is pinned by a test
-  (PLAN-550).
+ .
 - **`plumb stop` removes only its own stale pid file, and finds a legacy daemon
   in every legacy location.** It unlinked the pid file whenever the pid it had
   read was gone, so a daemon that published its own pid file in between lost
@@ -1666,7 +1666,7 @@
   instead of saying nothing, and say when that daemon does not hold the path
   open; such a record is honoured for as long as its pid is still a
   `plumb daemon`, since an older daemon publishes once and never refreshes it,
-  and its socket path going missing is reported as the fault it is (PLAN-551).
+  and its socket path going missing is reported as the fault it is.
 - **`context_for_task` says when its index is still on its first pass.** An
   agent's first call in a fresh worktree reached an index holding a few dozen of
   a few thousand files, and the pack read like a complete answer: "no indexed
@@ -1684,7 +1684,7 @@
   with "context deadline exceeded"; a final deadline check could also mark a
   claim that had succeeded as failed. The budget now covers only the claim and
   the hooks' probe reads, and each claim reports its own deadline. Found as a
-  `-race` flake of `TestHookMailbox_InboxKeepsOneRootAcrossRepin` (PLAN-545).
+  `-race` flake of `TestHookMailbox_InboxKeepsOneRootAcrossRepin`.
 
 - **`context_for_task` detects each directory's project once per call.** After
   the per-file memo below, a pack still resolved the project of each of its 100
@@ -1693,7 +1693,7 @@
   the detection is now remembered per directory. The memo lives on the call's
   context: it is fresh for every call, a marker created between two calls is
   seen by the second, and writes (which never carry one) detect on every ask as
-  before. The sensitive-path decision itself is unchanged (PLAN-548).
+  before. The sensitive-path decision itself is unchanged.
 
 - **`context_for_task` asks each file's sensitivity once per call, so live packs
   keep their affected tests.** The walk asks whether every node it reaches is in a
@@ -1711,7 +1711,7 @@
   reaches the pools built from the first load. The same window made
   `TestGlobalConfigWatcher_DeleteKeepsLoadedConfig` fail on a loaded CI runner
   after 10 s, and could fail `TestGlobalConfigWatcher_ReloadsOnFileChange`
-  after 3 s (PLAN-544).
+  after 3 s.
 
 - **`plumb debug daemons` no longer reports a healthy daemon as a violation.**
   The macOS ownership query ran `lsof -b` — the flag for a machine whose mounts
@@ -1935,7 +1935,7 @@
   `--all` and the interactive picker) record it, because a canonical cold start
   with no profile refuses; three of them were pinned by nothing, so dropping the
   call there would have re-bricked those installs silently. One table test now
-  covers all five (PLAN-555).
+  covers all five.
 - **The Linux `CGO_ENABLED=0` build is now compiled and executed by a gate, not
   only by the release.** `internal/account/home_linux_pure.go` is `linux && !cgo`
   — the shape goreleaser builds — while every gate builds with a toolchain whose
@@ -1977,7 +1977,7 @@
   `docs/threat-model.md` gains a Severity section that rates a finding by what
   the attacker reaches beyond the user's own configuration.
 - **`run_task` can run a slot in a work-tree, and an unconfigured slot names the
-  project's own Make target (PLAN-494).** `path` moves the command's working
+  project's own Make target.** `path` moves the command's working
   directory into a directory INSIDE THE WORKSPACE — the same boundary every other
   tool uses, so a work-tree of the same repository that lives outside it is
   refused — while the language, the `[tasks.<lang>]` command and its trust still
@@ -1988,7 +1988,7 @@
   command would have run in defines a target named after it, the refusal now says
   so (`make vuln`, the project's own gate) instead of stopping at the config
   recipe.
-- **`git` can amend, and can wait for a slow hook (PLAN-493).** `commit` takes
+- **`git` can amend, and can wait for a slow hook.** `commit` takes
   `amend: true` to fold the staged changes into HEAD (`--amend`), keeping HEAD's
   message when no `message` is given, and is refused when HEAD is already
   reachable from a remote-tracking ref — rewriting a published commit is a
@@ -1997,7 +1997,7 @@
   `[git] detach_after` with "STILL RUNNING": the call returns the real result,
   including a refusing hook's own output, still bounded by
   `[git] write_timeout`.
-- **The git tool's read tier takes an output window (PLAN-454).** `git` accepts
+- **The git tool's read tier takes an output window.** `git` accepts
   `start_line`, `end_line`, `pattern`, `use_regex` and `case_sensitive` on any
   read-tier call, with `read_file`'s semantics: 1-based inclusive lines, literal
   text unless `use_regex`, smart-case unless `case_sensitive` says otherwise, and
@@ -2008,7 +2008,7 @@
   large blob were the whole file (spilled outside the workspace, unreadable by
   `read_file`) or a native shell fallback. Both truncation notes now name the
   window parameters, so a capped answer says how to ask for the part it cut.
-- **The LSP fallbacks now say when the index behind them is failing (PLAN-490).**
+- **The LSP fallbacks now say when the index behind them is failing.**
   `workspace_symbols`, `read_symbol`, `get_definition` and `call_hierarchy` answer
   from the topology index when the language server cannot, and their banner said only
   "results are approximate and may be stale" — true, and undifferentiated whether the
@@ -2017,7 +2017,7 @@
   callers. The banner now carries the same stale-index notice the topology_* tools
   lead with — the same wording, from the same function, so the two can never drift
   apart — and stays byte-identical when the index is healthy.
-- **`git merge-tree` can preview a merge as a clean clone would (PLAN-454).** The
+- **`git merge-tree` can preview a merge as a clean clone would.** The
   opt-in `clean_clone: true` answers the question a fresh clone answers: the merge
   runs in a throwaway bare repository whose object store is an alternate of the
   real one, with the machine's global and system config and attributes off — and,
@@ -2028,12 +2028,12 @@
   in #588). An in-tree `.gitattributes` still applies, because it is part of the tree
   under review rather than machine state. The real repository gains no object.
 - **`plumb doctor` warns when Kimi Code's `tool-select` flag would hide
-  plumb (PLAN-413).** With `[experimental] tool-select = true` and a model
+  plumb.** With `[experimental] tool-select = true` and a model
   declaring `dynamically_loaded_tools`, Kimi Code 0.38.0 run headless
   (`kimi -p`) removes every MCP tool but never offers `select_tools`, so plumb
   cannot be called at all (MoonshotAI/kimi-code#2381). plumb never turns the
   flag on; doctor now flags it when a user has, naming the file to change.
-- **Measured tool presentation for Codex and Kimi Code (PLAN-413).** The
+- **Measured tool presentation for Codex and Kimi Code.** The
   `clients_conformance` harness gains `TestCodexWireCapture` and
   `TestKimiWireCapture`: a scripted model provider records, per step, the plumb
   schema bytes the client actually sends (names and byte counts only). Findings,
@@ -2044,7 +2044,7 @@
   tripwire that fails when an upstream fix lands, so the matrix gets
   re-measured.
 - **A byte budget for the whole tool catalogue, and `make tool-sizes`
-  (PLAN-413).** Both budgets now measure the `tools/list` result a real
+ .** Both budgets now measure the `tools/list` result a real
   `mcp.Server` serves to the largest client (identity argument declared on
   every schema, `alwaysLoad` `_meta` on pinned tools), not just
   name + description + schema. `TestCatalogueBudget` caps the full 59-tool
@@ -2089,7 +2089,7 @@
   plumb's one outbound HTTPS path. `GODEBUG=x509sslcertoverrideplatform=0`
   restores the old behaviour.
 - **`check_messages` says whether each unread note's recipient can still read it
-  (PLAN-496).** The receipt of your own unread notes said only "still unread", so
+ .** The receipt of your own unread notes said only "still unread", so
   a sender could not tell a busy peer from one whose session had ended — and a
   note bound to an ended session expires unread however long you wait. Each row now
   adds the recipient's state: the session it is bound to is live; it has ended and
@@ -2098,7 +2098,7 @@
   by name only, whether a live session holds the name or the next one to take it
   will receive it. A `"next"` note and a receipt built without a resolver are
   unchanged.
-- **The web API reports a failing topology index (PLAN-489).** `failing` joins the
+- **The web API reports a failing topology index.** `failing` joins the
   topology JSON the dashboard reads, and unlike every other field there it cannot
   come from the on-disk snapshot: a failed cycle is a property of the LIVE indexer,
   and an out-of-process read reports `stopped` by contract. The daemon therefore
@@ -2107,7 +2107,7 @@
   handler uses it when present. Where it is absent the field stays false and
   `indexerState: "stopped"` carries the meaning, so a UI that renders the badge only
   while the state is live can never show a false "healthy" from a stopped snapshot.
-- **The indexer skips linked worktrees, and keeps submodules (PLAN-491).** A
+- **The indexer skips linked worktrees, and keeps submodules.** A
   workspace holding agent worktrees (`plumb-wt-*`, `plumb-review-*`) indexed each
   one as another full copy of the repository — 20,291 files and 753 MiB in this
   workspace, with resync cycles that rarely reached idle, because a worktree is
@@ -2121,7 +2121,7 @@
   it does not guess. `[topology] index_worktrees = true` includes worktrees again
   for a workspace that wants them.
 - **`git` reads `merge-tree`, `check-attr` and `worktree list`, and worktree
-  sub-verbs are tiered (PLAN-454).** `merge-tree` (both the trivial and the
+  sub-verbs are tiered.** `merge-tree` (both the trivial and the
   `--write-tree` form) and `check-attr` join the read tier: they move no ref and
   touch neither the index nor the worktree, so a reviewer can ask "does this
   conflict with main, and where" and "which merge driver actually applies here"
@@ -2149,7 +2149,7 @@
   108,332-byte baseline PLAN-413 set), and the pinned set from 43,598 to
   28,170 bytes.
 - **`session_start`'s cost line no longer claims a per-request charge
-  (PLAN-413).** It said "profile surcharge: N bytes of tool schemas served to
+ .** It said "profile surcharge: N bytes of tool schemas served to
   this client per request". That figure is the size of the catalogue plumb
   ADVERTISES, not what a model is billed: a client that defers tool loading
   (Codex, Kimi Code's `tool-select`) or caches the prompt pays far less, and
@@ -2212,7 +2212,7 @@
 
 ### Fixed
 
-- **The identity-recovery convergence tests no longer flake (PLAN-504).**
+- **The identity-recovery convergence tests no longer flake.**
   `TestResumeCredential_RetryConvergedConnectionIsDisclosedOnce` failed about
   once in 27 race runs, on main and on pull requests. Five tests had one or
   both of two races with the bounded restore retry.
@@ -2228,7 +2228,7 @@
   blocker has gone. The production behaviour is unchanged: a tool call that
   lands between the two steps simply gets the credential on its next result.
 - **`topology_explore` no longer drops a type's members silently when
-  `max_bytes` cuts them (PLAN-461).** The `members (N)` header now counts every
+  `max_bytes` cuts them.** The `members (N)` header now counts every
   member found, a byte cut adds `… K more member(s) omitted`, and a type with
   more than 50 members reads `members (50+)` with a pointer to
   `workspace_symbols`.
@@ -2236,7 +2236,7 @@
   left a header that counted only the members it listed.
 
 - **macOS release builds no longer strip the daemon's SQLite locks when a
-  file watcher stops (PLAN-488).** Release and Homebrew builds are
+  file watcher stops.** Release and Homebrew builds are
   `CGO_ENABLED=0`, where sgtdi/fswatcher's macOS backend is kqueue: it opened
   a descriptor on every file in the workspace, `.plumb/collab.db`,
   `topology.db`, `memory.db` and their `-wal`/`-shm` included, and its
@@ -2316,7 +2316,7 @@
   send lands in a buffer nobody reads.
 - **Topology recovery guidance no longer says to delete the index under a
   running daemon, and `plumb doctor` now reports an index with a corrupt
-  header or schema.** (PLAN-467)
+  header or schema.**
   - The docs said "drop `topology.db` and plumb rebuilds it". Deleted under a
     live daemon, the daemon keeps writing to the unlinked file, nothing is
     rebuilt until it restarts, and an unflushed WAL is lost.
@@ -2336,7 +2336,7 @@
     status census ignores query errors. The status read now probes the schema
     first. Damage confined to a data page still reads as a partial census.
 - **`plumb mail` answers in a sandbox that cannot open the session-registry lock
-  (PLAN-495).** Listing live sessions took the registry's exclusive lock, whose
+ .** Listing live sessions took the registry's exclusive lock, whose
   open needs write access to the data directory, so a harness that denies those
   writes got "operation not permitted" and no answer at all, although every
   session file it needed was readable. A read-only caller now falls back to
@@ -2345,7 +2345,7 @@
   `--json` then carries `"unlocked_read": true` and the sentence says so, since a
   session starting or ending at that instant may be missed. Session files are
   written by temp file plus rename, so the unlocked read is never torn.
-- **A killed `mutation_test` no longer leaves a mutant in your source (PLAN-459).**
+- **A killed `mutation_test` no longer leaves a mutant in your source.**
   The tool restored its mutant on every exit path a running process can take, but
   not when the process was killed: a daemon restart mid-run left a mutant sitting in
   a source file, and the client's "re-read the file to check whether it landed"
@@ -2362,7 +2362,7 @@
   it words each case for what is true: the file is classified by digest, so one
   still holding the mutant says so rather than claiming, as it used to, that
   someone had edited it.
-- **With history off, a huge before-side is no longer read (PLAN-457).** The
+- **With history off, a huge before-side is no longer read.** The
   before-side of a write served two consumers — the history row and the response
   diff — and with history off only the response wanted it, which withholds
   anything past 200 KiB. The side is now answered from its stat when the file is
@@ -2373,7 +2373,7 @@
   no digest at all, rather than the empty input's hash, which would be a digest
   nobody computed.
 - **`edit_file`'s near-match hint no longer prints a sensitive path's content
-  (PLAN-456).** When `old_string` was not found, the hint rendered the file's
+ .** When `old_string` was not found, the hint rendered the file's
   current lines (the `+` side of a labelled diff) — for a path matching
   `[history] sensitive_globs` too, so an error response was a way around the
   withholding the write response applies. The hint now asks the same resolver
@@ -2381,7 +2381,7 @@
   content: the closest-match line number and the RANGE-mode retry call. A path
   the gate does not match renders the diff exactly as before.
 - **On macOS the daemon no longer loses its SQLite locks to its own config
-  watchers (PLAN-485).** The project config watcher watched
+  watchers.** The project config watcher watched
   `<workspace>/.plumb`, and the global one watched the global config directory,
   which on a fresh macOS install is also the data directory. On kqueue a
   directory watch opens every file in it, and closing any descriptor to a file
@@ -2402,7 +2402,7 @@
   it (which reset the daemon to defaults); like deleting it, it now keeps the
   loaded config.
 - **A failed topology indexing cycle is retried, and answers from a failing
-  index say so.** (PLAN-467) A cycle that failed, such as a derived-edge rebuild
+  index say so.** A cycle that failed, such as a derived-edge rebuild
   hitting a SQLite I/O error, left the index in error until the next file
   event. The periodic resync runs only from idle and is off under the file
   watcher, so on a quiet workspace that was indefinite. Meanwhile
@@ -2859,7 +2859,7 @@
   `workspace_sessions` that said no Go mutex sits in front of the
   session-directory flock were corrected. No behaviour change.
 - **The `internal/tools` test package no longer runs its slow, independent tests
-  one at a time.** (PLAN-452) The package ran all 1,850 top-level tests
+  one at a time.** The package ran all 1,850 top-level tests
   serially, with zero `t.Parallel()` calls, and most of its wall time was
   tests waiting on a timer or a child process. Seventy of them now run in
   parallel, with their table subtests wherever each subtest builds its own
@@ -3730,7 +3730,7 @@
   and quotes the failure lines instead of the last ten lines of output — without
   the name, a kill by an unrelated flaky test read exactly like a real one. When
   no test is named (a test file that failed to compile), it still shows the tail,
-  where the compile error is. (PLAN-441)
+  where the compile error is.
 - **Package reachability scopes polyglot workspaces to Go.** A single Go file
   previously let `topology_impact` report C#/PHP/Elixir/Scala package directories
   as unreachable. The Go graph now excludes other languages and names their
@@ -3764,7 +3764,7 @@
   `go.work` committed as a link to a device cannot hang or exhaust the daemon. A
   `GOWORK` already set — inherited, under `[git] env`, in the `go env` file or in
   the toolchain's `$GOROOT/go.env` — always wins. A failed git command that ran with the automatic value says so
-  and names `[git] env GOWORK`. (PLAN-442)
+  and names `[git] env GOWORK`.
 
 - **The same `GOWORK` decision covers `run_task` and `mutation_test`.** Their
   stored `[tasks.<lang>]` commands, run from a worktree under such a `go.work`,
@@ -3772,14 +3772,14 @@
   They now get `GOWORK=off` by the same rule, keyed on the directory the command
   runs in, and `run_task`'s output and `mutation_test`'s report and baseline
   refusal say so. `run_command` is not included: an agent's own `go work use .`
-  must not be refused. (PLAN-442)
+  must not be refused.
 
 - **A child plumb gives its own environment now sees the right `PWD`.** `os/exec`
   sets `PWD` only when the environment is inherited, so a git hook under a
   `[git] env` entry (or the automatic `GOWORK=off`) inherited the daemon's `PWD`
   — `/` for an auto-spawned daemon — and a Makefile's `$(PWD)` or a script reading
   `$PWD` worked in the wrong directory. `PWD` now names the directory the child
-  runs in. (PLAN-442)
+  runs in.
 
 - **`mutation_test` on a file in a git worktree no longer tests the wrong tree.**
   Its commands ran from the workspace's directory, so a mutant in a worktree was
@@ -3809,7 +3809,7 @@
   ownership, no git on `PATH`) the `.git` links on disk decide, and a run that
   would need moving is refused with git's message rather than guessed. A failed
   restore now prints a recovery command that works from any directory
-  (`git -C <dir> checkout -- <file>`). (PLAN-442)
+  (`git -C <dir> checkout -- <file>`).
 
 ### Changed
 
@@ -3828,7 +3828,7 @@
   `#warning`, `#Preview`, `#expect`) that follows a statement. The regression
   arrived with gotreesitter v0.54.0's tree-sitter-swift bump; the canonical
   grammar at the same commit parses those files cleanly. It keeps the Swift WASM
-  path in place (PLAN-1), and a new tripwire test fails when upstream fixes it.
+  path in place, and a new tripwire test fails when upstream fixes it.
 
 ## 0.20.2 (2026-09-21)
 
@@ -4069,7 +4069,7 @@
   stopped being able to write". A new **Agent Identity** section answers that
   from outside any connection, naming the affected sessions so they can be
   found. It warns rather than fails: a shared connection is a supported
-  topology whose guard is working, not a broken installation. (PLAN-440)
+  topology whose guard is working, not a broken installation.
 
 - **Sequential conversations over one `plumb serve` no longer read as a shared
   connection.** The durable record of which agents were multiplexed counted any
@@ -4792,8 +4792,8 @@
   `updatedInput` requires `permissionDecision: "allow"`. **Re-run
   `plumb hooks install claude-code` after upgrading** — an older install shows
   the new hook as `missing`.
-- **`plumb doctor` warns on config keys frozen at compiled-in defaults (PLAN-416).**
-  Configs saved prior to the v0.17.8 sparse-write fix (PLAN-382) could explicitly
+- **`plumb doctor` warns on config keys frozen at compiled-in defaults.**
+  Configs saved prior to the v0.17.8 sparse-write fix could explicitly
   record compiled defaults into `~/.config/plumb/config.toml` (e.g. `command = []`,
   `git.protected_branches = ['main', 'master']`, `quality.analysers = ['golangci-lint']`,
   `topology.exclude_patterns = []`, `workspace.extra_roots = []`, or `lsp.*.args = []`),
@@ -4816,7 +4816,7 @@
 
 ### Fixed
 
-- **Single-file components (`.svelte`, `.vue`) now count in workspace content sniffing and marker tie-breaks (PLAN-427).** While `langsupport` recognized `.svelte` and `.vue`, `sniffCounts` gated file classification on whether an active language server owned the file (`fileLanguageIn`), causing single-file components to cast zero votes. In repositories with mixed frontend tooling (e.g. `package.json` and static `index.html`), `index.html` would win the tie and launch `vscode-html-language-server` for Svelte apps, and a single stray `.py` file could outvote dozens of Svelte components. Routing and census responsibilities are now separated: `sniffFileLanguage` counts `.svelte` and `.vue` toward the TypeScript/JavaScript ecosystem (`typescript`), allowing `package.json` to settle weak-marker ties against static markup, while `fileLanguage` continues to return `""` so `typescript-language-server` is not launched on files it cannot parse.
+- **Single-file components (`.svelte`, `.vue`) now count in workspace content sniffing and marker tie-breaks.** While `langsupport` recognized `.svelte` and `.vue`, `sniffCounts` gated file classification on whether an active language server owned the file (`fileLanguageIn`), causing single-file components to cast zero votes. In repositories with mixed frontend tooling (e.g. `package.json` and static `index.html`), `index.html` would win the tie and launch `vscode-html-language-server` for Svelte apps, and a single stray `.py` file could outvote dozens of Svelte components. Routing and census responsibilities are now separated: `sniffFileLanguage` counts `.svelte` and `.vue` toward the TypeScript/JavaScript ecosystem (`typescript`), allowing `package.json` to settle weak-marker ties against static markup, while `fileLanguage` continues to return `""` so `typescript-language-server` is not launched on files it cannot parse.
 - **`plumb skills sync --check` uses non-past-tense status and summary wording.**
   Under `--check` (dry run), the status column reports `missing` or `stale`
   instead of `installed` or `updated`, and the summary line reports
@@ -4878,7 +4878,7 @@
 
 - **`plumb setup` no longer writes into `AGENTS.md`, `CLAUDE.md` or
   `GEMINI.md`.** Registering a client used to append a versioned, marker-bounded
-  managed block to the project's own agent instruction file (PLAN-364), and
+  managed block to the project's own agent instruction file, and
   `--sync` wrote one for every instruction-capable client whether or not that
   client was installed or registered. `plumb setup` now writes only the client's
   own MCP config. The `--check`, `--sync` and `--global` flags are gone with the
@@ -4890,7 +4890,7 @@
   `grep -rl "plumb:managed:start"` finds them. Nothing outside those markers was
   ever touched.
   The doctrine itself is unaffected: it still reaches the agent through the MCP
-  `initialize` response's `instructions` field (PLAN-366), which is rendered from
+  `initialize` response's `instructions` field, which is rendered from
   the same `internal/clienttemplates` source and costs the user nothing. That
   body now *suggests* recording plumb's conventions in an agent instruction file
   the project already keeps — asking the user first, and never creating one for
@@ -5506,7 +5506,7 @@
   root the connection had then moved away from — and the shard's sticky seed
   refused the agent's next, entirely legitimate request for the root the
   connection was actually on, while a fresh agent's identical request
-  succeeded (PLAN-398). When the connection moves, every shard that never
+  succeeded. When the connection moves, every shard that never
   chose a workspace of its own follows (`followConnectionShards`); a shard
   whose agent deliberately pinned its own root — including through a
   connection that later passes through that root — is untouched, so
@@ -5663,7 +5663,7 @@
 ### Fixed
 
 - **A trusted project config edit now hot-reloads to EVERY session attached to
-  that workspace, promptly and without a reconnect (PLAN-414).** Project-config
+  that workspace, promptly and without a reconnect.** Project-config
   reload used to depend on each connection polling its own
   `.plumb/config.toml` mtime every 30 s, and a live incident showed two
   attached sessions sitting stale after a trusted `[collab] cross_project =
@@ -5684,7 +5684,7 @@
   `collab` under the live-reload groups.
 
 - **A daemon restart no longer drops the external session ID before a client can
-  call `session_start` again (PLAN-404).** When an authenticated reconnect
+  call `session_start` again.** When an authenticated reconnect
   adopts its predecessor's plumb session ID, its fresh record now carries the
   predecessor's `ExternalID` only when it has none of its own. This keeps
   `plumb mail --external-id` and name-resume resolution working immediately
@@ -5765,7 +5765,7 @@
   one-boolean answer the per-subject gate exists to remove.
 
 - **`topology_impact mode="reachability"`: package-level reachability from entry points
-  (PLAN-371, worth-it W3-17).** The import graph has been real and cross-file since
+  (worth-it W3-17).** The import graph has been real and cross-file since
   `linkImports` (51k+ `imports` edges), but nothing surfaced it at package granularity —
   "what does this binary actually pull in", "is this package dead from every entry
   point", "what import cycles exist" had no honest answer. `topology_impact` gains
@@ -5841,7 +5841,7 @@
 ### Removed
 
 - **`execute_shell_command` is gone from the registered tool surface, and so are
-  the two config keys that gated it (PLAN-408, PLAN-374 item 3).** The ad-hoc
+  the two config keys that gated it (PLAN-374 item 3).** The ad-hoc
   `sh -c` tool is no longer registered, and its implementation
   (`internal/tools/execute_shell_command.go`) and cli-seam wiring
   (`shellResolver`, `gatedAllowShell`, `gatedDenyNetwork`) are deleted. Tool
@@ -5882,7 +5882,7 @@
 ### Fixed
 
 - **The symbol WRITE tools, `file_outline`, `workspace_symbols` and `call_hierarchy` now
-  degrade to tree-sitter when the language server is merely SLOW (PLAN-403).** PLAN-390
+  degrade to tree-sitter when the language server is merely SLOW.** PLAN-390
   fixed this shape in `read_symbol` only; its independent review found the same defect, in
   both halves, across the tools deliberately deferred from that card. `insert_before_symbol`,
   `insert_after_symbol`, `replace_symbol_body` and `move_symbol` each shadowed `ctx` with
@@ -5929,7 +5929,7 @@
   `[topology] enabled = false` has no fallback to catch a slow server and now sees the
   timeout sooner.
 - **`run_task` accepts a target again when the stored command is a shipped default with
-  its `{target}` placeholder spelled out (PLAN-374, worth-it W3-20).** `a target was given
+  its `{target}` placeholder spelled out (worth-it W3-20).** `a target was given
   but the command has no {target} placeholder` was the largest NON-policy `run_task`
   failure family in 90 days of telemetry — 13 of 41 failures, every one of them
   `slot: "test"` with a Go package path, and still growing. The cause was not the message:
@@ -5952,7 +5952,7 @@
   reconciled command through the same function, so it emits package targets for these
   workspaces instead of bare directories.
 
-- **`run_task`'s two rejections now name the file to edit (PLAN-374).** The `{target}`
+- **`run_task`'s two rejections now name the file to edit.** The `{target}`
   refusal was a bare sentence naming neither the stored command nor where it lives, so a
   caller could not tell a slot that cannot take a target from one merely written without
   the placeholder; it now quotes the stored command, names the config file it came from
@@ -5975,7 +5975,7 @@
   exactly landed the caller in the next-largest refusal family.
 
 - **`run_task` no longer discards a target in silence, and `plumb task` lists what will
-  actually run (PLAN-374).** `run_task({slot: "verify", target: …})` accepted the target,
+  actually run.** `run_task({slot: "verify", target: …})` accepted the target,
   dropped it, ran the WHOLE suite and reported success — a green over a scope nobody asked
   for, and `mutation_test` with `test_task: "verify"` printed `scoped to <target>` in its
   header for that same full run. A composite slot has no single command for a target to
@@ -5991,7 +5991,7 @@
   renders the reconciled command and names what the config spells.
 
 - **`topology_affected`'s 2000-node traversal budget reaches the traversal, and a
-  traversal that does run out of budget now says so (PLAN-407).**
+  traversal that does run out of budget now says so.**
   `topology_affected` sizes a deliberate `graphNodeBudget` of 2000 for its depth-2
   dependent-discovery BFS — the budget exists so the walk cannot run out of room before
   the `imports`/`contains` edges that reach test files are visited. Two separate ceilings
@@ -6019,13 +6019,13 @@
   no root exceeds 200, so nothing truncated before and nothing truncates now — the answer
   is identical either way. What the change buys is headroom against the widest real
   neighbourhood: 200/174 = 1.1x before, 2000/174 = 11.5x after, with the byte ceiling no
-  longer capping that at ~660. Function-granular `calls` edges (PLAN-372) will cross the
+  longer capping that at ~660. Function-granular `calls` edges will cross the
   old margin. There is no measurable time cost: at either budget the traversal performs
   identical work on this index, because no walk reaches its budget in either
   configuration.
 
 - **`read_symbol` now degrades to its tree-sitter fallback when the language server is
-  merely SLOW, instead of timing out (PLAN-390).** The fallback exists for a cold
+  merely SLOW, instead of timing out.** The fallback exists for a cold
   server — the pool hands back a not-yet-ready entry after a 2s grace precisely "so the
   tool falls back to the tree-sitter index instead of blocking until the MCP client times
   out" — but two inversions made it unreachable on exactly that path. The
@@ -6046,7 +6046,7 @@
   now errors where it previously succeeded — every language plumb ships an adapter for
   has topology on by default, and those get a fallback answer sooner instead.
 - **The `integration (macos-latest)` job no longer fails on a cold gopls
-  (PLAN-390).** `TestStrictReadRoundTrip/read_symbol` is the only subtest that touches a
+ .** `TestStrictReadRoundTrip/read_symbol` is the only subtest that touches a
   `.go` file, so it is the only LSP-backed call, and `session_start` deliberately does not
   wait for gopls — the whole cold start landed inside it. Its 20s client budget sat BELOW
   the 30s server-side `[lsp_query]` deadline, so the client abandoned the request before
@@ -6058,7 +6058,7 @@
   instead of turning the job flaky again weeks later.
 
 - **A subagent's `session_start` no longer drags every peer agent's workspace with it
-  (issue #182, PLAN-375).** `session_start` resolved the workspace — including the
+  (issue #182).** `session_start` resolved the workspace — including the
   re-pin — *before* it resolved the caller's identity, so the one call a multiplexed
   subagent actually makes first (`{workspace, session_id}`: identity and workspace
   together) ran unattributed at the exact moment the daemon decided whose pin to move.
@@ -6099,7 +6099,7 @@
 ### Fixed
 
 - **`check-changelog-placement.sh` no longer passes an entry that landed in a section
-  released after the branch was cut (PLAN-399).** The guard matched the merge-base's
+  released after the branch was cut.** The guard matched the merge-base's
   first heading by version number, so the one shape it most exists to catch was
   invisible to it: fork while `## 0.17.2 (unreleased)` is open, write the entry there
   correctly, watch 0.17.2 ship on main, rebase — the entry replays into the now-dated
@@ -6150,7 +6150,7 @@
 
 ### Added
 
-- **`plumb stats --health`: three standing health metrics (PLAN-368).** A new,
+- **`plumb stats --health`: three standing health metrics.** A new,
   additive `health_daily` table (stats schema v18) and CLI flag compute, idempotently
   per UTC day, the three metrics the worth-it strategy's W2-14 names so a regression in
   plumb's own value proposition shows up in days rather than a year later by anecdote:
@@ -6166,7 +6166,7 @@
   health_lane_defection.go`'s doc comment). An approximation that undercounts a session
   that never retries the write; **semantic-surface error rate**, a 7-day rolling per-tool
   rate across the LSP query/edit surface (`stats.SemanticTools`), with an `advertised`
-  flag sourced from the pin set (`tools.PinnedTools`, PLAN-355), a `flagged` verdict when
+  flag sourced from the pin set (`tools.PinnedTools`), a `flagged` verdict when
   an advertised tool's rate crosses read_file's own rate times a configurable multiplier
   (`stats.DefaultSemanticBaselineMultiplier`, default 3×), and a minimum-sample floor on
   BOTH sides of that ratio (`stats.MinSemanticToolCalls`/`MinSemanticBaselineCalls`,
@@ -6178,7 +6178,7 @@
   reason (`internal/stats/health_economics.go` explains why trending it here would mean
   fabricating a number for a day nobody measured it on). Read-only over `calls`; no
   existing column changes. `internal/stats/health*.go`, `internal/cli/stats_health.go`.
-- **Shipped skills content refresh — the fourth instruction channel taught the old story (PLAN-376).**
+- **Shipped skills content refresh — the fourth instruction channel taught the old story.**
   `internal/cli/skills/{plumb-explore,plumb-refactor,plumb-testing,plumb-diagnose,plumb-minimal-change}/SKILL.md`
   — the skills `plumb skills sync` installs — still taught pre-wave-2 doctrine even after the
   other three instruction channels (managed blocks, MCP `initialize` instructions,
@@ -6188,7 +6188,7 @@
   the default verify move on an edit that must keep compiling — including the multi-file
   `transaction_apply` batch-rollback case. `plumb-testing` teaches the same `fail_on_new_errors`
   default plus the four-label `await_diagnostics` vocabulary (authoritative/pre-write
-  snapshot/unverified/not analysed, PLAN-362). `plumb-diagnose` spells out what each of those
+  snapshot/unverified/not analysed). `plumb-diagnose` spells out what each of those
   four labels actually means, sourced from `post_write_diag.go`'s own doc comments, and notes
   that `transaction_apply` (not just `edit_file`/`write_file`) takes both `await_diagnostics`
   and `fail_on_new_errors` (PLAN-362 PR 2). `plumb-minimal-change` now names `minimal_diff_review`
@@ -6321,11 +6321,11 @@
 
 ### Added
 
-- **MCP `initialize` instructions aligned with the managed brief (PLAN-366).**
+- **MCP `initialize` instructions aligned with the managed brief.**
   `internal/mcp`'s `initialize` response `instructions` field previously carried its own,
   separately authored text (session_start-first orientation) — different substance from what
   `plumb setup <client>` writes into the managed AGENTS.md/CLAUDE.md/GEMINI.md block
-  (PLAN-364). Two policy sources with different content is how an agent ends up ignoring both,
+ . Two policy sources with different content is how an agent ends up ignoring both,
   so this aligns them onto one shared source: the per-client bodies (`internal/setup.
   ClientTemplates`) moved to a new Foundation-layer package, `internal/clienttemplates`
   (`internal/arch`'s layering rule forbids Transport-layer `internal/mcp` from importing
@@ -6335,12 +6335,12 @@
   body — claude-code, codex, and gemini today — falling back to the client-agnostic
   `DefaultInstructions` (now `clienttemplates.DefaultTemplate` itself, not a separate constant)
   for every other client. Content: the edit lane, the refuse-to-break-the-build pointer
-  (`fail_on_new_errors`/`await_diagnostics`, PLAN-362), the peer mailbox pointer, and — for
+  (`fail_on_new_errors`/`await_diagnostics`), the peer mailbox pointer, and — for
   claude-code, the only body that carries it — the `session_start({detail:"brief"})` hint for a
   subagent, which never sees this field itself since it shares its parent's already-negotiated
   MCP connection. Every known client's render is well inside the ~1.5 KB channel budget
   (`mcp.MaxInstructionsBytes`). Rendering is independent of `clientcaps.SupportsMCPInstructions`
-  (PLAN-369) — that flag records observed consumption, not eligibility to receive one; an
+  — that flag records observed consumption, not eligibility to receive one; an
   unaware client still just ignores an unrecognised response field, same as before this change.
   `session_start`'s own Claude Code guidance (`session_start_guidance.go`) drops the
   "`await_diagnostics` returns the authoritative post-write pass" sentence it used to restate,
@@ -6361,7 +6361,7 @@
   unrecognised/unmeasured client; restored as one lean-safe line in `DefaultTemplate` itself
   (`TestInstructions_DefaultCarriesPlumbInitRecovery`).
 
-- **Client-awareness — capability probe and honest tool-profile reasons (PLAN-369).**
+- **Client-awareness — capability probe and honest tool-profile reasons.**
   `internal/clientcaps.Capabilities` gains three declared-evidence fields
   (`SupportsMCPInstructions`, `SupportsAlwaysLoadPin`, `DescriptionCapRunes`, all
   false/zero until a reviewed measurement says otherwise — same discipline as
@@ -6391,7 +6391,7 @@
   template will read, not something wired into the `initialize` response's
   content here.
 
-- **Truncation-proof description conformance per client (PLAN-370, test-only).**
+- **Truncation-proof description conformance per client (test-only).**
   `internal/clientcaps.Capabilities.DescriptionCapRunes` now carries a reviewed
   measurement for `claude-code` (2048 runes — the live-truncation evidence
   already on record in `internal/tools/profile_test.go`'s `maxDescriptionChars`
@@ -6411,7 +6411,7 @@
   exact bytes every client's `tools/list` receives, so there is no separate
   "rendered form" to diverge from the source constant yet.
 
-- **Managed instruction block — the mechanism, PR 1 of 2 (PLAN-364).** `plumb setup <client>`
+- **Managed instruction block — the mechanism, PR 1 of 2.** `plumb setup <client>`
   (codex, gemini, claude-code) now writes a small, versioned, idempotent block into the
   client's project-level instruction file (`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`, per client
   convention), bounded by `<!-- plumb:managed:start vN -->` / `<!-- plumb:managed:end -->`
@@ -6436,7 +6436,7 @@
   reporting, so a symlinked layout like this repo's own (`CLAUDE.md`/`GEMINI.md` -> `AGENTS.md`)
   shows one row, not three.
 
-- **Managed instruction block — per-client templates, PR 2 of 2 (PLAN-364).** `internal/setup/templates/{claude-code,codex,gemini}.md`
+- **Managed instruction block — per-client templates, PR 2 of 2.** `internal/setup/templates/{claude-code,codex,gemini}.md`
   replace the single client-agnostic placeholder with one body per client, embedded as data
   files (`internal/setup.ClientTemplates`/`TemplateForClient`) rather than string constants,
   each size-guarded at 25 lines (`TestManagedBlock_ClientTemplateSizeGuard`). Codex's carries
@@ -6492,7 +6492,7 @@
   registered — v1 has no per-client scoping within one shared span.
 
 - **`fail_on_new_errors`: a plumb edit can now REFUSE to break the build — PR 2
-  of 2 (PLAN-362).** `edit_file`, `write_file` and `transaction_apply` take
+  of 2.** `edit_file`, `write_file` and `transaction_apply` take
   `fail_on_new_errors: true` (implies `await_diagnostics`). When the language
   server CONFIRMS the write introduced new **errors** in the file it wrote, the
   write is **rolled back** — the file ends the call byte-for-byte as it began —
@@ -6554,7 +6554,7 @@
   longer blames "the wait" when the post-write window is disabled
   (`post_write_diagnostics_ms = 0`), where no wait ran at all.
 - **Post-write diagnostics on `edit_file`/`write_file` now carry a fixed,
-  machine-parseable freshness label — trust fix, PR 1 of 2 (PLAN-362).** A
+  machine-parseable freshness label — trust fix, PR 1 of 2.** A
   stale diagnostics block (the language server had not re-published since the
   write) used to print with the same confidence as a genuinely fresh result —
   the "#1 recurring complaint" in dogfooding, because "agents learned to
@@ -6587,7 +6587,7 @@
   semantics, `fail_on_new_errors`) adds that support and inherits the same
   labelling.
 - **`plumb skills sync` is now versioned and self-cleaning, ending the
-  `.bak` litter a naive overwrite policy left behind (PLAN-365).** Each
+  `.bak` litter a naive overwrite policy left behind.** Each
   skills directory now carries `.plumb/skills-manifest.json`, a hash+version
   ledger sync uses to tell "plumb's own content changed between versions"
   from "the user edited this file": a skill whose disk content still matches
@@ -6612,7 +6612,7 @@
   would be cleaned up) without writing anything.
 
 - **Registration-parity and wiring tests make the `read_multiple_files`
-  tracker defect (PLAN-357) structurally unrepeatable (PLAN-361).** Nothing
+  tracker defect structurally unrepeatable.** Nothing
   previously asserted, at registration time, that a read-shaped tool actually
   carries the `ReadTracker`/`readsFor` wiring `[edits]` strict mode depends
   on — a tool could ship registered with tracking silently absent, surfacing
@@ -6634,7 +6634,7 @@
 
 - **`read_multiple_files`' per-file header dedups its one true shared fact —
   the indent convention — without dropping anything a windowed read still
-  needs (header dedup, PLAN-357).** Its per-file provenance line used to
+  needs (header dedup).** Its per-file provenance line used to
   restate everything `read_file` states — `mtime`, `sha256`, `indent`,
   `lines`, `chars`, `baseline`. The path is already stated by the `### path`
   heading, so that part of the header shrinks safely. `indent`, when at least
@@ -6703,7 +6703,7 @@
 - **`edit_file` rejections now carry enough information for a one-call retry (worth-it W1-4).** Three targeted improvements, all suggestion-only — nothing is ever auto-applied, and the exactly-once `old_string` contract is unchanged. **(1) Multi-line `old_string` not found:** when `old_string` is 3+ lines, the rejection now runs a bounded fuzzy locate (whitespace-normalised line-window scoring, capped candidate scan — never O(n²) over a large file) and, when a sufficiently similar region exists, names the exact `lines N–M` and similarity plus a ready-to-use RANGE-mode suggestion: `{"start_line": N, "end_line": M, "new_string": ...}` — no old_string re-escaping needed. When nothing is similar enough it falls back to a generic RANGE-mode pointer instead of computed numbers. **(2) `expected_mtime`/`expected_sha` mismatch ("modified since you read it"):** the rejection now always inlines the CURRENT mtime **and** sha256, regardless of which guard was supplied, so a caller that only sent `expected_mtime` no longer needs a follow-up `read_file` just to learn the current hash; the existing `reconcile: true` escape hatch for an all-anchor-based batch is unchanged. **(3) Schema-shape rejections:** an unknown parameter that IS declared, just nested at the wrong level (e.g. `replace_all` sent at the top level instead of inside each `edits[]` item), now names the correct placement with a minimal valid JSON example instead of a bare "unknown parameter". An exact nested-name match outranks a fuzzy top-level "did you mean" suggestion, and the generated example pairs `old_string`+`new_string` whenever the child schema declares both, not just its `required` fields — otherwise the example for `replace_all` would itself be a shape `edit_file` rejects. New: `unknownDetail`/`placementHint`/`minimalNestedExample`/`nestedExampleFields` (`internal/mcp/argplacement.go`), `currentShaLine` (`internal/tools/write_guards.go`), `rangeModeHint`/`genericRangeModeHint` (`internal/tools/edit_file_closest.go`). Guarded by `TestEditFileRejection` (`internal/tools/edit_file_rejection_test.go`), new `TestResolveArgs` cases (ordering + valid-example round-trip), and `TestToolsCall_RealSchema_PlacementHintExampleRoundTrips` (`internal/mcp/argalias_realschema_test.go`), which replays the emitted example's own field list back through the real `edit_file` tool.
 ### Changed
 
-- **Honest math + docs repositioning — correctness-first, net-of-surcharge (PLAN-367, worth-it W2-13).**
+- **Honest math + docs repositioning — correctness-first, net-of-surcharge (worth-it W2-13).**
   Today's savings model measured mostly the agent's own restraint: `read_file`'s
   ranged-read arithmetic credited a capable client (native `Read`) for a saving
   its own tool could reproduce unassisted, and the per-request tool-schema
@@ -6822,7 +6822,7 @@
   the real socket sat somewhere else. `plumb config show` had in fact already
   drifted, reporting the cache dir as the runtime dir.
 
-- **Position-argument failures killed: `symbol_name` primary everywhere, snap never errors (worth-it W2-9, PLAN-363).** Informed by a 90-day DB autopsy of real tool-call failures (PLAN-359): `explain_symbol` and `type_hierarchy` were the two remaining position-only LSP query tools — every other query/edit tool already preferred `symbol_name` (PR #160). Both now accept `symbol_name` (PREFERRED — resolves via the document-symbol tree, avoiding hand-computed off-by-one coordinates), and a raw `line`/`character` that misses an identifier snaps once to the enclosing symbol instead of terminally erroring "no identifier found" — the same snap contract `get_definition`/`find_references`/`call_hierarchy` already had. A `symbol_name` matching several symbols renders every match in turn rather than guessing or bare-erroring (never auto-pick among ambiguous candidates). `rename_symbol`'s ambiguous-name error — previously "N symbols named X; use line/character to disambiguate," with no way to act on it without falling back to raw coordinates — now returns copy-pasteable `symbol_name` candidates (`Recv.Method` for gopls' flat method form, `Parent.Child` for nested symbols) — but only when a live `resolveSymbolsByName` call PROVES the candidate resolves back to exactly that one symbol; a match with no such proven name gets an explicit `line`/`character` retry hint instead, never a fabricated name (review round 1 caught two ways a plausible-looking candidate could fail to round-trip): `disambiguatedNames`/`provenSymbolName` (`internal/tools/symbol_resolve.go`). New cross-tool adapter hardening: `get_definition`, `find_references`, `rename_symbol`, `explain_symbol`, and `type_hierarchy` (five tools — the last two picked it up incidentally, wired into the same `Hover`/`PrepareTypeHierarchy` call sites touched for item 1/2 above) now retry once, after a short bounded delay, on the specific sourcekit-lsp "No language service for" / "Failed to find snapshot for" rejections the autopsy found behind 83%/36%/50% of `get_definition`/`find_references`/`rename_symbol`'s respective failures — a narrow build-graph-indexing race distinct from the daemon-level "still warming" signal, which reports the LSP connection ready while sourcekit-lsp's own per-document state has not caught up with a just-sent `didOpen`. `call_hierarchy` deliberately does NOT have it yet — it was not touched for this retry (its `PrepareCallHierarchy` call site is unchanged); a follow-up could add it for consistency. New: `retryOnServerNotReady`/`isServerNotReadyErr` (`internal/tools/lsp_retry.go`); the four query tools' `Execute` (`get_definition`, `explain_symbol`, `call_hierarchy`, `type_hierarchy`) now share one `executeLSPQuery` dispatch skeleton (`internal/tools/lsp_snap.go`) instead of reimplementing the symbol_name/position branch. **Deviation from the autopsy:** its "confirmed `replace_symbol_body` range-computation bug" (item 4) — re-verified against a scratch, read-only copy of `stats.db` — turned out to be already fixed: all 12 all-time `edit end position out of range` failures date to 2026-05-17, and commit `878c960e` (2026-07-07, "notify+invalidate on semantic edits, clamp end-past-EOF") already fixes exactly this defect, well before this branch's base. No code change was needed for item 4; the existing `TestApplyTextEdits_ClampEndPastEOF`/`TestReplaceSymbolBody_NotifiesLSPAndInvalidatesCache` coverage stands. Guarded by `TestExplainSymbol_ByName*`/`TestExplainSymbol_Snap*` (`internal/tools/explain_symbol_snap_test.go`), `TestTypeHierarchy_ByName*`/`TestTypeHierarchy_Snap*` (`internal/tools/type_hierarchy_snap_test.go`), `TestDisambiguatedNames_*` (`internal/tools/symbol_resolve_disambiguate_test.go`), and `TestRetryOnServerNotReady_*`/`TestIsServerNotReadyErr_*`/`TestGetDefinition_RetriesOnceOnServerNotReady`/`TestFindReferences_RetriesOnceOnServerNotReady`/`TestRenameSymbol_RetriesOnceOnServerNotReady` (`internal/tools/lsp_retry_test.go`, `internal/tools/lsp_retry_wiring_test.go`). The rename_symbol re-pin into `PinnedTools` (PLAN-355) is deliberately NOT included here — the card's closing criterion needs 2 weeks of `plumb stats --failures` dogfood data first.
+- **Position-argument failures killed: `symbol_name` primary everywhere, snap never errors (worth-it W2-9).** Informed by a 90-day DB autopsy of real tool-call failures: `explain_symbol` and `type_hierarchy` were the two remaining position-only LSP query tools — every other query/edit tool already preferred `symbol_name` (PR #160). Both now accept `symbol_name` (PREFERRED — resolves via the document-symbol tree, avoiding hand-computed off-by-one coordinates), and a raw `line`/`character` that misses an identifier snaps once to the enclosing symbol instead of terminally erroring "no identifier found" — the same snap contract `get_definition`/`find_references`/`call_hierarchy` already had. A `symbol_name` matching several symbols renders every match in turn rather than guessing or bare-erroring (never auto-pick among ambiguous candidates). `rename_symbol`'s ambiguous-name error — previously "N symbols named X; use line/character to disambiguate," with no way to act on it without falling back to raw coordinates — now returns copy-pasteable `symbol_name` candidates (`Recv.Method` for gopls' flat method form, `Parent.Child` for nested symbols) — but only when a live `resolveSymbolsByName` call PROVES the candidate resolves back to exactly that one symbol; a match with no such proven name gets an explicit `line`/`character` retry hint instead, never a fabricated name (review round 1 caught two ways a plausible-looking candidate could fail to round-trip): `disambiguatedNames`/`provenSymbolName` (`internal/tools/symbol_resolve.go`). New cross-tool adapter hardening: `get_definition`, `find_references`, `rename_symbol`, `explain_symbol`, and `type_hierarchy` (five tools — the last two picked it up incidentally, wired into the same `Hover`/`PrepareTypeHierarchy` call sites touched for item 1/2 above) now retry once, after a short bounded delay, on the specific sourcekit-lsp "No language service for" / "Failed to find snapshot for" rejections the autopsy found behind 83%/36%/50% of `get_definition`/`find_references`/`rename_symbol`'s respective failures — a narrow build-graph-indexing race distinct from the daemon-level "still warming" signal, which reports the LSP connection ready while sourcekit-lsp's own per-document state has not caught up with a just-sent `didOpen`. `call_hierarchy` deliberately does NOT have it yet — it was not touched for this retry (its `PrepareCallHierarchy` call site is unchanged); a follow-up could add it for consistency. New: `retryOnServerNotReady`/`isServerNotReadyErr` (`internal/tools/lsp_retry.go`); the four query tools' `Execute` (`get_definition`, `explain_symbol`, `call_hierarchy`, `type_hierarchy`) now share one `executeLSPQuery` dispatch skeleton (`internal/tools/lsp_snap.go`) instead of reimplementing the symbol_name/position branch. **Deviation from the autopsy:** its "confirmed `replace_symbol_body` range-computation bug" (item 4) — re-verified against a scratch, read-only copy of `stats.db` — turned out to be already fixed: all 12 all-time `edit end position out of range` failures date to 2026-05-17, and commit `878c960e` (2026-07-07, "notify+invalidate on semantic edits, clamp end-past-EOF") already fixes exactly this defect, well before this branch's base. No code change was needed for item 4; the existing `TestApplyTextEdits_ClampEndPastEOF`/`TestReplaceSymbolBody_NotifiesLSPAndInvalidatesCache` coverage stands. Guarded by `TestExplainSymbol_ByName*`/`TestExplainSymbol_Snap*` (`internal/tools/explain_symbol_snap_test.go`), `TestTypeHierarchy_ByName*`/`TestTypeHierarchy_Snap*` (`internal/tools/type_hierarchy_snap_test.go`), `TestDisambiguatedNames_*` (`internal/tools/symbol_resolve_disambiguate_test.go`), and `TestRetryOnServerNotReady_*`/`TestIsServerNotReadyErr_*`/`TestGetDefinition_RetriesOnceOnServerNotReady`/`TestFindReferences_RetriesOnceOnServerNotReady`/`TestRenameSymbol_RetriesOnceOnServerNotReady` (`internal/tools/lsp_retry_test.go`, `internal/tools/lsp_retry_wiring_test.go`). The rename_symbol re-pin into `PinnedTools` is deliberately NOT included here — the card's closing criterion needs 2 weeks of `plumb stats --failures` dogfood data first.
 
 ### Fixed
 
@@ -6839,7 +6839,7 @@
   route-registration-aware rewrite is tracked separately.
 
 - **`docs/token-efficiency.md` no longer recommends `read_multiple_files` as a
-  caveat-free token saving (PLAN-357).** It claimed "one tool result is
+  caveat-free token saving.** It claimed "one tool result is
   cheaper than four headers" and listed the tool's default cost as "sum of
   per-file costs" with no further note — both read as an unqualified discount
   that never existed (see `docs/use-cases.md` Scenario 8, published as a
@@ -6866,7 +6866,7 @@
   and `TestReadMultipleFiles_EditLaneHint_ConsolidatedOnce`
   (`internal/tools/read_multiple_files_test.go`).
 - **`topology_affected` emitted `go test` commands for every language, and
-  paths its own `run_task` could not use (PLAN-378).** `goTestTarget`
+  paths its own `run_task` could not use.** `goTestTarget`
   hardcoded `go test ./<dir>/...` with no language check anywhere in the file,
   while the topology index covers Python, TypeScript, Rust, Java and Swift. A
   Python user changing `src/api/handlers.py` was told to run
@@ -6992,7 +6992,7 @@
 ### Testing
 
 - **The `max_results`-as-node-budget regression finally has a synthetic test
-  (PLAN-384).** `7568173c` fixed a real recall failure — a widely-imported
+ .** `7568173c` fixed a real recall failure — a widely-imported
   package reported FEWER dependents the wider its fan-out, measured at 2 of 9
   packages for `internal/config/config.go` — but shipped verified only against
   the live index, because cross-file import edges would not materialise in a
@@ -7050,7 +7050,7 @@
   truncation cap (#9) are now under a tighter 1,200-rune pinned-description
   budget.** `edit_file`, `git`, `move_symbol`, `leave_note`, and
   `check_messages` were previously arriving truncated in a live Claude Code
-  session (PLAN-323). The overflow — anchor-mode edge cases, the full git tier
+  session. The overflow — anchor-mode edge cases, the full git tier
   table, `move_symbol`'s cross-package refusal rationale, mailbox etiquette —
   moved into the `plumb-refactor`, `plumb-git`, and `plumb-chat` skills rather
   than being deleted. `TestToolDescription_Budget` is renamed

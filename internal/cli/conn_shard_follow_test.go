@@ -70,7 +70,7 @@ func TestShardSeededBeforeRefusalFollowsTheConnection(t *testing.T) {
 	// must be ACCEPTED. Before the fix the stale cached shard's sticky seed at
 	// X refused the identical request its peer's fresh shard admitted.
 	if _, err := s.repinWorkspace(ctxSub, rootZ, "", false, false); err != nil {
-		t.Fatalf("a legitimate call for the root the connection moved to was refused off a stale seeded shard (PLAN-398): %v", err)
+		t.Fatalf("a legitimate call for the root the connection moved to was refused off a stale seeded shard: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootZ {
 		t.Fatalf("sub resolves to %q, want %q", got, rootZ)
@@ -154,6 +154,6 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 		t.Fatalf("connection move away from W: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootW {
-		t.Fatalf("the move away from W dragged the self-pinned shard to %q — an agent's own choice survives the connection passing through it (PLAN-398)", got)
+		t.Fatalf("the move away from W dragged the self-pinned shard to %q — an agent's own choice survives the connection passing through it", got)
 	}
 }

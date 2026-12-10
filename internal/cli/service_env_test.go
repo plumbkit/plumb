@@ -15,7 +15,7 @@ import (
 	"github.com/plumbkit/plumb/internal/service"
 )
 
-// `plumb service env` and install's seeding (PLAN-554), and the invariant the
+// `plumb service env` and install's seeding, and the invariant the
 // whole section rests on: no entry can move the service.
 
 // fakeShell is the configuring shell's environment, for the capture paths.

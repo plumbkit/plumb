@@ -23,7 +23,7 @@ func registerNSRow(t *testing.T, folder, ns string) session.Info {
 }
 
 // TestWorkspaceSessions_SeesOnlyTheCallersNamespace: the roster of a namespaced
-// caller lists its namespace's peers and no one else's (PLAN-520), and the
+// caller lists its namespace's peers and no one else's, and the
 // default namespace's roster leaves the namespaced session out.
 func TestWorkspaceSessions_SeesOnlyTheCallersNamespace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())

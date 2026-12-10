@@ -1,7 +1,7 @@
 package mcp
 
 // tool_schema_bytes.go — the per-tool wire byte size of the advertised
-// tools/list surface, split out from server_handlers.go (PLAN-367) so the
+// tools/list surface, split out from server_handlers.go so the
 // surcharge-estimate helper has its own small home rather than pushing the
 // tools/list handler over the file-size cap.
 

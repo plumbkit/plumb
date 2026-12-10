@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Launch authority (PLAN-527, generalising #649).
+// Launch authority (generalising #649).
 //
 // The daemon's two lifetime locks (lock.go) are also the right to launch one.
 // Whoever starts a daemon (`plumb serve`, `plumb restart`, `plumb web`) takes them in their
@@ -68,7 +68,7 @@ func daemonStartWait() time.Duration {
 
 // launchLocks are the locks a launcher holds while it starts a daemon: the
 // account authority, the runtime lifetime lock (lock.go), and the lifetime lock
-// of every KNOWN LEGACY runtime location (PLAN-530). Not safe for concurrent use.
+// of every KNOWN LEGACY runtime location. Not safe for concurrent use.
 type launchLocks struct {
 	Authority *os.File
 	Lifetime  *os.File
@@ -116,7 +116,7 @@ func (l launchLocks) empty() bool {
 
 // acquireLaunchLocks takes every lock, in the one order: the account authority
 // first, then the runtime lifetime lock, then every known legacy lifetime lock
-// (PLAN-530).
+// .
 //
 // If the lifetime lock is held, the authority is released before
 // errDaemonAlreadyRunning is returned: a launcher that loses the race leaves the

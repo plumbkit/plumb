@@ -86,12 +86,12 @@ CREATE TABLE IF NOT EXISTS pinned_workspace (
 //	5 — meta: a tiny key/value table for one-shot maintenance flags, so a
 //	    sweep that must run exactly once per database can record that it did
 //	6 — logical_agent_id on read_tracking + pinned_workspace: a shared connection
-//	    persists each logical agent's reads and pin independently (PLAN-286)
+//	    persists each logical agent's reads and pin independently
 //	7 — session_names.external_id + session_names.name_revision: the canonical
 //	    durable identity record carries its own authorised external linkage (so
 //	    recovery no longer depends on a prunable ended-session JSON file) and a
-//	    revision that orders name updates (PLAN-426)
-//	8 — logical_agent: every identity observed on a connection (PLAN-440)
+//	    revision that orders name updates
+//	8 — logical_agent: every identity observed on a connection
 //	9 — declared_linkage: the conversations that declared themselves through
 //	    session_start, so a restart does not refuse them as undeclared (#513)
 //	10 — logical_agent.roster_name + roster_session_id: the session row a
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS pinned_workspace (
 //	    resume credential, so a replacement serve that presents the secret can
 //	    resume the full identity and not only the name (#556)
 //	12 — namespace, namespace_member, namespace_root: private slices of the one
-//	    daemon's state for an end-to-end run, owned by a token holder (PLAN-520)
+//	    daemon's state for an end-to-end run, owned by a token holder
 const SchemaVersion = 12
 
 // PinSource records WHY a workspace was pinned. It is the discriminator that
@@ -211,7 +211,7 @@ func (s *Store) UpsertRead(proxySessionID, workspace, path string, mtime time.Ti
 }
 
 // UpsertReadForAgent is UpsertRead scoped to one logical agent on a shared
-// connection (PLAN-286): logicalAgentID "" is the connection-level agent.
+// connection: logicalAgentID "" is the connection-level agent.
 func (s *Store) UpsertReadForAgent(proxySessionID, logicalAgentID, workspace, path string, mtime time.Time, sha string) error {
 	if s == nil || proxySessionID == "" || workspace == "" || path == "" {
 		return nil
@@ -239,7 +239,7 @@ func (s *Store) LoadReads(proxySessionID, workspace string) ([]ReadRecord, error
 }
 
 // LoadReadsForAgent is LoadReads scoped to one logical agent on a shared
-// connection (PLAN-286): logicalAgentID "" is the connection-level agent.
+// connection: logicalAgentID "" is the connection-level agent.
 func (s *Store) LoadReadsForAgent(proxySessionID, logicalAgentID, workspace string) ([]ReadRecord, error) {
 	if s == nil || proxySessionID == "" || workspace == "" {
 		return nil, nil
@@ -279,7 +279,7 @@ func (s *Store) UpsertPin(proxySessionID, workspace, language string, source Pin
 }
 
 // UpsertPinForAgent is UpsertPin scoped to one logical agent on a shared
-// connection (PLAN-286): logicalAgentID "" is the connection-level agent.
+// connection: logicalAgentID "" is the connection-level agent.
 func (s *Store) UpsertPinForAgent(proxySessionID, logicalAgentID, workspace, language string, source PinSource) error {
 	if s == nil || proxySessionID == "" || workspace == "" {
 		return nil
@@ -308,7 +308,7 @@ func (s *Store) LoadPin(proxySessionID string) (workspace, language string, sour
 }
 
 // LoadPinForAgent is LoadPin scoped to one logical agent on a shared connection
-// (PLAN-286): logicalAgentID "" is the connection-level agent.
+// : logicalAgentID "" is the connection-level agent.
 func (s *Store) LoadPinForAgent(proxySessionID, logicalAgentID string) (workspace, language string, source PinSource, ok bool, err error) {
 	if s == nil || proxySessionID == "" {
 		return "", "", PinSourceUnknown, false, nil
@@ -340,7 +340,7 @@ func (s *Store) DeletePin(proxySessionID string) error {
 }
 
 // DeletePinForAgent is DeletePin scoped to one logical agent on a shared
-// connection (PLAN-286): logicalAgentID "" is the connection-level agent.
+// connection: logicalAgentID "" is the connection-level agent.
 func (s *Store) DeletePinForAgent(proxySessionID, logicalAgentID string) error {
 	if s == nil || proxySessionID == "" {
 		return nil
@@ -381,7 +381,7 @@ func liveExemption(cutoff int64, live []string) (string, []any) {
 // reconnecting. nil-safe.
 //
 // Expendable is the operative word, and session_names is deliberately NOT in
-// it (PLAN-426). Read records and pins are caches: losing one costs a re-read
+// it. Read records and pins are caches: losing one costs a re-read
 // or a re-pin. The identity row is the canonical proof of WHO a reconnecting
 // serve is — the only thing that authorises it to resume its predecessor's ID,
 // name and mailbox — so deleting it does not degrade a session, it forks one:

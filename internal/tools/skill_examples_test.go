@@ -73,7 +73,7 @@ var skillContentCounts = map[string]skillCounts{
 	"plumb-refactor": {calls: 7, bullets: 0},
 	// 7, not 4: the skill gained two worked examples when the shipped test
 	// defaults grew {target} placeholders and topology_affected started emitting
-	// a target run_task can take (PLAN-378) — the very composition this file's
+	// a target run_task can take — the very composition this file's
 	// doc comment names as the defect class it exists to catch — and a third when
 	// run_task took a `language` argument, so a polyglot workspace's non-primary
 	// commands became reachable through the tool. 8 since run_task took a `run`

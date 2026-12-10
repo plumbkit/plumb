@@ -5,7 +5,7 @@ package stats
 // queries and LSP edits from AGENTS.md's own tool index — get_definition,
 // find_references, rename_symbol, and their siblings), with an `advertised`
 // flag reporting whether a tool's schema is pinned into a Claude Code
-// connection's context on every call (tools.PinnedTools, PLAN-355) rather
+// connection's context on every call (tools.PinnedTools) rather
 // than reachable only through a ToolSearch round-trip.
 //
 // An advertised tool is FLAGGED once its error rate crosses read_file's own
@@ -61,7 +61,7 @@ var SemanticTools = map[string]bool{
 	"find_references":      true,
 	"call_hierarchy":       true,
 	"type_hierarchy":       true,
-	"lsp_query":            true, // routes to the four navigation tools above (PLAN-582)
+	"lsp_query":            true, // routes to the four navigation tools above
 	"diagnostics":          true,
 	"rename_symbol":        true,
 	"replace_symbol_body":  true,
@@ -124,7 +124,7 @@ func (s SemanticErrorRate) Rate() float64 {
 // SemanticErrorRatesSince computes the per-tool error rate over
 // [since, until) for every SemanticTools member that had at least one call
 // in the window. advertised reports whether a tool's schema is pinned into
-// context on every Claude Code connection (tools.IsPinned, PLAN-355) —
+// context on every Claude Code connection (tools.IsPinned) —
 // injected rather than imported, since internal/tools sits above
 // internal/stats in the layered architecture (internal/arch) and cannot be
 // imported from here. A nil advertised is accepted (every row reads

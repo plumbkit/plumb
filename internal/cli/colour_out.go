@@ -13,7 +13,7 @@ import (
 // always renders full 24-bit escapes and leaves downsampling to the writer;
 // written straight to a pipe, `plumb --help | grep restart` handed an agent
 // `\x1b[1;38;2;…m  restart  \x1b[m`, costing tokens and breaking the grep
-// (PLAN-602). colorprofile strips every escape when w is not a terminal,
+// . colorprofile strips every escape when w is not a terminal,
 // drops colour under NO_COLOR (no-color.org) and honours CLICOLOR_FORCE.
 func colourOut(w io.Writer) io.Writer {
 	return colorprofile.NewWriter(w, colourEnv(os.Environ()))
@@ -23,7 +23,7 @@ func colourOut(w io.Writer) io.Writer {
 // colourOut(os.Stdout): the human-output commands (status, doctor, stats,
 // config, hooks, setup, trust, …) print styled text with them, so an agent
 // running one through its shell gets plain text, not 24-bit escapes
-// (PLAN-607). os.Stdout is read at each call, so a test that swaps it still
+// . os.Stdout is read at each call, so a test that swaps it still
 // captures the output.
 func outPrint(a ...any) { _, _ = fmt.Fprint(colourOut(os.Stdout), a...) }
 

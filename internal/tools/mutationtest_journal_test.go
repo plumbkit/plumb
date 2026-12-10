@@ -159,7 +159,7 @@ func TestSweepMutantJournal_ForgetsAnEntryWhoseFileIsGone(t *testing.T) {
 }
 
 // TestMutantJournalStates_ClassifiesEveryEntry is the read-only query the reconnect
-// note uses (PLAN-459). It must tell apart the four things a journalled file can be:
+// note uses. It must tell apart the four things a journalled file can be:
 // still holding the mutant (say so, so the caller re-reads it), already back (there is
 // nothing to undo), gone, or a third party's edit — the one case the sweep leaves alone.
 func TestMutantJournalStates_ClassifiesEveryEntry(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// This file holds the pool's lease accounting (PLAN-533). The pool owns every
+// This file holds the pool's lease accounting. The pool owns every
 // entry; what keeps one alive is its leases: SESSION leases (refs: a pinned
 // primary, or a borrow by a connection routing to it) and CALL leases
 // (clientProxy.inflight: a call in progress). Hibernation needs no call lease;

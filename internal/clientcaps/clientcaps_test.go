@@ -269,7 +269,7 @@ func TestClientCapsSupportsAlwaysLoadPinEntries(t *testing.T) {
 }
 
 // measuredDescriptionCapRunes names the registry rows whose DescriptionCapRunes
-// is a reviewed measurement, and the value (PLAN-370). claude-code is the one
+// is a reviewed measurement, and the value. claude-code is the one
 // entry so far: see the field's doc comment in clientcaps.go for the
 // live-truncation evidence. A row absent from this map must stay at zero.
 var measuredDescriptionCapRunes = map[string]int{

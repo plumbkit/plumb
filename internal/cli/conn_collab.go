@@ -218,14 +218,14 @@ func (s *connSession) resolvePeer(name string) (tools.PeerSession, bool) {
 	if err != nil {
 		return tools.PeerSession{}, false
 	}
-	// Mail is addressed only inside the sender's namespace (PLAN-520).
+	// Mail is addressed only inside the sender's namespace.
 	all = session.InNamespace(all, s.view().namespace)
 	var found tools.PeerSession
 	matches := 0
 	for _, p := range all {
 		if p.Name == name {
 			// The mailbox identity, not the row's ID: an owner listed under a row
-			// of its own at this root claims under its connection's ID (PLAN-574).
+			// of its own at this root claims under its connection's ID.
 			found = tools.PeerSession{Workspace: p.Folder, ID: p.MailboxIdentity()}
 			matches++
 		}

@@ -30,7 +30,7 @@ func subsystemCounts(t *testing.T, store *statsStore) map[stats.Subsystem]int {
 
 // Each counted entry point stores exactly one row per invocation, through the
 // same handlers the daemon wires: the TUI's control-socket note, a successful
-// web start (a failed one is not a use), and a quality runner (PLAN-580).
+// web start (a failed one is not a use), and a quality runner.
 func TestSubsystemUse_OneRowPerInvocation(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := newStatsStore()

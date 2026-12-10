@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// The legacy bridge (PLAN-549): the account's daemon answers an old client at a
+// The legacy bridge: the account's daemon answers an old client at a
 // legacy MCP socket path whose lifetime lock it holds — and only the MCP socket,
 // never a live foreign one, and never mistaken for a legacy daemon by a reader.
 

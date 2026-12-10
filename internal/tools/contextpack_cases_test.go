@@ -11,7 +11,7 @@ import (
 
 // contextpackCase is the slice of testdata/contextpack/cases.json this test
 // checks: the declared seeds and the gold lists. The gold is the evaluation
-// oracle for context_for_task (PLAN-462), so it is validated on its own,
+// oracle for context_for_task, so it is validated on its own,
 // before any collector exists to agree with it.
 type contextpackCase struct {
 	ID    string `json:"id"`

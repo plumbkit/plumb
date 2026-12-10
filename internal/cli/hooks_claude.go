@@ -18,7 +18,7 @@ import (
 // runtime behind `plumb hooks run-claude` that they invoke.
 //
 // The Stop handler is the one place plumb can genuinely push. Contract it
-// depends on, verified on Claude Code 2.1.233 (PLAN-320) and dogfooded in a
+// depends on, verified on Claude Code 2.1.233 and dogfooded in a
 // multi-agent workspace since (PLAN-321/333/338):
 //
 //   - With "async": true and "asyncRewake": true the client queues a task

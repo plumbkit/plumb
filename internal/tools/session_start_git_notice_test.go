@@ -245,7 +245,7 @@ func TestFormatProjectGitNotice(t *testing.T) {
 			//
 			// It may now also say what the policy IS, because a failed load reverts to
 			// the global config instead of leaving the last successful one standing
-			// (PLAN-309). The wantAbsent list is the load-bearing half: the notice used
+			//. The wantAbsent list is the load-bearing half: the notice used
 			// to describe a carryover — possibly another workspace's trusted grant —
 			// and repeating that now would send a reader hunting an elevation that can
 			// no longer happen. internal/cli's TestProjectGitStatus_RePinDropsThePreviousGrant

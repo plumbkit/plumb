@@ -222,7 +222,7 @@ func (t *FileOutline) entries(ctx context.Context, uri string) ([]outlineEntry, 
 	// the Map fallback needs a LIVE context to parse and query on, and it needs
 	// time left in which to do it — withLSPDeadline gave the server the whole
 	// budget whenever the caller had already set a deadline, so a caller whose
-	// patience equalled the tool's could never observe the fallback (PLAN-403).
+	// patience equalled the tool's could never observe the fallback.
 	lspCtx, cancel, granted := withFallbackLSPDeadline(ctx, t.timeout)
 	defer cancel()
 	syms, lspErr := t.lspSymbols(lspCtx, uri)
@@ -358,7 +358,7 @@ func formatFileOutline(res *outlineResult, store *topology.Store) string {
 	var sb strings.Builder
 	// The outline is only as good as the index it came from: when the source is the
 	// topology index and that index's last cycle failed, say so here, in the same
-	// wording every other topology-backed answer uses (PLAN-490). A file_outline that
+	// wording every other topology-backed answer uses. A file_outline that
 	// silently dropped recent symbols is the absence answer with a straight face.
 	stale := ""
 	if res.source == "topology" {

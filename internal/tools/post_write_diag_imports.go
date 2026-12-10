@@ -19,7 +19,7 @@ import (
 // does not hold when X is a PACKAGE the file never imports: then the build is
 // broken, and no amount of re-indexing clears it. Across plumb's own history the
 // stale label hid exactly that most often — `undefined: sort`, `sync`, `slog`,
-// `context`, `json` — each fixed by the agent's next edit (PLAN-588). A missing
+// `context`, `json` — each fixed by the agent's next edit. A missing
 // import is reported as a fresh error, so it counts in new_errors and
 // fail_on_new_errors rolls it back.
 

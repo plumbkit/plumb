@@ -156,7 +156,7 @@ func (s *connSession) inheritedSessionIDsFor(ctx context.Context) []string {
 	return nil
 }
 
-// Mail is bound to ONE identity per logical agent: its mailbox ID (PLAN-574).
+// Mail is bound to ONE identity per logical agent: its mailbox ID.
 //
 // A non-owner's mailbox ID is its own roster row's ID, which follows it from root
 // to root (registerAgentRow moves the row rather than minting another). The

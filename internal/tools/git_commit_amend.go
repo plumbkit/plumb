@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// git_commit_amend.go holds the one guard `git commit --amend` needs (PLAN-493).
+// git_commit_amend.go holds the one guard `git commit --amend` needs.
 // Amending is the natural way to fold a review fix into the commit under review,
 // but it REWRITES HEAD: safe while the commit is private, someone else's problem
 // once it is published — the push is then rejected and the usual answer is a

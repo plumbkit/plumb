@@ -169,7 +169,7 @@ func (p *pinContestState) summary(now time.Time) (count int, roots []string) {
 // between its own worktrees forces the pin from root to root, but displaces
 // nobody. Before this term it was latched as contested, which then refused its
 // relative paths and run_task for the life of the connection and told it that
-// "several agents" were sharing it (PLAN-567).
+// "several agents" were sharing it.
 //
 // Counting forcers alone is not enough. A declared agent that takes an
 // undeclared peer's pin and then moves again would look like one agent on its

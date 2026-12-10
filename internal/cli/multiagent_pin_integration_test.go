@@ -458,7 +458,7 @@ func testAnonymousStateChangeStillRefused(t *testing.T) {
 		t.Fatal("an anonymous state-changing call on a shared connection must be refused")
 	}
 	// session_start.session_id is deliberately NOT offered as a remedy: it
-	// identifies that one call, not later ones (PLAN-394).
+	// identifies that one call, not later ones.
 	for _, want := range []string{"one plumb serve per agent", mcp.MetaLogicalAgentKey, "plumb hooks install claude-code"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal missing %q: %s", want, err)
@@ -736,7 +736,7 @@ func testDeclaredFirstContactDefersToExecute(t *testing.T) {
 		m.s.onBeforeTool(context.Background(), "session_start", raw)
 	}
 	if got := m.s.workspace(); got != "" {
-		t.Fatalf("a pre-Execute hook pinned the CONNECTION to %q before either identity was committed (PLAN-395)", got)
+		t.Fatalf("a pre-Execute hook pinned the CONNECTION to %q before either identity was committed", got)
 	}
 
 	// The first committing agent's Execute: identity settles first, so its pin
@@ -753,7 +753,7 @@ func testDeclaredFirstContactDefersToExecute(t *testing.T) {
 	// cross-workspace first contact with the per-agent diagnosis and remedy.
 	err := m.call(t, "", "session_start", map[string]any{"workspace": wsB, "session_id": "agent-b"}, m.start.Execute)
 	if err == nil {
-		t.Fatal("the second agent's cross-workspace first contact must still be refused (fail-closed, PLAN-395)")
+		t.Fatal("the second agent's cross-workspace first contact must still be refused (fail-closed)")
 	}
 	if !strings.Contains(err.Error(), "logical agent") {
 		t.Errorf("a DECLARED agent's first-contact refusal carries the connection-level diagnosis, not the per-agent one: %v", err)

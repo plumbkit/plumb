@@ -83,7 +83,7 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 	connScope := a.Scope == "connection"
 	// The daemon's attached root is authoritative. An attached connection is
 	// re-pinned or answered from its root below; an UNATTACHED one that declares
-	// an identity was deliberately not pre-pinned by onBeforeTool (PLAN-395),
+	// an identity was deliberately not pre-pinned by onBeforeTool,
 	// so the attach below is the one that routes it to the right layer.
 	if t.ws != nil {
 		if current := t.ws(ctx); current != "" {

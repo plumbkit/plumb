@@ -163,7 +163,7 @@ func TestTrust_LinkedWorktreeWithChangedConfigIsNotTrusted(t *testing.T) {
 		t.Errorf("the changed worktree config was applied: %+v", merged.Git)
 	}
 	// Push is the main checkout's TRUSTED grant, inherited as the nearest
-	// project above the worktree (PLAN-575). It is not the branch's request:
+	// project above the worktree. It is not the branch's request:
 	// GitFrom names the checkout that granted it.
 	if !merged.Git.AllowPush || pst.GitFrom != canonRoot(main) {
 		t.Errorf("push = %v from %q; want the main checkout's grant, from %q", merged.Git.AllowPush, pst.GitFrom, main)

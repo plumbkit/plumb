@@ -289,7 +289,7 @@ func (s *connSession) invalidatePoolLanguages(workspace string) {
 	}
 	s.pool.invalidateLanguageConfig(workspace)
 	// The project's [lsp.<lang>] overrides may have changed what the running
-	// servers under it should be: restart exactly those (PLAN-539).
+	// servers under it should be: restart exactly those.
 	s.pool.reconfigureRoot(workspace)
 }
 

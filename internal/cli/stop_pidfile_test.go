@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// `plumb stop`'s own file hygiene (PLAN-551): the pid file is removed only while
+// `plumb stop`'s own file hygiene: the pid file is removed only while
 // it still names the stale pid, and the sweep claims every legacy location.
 
 // deadPID returns a pid that certainly belonged to a process that has exited

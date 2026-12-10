@@ -16,7 +16,7 @@ import (
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
-// The daemon census (PLAN-531) answers the one question 64 leaked daemons made
+// The daemon census answers the one question 64 leaked daemons made
 // nobody ask: how many plumb daemons are running on this account, and is the one
 // that should be? It is deliberately local — it dials no socket, because the
 // situation it exists for is a daemon whose socket has been unlinked — and
@@ -91,7 +91,7 @@ func runDebugDaemons(out io.Writer) error {
 }
 
 // printDaemonCensus writes the styled census table, as plain text into a pipe
-// (PLAN-607). It is apart from runDebugDaemons so a test can check that
+// . It is apart from runDebugDaemons so a test can check that
 // without censusing the host.
 func printDaemonCensus(out io.Writer, report daemons.Report, verdict daemons.Verdict, states []socketPathState) {
 	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))
@@ -288,7 +288,7 @@ func dashIfZero(n int) string {
 }
 
 // liveLegacyBridges returns the legacy bridge sockets the account's live daemon
-// published (PLAN-549) whose file is still the one it bound — read-only, from the
+// published whose file is still the one it bound — read-only, from the
 // authority record. A dead publisher's record, or a path somebody replaced, is
 // not reported as a bridge.
 func liveLegacyBridges() []bridgeRecord {

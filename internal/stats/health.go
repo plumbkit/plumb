@@ -2,7 +2,7 @@ package stats
 
 // health.go — the health_daily table: three standing metrics computed
 // idempotently per day so a regression in plumb's own value proposition
-// shows up in days, not a year later by anecdote (PLAN-368, the worth-it
+// shows up in days, not a year later by anecdote (the worth-it
 // strategy's W2-14 — "agents stopped using plumb" was discovered a year
 // after the stats already showed it).
 //
@@ -168,7 +168,7 @@ func utcDayBounds(day time.Time) (from, to int64) {
 // this keeps the health metrics' SQL surface independent of that file.
 func dayWhere(from, to int64, workspace string) (string, []any) {
 	// Health metrics are the default namespace's: an end-to-end run in its own
-	// namespace (PLAN-520) is not the user's work.
+	// namespace is not the user's work.
 	where := " WHERE namespace = '' AND called_at >= ? AND called_at < ?"
 	args := []any{from, to}
 	if workspace != "" {

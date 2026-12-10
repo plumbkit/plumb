@@ -1,7 +1,7 @@
 package tools
 
 // git_safe_bare.go — every git child plumb runs refuses to discover a bare
-// repository implicitly (PLAN-566).
+// repository implicitly.
 //
 // plumb's write lane refuses to write inside a directory already laid out as a
 // git directory (gitadmin_guard.go), but that check is order-dependent: an agent

@@ -23,7 +23,7 @@ type outstandingReq struct {
 	gen uint64
 	// tool is the tools/call name this request carried, or "" for anything else. It
 	// exists so the synthesised error can say something specific when the killed
-	// request was a mutation_test (PLAN-459): the journal knows which files may still
+	// request was a mutation_test: the journal knows which files may still
 	// hold a mutant, and "re-read the file" is useless advice without a path.
 	tool string
 }

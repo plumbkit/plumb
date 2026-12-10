@@ -11,7 +11,7 @@ import (
 )
 
 // conn_history_callmemo_test.go — inside one context_for_task call the project of
-// each directory is detected once (tools.CallMemo, PLAN-548); outside one, as for
+// each directory is detected once (tools.CallMemo); outside one, as for
 // every write, it is detected on each ask. The verdict is the same either way.
 
 func memoTestSession(t *testing.T) *connSession {

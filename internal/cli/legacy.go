@@ -14,7 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// Legacy migration and fencing (PLAN-530).
+// Legacy migration and fencing.
 //
 // An upgrade moves where the daemon lives. PLAN-527 added the ACCOUNT AUTHORITY
 // and the canonical runtime directory; PLAN-528 made the launched binary the
@@ -283,7 +283,7 @@ func probeLegacyDaemonsAt(locs []legacyLocation) []legacyDaemon {
 		}
 		_ = conn.Close()
 		// The account's own daemon answers here too when it holds this location's
-		// lock (the legacy bridge, PLAN-549): that is not a legacy daemon, and
+		// lock (the legacy bridge): that is not a legacy daemon, and
 		// reading it as one would refuse a client the account's daemon is serving.
 		if ourBridgeAt(loc.Socket) {
 			continue

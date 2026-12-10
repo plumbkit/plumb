@@ -106,7 +106,7 @@ func runRestart(_ *cobra.Command, _ []string) error {
 var daemonIdentityCheck = isPlumbDaemonProcess
 
 // restartDaemonPIDs names the daemons a restart must stop, by IDENTITY — never
-// by a process scan (PLAN-530, and the reason `plumb stop`'s third strategy is
+// by a process scan (and the reason `plumb stop`'s third strategy is
 // scoped so carefully: an unscoped `pgrep -f "plumb daemon"` sweep once SIGTERMed
 // an operator's live daemon three times mid-session while it served eleven other
 // connections).

@@ -44,7 +44,7 @@ func withServiceProfile(t *testing.T, canonical bool) (account.User, service.Pro
 		RuntimeDir: filepath.Join(root, "adopted", "run"),
 	})
 	// The adopted runtime base must pass the reader's own XDG checks (a directory
-	// this uid owns, mode 0700), as a real adopted one does (PLAN-550).
+	// this uid owns, mode 0700), as a real adopted one does.
 	if err := os.MkdirAll(p.XDG.RuntimeDir, 0o700); err != nil {
 		t.Fatalf("creating the adopted runtime base: %v", err)
 	}
@@ -62,7 +62,7 @@ func withServiceProfile(t *testing.T, canonical bool) (account.User, service.Pro
 }
 
 // TestRuntimeDir_RefusesAnUnusableRecordedBase pins the reader's re-check of a
-// recorded XDG_RUNTIME_DIR (PLAN-550). The writers refuse such a base; a profile
+// recorded XDG_RUNTIME_DIR. The writers refuse such a base; a profile
 // edited by hand must not get one past every reader, because the daemon binds its
 // sockets under it. A base another user could write (0777), and one that does
 // not exist, are both refused: the runtime directory is the account's own, and

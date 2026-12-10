@@ -83,7 +83,7 @@ func (w *Watcher) expand(path string, emit func(string)) {
 			// directory arrived it did not verify and the bookkeeping predated
 			// it. Its .git, the first file it holds, is judged as a raw .git
 			// event is, which re-reads the bookkeeping; the rest of the
-			// directory is not reported (PLAN-570).
+			// directory is not reported.
 			return filepath.SkipDir
 		}
 		if n++; n > w.expandLimit {

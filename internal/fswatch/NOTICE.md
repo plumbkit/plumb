@@ -7,7 +7,7 @@ CoreServices and libdispatch calls through purego follow the darwin backend of
 Matsumoto; the licence text is in `LICENSE-fswatcher`.
 
 plumb does not depend on that module. The binding differs where plumb needed it
-to (PLAN-488): event paths are passed through exactly as FSEvents reports them,
+to: event paths are passed through exactly as FSEvents reports them,
 never resolved through symlinks, and a stream is never dropped when the root
 changes (that library removed its stream on the first root rename, so a root
 renamed away and recreated was never watched again; FSEvents itself keeps

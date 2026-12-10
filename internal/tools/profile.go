@@ -55,8 +55,8 @@ var LeanTools = map[string]bool{
 }
 
 // DefaultHiddenTools are left out of tools/list under every profile but "all"
-// (PLAN-581). They stay registered, a tools/call by name still runs them, and
-// lsp_query (PLAN-582), which is listed, routes to all four, so a client that
+// . They stay registered, a tools/call by name still runs them, and
+// lsp_query, which is listed, routes to all four, so a client that
 // builds its tool set only from tools/list (Claude Code, Kimi Code: clientcaps
 // SchemaDiscoveryOnly) still reaches them; [tools] profile = "all" lists them
 // by name again.
@@ -185,11 +185,11 @@ func IsMailbox(name string) bool { return MailboxTools[name] }
 // which is what an agent pinned topology_search for. topology_search stays lean,
 // so it is advertised and callable; only its schema waits for tool search.
 //
-// NEVER PINNED (PLAN-367): read_multiple_files. It is a real turns win (one
+// NEVER PINNED: read_multiple_files. It is a real turns win (one
 // round trip instead of N, inline per-file errors), but a measured BYTE loss
 // vs the same reads done individually — 76 bytes over three read_file calls
 // on the docs/use-cases.md Scenario 10 sample, after two rounds of fixing a
-// padded separator and a wrong byte count (PLAN-13, PLAN-357). Pinning it
+// padded separator and a wrong byte count (PLAN-357). Pinning it
 // would put a tool that costs more tokens than the alternative into every
 // Claude Code session's up-front context for free, which is the opposite of
 // what pinning is for. Standing rule: don't pin a tool while its published

@@ -229,7 +229,7 @@ func TestDaemonInfo_ReportsProxyVersion(t *testing.T) {
 
 // TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn drives Execute with both
 // revisions stamped: the row must use the daemon's own source revision, not
-// only the version string both builds share (PLAN-609).
+// only the version string both builds share.
 func TestDaemonInfo_ComparesProxyRevisionAgainstItsOwn(t *testing.T) {
 	const rev = "71e086a6c4f1aa00bb11cc22dd33ee44ff556677"
 	run := func(proxy string, dirty ...bool) string {
