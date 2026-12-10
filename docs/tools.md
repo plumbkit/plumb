@@ -1658,7 +1658,8 @@ restore the file. **Inputs:** `mutants` (array, 1–20, each `{file_path,
 old_string, new_string, label?}` — an exact-once `str_replace` in the style of
 `edit_file`; it does **not** generate mutants), `test_task` (slot, default
 `test`), `test_target` (fills the stored test command's `{target}` — the way to
-scope the run; ask `topology_affected` what to name), `test_run` (fills the test
+scope the run; ask `topology_affected` what to name; several packages go
+space-separated, as in `run_task`), `test_run` (fills the test
 command's `{run}` test-name filter, as `run_task`'s `run` does, so each mutant runs
 only the tests that should kill it — seconds instead of a whole package),
 `compile_task` (slot,

@@ -57,8 +57,10 @@ func (a mutationTestArgs) validate() error {
 	if !taskSlotName.MatchString(a.CompileTask) {
 		return fmt.Errorf("mutation_test: compile_task %q is not a valid slot name; the built-ins are build, lint, test, e2e, verify", a.CompileTask)
 	}
-	if a.TestTarget != "" && !targetPattern.MatchString(a.TestTarget) {
-		return fmt.Errorf("mutation_test: test_target %q is not a single shell-safe argument ([A-Za-z0-9._/:@-])", a.TestTarget)
+	// Several packages, as run_task takes them: a mutant in a helper shared by
+	// two packages needed two runs and two compile gates when this was one word.
+	if err := validateTargetWords("mutation_test: test_target", "test_run", a.TestTarget); err != nil {
+		return err
 	}
 	if err := validateRunFilter("mutation_test: test_run", a.TestRun); err != nil {
 		return err

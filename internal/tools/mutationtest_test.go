@@ -547,6 +547,16 @@ func TestMutationTest_ArgValidation(t *testing.T) {
 			},
 			"shell-safe",
 		},
+		{
+			// Several words must all be operands: a flag could take the next
+			// word as its value (`-o /elsewhere ./pkg`).
+			"flag among several target words",
+			map[string]any{
+				"mutants":     []map[string]any{{"file_path": "f", "old_string": "a", "new_string": "b"}},
+				"test_target": "-o /elsewhere ./pkg/",
+			},
+			`mutation_test: test_target word "-o" is a flag; a target of several words takes operands only (use test_run for a test filter)`,
+		},
 	}
 	tool := NewMutationTest(WriteDeps{}, nil)
 	for _, tc := range cases {
