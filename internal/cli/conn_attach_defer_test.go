@@ -86,7 +86,7 @@ func TestOnBeforeTool_DeclaredCallStillPinsThroughExecute(t *testing.T) {
 	root := freshTempDir(t)
 	mustGitDir(t, root)
 
-	start := tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithExternalID(func(id string) string {

@@ -110,7 +110,7 @@ func newAgentLSPStateConn(t *testing.T, connAt, subAt int, running ...int) *agen
 
 	// The LSP-state wiring of registerAllTools, which
 	// TestSessionStartLSPStateWiredPerAgent pins against the source.
-	start := tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithLSPLanguage(s.acquiredLanguageName).
 		WithLSPServer(s.lspServerIn).
 		WithLSPWarmup(s.lspWarmingIn).

@@ -42,9 +42,9 @@ func newStampedConn(t *testing.T) *stampedConn {
 	store, ss := newOriginStore(t)
 	s := newPersistSession(t, store, ss, "proxy-stamped")
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
-	srv.Register(tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	srv.Register(tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
-		WithUnpinned(s.unpinnedAgentErr).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithLinkage(s.linkExternalID))
 	srv.Register(tools.NewWriteFile(s.buildWriteDeps()))

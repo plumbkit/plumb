@@ -270,14 +270,14 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		Index:               s.memoryIndexLive,
 		GeneratedMemoryKeep: func() int { return s.memoryConfig().GeneratedMemoryKeep },
 	}))
-	srv.Register(tools.NewSessionStart(s.sessionWorkspaceFor, s.sessionInv, s.rootFromClient, s.refuseHomeRoots, s.clientNameStr, s.gitPolicy).WithNamespace(s.namespaceID).
+	srv.Register(tools.NewSessionStart(s.workspaceFor, s.sessionInv, s.rootFromClient, s.refuseHomeRoots, s.clientNameStr, s.gitPolicy).WithNamespace(s.namespaceID).
 		WithTopology(topoFn).
 		WithToolProfile(func() (string, int, string) {
 			p, reason := s.resolveToolProfile()
 			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithEpisodic(s.latestEpisodic).
-		WithUnpinned(s.unpinnedAgentErr).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithCallerIdentity(s.sessionNameFor, s.sessionIDFor).
 		WithSurcharge(func() (int, int, int) {
 			r := clientcaps.ProfileSurcharge(srv.ToolSchemaBytes(), srv.ToolFilter)

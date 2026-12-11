@@ -253,7 +253,7 @@ func (s *connSession) buildAgentPolicy(root, language string, prov tools.PinProv
 
 // sessionWorkspaceFor returns the workspace pinned for the logical agent in ctx,
 // falling back to the connection's pin when the agent has no shard (or the call
-// is unattributed). workspaceFor wraps it for every tool but session_start.
+// is unattributed). workspaceFor wraps it, and is what every tool resolves by.
 func (s *connSession) sessionWorkspaceFor(ctx context.Context) string {
 	if _, _, pending := s.pendingDeclarationForCall(ctx); pending {
 		// A refused declaration leaves nothing trustworthy to anchor to: the

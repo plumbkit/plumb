@@ -44,9 +44,9 @@ func newDesktopConn(t *testing.T, stampKey string) *desktopConn {
 	s := newPersistSession(t, store, ss, "proxy-desktop")
 	s.onClientInfo("local-agent-mode-plumb", "1.0.0")
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
-	srv.Register(tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, s.clientNameStr, nil).
+	srv.Register(tools.NewSessionStart(s.workspaceFor, nil, nil, nil, s.clientNameStr, nil).
 		WithRepin(s.repinWorkspace).
-		WithUnpinned(s.unpinnedAgentErr).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithStampChannel(s.stampChannelState).
 		WithLinkage(s.linkExternalID))

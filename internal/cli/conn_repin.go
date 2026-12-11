@@ -329,7 +329,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 			refused = err
 			return
 		}
-		if handled, err := s.stickyPinHolds(v, origin, prev, root, trigger, force); handled {
+		if handled, err := s.stickyPinHolds(ctx, v, origin, prev, root, trigger, force); handled {
 			refused = err
 			return
 		}

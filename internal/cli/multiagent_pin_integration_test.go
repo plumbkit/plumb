@@ -84,9 +84,9 @@ func newMultiAgentConn(t *testing.T) *multiAgentConn {
 		s.collabPool = newCollabPool()
 		t.Cleanup(s.collabPool.closeAll)
 	}
-	start := tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
-		WithUnpinned(s.unpinnedAgentErr).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		// The real linker, not a stand-in that lets the last session_start win: which
 		// agent owns the connection decides which identity each agent answers to.

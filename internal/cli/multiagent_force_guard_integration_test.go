@@ -105,9 +105,13 @@ func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 		t.Fatal("precondition: the connection should be shared")
 	}
 
-	// A bare orientation call: no identity, no workspace, no force.
-	if err := m.sessionStart(t, map[string]any{}); err != nil {
-		t.Errorf("a bare session_start must never be refused — it is how an agent orients: %v", err)
+	// A bare orientation call: no identity, no workspace, no force. It used to
+	// be oriented on the connection's pin, another conversation's project; it
+	// is now refused with the remedy, and names nothing of that project
+	// (conn_anonymous_shared.go). Declaring stays open, below.
+	err := m.sessionStart(t, map[string]any{})
+	if err == nil || !strings.Contains(err.Error(), "session_id") || strings.Contains(err.Error(), wsA) {
+		t.Errorf("a bare anonymous session_start on a shared connection: %v, want a refusal naming session_id and not %s", err, wsA)
 	}
 	// A declaration: no per-call stamp, but it names itself.
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/third"}); err != nil {

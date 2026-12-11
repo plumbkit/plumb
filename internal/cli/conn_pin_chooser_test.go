@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
@@ -319,8 +320,11 @@ func TestAnonymousCallsOnASharedConnectionResolveNowhere(t *testing.T) {
 	if got := s.workspaceFor(context.Background()); got != "" {
 		t.Errorf("an anonymous call on a shared connection resolves to %q, want none", got)
 	}
-	if got := s.sessionWorkspaceFor(context.Background()); got != r[0] {
-		t.Errorf("session_start's view of the connection = %q, want %q", got, r[0])
+	if err := s.sessionStartUnpinnedErr(context.Background()); err == nil || strings.Contains(err.Error(), r[0]) {
+		t.Errorf("an anonymous session_start on a shared connection must be refused without naming %q: %v", r[0], err)
+	}
+	if err := s.sessionStartUnpinnedErr(ctxOf("conv-a")); err != nil {
+		t.Errorf("control: conv-a's session_start was refused: %v", err)
 	}
 	if got := s.workspaceFor(ctxOf("conv-a")); got != r[0] {
 		t.Errorf("control: an identified call resolves to %q, want %q", got, r[0])

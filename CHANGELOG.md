@@ -60,8 +60,15 @@
   unidentified caller could read another conversation's files by relative
   path, or through a search or `git` call with no `repo`. Those now fail as
   they do on a contested connection. An absolute path is still checked
-  against the boundary, and `session_start` still names the connection's
-  workspace.
+  against the boundary.
+- **An unidentified `session_start` on a shared connection is no longer shown
+  another conversation's project.** It was oriented on the connection's pin:
+  the project's path and name, its recent files and its branch. It is now
+  refused with `reason: anonymous_on_shared_connection`, naming `session_id`
+  (or the identity hook) as the remedy. A re-pin it asks for that is refused
+  no longer names the connection's pinned root or its provenance, in the
+  message or in `details.pinned`. The operator's log and health note keep
+  the path.
 
 ### Changed
 

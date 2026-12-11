@@ -362,7 +362,7 @@ func TestPinConflict_HealthMessageNamesTheNewConnectionRemedy(t *testing.T) {
 	// Deliberately no WithRepin: this is the no-repin-callback fallback branch
 	// registerAllTools never actually exercises in production (it always wires
 	// WithRepin(s.repinWorkspace)), but it is the one that reaches onPinConflict.
-	tool := tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	tool := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithPinConflict(s.onPinConflict)
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"workspace":"`+other+`"}`)); err == nil {
 		t.Fatal("expected the no-repin-callback fallback to refuse the switch")
@@ -540,7 +540,7 @@ func TestStickyPin_RestoredRootsOriginPinNotSticky(t *testing.T) {
 // so these tests exercise the REAL tool surface, not just the daemon API —
 // resolveSessionWorkspace's sameDir routing sits between the two.
 func newSessionStartTool(s *connSession) *tools.SessionStart {
-	return tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	return tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace)
 }
 

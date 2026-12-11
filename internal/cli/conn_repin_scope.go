@@ -183,9 +183,10 @@ func (s *connSession) refuseAnonymousForcedMove(ctx context.Context, v *sessionV
 	if !chosen && (!force || !s.logicalAgents.sharedWith("")) {
 		return nil
 	}
-	msg := fmt.Sprintf(`refusing a forced re-pin from %s to %s: this connection serves several logical agents and this call carries no identity, so a move that resets every peer's workspace, read tracking and undo state cannot be attributed to the agent that asked for it. Identify yourself — pass session_start.session_id, or a per-call _meta[%s] — then move the connection deliberately with scope: "connection"`, prev, root, mcp.MetaLogicalAgentKey)
+	pinned := s.pinnedForCaller(ctx, prev) // never another conversation's path to this caller
+	msg := fmt.Sprintf(`refusing a forced re-pin from %s to %s: this connection serves several logical agents and this call carries no identity, so a move that resets every peer's workspace, read tracking and undo state cannot be attributed to the agent that asked for it. Identify yourself — pass session_start.session_id, or a per-call _meta[%s] — then move the connection deliberately with scope: "connection"`, pinned, root, mcp.MetaLogicalAgentKey)
 	if chosen {
-		msg = fmt.Sprintf(`refusing to re-pin this connection from %s to %s: that pin was chosen by an identified conversation, which is working in it, and this call carries no identity, so it cannot be told apart from another conversation moving that one's workspace from under it. Identify yourself — pass session_start.session_id, or a per-call _meta[%s] — and call session_start with your own workspace: an identified conversation gets a pin of its own`, prev, root, mcp.MetaLogicalAgentKey)
+		msg = fmt.Sprintf(`refusing to re-pin this connection from %s to %s: that pin was chosen by an identified conversation, which is working in it, and this call carries no identity, so it cannot be told apart from another conversation moving that one's workspace from under it. Identify yourself — pass session_start.session_id, or a per-call _meta[%s] — and call session_start with your own workspace: an identified conversation gets a pin of its own`, pinned, root, mcp.MetaLogicalAgentKey)
 	}
 	s.log().Warn("daemon: anonymous re-pin refused", "pinned", prev, "requested", root, "chosen_by_a_conversation", chosen, "force", force)
 	return toolerror.Wrap(
@@ -194,7 +195,7 @@ func (s *connSession) refuseAnonymousForcedMove(ctx context.Context, v *sessionV
 		toolerror.ClassFixArguments,
 		toolerror.WithTool("session_start"),
 		toolerror.WithDetail("scope", "connection"),
-		toolerror.WithDetail("pinned", prev),
+		toolerror.WithDetail("pinned", pinned),
 		toolerror.WithDetail("requested", root),
 	)
 }
@@ -202,7 +203,10 @@ func (s *connSession) refuseAnonymousForcedMove(ctx context.Context, v *sessionV
 // refuseStickyRepin builds the sticky-pin refusal (issue #182) and records it
 // for the operator. Extracted from attachOrRepinTo to keep that function under
 // the complexity cap; the reasoning for each part stays with the statements.
-func (s *connSession) refuseStickyRepin(v *sessionView, prev, root string) error {
+//
+// To a call with no identity on a shared connection the pinned root and its
+// provenance are not named (pinnedForCaller): they are another conversation's.
+func (s *connSession) refuseStickyRepin(ctx context.Context, v *sessionView, prev, root string) error {
 	remedy := s.repinRemedy()
 	s.log().Warn("daemon: session_start re-pin refused — explicit pin held (sticky, issue #182)", "pinned", prev, "requested", root, "contested", s.pinContested())
 	// Surface the refused steal attempt to the operator (TUI /
@@ -218,13 +222,17 @@ func (s *connSession) refuseStickyRepin(v *sessionView, prev, root string) error
 	// client must therefore surface this rather than retry it
 	// automatically; the scope in Details is what lets it tell the two
 	// apart without parsing the sentence.
+	pinned, prov := s.pinnedForCaller(ctx, prev), pinProvenanceOf(v).String()
+	if pinned != prev {
+		prov = "provenance withheld from an unidentified caller"
+	}
 	return toolerror.Wrap(
-		fmt.Errorf("refusing to re-pin this connection from %s to %s: the current pin was set by an explicit session_start (%s), and silently moving it would retarget every relative-path call made over this shared connection — issue #182: a multiplexing client can run several agent sessions over one plumb serve process. %s", prev, root, pinProvenanceOf(v), remedy),
+		fmt.Errorf("refusing to re-pin this connection from %s to %s: the current pin was set by an explicit session_start (%s), and silently moving it would retarget every relative-path call made over this shared connection — issue #182: a multiplexing client can run several agent sessions over one plumb serve process. %s", pinned, root, prov, remedy),
 		toolerror.KindPinRefused,
 		toolerror.ClassRepinWorkspace,
 		toolerror.WithTool("session_start"),
 		toolerror.WithDetail("scope", "connection"),
-		toolerror.WithDetail("pinned", prev),
+		toolerror.WithDetail("pinned", pinned),
 		toolerror.WithDetail("requested", root),
 	)
 }
@@ -236,7 +244,7 @@ func (s *connSession) refuseStickyRepin(v *sessionView, prev, root string) error
 //
 // Extracted from attachOrRepinTo, condition and all, to keep that function
 // under the complexity cap as guards accumulate on it.
-func (s *connSession) stickyPinHolds(v *sessionView, origin sessionstate.PinSource, prev, root string, trigger pinTrigger, force bool) (handled bool, refused error) {
+func (s *connSession) stickyPinHolds(ctx context.Context, v *sessionView, origin sessionstate.PinSource, prev, root string, trigger pinTrigger, force bool) (handled bool, refused error) {
 	// Sticky-pin guard (issue #182). Only a LIVE re-pin away from a pin held
 	// by an explicit session_start is gated: a same-root request falls
 	// through to the promotion branch below, a restore replay is never
@@ -246,7 +254,7 @@ func (s *connSession) stickyPinHolds(v *sessionView, origin sessionstate.PinSour
 	if !force && trigger == pinTriggerLive && prev != "" && root != prev &&
 		v.pinOrigin == sessionstate.PinSourceSessionStart {
 		if origin == sessionstate.PinSourceSessionStart {
-			return true, s.refuseStickyRepin(v, prev, root)
+			return true, s.refuseStickyRepin(ctx, v, prev, root)
 		}
 		// A roots-driven re-pin (the client dropped our root from its
 		// reported set) is a weaker signal than the deliberate pin: keep the

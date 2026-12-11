@@ -105,14 +105,12 @@ func (s *connSession) isConnectionsConversation(id string) bool {
 // from it served one conversation's project to a caller that may be another's.
 // The write gate already refuses such a call's writes (#513); with "" its reads
 // fail closed too, as they do while the pin is contested, and an absolute path is
-// still judged by the boundary on its own. workspace() stays the ctx-less default
-// for background goroutines.
-//
-// session_start keeps sessionWorkspaceFor: it is how an unidentified caller
-// declares an identity and finds out why it was refused, and it must still be
-// able to name the connection it is on.
+// still judged by the boundary on its own. session_start resolves through this
+// too, so such a caller is refused with the remedy and shown nothing of the
+// project (conn_anonymous_shared.go). workspace() stays the ctx-less default for
+// background goroutines.
 func (s *connSession) workspaceFor(ctx context.Context) string {
-	if mcp.LogicalAgentFromCtx(ctx) == "" && s.logicalAgents.sharedWith("") {
+	if s.anonymousOnSharedConnection(ctx) {
 		return ""
 	}
 	return s.sessionWorkspaceFor(ctx)
