@@ -233,10 +233,12 @@ func routingFacts() []routingFact {
 			rows: []string{`DELETE FROM declaration_refusal`},
 			// The refusal is the only evidence the subagent tried to leave. Without
 			// it the subagent is back where any new subagent of its conversation
-			// starts: its conversation's own root, never another's.
+			// starts: its conversation's own root.
 			control: func(t *testing.T, got connRouting, ws []string) {
 				t.Helper()
-				neverIn(t, got, "conv-a/sub", ws[1], ws[2])
+				if c := got.calls["conv-a/sub"]; c.ws != ws[0] || c.unpinned {
+					t.Errorf("without the refusal conv-a/sub = %+v, want its conversation's %s", c, ws[0])
+				}
 			},
 		},
 		{
