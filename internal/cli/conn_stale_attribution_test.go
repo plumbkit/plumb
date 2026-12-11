@@ -458,10 +458,22 @@ func TestWritersFromEntries(t *testing.T) {
 			t.Fatalf("rows = %+v ok=%v, want the newest, self", rows, ok)
 		}
 	})
-	t.Run("a sub-agent on the caller's connection is a peer", func(t *testing.T) {
+	t.Run("a sub-agent on the caller's connection is a peer, marked as sharing it", func(t *testing.T) {
 		rows, ok := writersFromEntries([]history.Entry{entry(2, "sub", "conn", 2, 3)}, "", "conn", "me", 10)
 		if !ok || rows[0].Self {
 			t.Fatalf("a different agent on the same connection must not be self: %+v", rows)
+		}
+		if !rows[0].SameConnection {
+			t.Fatalf("its session name is the caller's own, so the row must say it shares the connection: %+v", rows[0])
+		}
+		// Controls: another connection's peer and the caller's own row are not marked.
+		other, _ := writersFromEntries([]history.Entry{entry(2, "sub", "other-conn", 2, 3)}, "", "conn", "me", 10)
+		if other[0].SameConnection {
+			t.Fatalf("a peer on another connection is not on the caller's: %+v", other[0])
+		}
+		own, _ := writersFromEntries([]history.Entry{entry(2, "me", "conn", 2, 3)}, "", "conn", "me", 10)
+		if !own[0].Self || own[0].SameConnection {
+			t.Fatalf("the caller's own row is self, not a peer sharing its connection: %+v", own[0])
 		}
 	})
 	t.Run("an unidentified row beside an identified caller is ambiguous, not a guess", func(t *testing.T) {

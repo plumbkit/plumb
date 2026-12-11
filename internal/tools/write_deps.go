@@ -196,6 +196,10 @@ type WriteDeps struct {
 	// under a time budget, never on a clean write. nil is "history unavailable":
 	// the refusal still says what it said, and names its cause as unknown.
 	WritersSinceFn WritersSinceFn
+	// LastDropFn, when non-nil, reports when the history writer last dropped a write,
+	// so a refusal does not call a change "outside plumb" while a plumb write of that
+	// age may be the one that was dropped. nil cannot vouch: such a refusal is unknown.
+	LastDropFn LastDropFn
 	// Owed is the per-session ledger of writes whose post-write diagnostics
 	// were never confirmed, so a later confirmed pass on the same
 	// file names the errors they left behind. nil disables it.

@@ -46,6 +46,10 @@ type ReadRecord struct {
 type readEntry struct {
 	mtime time.Time
 	sha   string
+	// at is when this daemon recorded the read, the instant the caller is known to
+	// have held the version. It is never persisted, so a hydrated entry has none and
+	// a reader of it falls back to mtime, an earlier and so more cautious bound.
+	at time.Time
 }
 
 // NewReadTracker returns an empty tracker. Pass nil into write/edit-tool
@@ -63,7 +67,7 @@ func (r *ReadTracker) Record(path string, mtime time.Time, sha string) {
 	// Resolve outside the lock: lockPathKey touches the filesystem.
 	key := lockPathKey(path)
 	r.mu.Lock()
-	r.entries[key] = readEntry{mtime: mtime, sha: sha}
+	r.entries[key] = readEntry{mtime: mtime, sha: sha, at: time.Now()}
 	persist := r.persist
 	r.mu.Unlock()
 	// Persist outside the lock; last-writer-wins races on the store are benign

@@ -38,6 +38,11 @@ type Writer struct {
 	// decides it from the identity it stamped on the row, so no peer is ever named
 	// from the caller's own write.
 	Self bool
+	// SameConnection reports a write that is not the caller's but was made on the
+	// caller's own connection: another agent sharing it, such as a sub-agent. Its
+	// session name is the caller's own, so a message that named it bare would read as
+	// the caller blaming itself.
+	SameConnection bool
 	// GapBefore reports that this row's before side does not continue the row
 	// before it for the same path: something changed the file in between that no
 	// row accounts for. GapDropped narrows it to a row the writer had to drop, an

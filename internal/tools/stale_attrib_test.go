@@ -56,8 +56,11 @@ func (f *fakeWriterLog) lastSince() string {
 	return f.since[len(f.since)-1]
 }
 
+// noDrops is a LastDropFn for a history writer that has never dropped a write.
+func noDrops(context.Context) (time.Time, bool) { return time.Time{}, true }
+
 // attribDeps is a session's write dependencies with history "on" (a recorder that
-// discards) and the given hook.
+// discards), the given hook, and a writer that has never dropped a write.
 func attribDeps(ws string, hook WritersSinceFn) WriteDeps {
 	return WriteDeps{
 		Reads:          NewReadTracker(),
@@ -66,6 +69,7 @@ func attribDeps(ws string, hook WritersSinceFn) WriteDeps {
 		WorkspaceFn:    func(context.Context) string { return ws },
 		HistoryFn:      func(context.Context, history.Change) {},
 		WritersSinceFn: hook,
+		LastDropFn:     noDrops,
 	}
 }
 
@@ -163,24 +167,43 @@ func TestResolveStart(t *testing.T) {
 	reads := NewReadTracker()
 	reads.Record("/f", m2, "AB12") // upper case on purpose: shas compare lower-cased
 
+	entry, _ := reads.recorded("/f")
 	cases := []struct {
 		name string
 		ev   staleEvidence
-		want staleStart
+		want staleStart // sha and older; held is checked on its own below
+		held bool       // the start carries the moment the session recorded that version
 	}{
-		{"an explicit sha is the version, whatever the tracker holds", staleEvidence{tokenSHA: "FF00", tokenMtime: m1}, staleStart{sha: "ff00"}},
-		{"no token takes the tracker's latest state", staleEvidence{}, staleStart{sha: "ab12"}},
-		{"a token equal to the tracker names the tracker's version", staleEvidence{tokenMtime: m2}, staleStart{sha: "ab12"}},
-		{"a token older than the tracker is flagged older", staleEvidence{tokenMtime: m1}, staleStart{sha: "ab12", older: true}},
-		{"a token newer than anything recorded names no version", staleEvidence{tokenMtime: m2.Add(time.Second)}, staleStart{}},
+		{"an explicit sha is the version, whatever the tracker holds", staleEvidence{tokenSHA: "FF00", tokenMtime: m1}, staleStart{sha: "ff00"}, false},
+		{"an explicit sha the tracker also holds is held since the tracker's read", staleEvidence{tokenSHA: "Ab12"}, staleStart{sha: "ab12"}, true},
+		{"no token takes the tracker's latest state", staleEvidence{}, staleStart{sha: "ab12"}, true},
+		{"a token equal to the tracker names the tracker's version", staleEvidence{tokenMtime: m2}, staleStart{sha: "ab12"}, true},
+		{"a token older than the tracker is flagged older", staleEvidence{tokenMtime: m1}, staleStart{sha: "ab12", older: true}, true},
+		{"a token newer than anything recorded names no version", staleEvidence{tokenMtime: m2.Add(time.Second)}, staleStart{}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveStart(reads, "/f", tc.ev); got != tc.want {
+			got := resolveStart(reads, "/f", tc.ev)
+			if got.sha != tc.want.sha || got.older != tc.want.older {
 				t.Errorf("resolveStart = %+v, want %+v", got, tc.want)
+			}
+			if tc.held && (entry.at.IsZero() || !got.held.Equal(entry.at)) {
+				t.Errorf("held = %v, want the tracker's record time %v", got.held, entry.at)
+			}
+			if !tc.held && !got.held.IsZero() {
+				t.Errorf("held = %v, want none: the session recorded no read of this version", got.held)
 			}
 		})
 	}
+	t.Run("a read restored from the store is held since its file's mtime", func(t *testing.T) {
+		// The store keeps no read time, so the file's mtime is the earlier, cautious bound.
+		r := NewReadTracker()
+		r.Hydrate([]ReadRecord{{Path: "/f", Mtime: m2, SHA: "ab12"}})
+		got := resolveStart(r, "/f", staleEvidence{})
+		if got.sha != "ab12" || !got.held.Equal(m2) {
+			t.Errorf("resolveStart = %+v, want sha ab12 held since %v", got, m2)
+		}
+	})
 	t.Run("a path the session never read names no version", func(t *testing.T) {
 		if got := resolveStart(reads, "/other", staleEvidence{tokenMtime: m1}); got != (staleStart{}) {
 			t.Errorf("resolveStart = %+v, want none", got)

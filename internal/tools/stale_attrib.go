@@ -44,6 +44,21 @@ import (
 // abandons it past that. It runs only on a refusal path.
 type WritersSinceFn func(ctx context.Context, path, sinceSHA string) (writers []Writer, ok bool)
 
+// LastDropFn reports when the history writer last dropped a write it could not
+// keep (the zero Time if it never has), and false when that cannot be read.
+//
+// A dropped write leaves no row, so a chain with no row accounting for the change
+// proves nothing about it: the newest write may be the one that was dropped. The
+// classifier asks only before it would call a change "outside plumb", and only a
+// drop at or after the moment the caller held its version can matter. Like
+// WritersSinceFn it runs on a refusal path only, under staleLookupBudget.
+type LastDropFn func(ctx context.Context) (dropped time.Time, ok bool)
+
+// dropClockSlack is how far a drop time may be understated and still compare
+// safely: history.db keeps whole milliseconds, so a persisted drop is the floor of
+// the moment it happened.
+const dropClockSlack = time.Millisecond
+
 // staleLookupBudget bounds one history lookup. A refusal is rare and the lookup
 // is a read-only query against a local file, so this is generous; past it the
 // refusal goes out with "unknown" rather than wait.
@@ -95,6 +110,18 @@ type staleStart struct {
 	// older reports that the token's mtime predates the version the session last
 	// recorded: the caller holds a token older than its own later read or write.
 	older bool
+	// held is a time by which the caller is known to have held the version: when the
+	// session recorded the read, else the file's mtime then (earlier, so more
+	// cautious). Zero when the session recorded no read of this very version.
+	held time.Time
+}
+
+// heldSince is the earliest moment the entry shows its session held the version.
+func (e readEntry) heldSince() time.Time {
+	if !e.at.IsZero() {
+		return e.at
+	}
+	return e.mtime
 }
 
 // resolveStart names the version the caller last held, from what it passed and
@@ -104,21 +131,25 @@ type staleStart struct {
 // names everything that changed since. A token newer than anything recorded came
 // from somewhere this session cannot see, so it names no version.
 func resolveStart(reads *ReadTracker, path string, ev staleEvidence) staleStart {
+	e, recorded := reads.recorded(path)
 	if ev.tokenSHA != "" {
-		return staleStart{sha: strings.ToLower(ev.tokenSHA)}
+		s := staleStart{sha: strings.ToLower(ev.tokenSHA)}
+		if recorded && strings.EqualFold(e.sha, ev.tokenSHA) {
+			s.held = e.heldSince()
+		}
+		return s
 	}
-	e, ok := reads.recorded(path)
-	if !ok || e.sha == "" {
+	if !recorded || e.sha == "" {
 		return staleStart{}
 	}
 	sha := strings.ToLower(e.sha)
 	switch {
 	case ev.tokenMtime.IsZero():
-		return staleStart{sha: sha}
+		return staleStart{sha: sha, held: e.heldSince()}
 	case e.mtime.Before(ev.tokenMtime):
 		return staleStart{}
 	}
-	return staleStart{sha: sha, older: e.mtime.After(ev.tokenMtime)}
+	return staleStart{sha: sha, older: e.mtime.After(ev.tokenMtime), held: e.heldSince()}
 }
 
 // classifyStale is the one decision behind every cause line.
@@ -138,7 +169,38 @@ func (d WriteDeps) classifyStale(ctx context.Context, path string, ev staleEvide
 		return unknownVerdict("history off")
 	}
 	rows, ok := d.lookupWriters(ctx, path, start.sha)
-	return classifyChain(rows, ok, start.sha, cur)
+	return d.vouchedOutside(ctx, classifyChain(rows, ok, start.sha, cur), start.held)
+}
+
+// vouchedOutside keeps an "outside plumb" verdict only when no write could have been
+// dropped since the caller held its version. A chain that ends short of the current
+// content looks the same whether an editor changed the file or the history writer
+// dropped the newest plumb write (no later row carries a gap flag then), so the
+// writer's last drop decides: a drop at or after held, a drop with held unknown, or
+// a drop time that cannot be read, is unknown. Any other verdict stands as it is: a
+// chain that reaches the caller's version is positive evidence, and so is an unknown.
+func (d WriteDeps) vouchedOutside(ctx context.Context, v staleVerdict, held time.Time) staleVerdict {
+	if v.cause != causeOutside {
+		return v
+	}
+	dropped, ok := d.lookupLastDrop(ctx)
+	switch {
+	case !ok:
+		return unknownVerdict("history unavailable")
+	case dropMayHideWrite(dropped, held):
+		return unknownVerdict("history dropped a write")
+	}
+	return v
+}
+
+// dropMayHideWrite reports whether a drop at dropped may have lost a write made
+// after the caller held its version at held. A drop that happened before the caller
+// held it lost a write the version already contains.
+func dropMayHideWrite(dropped, held time.Time) bool {
+	if dropped.IsZero() {
+		return false
+	}
+	return held.IsZero() || !dropped.Add(dropClockSlack).Before(held)
 }
 
 // unchangedVerdict handles a refusal whose content equals the version the caller
@@ -159,18 +221,34 @@ func (d WriteDeps) unchangedVerdict(ctx context.Context, path string, start stal
 	return v
 }
 
-// lookupWriters runs WritersSinceFn under staleLookupBudget. It is the only place
-// the hook is called, so the budget, the panic guard and the unwired case are
-// decided once. Any failure is (nil, false).
+// lookupWriters runs WritersSinceFn under the lookup budget; an unwired hook, a
+// failure, a panic and a timeout are all (nil, false).
 func (d WriteDeps) lookupWriters(ctx context.Context, path, since string) ([]Writer, bool) {
 	if d.WritersSinceFn == nil {
 		return nil, false
 	}
+	return boundedLookup(ctx, func(ctx context.Context) ([]Writer, bool) {
+		return d.WritersSinceFn(ctx, path, since)
+	})
+}
+
+// lookupLastDrop runs LastDropFn the same way. An unwired hook cannot vouch.
+func (d WriteDeps) lookupLastDrop(ctx context.Context) (time.Time, bool) {
+	if d.LastDropFn == nil {
+		return time.Time{}, false
+	}
+	return boundedLookup(ctx, d.LastDropFn)
+}
+
+// boundedLookup runs fn under staleLookupBudget off the caller's goroutine. It is
+// the only place a history hook is called, so the budget and the panic guard are
+// decided once. A timeout or a panic is the zero value and false.
+func boundedLookup[T any](ctx context.Context, fn func(context.Context) (T, bool)) (T, bool) {
 	ctx, cancel := context.WithTimeout(ctx, staleLookupBudget)
 	defer cancel()
 	type answer struct {
-		rows []Writer
-		ok   bool
+		v  T
+		ok bool
 	}
 	done := make(chan answer, 1) // buffered: an abandoned lookup must not leak its goroutine
 	go func() {
@@ -180,14 +258,15 @@ func (d WriteDeps) lookupWriters(ctx context.Context, path, since string) ([]Wri
 				done <- answer{}
 			}
 		}()
-		rows, ok := d.WritersSinceFn(ctx, path, since)
-		done <- answer{rows, ok}
+		v, ok := fn(ctx)
+		done <- answer{v, ok}
 	}()
 	select {
 	case a := <-done:
-		return a.rows, a.ok
+		return a.v, a.ok
 	case <-ctx.Done():
-		return nil, false
+		var zero T
+		return zero, false
 	}
 }
 
@@ -201,7 +280,7 @@ func causeLine(v staleVerdict, now time.Time) string {
 func causeText(v staleVerdict, now time.Time) string {
 	switch v.cause {
 	case causePeer:
-		return fmt.Sprintf("peer — %s changed it %s%s", writerName(v.newest), writerAge(v.newest, now), peerExtra(v))
+		return fmt.Sprintf("peer — %s changed it %s%s", peerName(v.newest), writerAge(v.newest, now), peerExtra(v))
 	case causeSelf:
 		if v.hasNewest {
 			return fmt.Sprintf("self — your own write %s changed it; your token predates it", writerAge(v.newest, now))
@@ -223,6 +302,16 @@ func peerExtra(v staleVerdict) string {
 		return ""
 	}
 	return fmt.Sprintf(", and %d more peer %s", n, textfmt.Plural(n, "write", "writes"))
+}
+
+// peerName is the writer's name, marked when it is another agent on the caller's
+// own connection: that session name is the caller's, and bare it would read as the
+// caller having changed the file itself.
+func peerName(w Writer) string {
+	if w.SameConnection {
+		return writerName(w) + " (same connection)"
+	}
+	return writerName(w)
 }
 
 // maxWriterName caps a peer's display name in a message. The name is the peer's

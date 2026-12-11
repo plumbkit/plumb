@@ -112,6 +112,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		HistoryFn:         s.recordHistory,
 		HistoryEnabledFn:  func() bool { return s.historyConfig().Enabled },
 		WritersSinceFn:    s.writersSince,
+		LastDropFn:        s.historyLastDrop,
 	}
 }
 

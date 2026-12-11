@@ -163,7 +163,14 @@ func TestCauseText(t *testing.T) {
 			name: "peer names the session, the age and the history row",
 			v:    staleVerdict{cause: causePeer, hasNewest: true, newest: Writer{Seq: 8123, Name: "otter-7", AtUnix: at(12 * time.Minute)}, peerWrites: 1},
 			want: []string{"cause: peer", "otter-7", "12 min ago", "history #8123"},
-			none: []string{"self", "outside plumb", "more peer"},
+			none: []string{"self", "outside plumb", "more peer", "same connection"},
+		},
+		{
+			// A sub-agent shares the caller's connection and so its session name: bare,
+			// the message would read as the caller having changed the file itself.
+			name: "a peer on the caller's own connection says so",
+			v:    staleVerdict{cause: causePeer, hasNewest: true, newest: Writer{Seq: 5, Name: "otter-7", SameConnection: true, AtUnix: at(2 * time.Minute)}, peerWrites: 1},
+			want: []string{"cause: peer", "otter-7 (same connection) changed it", "2 min ago"},
 		},
 		{
 			name: "more peer writes are counted, not listed",

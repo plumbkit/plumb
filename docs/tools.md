@@ -148,7 +148,11 @@ These apply across many tools:
   modification time moved); or `cause: unknown (<reason>)`. The line is read from
   the change history's before/after sha chain (`[history]`), looked up only once
   a guard has refused, so a clean write pays nothing. When history is off,
-  lagging, or has dropped a row, the answer is `unknown`, never `outside plumb`.
+  lagging, or has dropped a write since your read, the answer is `unknown`,
+  never `outside plumb`. `outside plumb` is a claim about recorded writes only:
+  history that was switched on, or pruned, after your read cannot show an earlier
+  plumb write. Another agent sharing your own connection (a sub-agent) is named
+  with `(same connection)`, since it carries your session's name.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.

@@ -475,13 +475,19 @@
   `outside plumb`, `touched` or `unknown`, read from the change history's
   before/after sha chain:
   - a peer's cause names its session, how long ago and the history row
-    (`cause: peer — otter-7 changed it 12 min ago (history #8123)`);
+    (`cause: peer — otter-7 changed it 12 min ago (history #8123)`), and says
+    `(same connection)` when the writer is another agent sharing the caller's own
+    connection, whose session name is the caller's;
   - `self` says the caller's own write, or its own later read, is newer than
     the token it passed;
   - `outside plumb` means the chain is complete and no recorded write accounts
     for the change (an editor, formatter, git or a native tool);
-  - history that is off, lagging, unreadable or missing a dropped row is
-    `unknown (<reason>)`, never `outside plumb`.
+  - history that is off, lagging, unreadable, or that dropped a write since
+    the caller read the file is `unknown (<reason>)`, never `outside plumb`. A
+    dropped newest write leaves no later row to carry a gap flag, so the
+    writer's last drop time is checked against the moment the caller held its
+    version. `outside plumb` still speaks only for recorded writes: history
+    switched on, or pruned, after the read cannot show an earlier plumb write.
 
   The lookup runs only after a guard has refused, is bounded to 400 ms, and
   falls back to `unknown`, so a clean write is untouched and history trouble
@@ -499,10 +505,12 @@
   refusal the history cannot speak for unknown. `--since` takes a date, a time or
   an age; `--stats-db` and `--history-db` read copies. A missing or empty history
   is zero peers, not an error.
-- **`history.Store.Pending` and `history.Reader.Coverage`.** The first counts
-  changes accepted but not yet committed, so a reader can tell "no row" from "row
-  on its way"; the second reports the oldest row and the last dropped write, so a
-  report can say what the history can vouch for.
+- **`history.Store.Pending`, `history.Store.LastDrop` and
+  `history.Reader.Coverage`.** The first counts changes accepted but not yet
+  committed, so a reader can tell "no row" from "row on its way"; the second is
+  the store's own record of its latest dropped write, which history.db holds
+  only after a later batch; the third reports the oldest row and the last
+  persisted drop, so a report can say what the history can vouch for.
 - **`lsp_query` reaches the four hidden navigation tools from one listed
   schema.** `get_definition`, `explain_symbol`, `call_hierarchy` and
   `type_hierarchy` stopped being listed in 0.31.0, which left clients that

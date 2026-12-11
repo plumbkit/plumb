@@ -99,6 +99,34 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 	return writersFromEntries(entries, sinceSHA, sid, agent, writersLookback)
 }
 
+// historyLastDrop is WriteDeps.LastDropFn: when the history writer last dropped a
+// write, the later of this process's own record of it and the one history.db holds
+// (a drop in an earlier run, or a batch the writer lost). It reports false when the
+// store or the file cannot be read, because a caller that cannot see the drops
+// cannot say none happened.
+func (s *connSession) historyLastDrop(context.Context) (time.Time, bool) {
+	if s == nil || s.historyStore == nil {
+		return time.Time{}, false
+	}
+	store := s.historyStore.store()
+	if store == nil {
+		return time.Time{}, false
+	}
+	r, err := history.OpenReadOnly()
+	if err != nil || r == nil {
+		return time.Time{}, false
+	}
+	defer r.Close()
+	cov, err := r.Coverage()
+	if err != nil {
+		return time.Time{}, false
+	}
+	if mem := store.LastDrop(); mem.After(cov.LastDrop) {
+		return mem, true
+	}
+	return cov.LastDrop, true
+}
+
 // writersFlushBudget bounds the wait for the history writer to commit what is
 // queued before a stale-read lookup reads history.db.
 const writersFlushBudget = 250 * time.Millisecond
@@ -140,18 +168,20 @@ func writersFromEntries(entries []history.Entry, sinceSHA, sessionID, agent stri
 		if agent != "" && e.LogicalAgent == "" && e.SessionID == sessionID {
 			return nil, false
 		}
+		self := isOwnRow(e, sessionID, agent)
 		w := tools.Writer{
-			Seq:        e.Seq,
-			AtUnix:     e.At.UnixMilli(),
-			Name:       e.SessionName,
-			SessionID:  e.SessionID,
-			Tool:       e.Tool,
-			BeforeSHA:  hex.EncodeToString(e.BeforeSHA),
-			AfterSHA:   hex.EncodeToString(e.AfterSHA),
-			Self:       isOwnRow(e, sessionID, agent),
-			GapBefore:  e.GapBefore,
-			GapDropped: e.GapDropped,
-			Replaces:   e.From != "",
+			Seq:            e.Seq,
+			AtUnix:         e.At.UnixMilli(),
+			Name:           e.SessionName,
+			SessionID:      e.SessionID,
+			Tool:           e.Tool,
+			BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
+			AfterSHA:       hex.EncodeToString(e.AfterSHA),
+			Self:           self,
+			SameConnection: !self && e.SessionID == sessionID,
+			GapBefore:      e.GapBefore,
+			GapDropped:     e.GapDropped,
+			Replaces:       e.From != "",
 		}
 		out = append(out, w)
 		if sinceSHA == "" || w.BeforeSHA == sinceSHA {
