@@ -25,25 +25,44 @@ import (
 // a symlink to chmod, and never fails the open. A file it cannot create or
 // tighten is left for SQLite to open or refuse exactly as before.
 //
-// A deliberately group-shared location is left alone: when the directory, or
-// an existing database file, is group-writable or setgid, other users are
-// meant to open it, and making it private would lock them out. That is logged
-// once, at Info.
+// A deliberately group-shared directory (see sharedMode) is treated as such:
+// a NEW database is created for the group with SharedFilePerm, and an EXISTING
+// database or sidecar is left as it is, since other users are meant to open it
+// and making it private would lock them out. That is logged once, at Info. An
+// existing group-writable database is left alone in any directory. Either way
+// a file plumb creates gets an explicit mode: the umask never decides it.
 func makePrivate(path string, privateDir bool) {
 	dir := filepath.Dir(path)
-	if groupShared(dir) || groupShared(path) {
+	if groupShared(dir) {
+		logSharedOnce(dir)
+		createWithMode(path, SharedFilePerm)
+		return
+	}
+	if groupShared(path) {
 		logSharedOnce(dir)
 		return
 	}
 	if privateDir {
 		tighten(dir, DirPerm)
 	}
-	if f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, FilePerm); err == nil {
-		_ = f.Close()
-	}
+	createWithMode(path, FilePerm)
 	for _, name := range []string{path, path + "-wal", path + "-shm"} {
 		tighten(name, FilePerm)
 	}
+}
+
+// createWithMode creates path, when it does not exist yet, with exactly mode:
+// O_EXCL so an existing file (or a symlink planted at path) is never opened,
+// and an fchmod after the create because the umask may have removed bits mode
+// grants (0660 under a 022 umask would otherwise be 0640). SQLite gives the
+// -wal and -shm sidecars the main file's mode, so they follow.
+func createWithMode(path string, mode fs.FileMode) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return
+	}
+	_ = f.Chmod(mode)
+	_ = f.Close()
 }
 
 // tighten clears the permission bits of name that perm does not grant, when
@@ -101,9 +120,14 @@ func ownedBy(info fs.FileInfo, uid int) bool {
 	return ok && int(st.Uid) == uid
 }
 
-// sharedMode reports a mode that says other users are meant to write here:
-// group-writable, or setgid (new files inherit the group).
+// sharedMode reports a mode that says a GROUP is meant to write here:
+// group-writable, or setgid (new files inherit the group). A world-writable or
+// sticky location (/tmp is 1777, so group-writable too) says nothing of the
+// sort: anyone may write there, so a database in it is made private as usual.
 func sharedMode(m fs.FileMode) bool {
+	if m.Perm()&0o002 != 0 || m&fs.ModeSticky != 0 {
+		return false
+	}
 	return m.Perm()&0o020 != 0 || m&fs.ModeSetgid != 0
 }
 

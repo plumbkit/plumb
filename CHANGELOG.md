@@ -183,6 +183,12 @@
   A group-shared location (a group-writable or setgid data directory, or a
   group-writable database) is left as it is, with one Info log line, so
   other users of a shared install are not locked out.
+  In a group-shared directory (group-writable or setgid, and neither
+  world-writable nor sticky) an existing database is left as it is and a new
+  one is created `0660`, with one Info log line, so other users of a shared
+  install are not locked out. A world-writable directory such as `/tmp` is
+  not group-shared: a database there is still private. The umask never
+  decides the mode of a database plumb creates.
 
 ### Changed
 

@@ -136,6 +136,8 @@ func TestTightenedModeChangesOnlyTheCallersOwnUnsharedFiles(t *testing.T) {
 		{"already private", fakeInfo{mode: 0o600, uid: me}, 0, false},
 		{"group-writable file", fakeInfo{mode: 0o664, uid: me}, 0, false},
 		{"setgid dir", fakeInfo{mode: fs.ModeDir | fs.ModeSetgid | 0o755, uid: me}, 0, false},
+		{"world-writable file", fakeInfo{mode: 0o666, uid: me}, 0o600, true},
+		{"sticky world-writable dir", fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o777, uid: me}, 0o700, true},
 		{"symlink", fakeInfo{mode: fs.ModeSymlink | 0o777, uid: me}, 0, false},
 		{"fifo", fakeInfo{mode: fs.ModeNamedPipe | 0o644, uid: me}, 0, false},
 	}
@@ -229,5 +231,57 @@ func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
 	makePrivate(path, false)
 	if got := modeOf(t, path); got != 0o664 {
 		t.Errorf("a group-writable database was changed to %04o", got)
+	}
+}
+
+// A world-writable sticky directory such as /tmp (1777) is group-writable too,
+// but nobody shares a database through it on purpose: a database created there
+// must still be private, never left to the umask.
+func TestMakePrivateInAWorldWritableStickyDirectoryCreatesAPrivateFile(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	dir := filepath.Join(t.TempDir(), "tmp")
+	if err := os.Mkdir(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777|fs.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	makePrivate(path, false)
+	if got := modeOf(t, path); got != FilePerm {
+		t.Errorf("a database created in a 1777 directory is %04o, want %04o", got, FilePerm)
+	}
+}
+
+// In a genuinely group-shared directory a NEW database is created for the
+// group (0660) with an explicit mode, never the umask's 0644; only an existing
+// file is left as it is.
+func TestMakePrivateInAGroupSharedDirectoryCreatesAGroupFile(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	dir := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	makePrivate(path, true)
+	if got := modeOf(t, path); got != SharedFilePerm {
+		t.Errorf("a new database in a group-shared directory is %04o, want %04o", got, SharedFilePerm)
+	}
+	// Control: an existing file there keeps the mode it had.
+	existing := filepath.Join(dir, "old.db")
+	if err := os.WriteFile(existing, nil, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(existing, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	makePrivate(existing, true)
+	if got := modeOf(t, existing); got != 0o640 {
+		t.Errorf("control: an existing database in a group-shared directory was changed to %04o", got)
 	}
 }
