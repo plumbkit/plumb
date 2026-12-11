@@ -1036,6 +1036,10 @@
   Guarded by `TestDiagnostics_CleanVerdict*`, `TestHasChecker*` and
   `TestFileOutline_UncoveredLanguageNeverSaysSourceLSP`.
 
+### Documentation
+
+- **[`docs/isolation.md`](docs/isolation.md) states the isolation model as of this release.** It lists what keeps one project, conversation and subagent apart on a shared `plumb serve`, each guarantee with the test that enforces it, what is closed in this release, and the gaps that remain (conversations that carry no identity are one caller, a typed identity is accepted, and a few write guards are accident guards, not a boundary). It also says what to restart after upgrading. It is linked from the documentation index and the README.
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed
