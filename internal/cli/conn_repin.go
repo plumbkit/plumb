@@ -242,6 +242,8 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 		return repinOutcome{}, err
 	}
 	s.attributeConnectionPin(ctx, root, origin, trigger)
+	// A pin nobody chose may now be the sole conversation's (conn_pin_chooser.go).
+	s.adoptUnchosenPin()
 	// A caller routed here resolves against the connection, which this move
 	// left at root. repinConnection corrects it for an agent keeping its own pin.
 	out := repinOutcome{root: root, scope: tools.PinScopeConnection, from: prevConnRoot, effective: root}
@@ -250,7 +252,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 		// Shards seeded from the old connection pin follow the move,
 		// so a seeded agent is not left refusing its next legitimate call off a
 		// stale sticky root.
-		out.followed = s.followConnectionShards(prevConnRoot)
+		out.followed = s.followConnectionShards(prevConnRoot, connScopeMover(ctx))
 	}
 	s.clearDeclarationRefused(mcp.LogicalAgentFromCtx(ctx))
 	return out, nil
@@ -323,7 +325,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 	live := s.mutateLive(func(v *sessionView) {
 		prev := v.acquiredRoot
 		prevRoot = prev
-		if err := s.refuseAnonymousForcedMove(ctx, prev, root, trigger, force); err != nil {
+		if err := s.refuseAnonymousForcedMove(ctx, v, prev, root, trigger, force); err != nil {
 			refused = err
 			return
 		}
@@ -358,6 +360,11 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 				v.pinVia = pinViaLabel(origin, trigger)
 				v.pinOrigin = origin
 				v.policy = s.buildPathPolicy(v)
+				// Naming a pin nobody chose makes it the caller's; one a
+				// conversation chose stays that conversation's.
+				if v.pinChooser == "" {
+					s.setPinChooserLocked(v, pinChooserFor(ctx, origin, trigger))
+				}
 				// A successful explicit session_start naming the CURRENT root is
 				// the natural health probe: clear a "blocked" mark left by a
 				// refused steal attempt (or a fumbled path), just as the
@@ -434,6 +441,9 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// the pin for the switched-to root.
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
 		s.persistPin(v.proxySessionID, root, language, v.session.PersistState, origin)
+		if root != prev { // a language change keeps the pin, and who chose it
+			s.setPinChooserLocked(v, pinChooserFor(ctx, origin, trigger))
+		}
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)
 		v.policy = s.buildPathPolicy(v)
@@ -520,7 +530,7 @@ func shardLanguageOverrideErr(agent, langOverride, current string) error {
 	if langOverride == current {
 		return nil
 	}
-	return fmt.Errorf("session_start: language %q cannot be honoured for logical agent %q: a primary language server is bound per connection, and this connection has more than one declared identity, so switching it would retarget every other agent on it. Omit the language argument to keep the connection's primary%s, or run a dedicated plumb serve for this agent and pass language there",
+	return fmt.Errorf("session_start: language %q cannot be honoured for logical agent %q: a primary language server is bound per connection, and this agent works on a pin of its own on it (another identity has been seen, or the connection's pin is not its conversation's), so switching it would retarget every other agent on it. Omit the language argument to keep the connection's primary%s, or run a dedicated plumb serve for this agent and pass language there",
 		langOverride, agent, parenthesisedLanguage(current))
 }
 

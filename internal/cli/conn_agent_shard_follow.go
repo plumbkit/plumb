@@ -42,7 +42,11 @@ import "github.com/plumbkit/plumb/internal/tools"
 // Returns the ids of the agents whose shards followed, so session_start can
 // tell the caller how many other agents its connection move took with it
 // (issue #517).
-func (s *connSession) followConnectionShards(prevRoot string) (followed []string) {
+//
+// mover is the conversation a scope: "connection" move was made for, or "": a
+// shard of another conversation is kept where it is instead (keepShardLocked,
+// conn_repin_scope_keep.go).
+func (s *connSession) followConnectionShards(prevRoot, mover string) (followed []string) {
 	v := s.view()
 	if v.acquiredRoot == "" || v.acquiredRoot == prevRoot {
 		return nil
@@ -54,7 +58,16 @@ func (s *connSession) followConnectionShards(prevRoot string) (followed []string
 		// parent's flag is read BEFORE the child is locked (never nest two mus).
 		parentChose := s.parentChoseLocked(id)
 		sh.mu.Lock()
-		if !followsConnectionLocked(sh, parentChose) || sh.root != prevRoot {
+		rejoins := rejoinsMoverLocked(sh, mover)
+		if rejoins {
+			sh.detached = false
+		}
+		if !followsConnectionLocked(sh, parentChose) || (sh.root != prevRoot && !rejoins) {
+			sh.mu.Unlock()
+			continue
+		}
+		if keepsOutOfMove(mover, id) {
+			s.keepShardLocked(sh)
 			sh.mu.Unlock()
 			continue
 		}

@@ -313,8 +313,8 @@ func TestAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	}
 
 	anonymous := context.Background()
-	if got := s.workspaceFor(anonymous); got != rootConn {
-		t.Errorf("an anonymous call resolves to %q, want the connection pin %q — it inherited the peer's shard", got, rootConn)
+	if got := s.workspaceFor(anonymous); got != "" {
+		t.Errorf("an anonymous call resolves to %q, want none: not the peer's shard, and not the connection pin %q, which it cannot be attributed to", got, rootConn)
 	}
 	if _, err := s.policyFor(anonymous).Check(filepath.Join(rootPeer, "x.go"), tools.AccessReadWrite); err == nil {
 		t.Error("the boundary admits a path in the peer's project for an anonymous call — the inherited shard's policy is the fail-open")

@@ -164,12 +164,12 @@ func TestALoneStampedAgentAfterARestartStaysOnTheConnection(t *testing.T) {
 func TestHistoricalDeclarationsDoNotRouteToARestoredShard(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	first := newPersistSession(t, store, ss, "proxy-history")
 	first.attachWorkspace(context.Background(), "file://"+parent)
 	first.recordLogicalAgentAttach("coordinator")
-	first.recordLogicalAgentAttach("sub")
+	first.recordLogicalAgentAttach("coordinator/sub")
 	if _, err := first.repinWorkspace(ctxSub, worktree, "", false, false); err != nil {
 		t.Fatalf("setup: the subagent's own pin: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestHistoricalDeclarationsDoNotRouteToARestoredShard(t *testing.T) {
 
 	second := newPersistSession(t, store, ss, "proxy-history")
 	second.attachWorkspace(context.Background(), "file://"+parent)
-	second.recordLogicalAgentCall("sub")
+	second.recordLogicalAgentCall("coordinator/sub")
 
 	if sh := second.shardFor(ctxSub); sh != nil {
 		t.Error("declarations a month old routed a lone caller onto a shard; only recent, concurrent ones are evidence")

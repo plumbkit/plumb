@@ -81,6 +81,13 @@ func (s *connSession) handOverOnClear(stamp string) {
 		return
 	}
 	cur := s.externalID()
+	if cur == "" {
+		// A connection never linked (no session_id was passed) belongs to the
+		// conversation that chose or adopted its pin (conn_pin_chooser.go).
+		if chooser := s.view().pinChooser; chosenByAConversation(chooser) {
+			cur = chooser
+		}
+	}
 	if !s.logicalAgents.soleConversationIs(cur) {
 		return
 	}

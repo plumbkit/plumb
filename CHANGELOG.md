@@ -16,18 +16,53 @@
   refused with `reason: agent_unpinned`, naming `session_start` as the
   remedy, and its first `session_start` always lands, as on a fresh
   connection. A move of the connection's pin never takes it along. The
-  conversation that was the connection before it was shared keeps the
-  connection's pin, so a single conversation and its subagents work as
-  before. That is the conversation the connection is linked to (its
-  `session_id`), or else the first one it saw; after a daemon restart it is
-  decided from the identities recently declared there. A subagent
+  conversation the connection's pin belongs to keeps it, so a single
+  conversation and its subagents work as before. That is the conversation the
+  connection is linked to (its `session_id`), or else the one that chose the
+  pin (below). A subagent
   (`<conversation>/<agent>`) still starts where its conversation chose, and
   now also follows its conversation's first pin. An agent that identifies
   itself with a plain id is a conversation of its own, so a subagent that is
   not stamped `<conversation>/<agent>` (no identity hook) also starts with no
   workspace and names one in its first `session_start`. An agent's own
-  persisted pin still restores. Anonymous calls are unchanged: their writes
-  on a shared connection are refused.
+  persisted pin still restores.
+- **A conversation no longer inherits a pin it did not choose, even as the
+  first identity on the connection.** A desktop chat with no identity pinned
+  the shared serve to its project, and the first hook-stamped conversation to
+  arrive, being the only identity seen, ran on that pin: its relative writes
+  landed in the chat's project. The daemon now records who chose the
+  connection's pin, in `session_state.db` (`pinned_workspace.chosen_by`,
+  schema v13): the conversation whose `session_start` set it, `(anonymous)`
+  for one with no identity, or nobody (the client's roots). A pin belongs only
+  to the conversation that chose it. A pin nobody chose is adopted by the one
+  conversation using a client that does not multiplex conversations (the
+  Claude Code CLI, whose roots are its project), and the adoption is recorded
+  too, so after a restart a different conversation calling first does not
+  take it. On Claude desktop's connector, which multiplexes, every
+  conversation gets a pin of its own from its first call. A `/clear` handover
+  of a connection that was never linked goes by the pin's chooser.
+- **An anonymous `session_start` can no longer move a pin an identified
+  conversation chose.** It used to be refused only once two identities had
+  been seen, and only with `force: true`; while the conversation was alone on
+  the connection, a desktop chat's unforced `session_start` moved that
+  conversation's workspace from under it. It is now refused, forced or not,
+  naming `session_id` as the remedy. A pin a conversation only adopted (the
+  client's roots) can still be moved as before.
+- **`session_start` with `scope: "connection"` takes only the caller's own
+  conversation with it.** It used to drag every agent that had not chosen a
+  root, including another conversation's, whose relative paths then resolved
+  in the mover's project. An agent of another conversation is now kept where
+  it works, and its root is written as its own pin row (origin `kept`, or
+  `session_start` when it named that root), so a restarted daemon restores it
+  there. The report's follower count changes accordingly.
+- **A call with no identity on a shared connection resolves against no
+  workspace.** Its writes were already refused; its reads were still answered
+  from the connection's pin, which is one conversation's project, so an
+  unidentified caller could read another conversation's files by relative
+  path, or through a search or `git` call with no `repo`. Those now fail as
+  they do on a contested connection. An absolute path is still checked
+  against the boundary, and `session_start` still names the connection's
+  workspace.
 
 ### Changed
 

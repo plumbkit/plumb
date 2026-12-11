@@ -84,7 +84,7 @@ func newMultiAgentConn(t *testing.T) *multiAgentConn {
 		s.collabPool = newCollabPool()
 		t.Cleanup(s.collabPool.closeAll)
 	}
-	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
+	start := tools.NewSessionStart(s.sessionWorkspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
 		WithUnpinned(s.unpinnedAgentErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
@@ -430,8 +430,8 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	if _, committed := m.s.logicalAgents.seen[drifter]; committed {
 		t.Error("a REFUSED re-pin committed the drifter's identity — the connection would route and refuse on a peer that never attached")
 	}
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("an unattributed call resolves to %q after a refused cross-workspace re-pin, want %q", got, ws)
+	if got := m.s.workspace(); got != ws {
+		t.Errorf("the connection pin is %q after a refused cross-workspace re-pin, want %q", got, ws)
 	}
 
 	// The remedy actually works, and only for the agent that used it.
@@ -591,9 +591,10 @@ func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	// ceiling is armed by the two declarations alone; this is not required.)
 	m.s.recordLogicalAgentCall("coordinator")
 
-	// The anonymous call resolves to the connection's pin — no peer's shard.
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("anonymous call resolved to workspace %q, want %q", got, ws)
+	// The anonymous call resolves against nothing: not a peer's shard, nor the
+	// connection's pin, one conversation's project it cannot be attributed to.
+	if got := m.s.workspaceFor(context.Background()); got != "" {
+		t.Errorf("anonymous call resolved to workspace %q on a shared connection, want none", got)
 	}
 
 	// Its state-changing half is refused, naming the supported topology and the
@@ -646,8 +647,9 @@ func testAnonymousWriteIntoPeerProjectRefused(t *testing.T) {
 		t.Fatalf("peer forced session_start: %v", err)
 	}
 
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("an anonymous call resolves to %q, want the connection pin %q — it inherited the peer's shard", got, ws)
+	// Neither the peer's shard nor the connection's pin.
+	if got := m.s.workspaceFor(context.Background()); got != "" {
+		t.Errorf("an anonymous call resolves to %q on a shared connection, want none (%q is the peer's, %q the connection's)", got, peer, ws)
 	}
 	// What actually keeps the write out, asserted FIRST and unconditionally.
 	// The gate's refusal below is defence in depth; this is the defence. It is

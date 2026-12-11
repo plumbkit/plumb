@@ -84,7 +84,7 @@ func TestSessionStartRepinReport_AgentScopeOnSharedConnection(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 2)
 			rootX, rootY := r[0], r[1]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
 			// The coordinator's subagent: seeded on the connection's root. Another
@@ -161,17 +161,18 @@ func TestSessionStartRepinReport_AnonymousDefaultScopeMovesFollowers(t *testing.
 // connection's pin but NOT the agent. The report must name the connection's
 // previous root (not the agent's), and both the header and the next-call line
 // must name the agent's own root, which is where its relative paths still go.
+// The peer is another conversation, the one that chose the connection's pin: a
+// move made for "own" keeps it where it works, so nobody follows (it used to
+// follow; conn_repin_scope_keep.go).
 func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T) {
 	for _, detail := range []string{"full", "brief"} {
 		t.Run(detail, func(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 3)
 			rootX, rootW, rootZ := r[0], r[1], r[2]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "peer"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
-			// peer first: it is the connection's own conversation, so it follows
-			// the connection; own is another conversation with a pin of its own.
 			s.recordLogicalAgentAttach("peer")
 			s.recordLogicalAgentAttach("own")
 			ctxOwn := mcp.WithLogicalAgent(context.Background(), "own")
@@ -187,7 +188,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T
 
 			wantLines(t, out,
 				"# Workspace: "+rootW+"\n",
-				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (1 other agent follows it)\n",
+				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (no other agent follows it)\n",
 				"Next relative-path call resolves against: "+rootW+" (your own pin, not the connection's)\n",
 			)
 			refuseLines(t, out, "# Workspace: "+rootZ, "Re-pinned your pin", rootW+" → ")
@@ -197,8 +198,8 @@ func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T
 			if got := s.workspaceFor(ctxOwn); got != rootW {
 				t.Errorf("own resolves to %q, want its own pin %q", got, rootW)
 			}
-			if got := s.workspaceFor(ctxPeer); got != rootZ {
-				t.Errorf("peer resolves to %q, want it to have followed to %q", got, rootZ)
+			if got := s.workspaceFor(ctxPeer); got != rootX {
+				t.Errorf("another conversation's move dragged peer to %q, want it kept at %q", got, rootX)
 			}
 		})
 	}
@@ -214,7 +215,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromSeededAgent(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 2)
 			rootX, rootZ := r[0], r[1]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "seeded"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
 			// The peer is the seeded agent's subagent: both belong to the
@@ -325,7 +326,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromRefusedDeclaration(t *testin
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 3)
 			rootX, rootY, rootZ := r[0], r[1], r[2]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coord"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
 			s.recordLogicalAgentAttach("coord")
@@ -363,7 +364,7 @@ func TestSessionStartRepinReport_RefusedConnectionScopeKeepsCallerMarker(t *test
 	s := newRepinReportSession(t)
 	r := repinReportRoots(t, 3)
 	rootX, rootY, rootZ := r[0], r[1], r[2]
-	if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coord"), rootX, "", false, false); err != nil {
 		t.Fatalf("connection pin to X: %v", err)
 	}
 	s.recordLogicalAgentAttach("coord")

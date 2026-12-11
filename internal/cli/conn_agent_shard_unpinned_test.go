@@ -272,16 +272,15 @@ func TestUnpinnedRefusalIsOnlyForADetachedShard(t *testing.T) {
 	}
 }
 
-// TestOriginRules pins how the origin is decided.
+// TestOriginRules pins how the origin is decided: from durable evidence only.
+// Which identity this process happened to see first decides nothing (it used to;
+// a pin's owner is now its chooser, conn_pin_chooser.go).
 func TestOriginRules(t *testing.T) {
 	var l logicalAgentState
 	l.record("conv-a/sub1")
 	l.record("conv-b")
-	if !l.isOrigin("conv-a") || l.isOrigin("conv-b") || l.isOrigin("conv-a/sub1") {
-		t.Errorf("the first identity's conversation must be the origin: origin=%q", l.origin)
-	}
-	if l.isOrigin("") {
-		t.Error("an empty linkage matched the origin")
+	if l.isOrigin("conv-a") || l.isOrigin("conv-b") || l.isOrigin("") {
+		t.Errorf("first-seen decided an origin: origin=%q", l.origin)
 	}
 
 	var none logicalAgentState
@@ -292,8 +291,8 @@ func TestOriginRules(t *testing.T) {
 	var one logicalAgentState
 	one.record("conv-x")
 	one.decideOriginFromEvidence([]string{"conv-a", "conv-a/sub1", ""})
-	if !one.isOrigin("conv-a") || one.isOrigin("conv-x") {
-		t.Errorf("evidence of one conversation must decide the origin over first-seen: origin=%q", one.origin)
+	if !one.isOrigin("conv-a") || one.isOrigin("conv-x") || one.isOrigin("conv-a/sub1") {
+		t.Errorf("evidence of one conversation must decide the origin: origin=%q", one.origin)
 	}
 	one.record("conv-y")
 	if !one.isOrigin("conv-a") {

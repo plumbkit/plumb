@@ -114,7 +114,8 @@ func (s *connSession) shardFor(ctx context.Context) *agentShard {
 	// evidence says the connection was shared (#523). Any stamped agent is routed
 	// to its shard then, whether or not it holds a pin row: a subagent anchored to
 	// its parent's root has none. Routing only; nothing that gates a call consults it.
-	if !s.logicalAgents.sharedWith(id) && !s.restoresShardFor(id) {
+	// routesToOwnShard is the third: the connection's pin is not this agent's.
+	if !s.logicalAgents.sharedWith(id) && !s.restoresShardFor(id) && !s.routesToOwnShard(id) {
 		return nil
 	}
 	if id == "" {
@@ -250,10 +251,10 @@ func (s *connSession) buildAgentPolicy(root, language string, prov tools.PinProv
 	return s.buildPathPolicy(&v)
 }
 
-// workspaceFor returns the workspace pinned for the logical agent in ctx, falling
-// back to the connection's pin when the connection is not shared (or the call is
-// unattributed). workspace() stays the ctx-less default for background goroutines.
-func (s *connSession) workspaceFor(ctx context.Context) string {
+// sessionWorkspaceFor returns the workspace pinned for the logical agent in ctx,
+// falling back to the connection's pin when the agent has no shard (or the call
+// is unattributed). workspaceFor wraps it for every tool but session_start.
+func (s *connSession) sessionWorkspaceFor(ctx context.Context) string {
 	if _, _, pending := s.pendingDeclarationForCall(ctx); pending {
 		// A refused declaration leaves nothing trustworthy to anchor to: the
 		// shard's root is one this agent explicitly tried to leave. "" makes the

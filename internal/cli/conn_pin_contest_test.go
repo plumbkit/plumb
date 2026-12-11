@@ -267,13 +267,15 @@ func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
 	}
 }
 
-// TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests is the reviewed
+// TestForcedRepin_DeclaredAgentCannotTakeAnUndeclaredPin is the reviewed
 // escape, on the real re-pin path: an undeclared agent (B: a client with no
-// identity stamp) pins the connection, then a declared agent (A) forces it away
-// twice. Only A forced anything, but A's first move took B's pin, so the
-// connection is contested and B's next relative path is refused rather than
-// landing silently in A's checkout.
-func TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests(t *testing.T) {
+// identity stamp) pins the connection, then a declared agent (A) forces moves
+// twice. It used to take B's pin, and the contest latch was what then refused B's
+// next relative path rather than let it land silently in A's checkout. Now the
+// pin B chose anonymously is no conversation's (conn_pin_chooser.go), so A's
+// moves land on a pin of A's own and B's stays exactly where B put it: there is
+// nothing left to contest.
+func TestForcedRepin_DeclaredAgentCannotTakeAnUndeclaredPin(t *testing.T) {
 	store, ss := newOriginStore(t)
 	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
 	for _, r := range roots {
@@ -291,8 +293,14 @@ func TestForcedRepin_DeclaredAgentTakingAnUndeclaredPinContests(t *testing.T) {
 			t.Fatalf("declared forced repin(%s): %v", r, err)
 		}
 	}
-	if !s.pinContested() {
-		t.Fatal("a declared agent took an undeclared agent's pin and moved on, and the connection was not contested")
+	if got := s.workspace(); got != roots[0] {
+		t.Errorf("a declared agent moved the undeclared caller's pin to %q, want it kept at %q", got, roots[0])
+	}
+	if got := s.workspaceFor(declared); got != roots[2] {
+		t.Errorf("the declared agent resolves to %q, want its own last pin %q", got, roots[2])
+	}
+	if s.pinContested() {
+		t.Error("the connection was latched contested, though nobody took anybody's pin")
 	}
 }
 
@@ -351,9 +359,11 @@ func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
 }
 
 // TestForcedRepin_SameRootLanguageChangeDoesNotClaim: an undeclared caller pins
-// r0, then a declared agent re-acquires r0 with a different language (no force
-// needed, the root does not move). That must not make r0 the declared agent's
-// own, or its forced moves would displace the undeclared caller uncontested.
+// r0, then a declared agent names r0 again, then forces moves. Naming the same
+// root must not make r0 the declared agent's own, or its forced moves would
+// displace the undeclared caller. They land on a pin of the agent's own (the
+// anonymous pin is no conversation's, conn_pin_chooser.go), and a language
+// override there is refused: the language server is bound per connection.
 func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
 	store, ss := newOriginStore(t)
 	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
@@ -366,16 +376,22 @@ func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
 	if _, err := s.repinWorkspace(context.Background(), roots[0], "", false, false); err != nil {
 		t.Fatalf("undeclared repinWorkspace(r0): %v", err)
 	}
-	if _, err := s.repinWorkspace(declared, roots[0], "go", false, false); err != nil {
-		t.Fatalf("declared same-root language change: %v", err)
+	if _, err := s.repinWorkspace(declared, roots[0], "go", false, false); err == nil {
+		t.Error("a declared agent's language override on a pin of its own was honoured, retargeting the connection's language server")
+	}
+	if _, err := s.repinWorkspace(declared, roots[0], "", false, false); err != nil {
+		t.Fatalf("declared same-root session_start: %v", err)
 	}
 	for _, r := range roots[1:] {
 		if _, err := s.repinWorkspace(declared, r, "", true, false); err != nil {
 			t.Fatalf("declared forced repin(%s): %v", r, err)
 		}
 	}
-	if !s.pinContested() {
-		t.Fatal("a same-root language change claimed an undeclared caller's pin, and the declared agent's moves went uncontested")
+	if got := s.workspace(); got != roots[0] {
+		t.Errorf("the declared agent's moves took the undeclared caller's pin to %q, want it kept at %q", got, roots[0])
+	}
+	if got := s.workspaceFor(declared); got != roots[2] {
+		t.Errorf("the declared agent resolves to %q, want its own last pin %q", got, roots[2])
 	}
 }
 

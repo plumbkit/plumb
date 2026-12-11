@@ -55,10 +55,10 @@ type logicalAgentState struct {
 	// it re-attached (see noteConnectionWasShared). It decides ROUTING only: it never
 	// enters seen, so it cannot arm the anonymous-write gate.
 	priorShared atomic.Bool
-	// origin is the conversation that WAS this connection before anyone shared
-	// it, once decided (originSet); see conn_agent_shard_unpinned.go.
-	origin    string
-	originSet bool
+	// origin caches the conversation the durable evidence says a restarted
+	// shared connection belonged to (decideOriginFromEvidence); see
+	// conn_agent_shard_unpinned.go.
+	origin string
 }
 
 // record commits an identity and reports the connection's shared STATE and,
@@ -86,7 +86,6 @@ func (l *logicalAgentState) record(id string) (shared, transition bool) {
 		l.seen = make(map[string]struct{})
 	}
 	l.seen[id] = struct{}{}
-	l.noteOriginLocked(id)
 	shared = len(l.seen) > 1
 	return shared, shared && !wasShared
 }
@@ -364,6 +363,9 @@ func (s *connSession) recordLogicalAgent(id string) {
 	// only once the connection is already shared would lose the coordinator
 	// whenever the subagent's declaration is the one that crosses a restart.
 	s.persistLogicalAgent(id)
+	// A pin nobody chose belongs to the sole conversation using a client that
+	// does not multiplex conversations (conn_pin_chooser.go).
+	s.adoptUnchosenPin()
 	if !shared {
 		return
 	}

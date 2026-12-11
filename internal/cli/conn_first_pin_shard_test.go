@@ -27,10 +27,10 @@ func TestFirstConnectionPinMovesTheCallersFreshShard(t *testing.T) {
 	rootX := freshTempDir(t)
 	mustGitDir(t, rootX)
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-A")
-	ctxPeer := mcp.WithLogicalAgent(context.Background(), "coordinator")
+	ctxPeer := mcp.WithLogicalAgent(context.Background(), "agent-A/peer")
 
 	s := newPersistSession(t, store, ss, "proxy-first-pin")
-	s.recordLogicalAgentAttach("coordinator")
+	s.recordLogicalAgentAttach("agent-A/peer")
 	s.recordLogicalAgentAttach("agent-A")
 	// Execute resolves the caller before it re-pins; so does the peer's own call.
 	if got := s.workspaceFor(ctxA); got != "" {

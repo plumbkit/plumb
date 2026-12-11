@@ -197,8 +197,8 @@ func TestTaskSurface_AgentPinnedElsewhereDescribesItsOwnProject(t *testing.T) {
 func TestRunTask_ConnectionProjectConfigUnchangedForItsOwnCallers(t *testing.T) {
 	s, a, agentCtx := agentProjectSession(t, func(a string) string { return a })
 	for name, ctx := range map[string]context.Context{
-		"unattributed call": context.Background(),
-		"agent on A":        agentCtx,
+		"the connection's own conversation": mcp.WithLogicalAgent(context.Background(), "coordinator"),
+		"agent on A":                        agentCtx,
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := s.taskResolver(ctx, tools.TaskRequest{Slot: "build"})

@@ -11,34 +11,34 @@ package cli
 // (the sticky guard protects a seeded root), and an absolute path into B was
 // refused as "in a different project".
 //
-// THE RULE: a new shard starts at the connection's pin only when its agent belongs
-// to the CONNECTION'S OWN CONVERSATION — the one that was the connection before
-// anyone shared it. Every other shard is DETACHED: it starts unpinned, unless its
-// conversation chose a root (a subagent, seedFromParentLocked) or the agent's own
-// persisted pin restores, and a move of the connection never drags it. Its
-// path-bearing calls are refused with the remedy until it chooses, and its first
-// explicit session_start always lands, as it does on a fresh connection: the
-// sticky guard only protects a root the shard holds, and it holds none.
+// THE RULE: an agent works on the connection's pin only when its agent belongs
+// to the conversation that pin BELONGS TO. Every other agent gets a shard of its
+// own, even while it is the only identity the connection has seen, and the shard
+// is DETACHED: it starts unpinned, unless its conversation chose a root (a
+// subagent, seedFromParentLocked) or the agent's own persisted pin restores, and a
+// move of the connection never drags it. Its path-bearing calls are refused with
+// the remedy until it chooses, and its first explicit session_start always lands,
+// as it does on a fresh connection: the sticky guard only protects a root the
+// shard holds, and it holds none.
 //
-// Who the connection's own conversation is, in order:
+// Whose the pin is, in order:
 //
 //   - the conversation the connection is LINKED to (externalID). The linkage moves
 //     only when the whole connection is handed over: an unstamped session_start
 //     relinking it, or a /clear handover. A stamped second conversation never moves
 //     it (keepsLinkageFor);
-//   - the ORIGIN: the conversation of the first identity this connection committed.
-//     While only one identity is seen the connection is not shared, every call runs
-//     on the connection's own state, and that identity therefore WAS the connection.
-//     This covers a conversation that never passed a session_id (the linkage stays
-//     empty), such as a Claude Code CLI session pinned from its roots whose calls the
-//     identity hook stamps.
-//
-// After a daemon restart the first identity seen is no evidence (on a connection
-// that was shared the first caller may be anyone), so the origin is decided from
-// the durable evidence instead: the identities recently declared under this proxy
-// session. When they all answer to one conversation, the connection was that
-// conversation and its subagents; when they do not, there is no origin, and only
-// the linkage and each agent's own persisted pin say where an agent works.
+//   - the conversation that CHOSE it (conn_pin_chooser.go), persisted with the pin.
+//     A pin chosen anonymously belongs to no conversation;
+//   - a pin nobody chose (the client's roots) belongs to the one conversation using
+//     a client that does not multiplex conversations, which adopts it
+//     (adoptsUnchosenPin): the Claude Code CLI, whose roots are its project. On a
+//     client that does, it belongs to none;
+//   - after a daemon restart on a connection that was shared, a pin nobody chose is
+//     no one's to adopt by calling first: it belongs to the ORIGIN, decided from the
+//     durable evidence, the identities recently declared under this proxy session.
+//     When they all answer to one conversation, the pin was that conversation's;
+//     when they do not, it is no one's, and only the linkage and each agent's own
+//     persisted pin say where an agent works.
 
 import (
 	"context"
@@ -50,19 +50,9 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// noteOriginLocked records id's conversation as the connection's origin when no
-// origin has been decided yet. Caller holds l.mu.
-func (l *logicalAgentState) noteOriginLocked(id string) {
-	if l.originSet || id == "" {
-		return
-	}
-	l.origin, l.originSet = linkageIDOf(id), true
-}
-
 // decideOriginFromEvidence decides the origin from identities recovered from
 // durable state: their conversation when they all answer to one, and none
-// otherwise. It overrides whatever this process noted first, because it is
-// evidence and first-seen after a restart is not.
+// otherwise. It is a cache of those rows, recomputed on every re-attach.
 func (l *logicalAgentState) decideOriginFromEvidence(ids []string) {
 	origin := ""
 	for _, id := range ids {
@@ -78,25 +68,63 @@ func (l *logicalAgentState) decideOriginFromEvidence(ids []string) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.origin, l.originSet = origin, true
+	l.origin = origin
 }
 
-// isOrigin reports whether linkage is the connection's origin conversation.
+// isOrigin reports whether linkage is the origin the durable evidence decided.
 func (l *logicalAgentState) isOrigin(linkage string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.originSet && linkage != "" && l.origin == linkage
+	return linkage != "" && l.origin == linkage
 }
 
 // isConnectionsConversation reports whether agent id belongs to the conversation
-// that is this connection's own: the one it is linked to, or its origin. See the
-// file comment.
+// the connection's pin belongs to. See the file comment.
 func (s *connSession) isConnectionsConversation(id string) bool {
 	linkage := linkageIDOf(id)
 	if linkage == "" {
 		return false
 	}
-	return s.logicalAgents.isOrigin(linkage) || linkage == s.externalID()
+	if linkage == s.externalID() {
+		return true
+	}
+	if chooser := s.view().pinChooser; chooser != "" {
+		return chooser == linkage
+	}
+	if s.logicalAgents.priorShared.Load() {
+		return s.logicalAgents.isOrigin(linkage)
+	}
+	return s.adoptsUnchosenPin(linkage)
+}
+
+// workspaceFor is the workspace a tool call by the agent in ctx resolves against
+// (sessionWorkspaceFor), except that a call carrying no identity on a shared
+// connection resolves against nothing. Such a call cannot be attributed to any
+// conversation, and the connection's pin is one of them's: answering a relative
+// path, or a pathless read (a search, git's default repository, the memories),
+// from it served one conversation's project to a caller that may be another's.
+// The write gate already refuses such a call's writes (#513); with "" its reads
+// fail closed too, as they do while the pin is contested, and an absolute path is
+// still judged by the boundary on its own. workspace() stays the ctx-less default
+// for background goroutines.
+//
+// session_start keeps sessionWorkspaceFor: it is how an unidentified caller
+// declares an identity and finds out why it was refused, and it must still be
+// able to name the connection it is on.
+func (s *connSession) workspaceFor(ctx context.Context) string {
+	if mcp.LogicalAgentFromCtx(ctx) == "" && s.logicalAgents.sharedWith("") {
+		return ""
+	}
+	return s.sessionWorkspaceFor(ctx)
+}
+
+// routesToOwnShard reports whether a stamped agent the connection does not yet
+// count as shared is nonetheless given a shard of its own: on a client known to
+// multiplex conversations every agent is, from its first call, and on any client
+// an agent whose conversation the connection's pin does not belong to is. Either
+// way the connection's state is never another conversation's to inherit.
+func (s *connSession) routesToOwnShard(id string) bool {
+	return id != "" && (s.clientStripsUndeclaredArgs() || !s.isConnectionsConversation(id))
 }
 
 // detachUnlessConnectionsConversationLocked clears the connection seed off a NEW

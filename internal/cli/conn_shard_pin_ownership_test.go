@@ -275,8 +275,8 @@ func TestConfirmingASeededWorkspaceStopsTheShardFollowing(t *testing.T) {
 	parent, worktree := worktreeUnderParent(t)
 
 	s := newPersistSession(t, store, ss, "proxy-confirm")
-	// The connection pins the worktree, and the agent's shard is seeded there.
-	if _, err := s.repinWorkspace(context.Background(), worktree, "", false, false); err != nil {
+	// The coordinator pins the worktree, and its subagent's shard is seeded there.
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), worktree, "", false, false); err != nil {
 		t.Fatalf("connection pin to the worktree: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")
@@ -292,11 +292,12 @@ func TestConfirmingASeededWorkspaceStopsTheShardFollowing(t *testing.T) {
 		t.Fatalf("the agent's same-root session_start: %v", err)
 	}
 
-	// The connection now moves elsewhere without THIS agent being involved — a
-	// peer relocates it through the attributable route, scope: "connection".
-	// The move needs an author now; whose it is does not matter
-	// here, only that it is not this agent's.
-	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "peer"), parent, "", true); err != nil {
+	// The connection now moves elsewhere without THIS agent being involved — its
+	// own conversation relocates it through the attributable route, scope:
+	// "connection". The mover is of the agent's conversation, so only the agent's
+	// confirmed choice keeps it: another conversation's move keeps every agent of
+	// this one where it is regardless (conn_repin_scope_keep.go).
+	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "coordinator"), parent, "", true); err != nil {
 		t.Fatalf("connection move to the parent checkout: %v", err)
 	}
 
