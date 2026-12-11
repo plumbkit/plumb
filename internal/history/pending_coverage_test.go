@@ -7,6 +7,44 @@ import (
 	"time"
 )
 
+// LastDrop is the store's own, in-memory record of its most recent drop: a reader
+// of history.db sees a drop only once a later batch has persisted it.
+func TestStoreLastDropIsTheMostRecentDropNotYetPersisted(t *testing.T) {
+	s := openTestStore(t, Options{QueueSize: 1, OverflowCap: 1, BatchWait: time.Hour})
+	if d := s.LastDrop(); !d.IsZero() {
+		t.Fatalf("a new store has dropped at %v", d)
+	}
+	s.pauseWriter()
+	p := filepath.Join(t.TempDir(), "f.txt")
+	write := func(i int) { s.Enqueue(item(OpUpdate, p, []byte{byte('a' + i), '\n'}, []byte{byte('b' + i), '\n'})) }
+	write(0) // the channel
+	write(1) // the overflow list
+	if d := s.LastDrop(); !d.IsZero() {
+		t.Fatalf("control: two changes fit, yet LastDrop = %v", d)
+	}
+	before := time.Now()
+	write(2) // dropped
+	first := s.LastDrop()
+	if first.Before(before) {
+		t.Fatalf("LastDrop = %v after a drop that happened at or after %v", first, before)
+	}
+	time.Sleep(2 * time.Millisecond)
+	write(3) // dropped again
+	if second := s.LastDrop(); !second.After(first) {
+		t.Fatalf("LastDrop = %v, want the later drop, after %v", second, first)
+	}
+	// The writer persisting the drop must not forget it in memory: a reader takes the
+	// later of this and what history.db holds.
+	latest := s.LastDrop()
+	s.resumeWriter()
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.LastDrop(); !got.Equal(latest) {
+		t.Fatalf("LastDrop = %v after the writer persisted it, want %v", got, latest)
+	}
+}
+
 // Pending is what lets a reader of history.db tell "no row for that write" from
 // "the row is on its way".
 func TestStorePendingCountsWhatIsAcceptedButNotYetSettled(t *testing.T) {

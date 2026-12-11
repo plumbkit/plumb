@@ -126,6 +126,18 @@ func (s *Store) Enqueued() int64 { return s.enqueued.Load() }
 // past the overflow cap is counted as a drop, never as pending.
 func (s *Store) Pending() int64 { return s.pending.Load() }
 
+// LastDrop is when this process last dropped a change at Enqueue (the queue and its
+// overflow list were both full), the zero Time if it never has. The writer persists
+// the time to history.db only with a later batch, so a drop of a moment ago is
+// visible here and not yet in Reader.Coverage, while a drop from an earlier run, or
+// a batch the writer lost, is in Coverage only; a reader that needs to know whether
+// a write may be missing takes the later of the two.
+func (s *Store) LastDrop() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastDrop
+}
+
 // Enqueue hands it to the writer without blocking. Order is FIFO: while the
 // overflow list is non-empty every new item joins it, and the writer drains the
 // channel before the overflow list. A full channel (or the queued-bytes cap)
