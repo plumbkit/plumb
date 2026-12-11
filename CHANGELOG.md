@@ -146,6 +146,13 @@
   answers for the caller: its project's diagnostics, its own session in the
   ref guard and intent warning, and a rename refused to any agent but the
   one the connection belongs to.
+- **A caller placed in no workspace gets no symbols or diagnostics.** On a
+  shared connection an anonymous caller, or one whose declaration was
+  refused, resolves to no workspace, and the whole-workspace
+  `workspace_symbols` query and `diagnostics` report took that to mean the
+  connection's own project and answered with its symbols and diagnostics.
+  `workspace_symbols` now refuses, naming `session_start`, and the
+  diagnostics report is empty.
 - **A caller with no workspace is refused instead of served the connection's.**
   `workspace_sessions`, `share_intent`, `leave_note` and `check_messages`
   fell back to the connection's workspace, store and policy when the caller's

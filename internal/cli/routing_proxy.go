@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -294,6 +295,11 @@ func (r *routingProxy) Exit(ctx context.Context) error {
 	return c.Exit(ctx)
 }
 
+// errNoCallerWorkspace refuses a URI-less query from a caller placed in no
+// workspace.
+var errNoCallerWorkspace = errors.New("no workspace resolved for this caller; call session_start with an absolute " +
+	"`workspace` (and your session_id) to attach")
+
 func (r *routingProxy) WorkspaceSymbols(ctx context.Context, params protocol.WorkspaceSymbolParams) ([]protocol.SymbolInformation, error) {
 	r.mu.RLock()
 	discovered := r.discovered
@@ -306,8 +312,14 @@ func (r *routingProxy) WorkspaceSymbols(ctx context.Context, params protocol.Wor
 	// (root, language), so the only wrong thing was which root this URI-less
 	// query chose: it used the connection's attach-time primary, and a symbol a
 	// URI-scoped query finds was reported missing.
+	// A caller placed in NO workspace (an anonymous caller on a shared
+	// connection, or one whose declaration was refused) is not the connection's
+	// owner, and is answered with nothing rather than the connection's symbols.
 	if fn != nil {
-		if agentRoot := fn(ctx); agentRoot != "" && agentRoot != wsRoot {
+		switch agentRoot := fn(ctx); {
+		case agentRoot == "" && wsRoot != "":
+			return nil, errNoCallerWorkspace
+		case agentRoot != "" && agentRoot != wsRoot:
 			return r.agentWorkspaceSymbols(ctx, params, agentRoot)
 		}
 	}
