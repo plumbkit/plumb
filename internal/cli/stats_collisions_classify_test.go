@@ -362,6 +362,16 @@ func TestBuildCollisionReport_Identity(t *testing.T) {
 		rep := buildReport(t, covered(wrote(5*time.Minute, "other-conn", "parent", "current")), ref("conn", "parent"))
 		onlyCell(t, rep, groupOwn, verdictSelf)
 	})
+	t.Run("a window with a sub-agent AND another connection counts as another connection", func(t *testing.T) {
+		rep := buildReport(t, covered(
+			wrote(5*time.Minute, "conn", "sub-agent", "current"),
+			wrote(20*time.Minute, "other-conn", "", "older"),
+		), ref("conn", "parent"))
+		onlyCell(t, rep, groupPeer, verdictPeer)
+		if rep.Peer.OtherConnection != 1 || rep.Peer.SameConnection != 0 {
+			t.Errorf("peer detail = %+v, want one other-connection peer", rep.Peer)
+		}
+	})
 	t.Run("an unstamped refusal compares sessions", func(t *testing.T) {
 		rep := buildReport(t, covered(wrote(5*time.Minute, "conn-a", "", "current")), ref("conn-b", ""))
 		onlyCell(t, rep, groupPeer, verdictPeer)
