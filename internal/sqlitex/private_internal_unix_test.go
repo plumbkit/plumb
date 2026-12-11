@@ -138,6 +138,7 @@ func TestTightenedModeChangesOnlyTheCallersOwnUnsharedFiles(t *testing.T) {
 		{"setgid dir", fakeInfo{mode: fs.ModeDir | fs.ModeSetgid | 0o755, uid: me}, 0, false},
 		{"world-writable file", fakeInfo{mode: 0o666, uid: me}, 0o600, true},
 		{"sticky world-writable dir", fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o777, uid: me}, 0o700, true},
+		{"sticky group-writable dir", fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o775, uid: me}, 0o700, true},
 		{"symlink", fakeInfo{mode: fs.ModeSymlink | 0o777, uid: me}, 0, false},
 		{"fifo", fakeInfo{mode: fs.ModeNamedPipe | 0o644, uid: me}, 0, false},
 	}
@@ -228,9 +229,20 @@ func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
 	if err := os.Chmod(path, 0o664); err != nil {
 		t.Fatal(err)
 	}
+	// Its sidecar is part of the shared database: narrowing it alone would lock
+	// the group out of the write-ahead log.
+	if err := os.WriteFile(path+"-wal", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path+"-wal", 0o644); err != nil {
+		t.Fatal(err)
+	}
 	makePrivate(path, false)
 	if got := modeOf(t, path); got != 0o664 {
 		t.Errorf("a group-writable database was changed to %04o", got)
+	}
+	if got := modeOf(t, path+"-wal"); got != 0o644 {
+		t.Errorf("the -wal of a group-writable database was changed to %04o", got)
 	}
 }
 
