@@ -33,6 +33,7 @@ var migrationSteps = map[int]func(*sql.Tx) error{
 	11: migrateV11,
 	12: migrateV12,
 	13: migrateV13,
+	14: migrateV14,
 }
 
 // runMigrationStep applies one step and advances user_version to that step's

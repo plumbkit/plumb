@@ -339,6 +339,8 @@ var namespacedTables = []string{
 	"pinned_workspace",
 	"logical_agent",
 	"declared_linkage",
+	"declaration_refusal",
+	"connection_state",
 	"resume_credential",
 	"session_names",
 }

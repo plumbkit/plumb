@@ -35,6 +35,8 @@ func populate(t *testing.T, s *Store, psid, name string) {
 	must(s.UpsertPin(psid, "/w", "go", PinSourceSessionStart))
 	must(s.RecordLogicalAgent(psid, "agent-1"))
 	must(s.RecordDeclaredLinkage(psid, "conv-1"))
+	must(s.RecordDeclarationRefusal(psid, "agent-1", DeclarationRefusal{Requested: "/x", SittingOn: "/w"}))
+	must(s.MarkConnected(psid, time.Now()))
 	must(s.SaveIdentity(psid, Identity{Name: name, SessionID: "sid-" + psid}))
 	_, err := s.MintResumeCredential(psid, HashResumeSecret("rsk1-"+psid))
 	must(err)

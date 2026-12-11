@@ -26,6 +26,12 @@ import (
 // workspace, a subagent that did not) come back from a restart looking
 // single-agent. nil-safe; blank ids are dropped, since the connection-level
 // agent is not a logical agent.
+//
+// It also COMMITS the identity: the row's committed flag is the durable copy of
+// the connection's identity set, which only grows, so a reconnecting connection
+// is shared again exactly when it was shared before (see LoadRoutingState). A
+// row created by another writer (a roster name) is not committed until this
+// runs for it.
 func (s *Store) RecordLogicalAgent(proxySessionID, logicalAgentID string) error {
 	if s == nil || proxySessionID == "" || logicalAgentID == "" {
 		return nil
@@ -33,10 +39,10 @@ func (s *Store) RecordLogicalAgent(proxySessionID, logicalAgentID string) error 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.Exec(
-		`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at)
-		 VALUES (?, ?, ?)
+		`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at, committed)
+		 VALUES (?, ?, ?, 1)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET updated_at=excluded.updated_at`,
+		 DO UPDATE SET updated_at=excluded.updated_at, committed=1`,
 		proxySessionID, logicalAgentID, time.Now().UnixMilli(),
 	)
 	if err != nil {
