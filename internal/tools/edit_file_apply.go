@@ -145,6 +145,35 @@ func (t *EditFile) applyStrEdit(ctx context.Context, content string, edit strEdi
 	return strings.Replace(content, oldStr, newStr, 1), note, nil
 }
 
+// applyEdits applies a batch to content in memory: conflict edits resolve
+// hunks (edit_file_conflict.go); every other batch is str_replace and range
+// edits, applied in order.
+func (t *EditFile) applyEdits(ctx context.Context, content string, edits []strEdit, path string, preReadMtime time.Time) (string, []string, error) {
+	if conflictBatch(edits) {
+		return resolveConflictEdits(content, edits)
+	}
+	var notes []string
+	for i, edit := range edits {
+		if edit.StartLine != 0 {
+			updated, rerr := applyRangeEdit(content, edit.StartLine, edit.EndLine, matchLineEndings(edit.NewStr, content))
+			if rerr != nil {
+				return "", nil, &editLogicErr{fmt.Errorf("edit_file: edit[%d]: %w", i, rerr)}
+			}
+			content = updated
+			continue
+		}
+		updated, note, serr := t.applyStrEdit(ctx, content, edit, i, path, preReadMtime)
+		if serr != nil {
+			return "", nil, serr
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
+		content = updated
+	}
+	return content, notes, nil
+}
+
 // tryEdit reads the file, applies all edits in memory, and writes the result.
 // Returns (writeResult, originalContent, newContent, notes, error); notes
 // carry per-edit advisories (e.g. gutter forgiveness fired) for the success
@@ -173,29 +202,9 @@ func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit) (w
 		return writeResult{}, "", "", nil, fmt.Errorf("edit_file: reading %q: %w", path, err)
 	}
 	original := string(data)
-	content := original
-
-	var notes []string
-	for i, edit := range edits {
-		if edit.StartLine != 0 {
-			newStr := matchLineEndings(edit.NewStr, content)
-			var rerr error
-			content, rerr = applyRangeEdit(content, edit.StartLine, edit.EndLine, newStr)
-			if rerr != nil {
-				return writeResult{}, "", "", nil, &editLogicErr{
-					fmt.Errorf("edit_file: edit[%d]: %w", i, rerr),
-				}
-			}
-			continue
-		}
-		updated, note, serr := t.applyStrEdit(ctx, content, edit, i, path, preReadMtime)
-		if serr != nil {
-			return writeResult{}, "", "", nil, serr
-		}
-		if note != "" {
-			notes = append(notes, note)
-		}
-		content = updated
+	content, notes, err := t.applyEdits(ctx, original, edits, path, preReadMtime)
+	if err != nil {
+		return writeResult{}, "", "", nil, err
 	}
 
 	// Pre-rename mtime check: did anything change between our read and now?

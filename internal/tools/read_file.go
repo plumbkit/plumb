@@ -296,6 +296,10 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 
 	firstLine := firstWindowLine(body.start)
 	largeNote := t.largeReadNote(fpath, len(body.content), !body.cut.IsZero(), body.ranged)
+	if !body.ranged && body.cut.IsZero() {
+		// Whole-file reads only: a slice's line numbers and half-hunks would mislead.
+		largeNote += conflictReadNote(body.content)
+	}
 	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.cut, t.outsideLabel(fpath), concurrentNote, largeNote), nil
 }
 

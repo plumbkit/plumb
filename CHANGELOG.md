@@ -601,6 +601,47 @@ not carry the identity and routing the fixes below depend on.
 
 ### Added
 
+- **`edit_file` resolves conflict hunks.** An `edits` entry can now take
+  `take` (`ours`, `theirs`, `ours_theirs`, `theirs_ours`) and `conflict` (a
+  1-based hunk number) in place of `old_string`: `{take}` keeps one side in
+  every hunk, `{conflict: n, take}` resolves one, and `{conflict: n,
+  new_string}` writes your own text there. A batch resolves its hunks
+  bottom-up against the file as read, keeps the file's line endings, drops a
+  diff3 base, and refuses nested, unterminated or stray markers by line. A
+  path git lists as unmerged needs no `dirty_ok` for a conflict batch, and the
+  reply names the label of each side kept and what is left to stage. A
+  whole-file `read_file` of a conflicted file adds a `# conflicts:` header line
+  numbering the hunks. `new_string` is still required of every other edit; a
+  flat `{file_path, take}` call is wrapped into `edits` like the text-edit
+  shorthand.
+- **Rebasing your own branch runs at the write tier.** `git` lowers
+  `rebase <upstream>` and `rebase --onto <newbase> <upstream>` from destructive
+  to write when HEAD is on a branch that `[git] protected_branches` does not
+  name, `core.logAllRefUpdates` keeps the old tip in the reflog, and no commit
+  being replayed is on a remote branch other than the branch's own published
+  copy, so rebasing a pushed PR branch needs only `allow_writes`; the
+  force-push that publishes it stays at the network tier. The branch is read
+  as a full ref, so a tag named `main` cannot disguise a protected branch, and
+  a lowered rebase runs with `rebase.updateRefs`, `rebase.autoStash` and
+  `rebase.rebaseMerges` forced off, so repository config cannot make it move
+  another branch or stash uncommitted edits. `--continue` is a write while a
+  rebase is in progress with no unmerged paths and no `--update-refs` work
+  left, and `--abort` while one is in progress (it discards uncommitted edits
+  to tracked files, not only conflict resolutions). Every other form (`-i`,
+  `--exec`, `--skip`, `--quit`, a strategy, `--update-refs`, a second
+  positional, …) stays destructive, and the refusal now names what
+  disqualified it. A finished rebase reports the old tip with the
+  `reset --hard` that undoes it, and the `push --force-with-lease <remote>
+  <branch>` that updates a published copy.
+  A merge or rebase that stops on conflicts lists each file's hunk count and
+  line ranges, and for a rebase says that `<<<<<<<` is the upstream side. A
+  git call that fails after moving HEAD (a rebase stopped on conflicts or on an
+  untracked file) is now recorded as a HEAD move, so a peer session's next
+  write is refused until it re-checks; before, only a successful git child was
+  recorded and the peer wrote on against the moved HEAD with no warning. The
+  force-push guard reads a `heads/main` refspec as `main`, as git does. The
+  plumb-git skill gains "Keeping a branch current" and plumb-refactor
+  "Resolving conflict hunks".
 - **A guard keeps the size caps and their notices in step.** Every `max…`
   constant in `internal/tools` that bounds bytes, lines, results, paths, files,
   nodes, entries, rows, matches or sites must appear in the audit table in

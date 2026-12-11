@@ -50,7 +50,7 @@ var editFileSchema = json.RawMessage(`{
           },
           "new_string": {
             "type": "string",
-            "description": "Replacement; empty deletes. With start_line it replaces whole lines (adding a missing trailing newline)."
+            "description": "Replacement; empty deletes. With start_line it replaces whole lines (adding a missing trailing newline). Required except with take."
           },
           "start_line": {
             "type": "integer",
@@ -63,9 +63,17 @@ var editFileSchema = json.RawMessage(`{
           "replace_all": {
             "type": "boolean",
             "description": "Replace every occurrence instead of requiring exactly one (default false)."
+          },
+          "conflict": {
+            "type": "integer",
+            "description": "Conflict mode: 1-based hunk number, as read_file lists them; with take or new_string."
+          },
+          "take": {
+            "type": "string",
+            "enum": ["ours", "theirs", "ours_theirs", "theirs_ours"],
+            "description": "Conflict mode: the side to keep (ours = <<<<<<<); without conflict, in every hunk."
           }
         },
-        "required": ["new_string"],
         "additionalProperties": false
       },
       "minItems": 1
@@ -165,6 +173,29 @@ type strEdit struct {
 	StartLine  int    `json:"start_line"`
 	EndLine    int    `json:"end_line"`
 	ReplaceAll bool   `json:"replace_all"`
+	Conflict   int    `json:"conflict"`
+	Take       string `json:"take"`
+
+	// hasNew records whether new_string was given at all: an empty one deletes,
+	// a missing one is an error everywhere but a conflict edit with take.
+	hasNew bool
+}
+
+// UnmarshalJSON decodes an edit and notes whether new_string was present.
+func (e *strEdit) UnmarshalJSON(b []byte) error {
+	type plain strEdit
+	var shadow struct {
+		plain
+		NewStr *string `json:"new_string"`
+	}
+	if err := json.Unmarshal(b, &shadow); err != nil {
+		return err
+	}
+	*e = strEdit(shadow.plain)
+	if shadow.NewStr != nil {
+		e.NewStr, e.hasNew = *shadow.NewStr, true
+	}
+	return nil
 }
 
 type editFileArgs struct {
@@ -321,6 +352,11 @@ func parseEditFileArgs(raw json.RawMessage) (editFileArgs, error) {
 	if err := a.validateMode(); err != nil {
 		return a, err
 	}
+	if !a.anchorMode() {
+		if err := validateEditItems(a); err != nil {
+			return a, err
+		}
+	}
 	return a, nil
 }
 
@@ -363,7 +399,7 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 			return &editLogicErr{err}
 		}
 	}
-	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) {
+	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) && !conflictEditOfUnmergedPath(ctx, a, path) {
 		return dirtyWrite(&editLogicErr{fmt.Errorf("edit_file: %q has uncommitted changes; "+
 			"review and commit first, or pass dirty_ok: true to proceed", path)})
 	}

@@ -779,6 +779,10 @@ Code's native `offset` (first line) + `limit` (line count). `start_line` and
 files rejected; output capped at 200 KiB. Emits the `# plumb-read …` header.
 Each content line carries a display-only 1-based line-number gutter (`<n>\t`,
 `cat -n` style) — strip it before reusing a line as an edit `old_string`.
+A whole-file read of a file with git conflict markers adds a header line
+`# conflicts: N hunks, lines a-b, …` numbering the hunks for `edit_file`'s
+conflict mode (or naming the line where the markers are malformed); a ranged or
+truncated read leaves it out.
 
 **Search-within-file mode.** Pass `pattern` to search the file instead of
 windowing: each matching line is returned with its 1-based line number (and
@@ -952,6 +956,25 @@ line. A range running to the end of a file with no final newline (or an append
 to such a file) keeps the file without one. An empty `new_string` deletes the
 range. Several range edits in one call apply in order, each to the content the
 previous one produced.
+
+**Conflict hunks.** An `edits` entry with `take` and/or `conflict` resolves a
+conflict hunk git left in the file instead of matching text. `{take}` keeps one
+side in every hunk; `{conflict: n, take}` resolves hunk `n` (1-based, in file
+order, as `read_file`'s `# conflicts:` line numbers them); `{conflict: n,
+new_string}` replaces hunk `n` with your own text. `take` is `ours` (the
+`<<<<<<<` side), `theirs` (the `>>>>>>>` side), `ours_theirs` or `theirs_ours`;
+a diff3/zdiff3 base section is dropped. Every number in a batch refers to the
+file as read, and hunks are replaced bottom-up, so one call can resolve
+several. The sides keep the file's own bytes (CRLF included); `new_string`
+takes the file's line endings and, like a range edit, gains a final one, and a
+hunk that ended the file without a newline still does. A batch is all conflict
+edits or none, is never `apply_partial`, and refuses markers that nest, never
+close, or stray outside a hunk, naming the line (a lone `=======` outside a
+hunk is text: it is a Markdown heading underline). A path git lists as
+unmerged is exempt from the `dirty_ok` guard for a conflict batch; text edits
+to it are not. The reply names each hunk's kept side with its label (in a
+rebase, `ours` is the upstream) and what is left; nothing is staged.
+`new_string` is required in every other `edits` entry.
 
 **Anchor-bounded mode (alternative to `edits`).** Instead of an exact
 `old_string`, supply `start_anchor` + `end_anchor` (two unique substrings) and a
