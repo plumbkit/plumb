@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -314,4 +315,41 @@ func TestASameRootPromotionIsNotAdoptedIfTheDaemonStopsAfterItsPinWrite(t *testi
 	if got.calls["conv-a"].ws == ws[0] {
 		t.Errorf("conv-a adopted a pin an anonymous caller declared: %+v", got)
 	}
+}
+
+// The unpinned refusal names another conversation only when one is recorded as
+// choosing the pin. After a serve's rows were reclaimed, or with no state
+// database, the caller may be alone on the connection, and saying another
+// conversation pinned it would send it looking for a peer that is not there.
+func TestTheUnpinnedRefusalNamesAnotherConversationOnlyWhenOneChoseThePin(t *testing.T) {
+	const other = "Another conversation shares this plumb serve"
+	t.Run("another conversation chose the pin", func(t *testing.T) {
+		store, ss := newOriginStore(t)
+		ws := gitRoots(t, 1)
+		s := newPersistSession(t, store, ss, edgeProxy)
+		pinConnAs(t, s, "conv-a", ws[0])
+		s.recordLogicalAgentCall("conv-b")
+		err := s.unpinnedAgentErr(ctxOf("conv-b"))
+		if err == nil || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "session_start") {
+			t.Errorf("refusal = %v, want it to name the other conversation and the session_start remedy", err)
+		}
+	})
+	t.Run("alone after the serve's rows were reclaimed", func(t *testing.T) {
+		first, ss, ws := twoConversations(t)
+		if err := ss.BackdateSession(edgeProxy, time.Now().Add(-48*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if err := ss.Prune(time.Now().Add(-24 * time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		s := restartOn(t, first, ss, ws[0])
+		s.recordLogicalAgentCall("conv-a")
+		err := s.unpinnedAgentErr(ctxOf("conv-a"))
+		if err == nil {
+			t.Fatal("precondition: conv-a should be refused as unpinned on a replay nobody is recorded as choosing")
+		}
+		if strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "session_start") {
+			t.Errorf("refusal = %v, want the session_start remedy and no claim that another conversation is here", err)
+		}
+	})
 }

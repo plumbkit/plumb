@@ -133,8 +133,16 @@ func (s *connSession) unpinnedAgentErr(ctx context.Context) error {
 	if !unpinned {
 		return nil
 	}
+	// Name another conversation only when one is recorded as choosing the pin.
+	// After a serve's rows were reclaimed, or with no state database, the caller
+	// may be alone on the connection, and the pin is merely not one its
+	// conversation is recorded as choosing.
+	cause := "plumb has no record that your conversation chose this connection's pin, so it will not resolve your paths there"
+	if chooser := s.view().pinChooser; chosenByAConversation(chooser) && chooser != linkageIDOf(id) {
+		cause = "Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there"
+	}
 	return toolerror.Wrap(
-		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there. Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, linkageIDOf(id)),
+		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. %s. Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, cause, linkageIDOf(id)),
 		toolerror.KindWorkspaceBoundary,
 		toolerror.ClassRepinWorkspace,
 		toolerror.WithTool("session_start"),
