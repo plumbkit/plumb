@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/toolerror"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // chooserRow is the chooser persisted for the connection's current pin.
@@ -188,6 +190,31 @@ func TestKeptAgentReportsItsOwnRoot(t *testing.T) {
 	}
 	if got := s.workspaceFor(ctxOf("conv-a")); got != r[0] || rep.Effective != got {
 		t.Errorf("conv-a resolves to %q and is told %q, want both its kept root %q", got, rep.Effective, r[0])
+	}
+}
+
+// TestKeptAtNoRootIsTheUnpinnedRefusal: an agent of another conversation that
+// held no root when a conversation made the connection's first pin is kept
+// there, detached, so its calls get the per-agent remedy (agent_unpinned), not
+// the connection's "no workspace is pinned" refusal, which is now false.
+func TestKeptAtNoRootIsTheUnpinnedRefusal(t *testing.T) {
+	r := gitRoots(t, 1)
+	s := newUnpersistedConn(t)
+	// conv-a's subagent has a shard of the connection's own conversation, at no
+	// root: the connection is not pinned yet.
+	s.recordLogicalAgentCall("conv-a")
+	s.recordLogicalAgentCall("conv-a/sub")
+	if got := s.workspaceFor(ctxOf("conv-a/sub")); got != "" {
+		t.Fatalf("precondition: conv-a/sub resolves to %q", got)
+	}
+	s.recordLogicalAgentCall("conv-b")
+	if _, err := s.repinWorkspace(ctxOf("conv-b"), r[0], "", false, true); err != nil {
+		t.Fatalf("conv-b's connection-scoped first pin: %v", err)
+	}
+	err := s.checkBoundaryFor(ctxOf("conv-a/sub"), "rel.txt", tools.AccessRead)
+	te, ok := toolerror.Classify(err)
+	if err == nil || !ok || te.Details["reason"] != "agent_unpinned" {
+		t.Errorf("conv-a/sub's call after another conversation's first pin: %v, want the agent_unpinned refusal", err)
 	}
 }
 
