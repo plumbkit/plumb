@@ -190,7 +190,20 @@ func TestGitSessionIdentityIsTheCallers(t *testing.T) {
 	if got := g.sessionIDAt(callerCtx("")); got != "" {
 		t.Errorf("a caller with no identity was keyed as the connection (%q)", got)
 	}
-	if g.armRefGuard(callerCtx("b"), gitToolArgs{}, tierWrite).sessID != "b" {
-		t.Error("the ref guard was armed for the connection's session, not caller b's")
+	if g := g.armRefGuard(callerCtx("b"), gitToolArgs{}, tierWrite); g.sessID != "b" || g.sessName != "name-b" {
+		t.Errorf("the ref guard was armed as (%q, %q), not as caller b", g.sessID, g.sessName)
+	}
+}
+
+// A caller with no identity of its own gets no peer-intent warning: with no ID
+// to exclude, every intent, its own included, would read as a peer's.
+func TestGitPeerIntentWarningNeedsTheCallersIdentity(t *testing.T) {
+	g := NewGit(WriteDeps{}, nil).WithPeerIntents(func() bool { return true }, func() *collab.Store { return &collab.Store{} }, nil).
+		WithSessionFor(callerOf, callerOf)
+	if g.peerIntentWarnFn(callerCtx(""), "commit", tierWrite) != nil {
+		t.Error("an identity-less caller was armed for a peer-intent warning")
+	}
+	if g.peerIntentWarnFn(callerCtx("b"), "commit", tierWrite) == nil {
+		t.Error("control: caller b, with an identity, was not armed for the warning")
 	}
 }

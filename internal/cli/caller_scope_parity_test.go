@@ -231,8 +231,22 @@ func TestCallerScopedToolWiring(t *testing.T) {
 	if len(srv.ToolNames()) == 0 || srv.Resources == nil {
 		t.Fatal("registerAllTools registered nothing to inspect")
 	}
+	bad, stale := unexcusedWiring(connectionWired(s, srv))
+	for _, site := range bad {
+		t.Errorf("%s is wired to the connection-level accessor %q: it answers every caller on the connection from "+
+			"the connection's project. Wire the caller-scoped resolver (conn_caller_scope.go) instead, or record in "+
+			"connectionWiringAllowed why it cannot leak", strings.SplitN(site, ".", 2)[0], strings.SplitN(site, ".", 2)[1])
+	}
+	for _, entry := range stale {
+		t.Errorf("an allowance excuses %s, which is no longer wired: remove the stale entry", entry)
+	}
+}
+
+// unexcusedWiring splits the wired sites into those no allowance excuses, and
+// the allowances (site or accessor) that excuse nothing that is wired.
+func unexcusedWiring(sites []string) (bad, stale []string) {
 	observed := map[string]bool{}
-	for _, site := range connectionWired(s, srv) {
+	for _, site := range sites {
 		observed[site] = true
 		accessor := strings.SplitN(site, ".", 2)[1]
 		if _, ok := connectionAccessorAllowed[accessor]; ok {
@@ -240,21 +254,21 @@ func TestCallerScopedToolWiring(t *testing.T) {
 			continue
 		}
 		if _, ok := connectionWiringAllowed[site]; !ok {
-			t.Errorf("%s is wired to the connection-level accessor %q: it answers every caller on the connection from "+
-				"the connection's project. Wire the caller-scoped resolver (conn_caller_scope.go) instead, or record in "+
-				"connectionWiringAllowed why it cannot leak", strings.SplitN(site, ".", 2)[0], strings.SplitN(site, ".", 2)[1])
+			bad = append(bad, site)
 		}
 	}
 	for site := range connectionWiringAllowed {
 		if !observed[site] {
-			t.Errorf("connectionWiringAllowed excuses %s, which is no longer wired: remove the stale entry", site)
+			stale = append(stale, site)
 		}
 	}
 	for accessor := range connectionAccessorAllowed {
 		if !observed[accessor] {
-			t.Errorf("connectionAccessorAllowed excuses %s, which is no longer wired: remove the stale entry", accessor)
+			stale = append(stale, accessor)
 		}
 	}
+	sort.Strings(stale)
+	return bad, stale
 }
 
 // TestCallerScopedToolWiring_SeesIntoMapsAndObjects is the control for the
@@ -286,10 +300,11 @@ func TestCallerScopedToolWiring_SeesIntoMapsAndObjects(t *testing.T) {
 // connection's policy — must be reported, or the guard proves nothing.
 func TestCallerScopedToolWiring_DetectsAConnectionWiredTool(t *testing.T) {
 	s, srv := buildTestConnSession(t)
-	srv.Register(tools.NewGit(s.buildWriteDeps(), s.gitPolicy))
+	srv.Register(tools.NewGit(s.buildWriteDeps(), s.gitPolicy).WithSession(s.sessionID, s.sessionName))
 	srv.Register(tools.NewShareFindings(tools.ShareFindingsDeps{Workspace: s.workspace, Policy: s.collabPolicy}))
-	got := fmt.Sprint(connectionWired(s, srv))
-	for _, want := range []string{"git.gitPolicy", "share_findings.workspace", "share_findings.collabPolicy"} {
+	bad, _ := unexcusedWiring(connectionWired(s, srv))
+	got := fmt.Sprint(bad)
+	for _, want := range []string{"git.gitPolicy", "share_findings.workspace", "share_findings.collabPolicy", "git.sessionID", "git.sessionName"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the guard did not report %s for a deliberately connection-wired tool; it reported %s", want, got)
 		}
