@@ -51,7 +51,7 @@ func claudeCodeSessionStartOutput(t *testing.T) string {
 		func() bool { return false },
 		func() string { return "claude-code" },
 		nil,
-	).WithTopology(func() *topology.Store { return s })
+	).WithTopology(func(context.Context) *topology.Store { return s })
 
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {

@@ -49,29 +49,31 @@ var topologySearchSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologySearch struct {
-	storeFn func() *topology.Store
-	semFn   func() SemanticRerankConfig // nil-safe; semantic re-rank disabled when unset
+	storeFn TopologyFn
+	semFn   func(ctx context.Context) SemanticRerankConfig // nil-safe; semantic re-rank disabled when unset
 }
 
 // NewTopologySearch returns a new TopologySearch tool.
 // storeFn returns the current topology.Store for the session, or nil if disabled.
-func NewTopologySearch(storeFn func() *topology.Store) *TopologySearch {
+func NewTopologySearch(storeFn TopologyFn) *TopologySearch {
 	return &TopologySearch{storeFn: storeFn}
 }
 
 // WithSemantics wires the semantic re-rank accessor (resolved live from
-// [semantics] config by the daemon). Nil-safe; when unset, topology_search is
-// the pure FTS5 baseline. Returns the receiver for chaining.
-func (t *TopologySearch) WithSemantics(fn func() SemanticRerankConfig) *TopologySearch {
+// [semantics] config by the daemon) for the caller in ctx: the re-rank sends the
+// caller's query and candidate symbols to an embedding provider, which only the
+// caller's own project can have opted into. Nil-safe; when unset,
+// topology_search is the pure FTS5 baseline. Returns the receiver for chaining.
+func (t *TopologySearch) WithSemantics(fn func(ctx context.Context) SemanticRerankConfig) *TopologySearch {
 	t.semFn = fn
 	return t
 }
 
-func (t *TopologySearch) semanticConfig() SemanticRerankConfig {
+func (t *TopologySearch) semanticConfig(ctx context.Context) SemanticRerankConfig {
 	if t.semFn == nil {
 		return SemanticRerankConfig{}
 	}
-	return t.semFn()
+	return t.semFn(ctx)
 }
 
 func (*TopologySearch) Name() string                 { return "topology_search" }
@@ -97,14 +99,14 @@ func (t *TopologySearch) Execute(ctx context.Context, raw json.RawMessage) (stri
 	if err := a.validate(); err != nil {
 		return "", err
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}
 
 	// Re-rank when semantics is active and the caller did not opt out. When
 	// re-ranking, over-fetch FTS5 candidates so the cosine pass has a pool.
-	sem := t.semanticConfig()
+	sem := t.semanticConfig(ctx)
 	doRerank := sem.active() && (a.Rerank == nil || *a.Rerank)
 	// One row past the limit is fetched so a cut can be told from a list that
 	// happened to end there: without it a search that stopped at limit was

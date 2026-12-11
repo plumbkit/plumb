@@ -13,7 +13,11 @@ package tools
 // Execute binds the call's caller onto a private copy of the tool (forCall). The
 // renderers keep their signatures and read the bound accessors.
 
-import "context"
+import (
+	"context"
+
+	"github.com/plumbkit/plumb/internal/topology"
+)
 
 // LinkResult is what linking a session_start call's session_id did, as it applies
 // to THAT caller. The connection's own identity belongs to the conversation it is
@@ -92,4 +96,65 @@ func (t *SessionStart) forCall(ctx context.Context) *SessionStart {
 		c.mailboxFn = func() (bool, Inbox) { return t.mailboxFor(ctx) }
 	}
 	return &c
+}
+
+// SessionCallerScope is what session_start reports about the caller's PROJECT,
+// as opposed to who the caller is: its git policy, its index, its [collab]
+// switches. On a connection that carries conversations pinned to different
+// projects, the connection-level accessors describe the connection's project
+// alone, so an agent pinned elsewhere was told another project's git policy and
+// handed guidance built on another project's index. Every field is optional; an
+// unset one leaves the connection-level accessor in place, which is right for a
+// connection with one caller.
+type SessionCallerScope struct {
+	// OnConnectionRoot reports whether the caller in ctx works in the
+	// connection's own project. When it does not, the facts only the connection
+	// holds — its attached language, monorepo languages, routed servers, the
+	// home-directory skip note, its pin provenance and Xcode build-server state —
+	// are left out rather than reported as the caller's.
+	OnConnectionRoot func(ctx context.Context) bool
+	// GitPolicy is the git tool policy in force for the caller's workspace.
+	GitPolicy func(ctx context.Context) GitPolicy
+	// ProjectGit is the caller's project's capability-granting git request.
+	ProjectGit func(ctx context.Context) ProjectGitStatus
+	// Collab is the caller's project's peer_awareness and hint budget.
+	Collab func(ctx context.Context) (peerAwareness bool, hintBudgetBytes int)
+}
+
+// WithCallerScope wires the per-call project resolvers; see SessionCallerScope.
+// Returns the receiver for chaining.
+func (t *SessionStart) WithCallerScope(s SessionCallerScope) *SessionStart {
+	t.callerScope = s
+	return t
+}
+
+// callerScope is the unexported field name SessionStart carries it under.
+type callerScope = SessionCallerScope
+
+// bindCaller binds the project-shaped accessors on this per-call copy to the
+// caller in ctx — the ctx after the call's own declaration and re-pin, so a
+// session_start that has just moved its pin is told about the project it moved
+// to. Run only on the copy forCall returned.
+func (t *SessionStart) bindCaller(ctx context.Context) {
+	if topo := t.topo; topo != nil {
+		t.topoNow = func() *topology.Store { return topo(ctx) }
+	}
+	s := t.callerScope
+	if s.GitPolicy != nil {
+		t.gitPolicyFn = func() GitPolicy { return s.GitPolicy(ctx) }
+	}
+	if s.ProjectGit != nil {
+		t.projectGitFn = func() ProjectGitStatus { return s.ProjectGit(ctx) }
+	}
+	if s.Collab != nil {
+		t.collabFn = func() (bool, int) { return s.Collab(ctx) }
+	}
+	if s.OnConnectionRoot != nil && !s.OnConnectionRoot(ctx) {
+		t.lspLangFn = nil
+		t.lspLangsFn = nil
+		t.lspRoutedFn = nil
+		t.lspSkipNoteFn = nil
+		t.pinProvFn = nil
+		t.xcodeHintFn = nil
+	}
 }

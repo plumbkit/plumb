@@ -45,7 +45,7 @@ PAD	return g.v
 // followUpRead is read_symbol as an agent without a language server has it.
 func followUpRead(root string, store *topology.Store) *ReadSymbol {
 	return NewReadSymbol(&unavailableLSP{}, nil, 0, 2*time.Second, NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return store }).
+		WithTopologyFallback(func(context.Context) *topology.Store { return store }).
 		WithBoundary(testBoundaryGuard(root)).
 		WithWorkspace(func(context.Context) string { return root })
 }

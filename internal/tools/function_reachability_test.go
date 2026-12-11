@@ -84,7 +84,7 @@ func TestOnly() { entry() }
 	t.Cleanup(func() { _ = store.Close() })
 	waitForHealth(t, store, "built", func(h topology.Health) bool { return h.Built || h.Failing })
 
-	tool := NewTopologyImpact(func() *topology.Store { return store })
+	tool := NewTopologyImpact(func(context.Context) *topology.Store { return store })
 	args := json.RawMessage(`{"mode":"reachability","granularity":"function","roots":["main"]}`)
 	var out string
 	var lastErr error

@@ -23,15 +23,15 @@ var topologyStatusSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologyStatus struct {
-	storeFn   func() *topology.Store
-	workspace func() string
+	storeFn   TopologyFn
+	workspace WorkspaceFn
 	guard     BoundaryGuard
 }
 
 // NewTopologyStatus returns a new TopologyStatus tool.
 // storeFn returns the current topology.Store for the session, or nil if disabled.
-// workspaceFn returns the resolved workspace path for the session.
-func NewTopologyStatus(storeFn func() *topology.Store, workspaceFn func() string) *TopologyStatus {
+// workspaceFn returns the caller's workspace, the one its store describes.
+func NewTopologyStatus(storeFn TopologyFn, workspaceFn WorkspaceFn) *TopologyStatus {
 	return &TopologyStatus{storeFn: storeFn, workspace: workspaceFn}
 }
 
@@ -61,12 +61,12 @@ func (t *TopologyStatus) Execute(ctx context.Context, raw json.RawMessage) (stri
 	}
 	ws := a.Workspace
 	if ws == "" && t.workspace != nil {
-		ws = t.workspace()
+		ws = t.workspace(ctx)
 	}
 	if err := t.guard.check(ctx, ws); err != nil {
 		return "", fmt.Errorf("topology_status: %w", err)
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	return formatTopologyStatus(store, ws), nil
 }
 

@@ -144,8 +144,12 @@ func (s *connSession) enrichToolOutput(ctx context.Context, name string, args js
 	// Read-and-clear is safe here: it sits between the read-only hints (a panic
 	// there never reaches it) and message delivery (whose panic path discards
 	// the whole string, notice included — advisory, so loss there is accepted).
-	if notice := s.collabPolicyNotice(); notice != "" {
-		text += fitRoom("\n\n"+notice, &room)
+	// The notice is about the CONNECTION's project, so only a caller working there
+	// reads (and so clears) it.
+	if s.callerOnConnectionRoot(ctx) {
+		if notice := s.collabPolicyNotice(); notice != "" {
+			text += fitRoom("\n\n"+notice, &room)
+		}
 	}
 	if !mailboxSilentTools[name] {
 		text += s.messageHintWithin(ctx, room)
@@ -216,12 +220,18 @@ func fitRoom(block string, room *int) string {
 // relevant-memory hint ([memory] inject_hints), the phase-1 peer-activity hint
 // ([collab] peer_awareness, an observed fact), and the phase-2 peer-intent hint
 // ([collab] intents, an unverified claim). All are read-only and byte-budgeted.
+//
+// Only for a caller working in the CONNECTION's project. The three read that
+// project's memories, peer writes and collab.db under its [memory] and [collab]
+// snapshots; for an agent pinned elsewhere they matched its relative path
+// against another project's memories and intents and appended them to its
+// result. Such a caller gets no path hints rather than another project's.
 func (s *connSession) pathHints(ctx context.Context, name string, args json.RawMessage) string {
 	if !hintAllowedTools[name] {
 		return ""
 	}
 	ws := s.view().acquiredRoot
-	if ws == "" {
+	if ws == "" || !s.callerOnConnectionRoot(ctx) {
 		return ""
 	}
 	return s.memoryHint(ctx, name, args, ws) + s.peerHint(args, ws) + s.intentHint(args, ws)
@@ -386,7 +396,7 @@ func (s *connSession) clearHintSeen() {
 // the edited file. Only consulted for mutation tools — read_file dominates
 // call volume and stays path-glob-only; one indexed query per edit is cheap.
 func (s *connSession) editedFileSymbols(ctx context.Context, ws, rel string) map[string]bool {
-	store := s.topologyStoreLive()
+	store := s.topologyStoreFor(ctx)
 	if store == nil {
 		return nil
 	}

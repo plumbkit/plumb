@@ -35,9 +35,14 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 	// the client handshake attaches the workspace and creates the runner, so an
 	// eager capture here is always nil — permanently disabling the post-write
 	// quality findings the [quality] feature appends to write responses.
+	//
+	// Both stay the CONNECTION's (one runner and one index per connection) and so
+	// act only on a path inside the connection's root: a write by an agent pinned
+	// to another project is not analysed under this project's [quality] config,
+	// nor queued into this project's index.
 	qualityReport := func(ctx context.Context, path string) string {
 		r := s.view().qualityRunner
-		if r == nil {
+		if r == nil || !s.inConnectionRoot(path) {
 			return ""
 		}
 		return r.Report(ctx, path)
@@ -48,7 +53,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 	// disable write-triggered re-indexing. Reading it per-write picks up the store
 	// once the session attaches.
 	topologyNotify := func(path string) {
-		if store := s.topologyStoreLive(); store != nil {
+		if store := s.topologyStoreLive(); store != nil && s.inConnectionRoot(path) {
 			store.Enqueue(path)
 		}
 	}
@@ -57,6 +62,14 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 	// daemon-global: installing it per connection would make the last connection
 	// to attach set the durability contract for every other session on every
 	// other workspace. runDaemon installs it once from the global config store.
+	//
+	// Caller scope: the workspace, boundary, trackers, undo and rate limit below
+	// are per caller. The [edits] knobs (strict, block_dirty_writes, the diff
+	// relay and the diagnostics windows) and [history] enabled are still the
+	// CONNECTION's project's, so an agent pinned elsewhere writes under them.
+	// They decide how a write is checked and reported, not which project it
+	// reaches; resolving them per caller needs ctx on these accessors, which
+	// WriteDeps does not yet pass.
 	return tools.WriteDeps{
 		Client:                s.sessionProxy,
 		Cache:                 s.sessionCache,
@@ -120,10 +133,9 @@ func (s *connSession) onPinConflict(requested string) {
 // registerAllTools registers every MCP tool with srv.
 func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Time) {
 	lspTimeout := s.store.Current().LSPQuery.Timeout.Duration
-	topoFn := s.topologyStoreLive
+	topoFn := s.topologyStoreFor
 	// Read tools (reads/searches) admit any allowed root including read-only
 	// dependency roots; write/semantic-write tools demand read-write access.
-	boundary := s.readBoundaryGuard
 	readBoundaryFor := s.readBoundaryGuardFor
 	writeBoundary := s.writeBoundaryGuardFor
 	// The LSP routing proxies guard cross-workspace queries, which are reads.
@@ -140,8 +152,11 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	// The warm-up probe lets the topology-fallback notes distinguish a server
 	// that is still completing its handshake from one that is genuinely absent.
 	warmupFn := s.sessionProxy.WarmupStatus
-	xcodeHintFn := func(_ string) string {
-		if s.acquiredLanguageName() != "swift" || s.workspace() == "" {
+	// The Xcode build-server state is the CONNECTION's project's (its primary
+	// language, its build server): a caller pinned elsewhere is neither told
+	// about it nor able to mark it proven with its own project's answers.
+	xcodeHintFn := func(ctx context.Context, _ string) string {
+		if !s.callerOnConnectionRoot(ctx) || s.acquiredLanguageName() != "swift" || s.workspace() == "" {
 			return ""
 		}
 		if s.pool != nil {
@@ -151,8 +166,8 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		}
 		return xcodebsp.Inspect(s.workspace()).Hint()
 	}
-	xcodeProofFn := func() {
-		if s.pool != nil && s.acquiredLanguageName() == "swift" && s.workspace() != "" {
+	xcodeProofFn := func(ctx context.Context) {
+		if s.callerOnConnectionRoot(ctx) && s.pool != nil && s.acquiredLanguageName() == "swift" && s.workspace() != "" {
 			s.pool.markXcodeSemanticProven(s.workspace())
 		}
 	}
@@ -181,11 +196,11 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewUndoEdit(wd))
 	srv.Register(tools.NewSearchInFiles(s.workspaceFor, s.sessionProxy, s.sessionCache, s.ttl).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
 	srv.Register(tools.NewFindFiles(s.workspaceFor).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
-	srv.Register(tools.NewGit(wd, s.gitPolicy).WithSession(s.sessionID, s.sessionName).
+	// No connection policy: the git policy, the project [git] request a refusal
+	// explains, and the peer intents it warns about are the CALLER's project's.
+	srv.Register(tools.NewGit(wd, nil).WithSession(s.sessionID, s.sessionName).
 		WithSessionNameFor(s.sessionNameFor).
-		WithPeerIntents(func() bool { return s.collabConfig().Intents }, s.collabStoreIfExists,
-			func() int { return s.collabConfig().HintBudgetBytes }).
-		WithProjectPolicy(s.projectGitStatus))
+		WithCallerScope(s.gitCallerScope()))
 	srv.Register(tools.NewGitInit(wd))
 	srv.Register(tools.NewTasks(wd, s.taskResolver))
 	srv.Register(tools.NewMutationTest(wd, s.taskResolver).WithSession(s.sessionNameFor, s.sessionIDFor))
@@ -233,44 +248,36 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithProtocol(s.protocolStatus))
 	srv.Register(tools.NewRenameSession(s.renameSession))
 	srv.Register(tools.NewToolFeedback())
-	srv.Register(tools.NewWorkspaceSessions(s.workspace, s.sessionID).WithNamespace(s.namespaceID).WithBoundary(boundary).
+	// No connection workspace, boundary, store or [collab] snapshot: the listing is
+	// of the CALLER's workspace (rosterIdentity, final even when empty), checked
+	// against the caller's boundary, under the caller's project's [collab] policy.
+	srv.Register(tools.NewWorkspaceSessions(nil, s.sessionID).WithNamespace(s.namespaceID).WithBoundary(readBoundaryFor).
 		WithAgentIdentity(s.rosterIdentity).
+		WithCollabPolicyFor(s.collabPolicyFor).
 		WithAgentName(s.addressableNameFor).
 		WithCollabStoreFor(s.collabStoreIfExistsForWorkspace).
 		// Every identity the caller's mail may be bound to, the connection's
 		// included for an owner listed under a row of its own.
 		WithInheritedSessionsFor(s.mailboxIdentitiesFor).
 		WithTopology(topoFn).
-		WithPeerAwareness(func() bool { return s.collabConfig().PeerAwareness }).
-		WithCollab(
-			func() (bool, bool) { c := s.collabConfig(); return c.Intents, c.Mailbox },
-			s.collabStoreIfExists,
-			// addressableName, NOT sessionName: an unregistered session keeps a
-			// display name for the TUI and logs, but that name was drawn with no
-			// uniqueness check and may shadow a live peer. Listing its mail would
-			// print that peer's sender and body to the shadow.
-			s.addressableName,
-		).
-		WithCollabObservability(
-			s.collabGlobalIfExists,
-			// THIS workspace's consent, not the sender's: the cross-project
-			// conversation counts are rendered inside this project, so the project
-			// being told that another one is talking to it is the one that has to
-			// have opted in.
-			func() bool { return s.collabConfig().CrossProject },
-		))
+		// addressableName, NOT sessionName: an unregistered session keeps a display
+		// name for the TUI and logs, but that name was drawn with no uniqueness check
+		// and may shadow a live peer. Listing its mail would print that peer's sender
+		// and body to the shadow. (WithAgentName answers per call; this is its
+		// unwired fallback.)
+		WithCollab(nil, nil, s.addressableName).
+		// The cross-project consent is THIS workspace's, not the sender's, and comes
+		// from WithCollabPolicyFor: the project being told another one is talking to
+		// it is the one that has to have opted in.
+		WithCollabObservability(s.collabGlobalIfExists, nil))
 	collabDeps := s.collabDeps()
 	srv.Register(tools.NewShareIntent(collabDeps))
 	srv.Register(tools.NewLeaveNote(collabDeps))
 	srv.Register(tools.NewCheckMessages(collabDeps))
-	srv.Register(tools.NewShareFindings(tools.ShareFindingsDeps{
-		Workspace:           s.workspace,
-		SessionID:           s.sessionID,
-		Policy:              s.collabPolicy,
-		Index:               s.memoryIndexLive,
-		GeneratedMemoryKeep: func() int { return s.memoryConfig().GeneratedMemoryKeep },
-	}))
-	srv.Register(tools.NewSessionStart(s.workspaceFor, s.sessionInv, s.rootFromClient, s.refuseHomeRoots, s.clientNameStr, s.gitPolicy).WithNamespace(s.namespaceID).
+	srv.Register(tools.NewShareFindings(s.shareFindingsDeps()))
+	// No connection git policy, project request or [collab] snapshot: those are
+	// bound per call to the caller's project (WithCallerScope, below).
+	srv.Register(tools.NewSessionStart(s.workspaceFor, s.sessionInv, s.rootFromClient, s.refuseHomeRoots, s.clientNameStr, nil).WithNamespace(s.namespaceID).
 		WithTopology(topoFn).
 		WithToolProfile(func() (string, int, string) {
 			p, reason := s.resolveToolProfile()
@@ -282,10 +289,6 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithSurcharge(func() (int, int, int) {
 			r := clientcaps.ProfileSurcharge(srv.ToolSchemaBytes(), srv.ToolFilter)
 			return r.TotalBytes, r.Tokens, r.ToolCount
-		}).
-		WithCollab(func() (bool, int) {
-			c := s.collabConfig()
-			return c.PeerAwareness, c.HintBudgetBytes
 		}).
 		WithMailboxFor(func(ctx context.Context) (bool, tools.Inbox) {
 			inbox := s.inboxFor(ctx)
@@ -302,7 +305,6 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithLSPGoWorkOff(s.lspGoWorkOffIn).
 		WithXcodeHint(xcodeHintFn).
 		WithTasks(s.taskState).
-		WithProjectPolicy(s.projectGitStatus).
 		WithRepin(s.repinWorkspace).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithPinConflict(s.onPinConflict).
@@ -311,7 +313,10 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			return tools.LinkageState{ExternalID: s.externalID(), Recovery: string(s.recovery())}
 		}).
 		WithStampChannel(s.stampChannelState).
-		WithLinkage(s.linkExternalID))
+		WithLinkage(s.linkExternalID).
+		// Git policy, index, [collab] switches and the connection-only LSP and
+		// pin facts answer for the CALLER's project (bound per call).
+		WithCallerScope(s.sessionStartCallerScope()))
 	showDiffFn := func() bool { return s.editsConfig().ShowWriteDiff }
 	srv.Register(tools.NewRenameSymbol(s.sessionProxy, lspTimeout).WithLSPWarmup(warmupFn).WithBoundary(writeBoundary).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithStructuralFallback(wd).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
 	srv.Register(tools.NewInsertBeforeSymbol(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
@@ -319,21 +324,25 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewReplaceSymbolBody(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
 	srv.Register(tools.NewSafeDeleteSymbol(s.sessionProxy, lspTimeout).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
 	srv.Register(tools.NewMoveSymbol(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
+	// memoryIndexLive is the connection's index; every reader root-checks it
+	// (resolveMemoryIndex) and uses it only when it is the caller's workspace's.
 	srv.Register(tools.NewListMemories(s.workspaceFor).WithBoundary(readBoundaryFor))
 	srv.Register(tools.NewReadMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithTopology(topoFn))
 	srv.Register(tools.NewWriteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, func() bool { return s.historyConfig().Enabled }).WithWriteDeps(wd))
 	srv.Register(tools.NewDeleteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, func() bool { return s.historyConfig().Enabled }).WithWriteDeps(wd))
 	srv.Register(tools.NewSearchMemories(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor))
 	srv.Register(tools.NewRelevantMemories(s.workspaceFor).WithBoundary(readBoundaryFor))
-	srv.Resources = memory.NewResourceProvider(s.workspace)
-	srv.RegisterPrompt(mcp.NewOrientPrompt(s.workspace))
-	srv.RegisterPrompt(mcp.NewWhatsBrokenPrompt(s.workspace))
-	srv.RegisterPrompt(mcp.NewRecentChangesPrompt(s.workspace))
-	srv.RegisterPrompt(mcp.NewSelftestPrompt(s.workspace))
-	srv.Register(tools.NewTopologyStatus(topoFn, s.workspace).WithBoundary(readBoundaryFor))
+	// Resources and prompts arrive with no per-call identity: requestWorkspaceFor
+	// answers "" for an unattributed request on a shared connection.
+	srv.Resources = memory.NewResourceProvider(s.requestWorkspaceFor)
+	srv.RegisterPrompt(mcp.NewOrientPrompt(s.requestWorkspaceFor))
+	srv.RegisterPrompt(mcp.NewWhatsBrokenPrompt(s.requestWorkspaceFor))
+	srv.RegisterPrompt(mcp.NewRecentChangesPrompt(s.requestWorkspaceFor))
+	srv.RegisterPrompt(mcp.NewSelftestPrompt(s.requestWorkspaceFor))
+	srv.Register(tools.NewTopologyStatus(topoFn, s.workspaceFor).WithBoundary(readBoundaryFor))
 	srv.Register(tools.NewTopologySearch(topoFn).WithSemantics(s.semanticRerank))
 	srv.Register(tools.NewTopologyExplore(topoFn).WithMemories(s.workspaceFor))
-	srv.Register(tools.NewTopologyImpact(topoFn).WithCrossFileCallers(tools.NewLSPCrossFileCallers(s.sessionProxy, s.sessionCache, s.ttl, lspTimeout, s.workspace)))
+	srv.Register(tools.NewTopologyImpact(topoFn).WithCrossFileCallers(tools.NewLSPCrossFileCallers(s.sessionProxy, s.sessionCache, s.ttl, lspTimeout, s.workspaceFor)))
 	srv.Register(tools.NewTopologyAffected(topoFn).WithMemories(s.workspaceFor).WithTestScope(s.testScope))
 	srv.Register(tools.NewTopologyRoutes(topoFn))
 	srv.Register(tools.NewStructuralQuery(topoFn, s.workspaceFor))

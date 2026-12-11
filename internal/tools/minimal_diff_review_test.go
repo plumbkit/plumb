@@ -295,7 +295,7 @@ func TestMinimalDiffReview_SingleUseFinding_RealTopologyStore(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := NewMinimalDiffReview(func() *topology.Store { return store }).WithWorkspace(func(context.Context) string { return dir })
+	tool := NewMinimalDiffReview(func(context.Context) *topology.Store { return store }).WithWorkspace(func(context.Context) string { return dir })
 	out, err := callReview(t, tool, nil)
 	if err != nil {
 		t.Fatalf("review error: %v", err)
@@ -344,7 +344,7 @@ settled:
 	if helper.ID == 0 {
 		t.Fatal("target helper was not indexed")
 	}
-	tool := NewMinimalDiffReview(func() *topology.Store { return store })
+	tool := NewMinimalDiffReview(func(context.Context) *topology.Store { return store })
 	count, site, found := tool.callerCountAt(ctx, "Helper", "internal/target/target.go", "function")
 	if !found || count != 1 || site.Name != "Use" {
 		t.Fatalf("callerCountAt = (%d, %+v, %v), want one derived caller Use", count, site, found)

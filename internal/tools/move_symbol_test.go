@@ -389,7 +389,7 @@ func TestMoveSymbol_TreeSitterFallback(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 
 	tool := tools.NewMoveSymbol(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	dryRun := false
 	out, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"source_uri":      "file://" + srcPath,

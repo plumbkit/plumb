@@ -137,7 +137,7 @@ func TestTopologyFallbacks_LabelAFailingIndex(t *testing.T) {
 	waitForHealth(t, store, "synced", func(h topology.Health) bool {
 		return h.State == "idle" && !h.LastSync.IsZero()
 	})
-	storeFn := func() *topology.Store { return store }
+	storeFn := func(context.Context) *topology.Store { return store }
 	wsFn := func(context.Context) string { return ws }
 
 	const (

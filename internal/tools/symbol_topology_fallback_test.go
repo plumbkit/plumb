@@ -40,7 +40,7 @@ func TestReadSymbol_TopologyFallback(t *testing.T) {
 	store, fpath, uri := fallbackFixture(t)
 	tracker := tools.NewReadTracker()
 	tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tracker).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"path": uri, "name": "Beta"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -80,7 +80,7 @@ func TestReadSymbol_ColdLSPBareMethodName(t *testing.T) {
 
 	// Empty LSP: answers with no symbols and no error (the cold-server case).
 	tool := tools.NewReadSymbol(&mockLSP{}, nil, 0, 0, tools.NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return s })
+		WithTopologyFallback(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"path": "file://" + fpath, "name": "handleConn"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -97,7 +97,7 @@ func TestReadSymbol_ColdLSPBareMethodName(t *testing.T) {
 func TestReadSymbol_URIAlias(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "name": "Alpha"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -131,7 +131,7 @@ func TestReadSymbol_TopologyFallback_ReceiverSegmentNotSubstring(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 
 	tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return s })
+		WithTopologyFallback(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"path": "file://" + fpath, "name": "User.Save"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -174,7 +174,7 @@ func TestReadSymbol_TopologyFallback_PointerReceiverMethod(t *testing.T) {
 			// brokenLSP errors, so the fallback is the ONLY path that can answer —
 			// exactly the cold/absent-LSP case.
 			tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
-				WithTopologyFallback(func() *topology.Store { return s })
+				WithTopologyFallback(func(context.Context) *topology.Store { return s })
 			args, _ := json.Marshal(map[string]any{"path": "file://" + fpath, "name": name})
 
 			out, err := tool.Execute(context.Background(), args)
@@ -191,7 +191,7 @@ func TestReadSymbol_TopologyFallback_PointerReceiverMethod(t *testing.T) {
 func TestReplaceSymbolBody_TopologyFallback(t *testing.T) {
 	store, fpath, uri := fallbackFixture(t)
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{
 		"uri":       uri,
 		"name_path": "Alpha",
@@ -229,7 +229,7 @@ func TestReplaceSymbolBody_TopologyFallback_DryRunDefault(t *testing.T) {
 	store, fpath, uri := fallbackFixture(t)
 	before, _ := os.ReadFile(fpath)
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	// dry_run defaults to true → preview only, file untouched.
 	args, _ := json.Marshal(map[string]any{
 		"uri":       uri,
@@ -252,7 +252,7 @@ func TestReplaceSymbolBody_TopologyFallback_DryRunDefault(t *testing.T) {
 func TestInsertAfterSymbol_TopologyFallback(t *testing.T) {
 	store, fpath, uri := fallbackFixture(t)
 	tool := tools.NewInsertAfterSymbol(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{
 		"uri":       uri,
 		"name_path": "Alpha",
@@ -279,7 +279,7 @@ func TestInsertAfterSymbol_TopologyFallback(t *testing.T) {
 func TestReadSymbol_TopologyFallback_WarmingNote(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	tool := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return store }).
+		WithTopologyFallback(func(context.Context) *topology.Store { return store }).
 		WithLSPWarmup(func(string) (bool, time.Duration) { return true, 4 * time.Second })
 	args, _ := json.Marshal(map[string]any{"path": uri, "name": "Beta"})
 
@@ -304,7 +304,7 @@ func TestSymbolEditFallbackNoteWarming(t *testing.T) {
 	t.Run("warming probe swaps in the warming banner", func(t *testing.T) {
 		store, _, uri := fallbackFixture(t)
 		tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-			WithTopologyFallback(func() *topology.Store { return store }).
+			WithTopologyFallback(func(context.Context) *topology.Store { return store }).
 			WithLSPWarmup(func(string) (bool, time.Duration) { return true, 4 * time.Second })
 		args, _ := json.Marshal(map[string]any{"uri": uri, "name_path": "Alpha", "content": "x"})
 		out, err := tool.Execute(context.Background(), args)
@@ -322,7 +322,7 @@ func TestSymbolEditFallbackNoteWarming(t *testing.T) {
 	t.Run("unwired probe keeps the legacy banner byte-for-byte", func(t *testing.T) {
 		store, _, uri := fallbackFixture(t)
 		tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		args, _ := json.Marshal(map[string]any{"uri": uri, "name_path": "Alpha", "content": "x"})
 		out, err := tool.Execute(context.Background(), args)
 		if err != nil {
@@ -350,7 +350,7 @@ func TestReplaceSymbolBody_NoFallbackSurfacesError(t *testing.T) {
 func TestReplaceSymbolBody_Fallback_CharPreciseRange(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	// Alpha spans lines 3–5 (1-based); the dry-run prints 0-based LSP lines 2–4.
 	args, _ := json.Marshal(map[string]any{
 		"uri": uri, "name_path": "Alpha", "content": "x",
@@ -385,7 +385,7 @@ func TestReplaceSymbolBody_Fallback_IncludeDocComment_PreciseSpan(t *testing.T) 
 	t.Cleanup(func() { _ = store.Close() })
 
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{
 		"uri": "file://" + fpath, "name_path": "Alpha",
 		"content": "func Alpha() int { return 2 }", "dry_run": false,
@@ -450,7 +450,7 @@ export function detached(a: number): number {
 }
 `)
 		tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		args, _ := json.Marshal(map[string]any{
 			"uri": uri, "name_path": "detached",
 			"content": "export function detached(a: number): number { return a + 1; }",
@@ -477,7 +477,7 @@ export function attached(b: number): number {
 }
 `)
 		tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		args, _ := json.Marshal(map[string]any{
 			"uri": uri, "name_path": "attached",
 			"content": "export function attached(b: number): number { return b + 1; }",
@@ -517,7 +517,7 @@ export function add(a, b) {
 `, treesitter.NewJavaScript())
 
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{
 		"uri": uri, "name_path": "add",
 		"content": "// Adds two numbers, then one more.\nexport function add(a, b) { return a + b + 1; }",
@@ -550,7 +550,7 @@ func TestReplaceSymbolBody_IncludeDocComment_IndentedMember(t *testing.T) {
 		treesitter.NewPython())
 
 	tool := tools.NewReplaceSymbolBody(brokenLSP(), 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{
 		"uri": uri, "name_path": "run",
 		"content":             "    # Does the thing, now faster.\n    def run(self):\n        return 2",
@@ -615,7 +615,7 @@ func TestReadSymbol_StreamingAndFallbackParity(t *testing.T) {
 			toolStreaming := tools.NewReadSymbol(mock, nil, 0, 0, tools.NewReadTracker())
 			// 2. Topology fallback path: broken LSP forcing tree-sitter fallback.
 			toolFallback := tools.NewReadSymbol(brokenLSP(), nil, 0, 0, tools.NewReadTracker()).
-				WithTopologyFallback(func() *topology.Store { return store })
+				WithTopologyFallback(func(context.Context) *topology.Store { return store })
 
 			args, _ := json.Marshal(map[string]any{"path": "file://" + fpath, "name": "Calculate"})
 

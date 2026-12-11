@@ -58,6 +58,11 @@ type CollabPolicy struct {
 	// MaxWaitSeconds caps check_messages' blocking wait, keeping it under the
 	// client's own MCP call timeout.
 	MaxWaitSeconds int
+	// PeerAwareness turns on the peer-activity signals: topology annotation of
+	// workspace_sessions' recent writes and session_start's peer digest.
+	PeerAwareness bool
+	// HintBudgetBytes bounds an injected peer-signal block (0 = unbounded).
+	HintBudgetBytes int
 }
 
 // Defaults mirroring the compiled [collab] values, applied when a resolved
@@ -128,6 +133,8 @@ func (p CollabPolicy) maxWaitSeconds() int {
 // constructors stay small and the wiring is uniform.
 type CollabDeps struct {
 	// Workspace returns the connection's pinned workspace root ("" pre-attach).
+	// Consulted only when WorkspaceFor is unwired: a connection that can tell its
+	// callers apart wires WorkspaceFor alone.
 	Workspace func() string
 	// WorkspaceFor returns the calling agent's workspace root per call.
 	WorkspaceFor func(ctx context.Context) string
@@ -140,7 +147,8 @@ type CollabDeps struct {
 	SessionID func() string
 	// SessionIDFor returns the calling agent's session ID per call.
 	SessionIDFor func(ctx context.Context) string
-	// Policy returns the resolved [collab] snapshot.
+	// Policy returns the resolved [collab] snapshot. Consulted only when
+	// PolicyFor is unwired.
 	Policy func() CollabPolicy
 	// PolicyFor resolves the CALLER's project consent on shared connections.
 	PolicyFor func(context.Context) CollabPolicy
@@ -149,13 +157,15 @@ type CollabDeps struct {
 	// Store opens (creating on first use) the workspace's collab.db and returns
 	// the handle, or nil when no workspace is attached or the store cannot open.
 	// The collab write tools are the ONLY paths that create collab.db, so a
-	// workspace whose intents+mailbox flags stay off never gets one.
+	// workspace whose intents+mailbox flags stay off never gets one. Consulted
+	// only when StoreFor is unwired.
 	Store func() *collab.Store
 	// StoreFor opens the calling agent's workspace collab.db per call.
 	StoreFor func(ctx context.Context) *collab.Store
 	// StoreIfExists returns the workspace's collab.db ONLY when it already exists,
 	// never creating it — the accessor every read and delivery path must use so a
-	// workspace that has not used the feature stays clean. May be nil.
+	// workspace that has not used the feature stays clean. May be nil. Consulted
+	// only when StoreIfExistsFor is unwired.
 	StoreIfExists func() *collab.Store
 	// StoreIfExistsFor returns the calling agent's workspace collab.db if it exists.
 	StoreIfExistsFor func(ctx context.Context) *collab.Store
@@ -213,11 +223,19 @@ func (d CollabDeps) policy(ctx context.Context) CollabPolicy {
 	return CollabPolicy{}
 }
 
+// noWorkspaceRefusal answers a caller that holds no workspace of its own. It
+// names the remedy rather than falling back to the connection's workspace.
+const noWorkspaceRefusal = "workspace not yet attached — call session_start first"
+
+// workspace is the caller's workspace root. When the per-call resolver is wired
+// its answer is final, an empty one included, on the same rule as sessionName: a
+// caller that holds no workspace (a refused declaration, or a conversation that
+// has not chosen one) must not have its intents and notes filed under the
+// CONNECTION's, which on a shared serve is another conversation's project. The
+// tools refuse an empty answer, naming session_start.
 func (d CollabDeps) workspace(ctx ...context.Context) string {
 	if len(ctx) > 0 && ctx[0] != nil && d.WorkspaceFor != nil {
-		if ws := d.WorkspaceFor(ctx[0]); ws != "" {
-			return ws
-		}
+		return d.WorkspaceFor(ctx[0])
 	}
 	if d.Workspace != nil {
 		return d.Workspace()
@@ -263,11 +281,13 @@ func (d CollabDeps) inheritedIDs(ctx context.Context) []string {
 	return d.InheritedSessionIDs(ctx)
 }
 
+// store and storeIfExists follow the same rule: the per-call accessor's nil is
+// final. A caller whose own project has no collab.db yet (storeIfExists), or no
+// workspace at all, was otherwise handed the connection project's store, and
+// read or wrote that project's intents and threads.
 func (d CollabDeps) store(ctx ...context.Context) *collab.Store {
 	if len(ctx) > 0 && ctx[0] != nil && d.StoreFor != nil {
-		if s := d.StoreFor(ctx[0]); s != nil {
-			return s
-		}
+		return d.StoreFor(ctx[0])
 	}
 	if d.Store != nil {
 		return d.Store()
@@ -277,9 +297,7 @@ func (d CollabDeps) store(ctx ...context.Context) *collab.Store {
 
 func (d CollabDeps) storeIfExists(ctx ...context.Context) *collab.Store {
 	if len(ctx) > 0 && ctx[0] != nil && d.StoreIfExistsFor != nil {
-		if s := d.StoreIfExistsFor(ctx[0]); s != nil {
-			return s
-		}
+		return d.StoreIfExistsFor(ctx[0])
 	}
 	if d.StoreIfExists != nil {
 		return d.StoreIfExists()

@@ -7,13 +7,13 @@ import (
 )
 
 // workspacePrompt is the shared base for workspace-aware prompts. The
-// workspaceFn is the same lazy resolver used by tools: it returns "" until
-// the first file URI is seen, at which point the daemon resolves the project
-// root via gopls.
+// workspaceFn is the per-call resolver the tools use: it answers for the caller
+// in ctx, and "" when it cannot tell which project the caller works in — the
+// prompt then names no workspace rather than another conversation's.
 type workspacePrompt struct {
 	name        string
 	description string
-	workspaceFn func() string
+	workspaceFn func(ctx context.Context) string
 }
 
 func (p *workspacePrompt) Name() string        { return p.name }
@@ -29,14 +29,14 @@ func wsArg() []PromptArgument {
 	}
 }
 
-func resolveWS(args map[string]string, fn func() string) string {
+func resolveWS(ctx context.Context, args map[string]string, fn func(context.Context) string) string {
 	if args != nil {
 		if w := args["workspace"]; w != "" {
 			return w
 		}
 	}
 	if fn != nil {
-		return fn()
+		return fn(ctx)
 	}
 	return ""
 }
@@ -46,7 +46,7 @@ func resolveWS(args map[string]string, fn func() string) string {
 // OrientPrompt tells Claude to call session_start and summarise the project.
 type OrientPrompt struct{ workspacePrompt }
 
-func NewOrientPrompt(workspaceFn func() string) *OrientPrompt {
+func NewOrientPrompt(workspaceFn func(context.Context) string) *OrientPrompt {
 	return &OrientPrompt{workspacePrompt{
 		name:        "orient",
 		description: "Get oriented — load workspace context, memories, and diagnostics in one shot.",
@@ -56,8 +56,8 @@ func NewOrientPrompt(workspaceFn func() string) *OrientPrompt {
 
 func (p *OrientPrompt) Arguments() []PromptArgument { return wsArg() }
 
-func (p *OrientPrompt) Expand(_ context.Context, args map[string]string) ([]PromptMessage, error) {
-	ws := resolveWS(args, p.workspaceFn)
+func (p *OrientPrompt) Expand(ctx context.Context, args map[string]string) ([]PromptMessage, error) {
+	ws := resolveWS(ctx, args, p.workspaceFn)
 
 	var call string
 	if ws != "" {
@@ -96,7 +96,7 @@ func (p *OrientPrompt) Expand(_ context.Context, args map[string]string) ([]Prom
 // WhatsBrokenPrompt tells Claude to surface all current LSP errors and triage them.
 type WhatsBrokenPrompt struct{ workspacePrompt }
 
-func NewWhatsBrokenPrompt(workspaceFn func() string) *WhatsBrokenPrompt {
+func NewWhatsBrokenPrompt(workspaceFn func(context.Context) string) *WhatsBrokenPrompt {
 	return &WhatsBrokenPrompt{workspacePrompt{
 		name:        "whats-broken",
 		description: "Show all current LSP errors and warnings, then triage and suggest fixes.",
@@ -106,8 +106,8 @@ func NewWhatsBrokenPrompt(workspaceFn func() string) *WhatsBrokenPrompt {
 
 func (p *WhatsBrokenPrompt) Arguments() []PromptArgument { return wsArg() }
 
-func (p *WhatsBrokenPrompt) Expand(_ context.Context, args map[string]string) ([]PromptMessage, error) {
-	ws := resolveWS(args, p.workspaceFn)
+func (p *WhatsBrokenPrompt) Expand(ctx context.Context, args map[string]string) ([]PromptMessage, error) {
+	ws := resolveWS(ctx, args, p.workspaceFn)
 
 	var diagCall string
 	if ws != "" {
@@ -142,7 +142,7 @@ func (p *WhatsBrokenPrompt) Expand(_ context.Context, args map[string]string) ([
 // RecentChangesPrompt tells Claude to summarise recent git activity and surface any issues.
 type RecentChangesPrompt struct{ workspacePrompt }
 
-func NewRecentChangesPrompt(workspaceFn func() string) *RecentChangesPrompt {
+func NewRecentChangesPrompt(workspaceFn func(context.Context) string) *RecentChangesPrompt {
 	return &RecentChangesPrompt{workspacePrompt{
 		name:        "recent-changes",
 		description: "Summarise recent git commits, show what changed, and flag any new diagnostics.",
@@ -158,8 +158,8 @@ func (p *RecentChangesPrompt) Arguments() []PromptArgument {
 	})
 }
 
-func (p *RecentChangesPrompt) Expand(_ context.Context, args map[string]string) ([]PromptMessage, error) {
-	ws := resolveWS(args, p.workspaceFn)
+func (p *RecentChangesPrompt) Expand(ctx context.Context, args map[string]string) ([]PromptMessage, error) {
+	ws := resolveWS(ctx, args, p.workspaceFn)
 	since := ""
 	if args != nil {
 		since = args["since"]

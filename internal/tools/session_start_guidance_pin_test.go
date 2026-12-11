@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func TestGuidanceNamesPinnedToolsOnly(t *testing.T) {
 			toolProfile:  func() (string, int, string) { return profile, 0, "" },
 		}
 		if topologyOn {
-			s.topo = func() *topology.Store { return &topology.Store{} }
+			s.topo = func(context.Context) *topology.Store { return &topology.Store{} }
 		}
 		var sb strings.Builder
 		s.writeClaudeCodeGuidance(&sb)
@@ -78,7 +79,7 @@ func TestLSPAdvisoriesNamePinnedToolsOnly(t *testing.T) {
 	}
 	sort.Slice(names, func(i, j int) bool { return len(names[i]) > len(names[j]) })
 	s := &SessionStart{clientNameFn: func() string { return "claude-code" }}
-	s.topo = func() *topology.Store { return &topology.Store{} }
+	s.topo = func(context.Context) *topology.Store { return &topology.Store{} }
 	s.lspWarmingFn = func(string) (bool, time.Duration) { return true, time.Second }
 	s.lspServerFn = func(string) (string, bool) { return "go", false }
 	s.lspRoutedFn = func() []string { return []string{"python"} }
@@ -100,7 +101,7 @@ func TestLSPAdvisoriesNamePinnedToolsOnly(t *testing.T) {
 
 	// No server at all, the index active: the recommended start's own branch.
 	plain := &SessionStart{clientNameFn: func() string { return "claude-code" }}
-	plain.topo = func() *topology.Store { return &topology.Store{} }
+	plain.topo = func(context.Context) *topology.Store { return &topology.Store{} }
 	var sb2 strings.Builder
 	plain.writeSessionRecommendedStart(&sb2, "/ws", false, "", "")
 	if !strings.Contains(sb2.String(), "context_for_task") {

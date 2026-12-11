@@ -33,7 +33,7 @@ func TestCallHierarchy_SlowLSPAnswersFromTopologyInsideBudget(t *testing.T) {
 			t.Parallel()
 			store, uri := newCallGraphStore(t)
 			tool := tools.NewCallHierarchy(slowLSP(), slowFallbackBudget).
-				WithTopologyFallback(func() *topology.Store { return store })
+				WithTopologyFallback(func(context.Context) *topology.Store { return store })
 			args := slowFallbackArgs(t, map[string]any{
 				"uri": uri, "line": midDeclLine, "character": 5, "direction": "both",
 			})
@@ -86,7 +86,7 @@ func TestCallHierarchy_WarmLSPUnchanged(t *testing.T) {
 		}}},
 	}
 	tool := tools.NewCallHierarchy(client, slowFallbackBudget).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args := slowFallbackArgs(t, map[string]any{
 		"uri": uri, "line": midDeclLine, "character": 5, "direction": "incoming",
 	})

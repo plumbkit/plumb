@@ -97,6 +97,46 @@
   one serve but is not recognised by name. Recognition is by Claude desktop's
   client-name prefix, so a renamed client fell back to the one-conversation
   rules without a word. The setting only tightens; the default is unchanged.
+- **Tools answer from the caller's project, not the connection's.** One
+  `plumb serve` can carry conversations pinned to different projects, and
+  several tools were wired to state that belongs to the connection's project
+  alone. An agent pinned to project B was served project A's topology index
+  (symbols, paths, signatures), ran `git` under A's `[git]` policy, filed
+  `share_findings` in A's memories under A's consent, and listed A's memories
+  and `context.md` through MCP resources. Each now resolves the caller's own:
+  - The topology readers (`topology_*`, `structural_query`,
+    `workspace_search`, `minimal_diff_review`, the symbol tools' fallbacks)
+    use the index the daemon holds for the caller's root, or none.
+  - `git` takes its policy, the project request a refusal explains and the
+    peer intents it warns about from the caller's project; so does
+    `session_start`'s git section, and it leaves out the connection's
+    language, pin and Xcode facts for a caller pinned elsewhere.
+  - `share_findings` writes into the caller's workspace, as the caller, under
+    that project's `knowledge_handoff` and retention cap.
+  - `topology_search`'s semantic re-rank uses the caller's `[semantics]`
+    block, so a query is never sent to a provider only another project
+    opted into.
+  - Resources and prompts carry no per-call identity: on a connection shared
+    by several conversations, an unattributed request is answered with
+    nothing rather than one conversation's project.
+  - Path, peer and intent hints, the `[collab]` policy notice, write-time
+    re-indexing and quality findings apply only to the connection's own
+    project.
+
+  A connection with one conversation behaves as before. A registration test
+  now fails when a tool is wired to a connection-level accessor.
+- **A caller with no workspace is refused instead of served the connection's.**
+  `workspace_sessions`, `share_intent`, `leave_note` and `check_messages`
+  fell back to the connection's workspace, store and policy when the caller's
+  resolved to nothing. They now refuse, naming `session_start`.
+  `workspace_sessions` also checks the caller's boundary and applies the
+  caller's `[collab]` switches.
+- **Databases are created readable by their owner only.** `stats.db`, the
+  session-state, history, hint and global collab databases (and their `-wal`
+  and `-shm` files) were created `0644` under a `0755` data directory. Files
+  are now `0600` and plumb's data directory `0700`; an existing install is
+  tightened when the database is next opened. Only files the current user
+  owns are changed, never through a symlink, and a mode is never widened.
 
 ### Changed
 

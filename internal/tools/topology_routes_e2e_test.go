@@ -65,7 +65,7 @@ struct Greet: ParsableCommand {
 		t.Fatal("timed out waiting for the Swift extractor to index Greet.swift")
 	}
 
-	tool := tools.NewTopologyRoutes(func() *topology.Store { return store })
+	tool := tools.NewTopologyRoutes(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"framework": "argument-parser"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {

@@ -93,7 +93,7 @@ func OpenGlobal() (*Store, error) {
 // target-workspace addressing rules actually apply — without writing to the
 // user's data directory.
 func OpenGlobalAt(path string) (*Store, error) {
-	db, err := sqlitex.Open(path, sqlitex.Options{})
+	db, err := sqlitex.Open(path, sqlitex.Options{PrivateDir: true})
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func kimiGuidance(topologyOn bool) string {
 		toolProfile:  func() (string, int, string) { return "full", 0, "schema-discovery-only-client" },
 	}
 	if topologyOn {
-		s.topo = func() *topology.Store { return &topology.Store{} }
+		s.topo = func(context.Context) *topology.Store { return &topology.Store{} }
 	}
 	var sb strings.Builder
 	s.writeSessionGuidance(&sb)

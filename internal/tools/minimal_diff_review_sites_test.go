@@ -42,7 +42,7 @@ func reviewWorker(t *testing.T, rel, src string) string {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	tool := NewMinimalDiffReview(func() *topology.Store { return store }).WithWorkspace(func(context.Context) string { return dir })
+	tool := NewMinimalDiffReview(func(context.Context) *topology.Store { return store }).WithWorkspace(func(context.Context) string { return dir })
 	out, err := callReview(t, tool, nil)
 	if err != nil {
 		t.Fatalf("review error: %v", err)

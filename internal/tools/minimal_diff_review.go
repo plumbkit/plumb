@@ -57,7 +57,7 @@ var minimalDiffReviewSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type MinimalDiffReview struct {
-	storeFn   func() *topology.Store
+	storeFn   TopologyFn
 	ws        WorkspaceFn
 	guard     BoundaryGuard // rejects a files entry outside the pinned workspace
 	contested ContestedFn   // refuses a relative files entry once the pin is contested
@@ -66,7 +66,7 @@ type MinimalDiffReview struct {
 // NewMinimalDiffReview returns a new MinimalDiffReview tool. storeFn supplies the
 // topology store (may return nil when indexing is disabled — the approximate
 // checks then degrade and say so).
-func NewMinimalDiffReview(storeFn func() *topology.Store) *MinimalDiffReview {
+func NewMinimalDiffReview(storeFn TopologyFn) *MinimalDiffReview {
 	return &MinimalDiffReview{storeFn: storeFn}
 }
 
@@ -147,7 +147,7 @@ func (t *MinimalDiffReview) Execute(ctx context.Context, raw json.RawMessage) (s
 		return "", err
 	}
 	report := t.review(ctx, diffText, a, len(capped) > 0)
-	return formatReview(report, a, capped, activeTopology(t.storeFn)), nil
+	return formatReview(report, a, capped, activeTopology(ctx, t.storeFn)), nil
 }
 
 // notAGitRepoMessage renders the degrade-cleanly response for a workspace that
@@ -376,7 +376,7 @@ func (t *MinimalDiffReview) review(ctx context.Context, diffText string, a minim
 		include = *a.IncludeSuggestions
 	}
 	deps := minchange.Deps{}
-	if t.storeFn != nil && t.storeFn() != nil {
+	if t.storeFn != nil && t.storeFn(ctx) != nil {
 		deps.CallerCountAt = t.callerCountAt
 		deps.SimilarSymbols = t.similarSymbols
 	}
@@ -394,7 +394,7 @@ func (t *MinimalDiffReview) review(ctx context.Context, diffText string, a minim
 // name cannot select a different package; derived edges are admitted only for
 // this subject when the call-graph gate accepts it.
 func (t *MinimalDiffReview) callerCountAt(ctx context.Context, name, path, kind string) (int, minchange.SymbolRef, bool) {
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return 0, minchange.SymbolRef{}, false
 	}
@@ -446,7 +446,7 @@ func callableNodes(nodes []topology.Node) []topology.Node {
 // name is within an edit distance of one of name's tokenised form — a possible
 // duplicate. Single-token names are ignored (too generic to flag usefully).
 func (t *MinimalDiffReview) similarSymbols(ctx context.Context, name, excludeFile string) []minchange.SymbolRef {
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return nil
 	}

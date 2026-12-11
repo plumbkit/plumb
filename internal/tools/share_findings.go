@@ -49,6 +49,61 @@ type ShareFindingsDeps struct {
 	// GeneratedMemoryKeep returns the resolved [memory] generated_memory_keep, the
 	// shared retention cap this finding counts against alongside episodic summaries.
 	GeneratedMemoryKeep func() int
+
+	// The per-call resolvers below answer for the CALLER — the logical agent in
+	// ctx — and, when wired, are final: their "" or zero is the answer, never a
+	// cue to consult the connection-level field above. One connection can carry
+	// conversations pinned to different projects, and the ctx-less fields
+	// describe the connection's: a finding shared by an agent in project B was
+	// written into project A's memories, under A's [collab] consent.
+	//
+	// WorkspaceFor is the caller's workspace ("" refuses, naming session_start).
+	WorkspaceFor WorkspaceFn
+	// SessionIDFor is the caller's own session ID, the finding's author.
+	SessionIDFor func(ctx context.Context) string
+	// PolicyFor is the caller's project's [collab] snapshot.
+	PolicyFor func(ctx context.Context) CollabPolicy
+	// GeneratedMemoryKeepFor is the caller's project's generated_memory_keep.
+	GeneratedMemoryKeepFor func(ctx context.Context) int
+}
+
+// shareFindingsCall is ShareFindingsDeps resolved for one caller.
+type shareFindingsCall struct {
+	ws        string
+	sessionID string
+	policy    CollabPolicy
+	keep      func() int
+	index     *memory.Index
+}
+
+// forCall resolves the deps for the caller in ctx. The memory index is
+// root-checked: the connection's index is used only when it is the index of the
+// caller's workspace, and otherwise the finding is written as a plain markdown
+// memory, which the caller's own index picks up when it next syncs.
+func (d ShareFindingsDeps) forCall(ctx context.Context) shareFindingsCall {
+	c := shareFindingsCall{sessionID: d.sessionID(), keep: d.GeneratedMemoryKeep}
+	if d.WorkspaceFor != nil {
+		c.ws = d.WorkspaceFor(ctx)
+	} else if d.Workspace != nil {
+		c.ws = d.Workspace()
+	}
+	if d.SessionIDFor != nil {
+		c.sessionID = d.SessionIDFor(ctx)
+	}
+	switch {
+	case d.PolicyFor != nil:
+		c.policy = d.PolicyFor(ctx)
+	case d.Policy != nil:
+		c.policy = d.Policy()
+	}
+	if d.GeneratedMemoryKeepFor != nil {
+		c.keep = func() int { return d.GeneratedMemoryKeepFor(ctx) }
+	}
+	if c.keep == nil {
+		c.keep = func() int { return 0 }
+	}
+	c.index = resolveMemoryIndex(d.Index, c.ws)
+	return c
 }
 
 // sessionID returns the session ID, or "" when unwired.
@@ -113,41 +168,42 @@ func (t *ShareFindings) Execute(ctx context.Context, raw json.RawMessage) (strin
 	if err != nil {
 		return "", err
 	}
-	if !t.deps.Policy().KnowledgeHandoff {
+	c := t.deps.forCall(ctx)
+	if c.ws == "" {
+		return noWorkspaceRefusal, nil
+	}
+	if !c.policy.KnowledgeHandoff {
 		return "share_findings is disabled — set [collab] knowledge_handoff = true (globally or in " +
 			"this workspace's .plumb/config.toml) to hand findings to peers.", nil
 	}
-	ws := t.deps.Workspace()
-	if ws == "" {
-		return "workspace not yet attached — call session_start first", nil
-	}
-	if refusal := unregisteredSessionRefusal("share_findings", t.deps.sessionID()); refusal != "" {
+	if refusal := unregisteredSessionRefusal("share_findings", c.sessionID); refusal != "" {
 		return refusal, nil
 	}
-	return t.run(ws, args)
+	return t.run(c, args)
 }
 
-func (t *ShareFindings) run(ws string, args shareFindingsArgs) (string, error) {
+func (*ShareFindings) run(c shareFindingsCall, args shareFindingsArgs) (string, error) {
+	ws := c.ws
 	body, redacted := shareFindingsBody(args.Summary, args.Description)
 	now := time.Now().UTC()
 	// Nanosecond component keeps the name unique when one session shares two
 	// findings inside the same wall-clock second (e.g. two batched calls in a
 	// single turn) — the store overwrites on name collision, so a second-
 	// resolution timestamp alone would silently clobber the first finding.
-	name := fmt.Sprintf("finding-%s-%09d-%s", now.Format("20060102-150405"), now.Nanosecond(), shortSessionSuffix(t.deps.sessionID()))
-	ix := t.deps.Index()
+	name := fmt.Sprintf("finding-%s-%09d-%s", now.Format("20060102-150405"), now.Nanosecond(), shortSessionSuffix(c.sessionID))
+	ix := c.index
 	// WriteGenerated redacts again before persistence (idempotent) — the belt-and-
 	// braces guarantee no agent-supplied secret reaches durable storage.
 	err := memory.WriteGenerated(ix, ws, name, "Shared finding (agent-generated)", body, memory.Provenance{
 		Confidence:    memory.ConfidenceGenerated,
-		SourceSession: t.deps.sessionID(),
+		SourceSession: c.sessionID,
 		SourcePaths:   args.Paths,
 		CreatedAt:     now,
 	})
 	if err != nil {
 		return "", fmt.Errorf("share_findings: %w", err)
 	}
-	if _, err := memory.PruneGeneratedEpisodic(ix, ws, t.deps.GeneratedMemoryKeep()); err != nil {
+	if _, err := memory.PruneGeneratedEpisodic(ix, ws, c.keep()); err != nil {
 		// Non-fatal: the finding is already persisted; a failed prune only means the
 		// retention pool is briefly over cap and will be trimmed on the next write.
 		slog.Warn("share_findings: generated-memory prune failed", "err", err)

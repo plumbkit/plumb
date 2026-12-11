@@ -252,13 +252,13 @@ var cutSites = []cutSite{
 		over: func(t *testing.T) string {
 			t.Helper()
 			store, _ := cutStoreWorkspace(t, 40)
-			return runTool(t, NewTopologyExplore(func() *topology.Store { return store }),
+			return runTool(t, NewTopologyExplore(func(context.Context) *topology.Store { return store }),
 				map[string]any{"name": "CutSiteCentre", "depth": 1, "max_nodes": 3, "edge_kinds": []string{"calls"}})
 		},
 		under: func(t *testing.T) string {
 			t.Helper()
 			store, _ := cutStoreWorkspace(t, 4)
-			return runTool(t, NewTopologyExplore(func() *topology.Store { return store }),
+			return runTool(t, NewTopologyExplore(func(context.Context) *topology.Store { return store }),
 				map[string]any{"name": "CutSiteCentre", "depth": 1, "max_nodes": 50, "edge_kinds": []string{"calls"}})
 		},
 	},
@@ -272,12 +272,12 @@ var cutSites = []cutSite{
 		over: func(t *testing.T) string {
 			t.Helper()
 			store, _ := cutStoreWorkspace(t, 40)
-			return runTool(t, NewTopologySearch(func() *topology.Store { return store }), map[string]any{"query": "cutsite", "limit": 3})
+			return runTool(t, NewTopologySearch(func(context.Context) *topology.Store { return store }), map[string]any{"query": "cutsite", "limit": 3})
 		},
 		under: func(t *testing.T) string {
 			t.Helper()
 			store, _ := cutStoreWorkspace(t, 4)
-			return runTool(t, NewTopologySearch(func() *topology.Store { return store }), map[string]any{"query": "cutsite", "limit": 50})
+			return runTool(t, NewTopologySearch(func(context.Context) *topology.Store { return store }), map[string]any{"query": "cutsite", "limit": 50})
 		},
 	},
 	{
@@ -285,13 +285,13 @@ var cutSites = []cutSite{
 		over: func(t *testing.T) string {
 			t.Helper()
 			store, ws := cutStoreWorkspace(t, 40)
-			return runTool(t, NewWorkspaceSearch(func(context.Context) string { return ws }, func() *topology.Store { return store }),
+			return runTool(t, NewWorkspaceSearch(func(context.Context) string { return ws }, func(context.Context) *topology.Store { return store }),
 				map[string]any{"query": "cutsite", "limit": 3})
 		},
 		under: func(t *testing.T) string {
 			t.Helper()
 			store, ws := cutStoreWorkspace(t, 4)
-			return runTool(t, NewWorkspaceSearch(func(context.Context) string { return ws }, func() *topology.Store { return store }),
+			return runTool(t, NewWorkspaceSearch(func(context.Context) string { return ws }, func(context.Context) *topology.Store { return store }),
 				map[string]any{"query": "cutsite", "limit": 50})
 		},
 	},

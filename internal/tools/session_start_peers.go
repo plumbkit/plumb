@@ -155,12 +155,14 @@ func (t *SessionStart) peerAreas(ws string) map[string][]string {
 	return out
 }
 
-// topoStore returns the live topology store, or nil when unwired/disabled.
+// topoStore returns the caller's topology store, or nil when unwired/disabled.
+// Execute binds it per call (bindCaller); a renderer reached without that
+// binding — a unit test driving one section — asks with no caller in ctx.
 func (t *SessionStart) topoStore() *topology.Store {
-	if t.topo == nil {
-		return nil
+	if t.topoNow != nil {
+		return t.topoNow()
 	}
-	return t.topo()
+	return activeTopology(context.Background(), t.topo)
 }
 
 // peerArea renders the display area for a written file: its workspace-relative

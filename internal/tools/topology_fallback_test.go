@@ -51,7 +51,7 @@ func brokenLSP() *mockLSP { return &mockLSP{err: errors.New("lsp unavailable")} 
 func TestWorkspaceSymbols_TopologyFallback(t *testing.T) {
 	store, _ := newIndexedStore(t)
 	tool := tools.NewWorkspaceSymbols(brokenLSP(), nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"query": "HandleRequest"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -69,7 +69,7 @@ func TestWorkspaceSymbols_TopologyFallback(t *testing.T) {
 func TestWorkspaceSymbols_InFileTopologyFallback(t *testing.T) {
 	store, uri := newIndexedStore(t)
 	tool := tools.NewWorkspaceSymbols(brokenLSP(), nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"query": "Handle", "uri": uri})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -92,7 +92,7 @@ const legacyFallbackNote = "[topology fallback — LSP unavailable; results are 
 func TestWorkspaceSymbols_InFileTopologyFallback_WarmingNote(t *testing.T) {
 	store, uri := newIndexedStore(t)
 	tool := tools.NewWorkspaceSymbols(brokenLSP(), nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store }).
+		WithTopologyFallback(func(context.Context) *topology.Store { return store }).
 		WithLSPWarmup(func(string) (bool, time.Duration) { return true, 4 * time.Second })
 	args, _ := json.Marshal(map[string]any{"query": "Handle", "uri": uri})
 
@@ -113,7 +113,7 @@ func TestWorkspaceSymbols_InFileTopologyFallback_WarmingNote(t *testing.T) {
 func TestWorkspaceSymbols_InFileTopologyFallback_LegacyNoteWhenUnwired(t *testing.T) {
 	store, uri := newIndexedStore(t)
 	tool := tools.NewWorkspaceSymbols(brokenLSP(), nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"query": "Handle", "uri": uri})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -130,7 +130,7 @@ func TestWorkspaceSymbols_InFileTopologyFallback_LegacyNoteWhenUnwired(t *testin
 func TestWorkspaceSymbols_TopologyFallback_NotWarmingKeepsLegacyNote(t *testing.T) {
 	store, _ := newIndexedStore(t)
 	tool := tools.NewWorkspaceSymbols(brokenLSP(), nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store }).
+		WithTopologyFallback(func(context.Context) *topology.Store { return store }).
 		WithLSPWarmup(func(string) (bool, time.Duration) { return false, 0 })
 	args, _ := json.Marshal(map[string]any{"query": "HandleRequest"})
 

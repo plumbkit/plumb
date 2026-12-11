@@ -159,7 +159,7 @@ func Open() (*Store, error) {
 func openAt(path string) (*Store, error) {
 	// SyncNormal: this is derived session bookkeeping, cheap to lose and
 	// rewritten constantly, so a per-commit fsync is not worth its cost.
-	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1})
+	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1, PrivateDir: true})
 	if err != nil {
 		return nil, fmt.Errorf("sessionstate: open %s: %w", path, err)
 	}

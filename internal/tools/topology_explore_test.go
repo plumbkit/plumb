@@ -77,7 +77,7 @@ func openExploreFixtureSource(t *testing.T, src string) (*tools.TopologyExplore,
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyExplore(func() *topology.Store { return store })
+	tool := tools.NewTopologyExplore(func(context.Context) *topology.Store { return store })
 	return tool, store
 }
 

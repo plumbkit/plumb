@@ -84,7 +84,7 @@ func TestSessionGuidance_NamesColdLSPLadder(t *testing.T) {
 	s := &SessionStart{
 		clientNameFn: func() string { return "claude-code" },
 		toolProfile:  func() (string, int, string) { return "full", 0, "" },
-		topo:         func() *topology.Store { return &topology.Store{} },
+		topo:         func(context.Context) *topology.Store { return &topology.Store{} },
 	}
 	var sb strings.Builder
 	s.writeSessionGuidance(&sb)
@@ -100,7 +100,7 @@ func TestSessionGuidance_LeanProfileOmitsColdLSPLadder(t *testing.T) {
 	s := &SessionStart{
 		clientNameFn: func() string { return "claude-code" },
 		toolProfile:  func() (string, int, string) { return "lean", 33, "verified-deferred-discovery" },
-		topo:         func() *topology.Store { return &topology.Store{} },
+		topo:         func(context.Context) *topology.Store { return &topology.Store{} },
 	}
 	var sb strings.Builder
 	s.writeSessionGuidance(&sb)
@@ -119,7 +119,7 @@ func TestSessionGuidance_LeanDiscoveryLineAvoidsHiddenTool(t *testing.T) {
 		s := &SessionStart{
 			clientNameFn: func() string { return "claude-code" },
 			toolProfile:  func() (string, int, string) { return profile, 33, "verified-deferred-discovery" },
-			topo:         func() *topology.Store { return &topology.Store{} },
+			topo:         func(context.Context) *topology.Store { return &topology.Store{} },
 		}
 		var sb strings.Builder
 		s.writeSessionGuidance(&sb)

@@ -12,7 +12,7 @@ import (
 )
 
 func TestTopologyAffected_NilStore(t *testing.T) {
-	tool := NewTopologyAffected(func() *topology.Store { return nil })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return nil })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"symbols":["foo"]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestTopologyAffected_NilStore(t *testing.T) {
 }
 
 func TestTopologyAffected_NoInputs(t *testing.T) {
-	tool := NewTopologyAffected(func() *topology.Store { return nil })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return nil })
 	_, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err == nil {
 		t.Error("expected error when no files or symbols given")

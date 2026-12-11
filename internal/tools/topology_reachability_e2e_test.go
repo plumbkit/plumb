@@ -121,7 +121,7 @@ func waitForReachabilityGraph(t *testing.T, s *topology.Store) {
 // mark it reachable just because it exists in the index).
 func TestReachabilityDefaultRootsSummary(t *testing.T) {
 	s := buildReachabilityFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -151,7 +151,7 @@ func TestReachabilityDefaultRootsSummary(t *testing.T) {
 // through the cycle is reconstructed as package hops.
 func TestReachabilityPathToChain(t *testing.T) {
 	s := buildReachabilityFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"mode":    "reachability",
 		"roots":   []string{"cmd/entrypoint"},
@@ -170,7 +170,7 @@ func TestReachabilityPathToChain(t *testing.T) {
 // target is reported as "no path", not a fabricated chain or an error.
 func TestReachabilityPathToChainUnreachable(t *testing.T) {
 	s := buildReachabilityFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"mode":    "reachability",
 		"roots":   []string{"cmd/entrypoint"},
@@ -190,7 +190,7 @@ func TestReachabilityPathToChainUnreachable(t *testing.T) {
 // one SCC flagged [cycle], not as two independent packages.
 func TestReachabilityLayersFlagsCycle(t *testing.T) {
 	s := buildReachabilityFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"mode":   "reachability",
 		"roots":  []string{"cmd/entrypoint"},
@@ -221,7 +221,7 @@ func TestReachabilityLayersFlagsCycle(t *testing.T) {
 // default.
 func TestReachabilityExplicitRoot(t *testing.T) {
 	s := buildReachabilityFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"mode":  "reachability",
 		"roots": []string{"internal/x"},
@@ -318,7 +318,7 @@ func H() {}
 // a guard the test suite did not previously prove could fail.
 func TestReachabilityDefaultRootsLabelsRouteCandidate(t *testing.T) {
 	s := buildCandidateRootFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -335,7 +335,7 @@ func TestReachabilityDefaultRootsLabelsRouteCandidate(t *testing.T) {
 // headers too, not just the default summary.
 func TestReachabilityPathToLabelsRouteCandidate(t *testing.T) {
 	s := buildCandidateRootFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "path_to": "internal/util"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -348,7 +348,7 @@ func TestReachabilityPathToLabelsRouteCandidate(t *testing.T) {
 
 func TestReachabilityLayersLabelsRouteCandidate(t *testing.T) {
 	s := buildCandidateRootFixture(t)
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "layers": true})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -416,7 +416,7 @@ func TestReachabilityGoOnlyRefusal(t *testing.T) {
 		t.Fatalf("test setup bug: fakeNoImportEdgeExtractor produced edges: %v", g.Edges)
 	}
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "roots": []string{"fakea"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -502,7 +502,7 @@ func TestReachabilityStdlibOnlyWorkspaceNotGoOnlyRefused(t *testing.T) {
 		t.Fatal("test setup bug: a real Go workspace must set HasGoSignal")
 	}
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "roots": []string{"internal/a"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -593,7 +593,7 @@ func TestReachabilityTestOnlyEdgeWorkspaceNotGoOnlyRefused(t *testing.T) {
 		t.Fatal("test setup bug: a real Go workspace must set HasGoSignal")
 	}
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "roots": []string{"internal/a"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -659,7 +659,7 @@ func TestReachabilitySingleDirZeroEdgesIsBenign(t *testing.T) {
 		t.Fatalf("test setup bug: expected zero edges, got %v", g.Edges)
 	}
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability", "roots": []string{"onlydir"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -773,7 +773,7 @@ func TestReachabilityNonGoLanguagesStillRefused(t *testing.T) {
 				t.Fatalf("%s test setup bug: expected zero foldable edges, got %v", lf.name, g.Edges)
 			}
 
-			tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+			tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 			args, _ := json.Marshal(map[string]any{"mode": "reachability", "roots": []string{dirs[0]}})
 			out, err := tool.Execute(context.Background(), args)
 			if err != nil {
@@ -836,7 +836,7 @@ func TestReachabilityPolyglotScopesToGo(t *testing.T) {
 		t.Fatalf("non-Go package directories = %d, want 3", len(g.NonGoDirs))
 	}
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"mode": "reachability"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {

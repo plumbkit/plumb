@@ -66,7 +66,7 @@ func freshTopologyNodes(ctx context.Context, fn topologyStoreFn, uri string) (no
 // extractor drew, as indices into nodes: a name_path resolves its parent through
 // them where no span says whose member a node is (topologyNodesByPath).
 func freshTopologyGraph(ctx context.Context, fn topologyStoreFn, uri string) (nodes []topology.Node, edges []topology.Edge, ok bool) {
-	store := activeTopology(fn)
+	store := activeTopology(ctx, fn)
 	if store == nil {
 		return nil, nil, false
 	}

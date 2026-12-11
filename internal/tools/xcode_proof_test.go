@@ -16,7 +16,7 @@ func TestWorkspaceSymbolsXcodeProofRequiresSwiftResult(t *testing.T) {
 		Name:     "App",
 		Location: protocol.Location{URI: "file:///tmp/App.go"},
 	}}}
-	tool := tools.NewWorkspaceSymbols(mock, nil, time.Minute, 0, nil).WithXcodeProof(func() { proofs++ })
+	tool := tools.NewWorkspaceSymbols(mock, nil, time.Minute, 0, nil).WithXcodeProof(func(context.Context) { proofs++ })
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"App"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -34,11 +34,11 @@ func TestXcodeProofCallbacksRequireNonEmptyLSPResults(t *testing.T) {
 
 	tests := []struct {
 		name string
-		run  func(*mockLSP, func()) error
+		run  func(*mockLSP, tools.XcodeProofFn) error
 	}{
 		{
 			name: "workspace symbols",
-			run: func(mock *mockLSP, proof func()) error {
+			run: func(mock *mockLSP, proof tools.XcodeProofFn) error {
 				tool := tools.NewWorkspaceSymbols(mock, nil, time.Minute, 0, nil).WithXcodeProof(proof)
 				_, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"App"}`))
 				return err
@@ -46,7 +46,7 @@ func TestXcodeProofCallbacksRequireNonEmptyLSPResults(t *testing.T) {
 		},
 		{
 			name: "definition",
-			run: func(mock *mockLSP, proof func()) error {
+			run: func(mock *mockLSP, proof tools.XcodeProofFn) error {
 				tool := tools.NewGetDefinition(mock, nil, time.Minute, 0).WithXcodeProof(proof)
 				_, err := tool.Execute(context.Background(), json.RawMessage(`{"uri":"file:///tmp/App.swift","line":0,"character":0}`))
 				return err
@@ -54,7 +54,7 @@ func TestXcodeProofCallbacksRequireNonEmptyLSPResults(t *testing.T) {
 		},
 		{
 			name: "references",
-			run: func(mock *mockLSP, proof func()) error {
+			run: func(mock *mockLSP, proof tools.XcodeProofFn) error {
 				tool := tools.NewFindReferences(mock, nil, time.Minute, 0).WithXcodeProof(proof)
 				_, err := tool.Execute(context.Background(), json.RawMessage(`{"uri":"file:///tmp/App.swift","line":0,"character":0}`))
 				return err
@@ -66,7 +66,7 @@ func TestXcodeProofCallbacksRequireNonEmptyLSPResults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			proofs := 0
 			full := &mockLSP{wsSymbols: []protocol.SymbolInformation{symbol}, locations: []protocol.Location{location}}
-			if err := tt.run(full, func() { proofs++ }); err != nil {
+			if err := tt.run(full, func(context.Context) { proofs++ }); err != nil {
 				t.Fatal(err)
 			}
 			if proofs != 1 {
@@ -74,7 +74,7 @@ func TestXcodeProofCallbacksRequireNonEmptyLSPResults(t *testing.T) {
 			}
 
 			proofs = 0
-			if err := tt.run(&mockLSP{}, func() { proofs++ }); err != nil {
+			if err := tt.run(&mockLSP{}, func(context.Context) { proofs++ }); err != nil {
 				t.Fatal(err)
 			}
 			if proofs != 0 {

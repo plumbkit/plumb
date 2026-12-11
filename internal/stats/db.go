@@ -317,7 +317,7 @@ func Open() (*DB, error) {
 	// SyncNormal: stats are telemetry. Under WAL this stays corruption-safe and
 	// only risks losing the most recent records on a hard power cut, which is a
 	// fair trade for not fsyncing on every tool call.
-	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1})
+	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1, PrivateDir: true})
 	if err != nil {
 		return nil, fmt.Errorf("stats: open %s: %w", path, err)
 	}

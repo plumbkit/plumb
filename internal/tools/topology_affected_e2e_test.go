@@ -54,7 +54,7 @@ func TestTopologyAffected_ColocatedTests(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"symbols": []string{"HandleRequest"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -107,7 +107,7 @@ func TestTopologyAffected_MultipleColocatedTests(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"symbols": []string{"HandleRequest"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -152,7 +152,7 @@ func TestTopologyAffected_FileRootSeedsColocation(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"files": []string{"demo.go"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -238,7 +238,7 @@ func TestSessionStart_TopologyLedGuidance(t *testing.T) {
 		func() bool { return false },
 		func() string { return "claude-code" },
 		nil,
-	).WithTopology(func() *topology.Store { return s })
+	).WithTopology(func(context.Context) *topology.Store { return s })
 
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
@@ -303,7 +303,7 @@ func TestSessionStart_EditLaneWarning_ClaudeCode(t *testing.T) {
 				t.Fatalf("topology.Open: %v", err)
 			}
 			t.Cleanup(func() { _ = s.Close() })
-			tool = tool.WithTopology(func() *topology.Store { return s })
+			tool = tool.WithTopology(func(context.Context) *topology.Store { return s })
 		}
 		return tool
 	}
@@ -422,7 +422,7 @@ func TestTopologyAffected_EveryChangedPackageIsNamed(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s }).
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s }).
 		WithTestScope(func(context.Context) tools.TestScope {
 			return tools.TestScope{Language: "go", Style: tools.TargetGoPackage}
 		})
@@ -526,7 +526,7 @@ func TestTopologyAffected_ImportNameCollisionDoesNotDragInUnrelatedPackage(t *te
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	// No max_results: the default (50) is the shipped behaviour under test.
 	args, _ := json.Marshal(map[string]any{
 		"files": []string{filepath.Join(ws, "zzz/target.go")},
@@ -714,7 +714,7 @@ func TestTopologyAffected_WideFanOutReportsEveryImporter(t *testing.T) {
 			"check", inward, resultCap)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	// No max_results: the shipped default is the behaviour under test.
 	args, _ := json.Marshal(map[string]any{
 		"files": []string{filepath.Join(ws, "internal/target/target.go")},
@@ -800,7 +800,7 @@ settled:
 		}
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return store })
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"symbols": []string{"Target"}})
 	out, err := tool.Execute(ctx, args)
 	if err != nil {

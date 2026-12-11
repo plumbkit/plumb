@@ -175,7 +175,7 @@ func (t *WorkspaceSessions) collabObservations(
 	}
 	var aimed, own []collab.ConversationSummary
 	if g := t.globalStoreIfExists(); g != nil {
-		reader := collab.Claimant{Workspace: workspace, CrossProject: t.crossProjectOn()}
+		reader := collab.Claimant{Workspace: workspace, CrossProject: caller.sw.crossProject}
 		if rows, gErr := g.ConversationSummariesForWorkspace(
 			ctx, reader, now, collabVolumeCap,
 		); gErr == nil {
@@ -209,7 +209,7 @@ func (t *WorkspaceSessions) pendingFor(
 	}
 	notes, _ := store.PendingNotes(ctx, who, now)
 	if g := t.globalStoreIfExists(); g != nil {
-		who.CrossProject = t.crossProjectOn()
+		who.CrossProject = caller.sw.crossProject
 		if more, err := g.PendingNotes(ctx, who, now); err == nil {
 			notes = append(notes, more...)
 		}
@@ -241,13 +241,6 @@ func (t *WorkspaceSessions) globalStoreIfExists() *collab.Store {
 	return t.collabGlobalStore()
 }
 
-// crossProjectOn reports this workspace's [collab] cross_project consent.
-// Absent wiring is treated as OFF, so a caller that forgets to wire it discloses
-// nothing rather than everything.
-func (t *WorkspaceSessions) crossProjectOn() bool {
-	return t.collabCrossProject != nil && t.collabCrossProject()
-}
-
 // collabBlock renders the phase-2 sharing surface: every active session's live
 // intent (when [collab] intents is on), the caller's pending notes, its own
 // sent notes with delivery state, and per-conversation note volume (all when
@@ -255,10 +248,10 @@ func (t *WorkspaceSessions) crossProjectOn() bool {
 // not exist — a listing never creates one. Best-effort: a query error yields no
 // block rather than failing the tool.
 func (t *WorkspaceSessions) collabBlock(workspace string, caller wsCaller, now time.Time) string {
-	if (t.collabStore == nil && t.collabStoreFor == nil) || t.collabPolicy == nil {
+	if (t.collabStore == nil && t.collabStoreFor == nil) || (t.collabPolicy == nil && t.collabPolicyFor == nil) {
 		return ""
 	}
-	intentsOn, mailboxOn := t.collabPolicy()
+	intentsOn, mailboxOn := caller.sw.intents, caller.sw.mailbox
 	if !intentsOn && !mailboxOn {
 		return ""
 	}
@@ -300,11 +293,12 @@ func (t *WorkspaceSessions) collabBlock(workspace string, caller wsCaller, now t
 	return sb.String()
 }
 
+// resolveCollabStore is the listed workspace's own collab.db. The per-workspace
+// resolver's nil is final: a workspace with none was otherwise listed the
+// connection project's intents and threads.
 func (t *WorkspaceSessions) resolveCollabStore(workspace string) *collab.Store {
 	if t.collabStoreFor != nil {
-		if s := t.collabStoreFor(workspace); s != nil {
-			return s
-		}
+		return t.collabStoreFor(workspace)
 	}
 	if t.collabStore != nil {
 		return t.collabStore()

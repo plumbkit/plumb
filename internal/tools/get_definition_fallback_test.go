@@ -34,7 +34,7 @@ func TestGetDefinition_TopologyFallbackByName(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	waitIndexed(t, store, "Beta")
 	tool := tools.NewGetDefinition(brokenLSP(), nil, 0, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "symbol_name": "Beta"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -54,7 +54,7 @@ func TestGetDefinition_TopologyFallbackByName(t *testing.T) {
 func TestGetDefinition_PositionPathNoFallback(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	tool := tools.NewGetDefinition(brokenLSP(), nil, 0, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 2, "character": 5})
 
 	if _, err := tool.Execute(context.Background(), args); err == nil {
@@ -67,7 +67,7 @@ func TestGetDefinition_PositionPathNoFallback(t *testing.T) {
 func TestGetDefinition_NoFallbackOnAuthoritativeMiss(t *testing.T) {
 	store, _, uri := fallbackFixture(t)
 	tool := tools.NewGetDefinition(&mockLSP{}, nil, 0, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "symbol_name": "Beta"})
 
 	out, err := tool.Execute(context.Background(), args)

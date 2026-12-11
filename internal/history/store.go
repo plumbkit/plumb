@@ -88,7 +88,7 @@ type Store struct {
 // Open opens (creating as needed) history.db at path and starts the writer.
 func Open(path string, opts Options) (*Store, error) {
 	o := opts.withDefaults()
-	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1, BusyTimeout: o.BusyTimeout})
+	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1, BusyTimeout: o.BusyTimeout, PrivateDir: true})
 	if err != nil {
 		return nil, fmt.Errorf("history: open %s: %w", path, err)
 	}

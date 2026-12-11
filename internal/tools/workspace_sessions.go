@@ -12,6 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/topology"
 )
 
 // writeToolNames is the set of mutating MCP tool names used by the
@@ -59,10 +60,11 @@ type WorkspaceSessions struct {
 	agentNameFn     func(ctx context.Context) string
 	namespaceFn     func() string // the connection's namespace; nil reads it off the caller's row
 	collabStoreFor  func(workspace string) *collab.Store
-	inheritedFor    func(ctx context.Context) []string // may be nil; the predecessor identities the CALLER provably continues
-	boundaryCheck   func(string) error                 // read boundary guard
-	topo            topologyStoreFn                    // may be nil; live topology store for write annotation
-	peerAware       func() bool                        // may be nil (treated as off); [collab] peer_awareness snapshot
+	inheritedFor    func(ctx context.Context) []string     // may be nil; the predecessor identities the CALLER provably continues
+	boundaryFor     BoundaryGuard                          // may be nil; the CALLER's read boundary guard
+	collabPolicyFor func(ctx context.Context) CollabPolicy // may be nil; the CALLER's [collab] policy, preferred over the snapshots below
+	topo            topologyStoreFn                        // may be nil; live topology store for write annotation
+	peerAware       func() bool                            // may be nil (treated as off); [collab] peer_awareness snapshot
 	// Phase-2 cross-agent sharing (all nil-safe): collabStore opens the
 	// workspace's collab.db ONLY if it already exists (a listing never creates
 	// one); collabPolicy is the [collab] intents/mailbox snapshot; selfName is the
@@ -106,12 +108,6 @@ func (t *WorkspaceSessions) WithInheritedSessions(fn func() []string) *Workspace
 	return t
 }
 
-// WithBoundary wires the read boundary guard. Returns the receiver for chaining.
-func (t *WorkspaceSessions) WithBoundary(fn func(string) error) *WorkspaceSessions {
-	t.boundaryCheck = fn
-	return t
-}
-
 // WithTopology wires the live topology store accessor so recent_writes entries
 // gain a best-effort enclosing package/symbol annotation (source=topology). Only
 // consulted when [collab] peer_awareness is on. Nil-safe. Returns the receiver.
@@ -126,11 +122,6 @@ func (t *WorkspaceSessions) WithTopology(fn topologyStoreFn) *WorkspaceSessions 
 func (t *WorkspaceSessions) WithPeerAwareness(fn func() bool) *WorkspaceSessions {
 	t.peerAware = fn
 	return t
-}
-
-// peerAwarenessOn reports whether topology annotation of recent writes is active.
-func (t *WorkspaceSessions) peerAwarenessOn() bool {
-	return t.peerAware != nil && t.peerAware()
 }
 
 // WithCollab wires the phase-2 cross-agent sharing surface: the [collab]
@@ -206,10 +197,8 @@ func (t *WorkspaceSessions) Execute(ctx context.Context, raw json.RawMessage) (s
 	// Boundary check: the workspace value is already pinned to this session, but
 	// we apply the guard anyway so the tool honours the same contract as every
 	// other path-bearing tool (boundary violations are logged and marked).
-	if t.boundaryCheck != nil {
-		if err := t.boundaryCheck(workspace); err != nil {
-			return "", err
-		}
+	if err := t.checkBoundary(ctx, workspace); err != nil {
+		return "", err
 	}
 
 	result := runWithTimeout(
@@ -254,7 +243,7 @@ func (t *WorkspaceSessions) runSync(workspace string, caller wsCaller, recentLim
 	}
 	writes = feedRecentWrites(writes, recentLimit)
 
-	annotations := t.annotateWrites(workspace, writes)
+	annotations := annotateWrites(workspace, writes, caller.sw.peerAware, caller.topo)
 	base := formatWorkspaceSessions(workspace, caller.id, peers, writes, annotations, now)
 	return base + t.collabBlock(workspace, caller, now)
 }
@@ -273,13 +262,11 @@ func (t *WorkspaceSessions) WithCollabObservability(global func() *collab.Store,
 // each recent write's file, keyed by the extracted absolute path. Returns nil
 // when peer_awareness is off or no topology store is live, so recent_writes fall
 // back to bare paths. Bounded by its own short deadline so a slow index never
-// pushes the tool past its overall timeout.
-func (t *WorkspaceSessions) annotateWrites(workspace string, writes []stats.RecentCall) map[string]string {
-	if !t.peerAwarenessOn() || t.topo == nil {
-		return nil
-	}
-	store := t.topo()
-	if store == nil {
+// pushes the tool past its overall timeout. store is the CALLER's index, resolved
+// in Execute where the caller is known: the connection's would annotate the
+// caller's writes with another project's packages and symbols.
+func annotateWrites(workspace string, writes []stats.RecentCall, peerAware bool, store *topology.Store) map[string]string {
+	if !peerAware || store == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wsSessionsTimeout)

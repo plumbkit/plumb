@@ -15,7 +15,7 @@ type readMemoryTool struct {
 	ws      WorkspaceFn
 	guard   BoundaryGuard
 	indexFn func() *memory.Index
-	topoFn  func() *topology.Store
+	topoFn  TopologyFn
 }
 
 func NewReadMemory(ws WorkspaceFn) *readMemoryTool { return &readMemoryTool{ws: ws} }
@@ -34,7 +34,7 @@ func (t *readMemoryTool) WithIndex(fn func() *memory.Index) *readMemoryTool {
 
 // WithTopology wires the topology store so a generated memory's referenced
 // symbols can be stale-checked against the live code map.
-func (t *readMemoryTool) WithTopology(fn func() *topology.Store) *readMemoryTool {
+func (t *readMemoryTool) WithTopology(fn TopologyFn) *readMemoryTool {
 	t.topoFn = fn
 	return t
 }
@@ -84,7 +84,7 @@ func (t *readMemoryTool) Execute(ctx context.Context, args json.RawMessage) (str
 	if rec, merr := memory.ReadMeta(ws, a.Name); merr == nil {
 		content += memoryProvenanceFooter(rec)
 		if t.topoFn != nil {
-			content += staleSymbolsNote(ctx, t.topoFn(), rec)
+			content += staleSymbolsNote(ctx, t.topoFn(ctx), rec)
 		}
 	}
 	if ix := resolveMemoryIndex(t.indexFn, ws); ix != nil {

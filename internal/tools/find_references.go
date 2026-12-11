@@ -173,7 +173,7 @@ func (t *FindReferences) executeByName(ctx context.Context, uri, name string, in
 
 	matches := resolveSymbolsByName(syms, name)
 	if len(matches) == 0 {
-		return appendXcodeHint(fmt.Sprintf("No symbol named %q in %s.%s", name, uri, didYouMean(suggestSymbols(syms, name))), uri, t.xcode), nil
+		return appendXcodeHint(ctx, fmt.Sprintf("No symbol named %q in %s.%s", name, uri, didYouMean(suggestSymbols(syms, name))), uri, t.xcode), nil
 	}
 
 	openFileForRefs(ctx, t.client, uri)
@@ -227,10 +227,10 @@ func (t *FindReferences) queryReferences(ctx context.Context, uri string, line, 
 	if len(locs) == 0 {
 		// A warming server answers empty before it has indexed, and "no
 		// references" is the one result an agent acts on destructively.
-		out := appendXcodeHint(fmt.Sprintf("No references found for symbol at %s:%d:%d.", uri, line+1, character+1), uri, t.xcode)
+		out := appendXcodeHint(ctx, fmt.Sprintf("No references found for symbol at %s:%d:%d.", uri, line+1, character+1), uri, t.xcode)
 		return out + coldLSPEmptyNote(t.warmup, uri), nil
 	}
-	recordXcodeProof(t.proof, true)
+	recordXcodeProof(ctx, t.proof, true)
 
 	byFile := make(map[string][]protocol.Location)
 	for _, loc := range locs {

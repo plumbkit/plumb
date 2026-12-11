@@ -140,7 +140,7 @@ func (t *FileOutline) Execute(ctx context.Context, raw json.RawMessage) (string,
 	if err != nil {
 		return "", err
 	}
-	return formatFileOutline(res, activeTopology(t.topo)), nil
+	return formatFileOutline(res, activeTopology(ctx, t.topo)), nil
 }
 
 func parseFileOutlineArgs(raw json.RawMessage) (fileOutlineArgs, error) {
@@ -295,7 +295,7 @@ func (t *FileOutline) lspSymbols(ctx context.Context, uri string) ([]protocol.Do
 }
 
 func (t *FileOutline) topologyEntries(ctx context.Context, uri string) ([]outlineEntry, bool) {
-	store := activeTopology(t.topo)
+	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return nil, false
 	}

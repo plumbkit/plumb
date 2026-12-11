@@ -55,13 +55,13 @@ var topologyAffectedSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologyAffected struct {
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 	ws      WorkspaceFn                     // optional; enables the known-context memories join
 	scopeFn func(context.Context) TestScope // optional; without it no test command is inferred
 }
 
 // NewTopologyAffected returns a new TopologyAffected tool.
-func NewTopologyAffected(storeFn func() *topology.Store) *TopologyAffected {
+func NewTopologyAffected(storeFn TopologyFn) *TopologyAffected {
 	return &TopologyAffected{storeFn: storeFn}
 }
 
@@ -217,7 +217,7 @@ func (t *TopologyAffected) Execute(ctx context.Context, raw json.RawMessage) (st
 	if err := a.validate(); err != nil {
 		return "", err
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}

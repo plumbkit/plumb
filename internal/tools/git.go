@@ -45,6 +45,9 @@ type Git struct {
 	// projectGit is the session's captured project [git] request (nil-safe),
 	// read only to explain a tier refusal (git_untrusted_note.go).
 	projectGit func() ProjectGitStatus
+	// scope holds the per-call resolvers that take precedence over the ctx-less
+	// accessors above (git_caller_scope.go).
+	scope GitCallerScope
 }
 
 func NewGit(deps WriteDeps, policy GitPolicyFn) *Git {
@@ -90,13 +93,6 @@ func (t *Git) WithPeerIntents(on func() bool, store func() *collab.Store, hintBu
 func (t *Git) WithProjectPolicy(fn func() ProjectGitStatus) *Git {
 	t.projectGit = fn
 	return t
-}
-
-func (t *Git) projectGitStatus() ProjectGitStatus {
-	if t.projectGit == nil {
-		return ProjectGitStatus{}
-	}
-	return t.projectGit()
 }
 
 // Name, InputSchema and Description live in git_schema.go with the schema they
@@ -168,7 +164,7 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 	if window.wanted() && tier != tierRead {
 		return "", fmt.Errorf("git: start_line, end_line and pattern window a read command's output, and %q is not a read", a.Subcommand)
 	}
-	policy := t.resolvePolicy()
+	policy := t.resolvePolicy(ctx)
 	if err := t.gate(ctx, tier, policy, a.Confirm, a.Repo); err != nil {
 		return "", err
 	}
@@ -307,7 +303,7 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 		}
 	}
 	guard := t.armRefGuard(a, tier)
-	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(), window)
+	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(ctx, a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(), window)
 	if err != nil {
 		return "", t.stagedNewFailure(ctx, a, child, err, staged, headBefore)
 	}
@@ -585,11 +581,4 @@ func parseGitArgs(raw json.RawMessage) (gitToolArgs, error) {
 		return a, fmt.Errorf("git: invalid arguments: %w", err)
 	}
 	return a, nil
-}
-
-func (t *Git) resolvePolicy() GitPolicy {
-	if t.policy == nil {
-		return GitPolicy{AllowWrites: true}
-	}
-	return t.policy()
 }
