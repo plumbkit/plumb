@@ -79,7 +79,8 @@ type Store struct {
 	errsPending int64 // insert errors a failed batch could not persist yet
 
 	enqueued atomic.Int64
-	degrade  atomic.Bool // set by Close past its deadline: write markers only
+	pending  atomic.Int64 // accepted by Enqueue, not yet committed (or lost) by a batch
+	degrade  atomic.Bool  // set by Close past its deadline: write markers only
 
 	link     map[string]int64 // writer-only: callID\x00path → latest seq
 	linkKeys []string         // writer-only FIFO bound for link
@@ -118,6 +119,13 @@ func Open(path string, opts Options) (*Store, error) {
 // Enqueued counts Enqueue calls (the "disabled costs nothing" test's counter).
 func (s *Store) Enqueued() int64 { return s.enqueued.Load() }
 
+// Pending counts the changes Enqueue accepted that no batch has yet settled, so a
+// reader of history.db can tell "no row for that write" from "the row is still
+// on its way". It is a lock-free counter: a read never contends with the writer
+// or with Enqueue, which is what lets a refusal path ask it. A change dropped
+// past the overflow cap is counted as a drop, never as pending.
+func (s *Store) Pending() int64 { return s.pending.Load() }
+
 // Enqueue hands it to the writer without blocking. Order is FIFO: while the
 // overflow list is non-empty every new item joins it, and the writer drains the
 // channel before the overflow list. A full channel (or the queued-bytes cap)
@@ -137,6 +145,7 @@ func (s *Store) Enqueue(it Item) {
 		select {
 		case s.ch <- it:
 			s.queuedBytes += it.contentBytes()
+			s.pending.Add(1)
 			return
 		default:
 		}
@@ -147,6 +156,7 @@ func (s *Store) Enqueue(it Item) {
 		return
 	}
 	s.overflow = append(s.overflow, marker(it))
+	s.pending.Add(1)
 }
 
 func marker(it Item) Item {
@@ -183,6 +193,7 @@ func (s *Store) takeQueued(batch []Item) []Item {
 }
 
 func (s *Store) release(items []Item) {
+	s.pending.Add(-int64(len(items)))
 	var n int64
 	for _, it := range items {
 		n += it.contentBytes()
@@ -221,7 +232,10 @@ func (s *Store) hasPendingCounts() bool {
 }
 
 // Sync blocks until everything enqueued before the call is committed. For
-// tests and the CLI harness — never call it from a write tool.
+// tests, the CLI harness and one bounded caller on a refusal path (the stale-read
+// attribution lookup, which passes a short deadline) — never call it from the
+// success path of a write tool, where it would put the writer's latency in the
+// caller's way.
 func (s *Store) Sync(ctx context.Context) error {
 	reply := make(chan struct{})
 	select {
