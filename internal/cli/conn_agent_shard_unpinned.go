@@ -133,22 +133,38 @@ func (s *connSession) unpinnedAgentErr(ctx context.Context) error {
 	if !unpinned {
 		return nil
 	}
-	// Name another conversation only when one is recorded as choosing the pin.
-	// After a serve's rows were reclaimed, or with no state database, the caller
-	// may be alone on the connection, and the pin is merely not one its
-	// conversation is recorded as choosing.
-	cause := "plumb has no record that your conversation chose this connection's pin, so it will not resolve your paths there"
-	if chooser := s.view().pinChooser; chosenByAConversation(chooser) && chooser != linkageIDOf(id) {
-		cause = "Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there"
-	}
 	return toolerror.Wrap(
-		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. %s. Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, cause, linkageIDOf(id)),
+		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. %s Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, s.unpinnedWhy(id), linkageIDOf(id)),
 		toolerror.KindWorkspaceBoundary,
 		toolerror.ClassRepinWorkspace,
 		toolerror.WithTool("session_start"),
 		toolerror.WithDetail("scope", "agent"),
 		toolerror.WithDetail("reason", "agent_unpinned"),
 	)
+}
+
+// unpinnedWhy says why an unpinned agent's paths are not resolved against the
+// connection's pin, from who the pin is recorded as chosen by, never from a guess:
+//
+//   - another conversation: that conversation pinned the serve to its own project;
+//   - a session_start with no identity: on a multiplexing client that was another
+//     conversation (a chat carries none); on a one-conversation client it was
+//     most likely this agent's own hookless call, so the remedy is to repeat it;
+//   - nobody on record (the serve's rows were reclaimed, or there is no state
+//     database): the caller may be alone, so only the absence of a record is said.
+func (s *connSession) unpinnedWhy(id string) string {
+	const another = "Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there."
+	chooser := s.view().pinChooser
+	switch {
+	case chosenByAConversation(chooser) && chooser != linkageIDOf(id):
+		return another
+	case chooser == sessionstate.PinChooserAnonymous && s.multiplexesConversations():
+		return another
+	case chooser == sessionstate.PinChooserAnonymous:
+		return "This serve's workspace was chosen by a session_start that carried no session_id, so plumb cannot tell it was yours, " +
+			"and will not resolve your paths there: repeat that session_start with the workspace."
+	}
+	return "plumb has no record that your conversation chose this connection's pin, so it will not resolve your paths there."
 }
 
 // adoptConnectionPin gives the caller of a connection-scoped session_start the
