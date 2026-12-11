@@ -1,0 +1,426 @@
+package cli
+
+// conn_stale_attribution_test.go — stale-read attribution end to end: two real
+// connection sessions on one workspace, the real write tools, the real history
+// writer and a real history.db read back through writersSince. Nothing about who
+// wrote is faked, so these tests fail if the identity stamped on a history row,
+// the sha chain, the flush before the read, or the classifier is wrong.
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/history"
+	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/tools"
+)
+
+// attribRig is a workspace with a shared history store and a factory for
+// sessions attached to it, as the daemon shares one store across connections.
+type attribRig struct {
+	t    *testing.T
+	root string
+	hs   *historyStore
+	cs   func(proxy string) *connSession
+}
+
+func newAttribRig(t *testing.T) *attribRig {
+	t.Helper()
+	store, ss := newOriginStore(t) // also points XDG_DATA_HOME at a private dir
+	root := freshTempDir(t)
+	mustGitDir(t, root)
+	r := &attribRig{t: t, root: root, hs: newHistoryStore(nil)}
+	t.Cleanup(r.hs.Close)
+	r.cs = func(proxy string) *connSession {
+		s := newPersistSession(t, store, ss, proxy)
+		s.historyStore = r.hs
+		if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
+			t.Fatalf("pin %s: %v", proxy, err)
+		}
+		return s
+	}
+	return r
+}
+
+func (r *attribRig) session(name string) *connSession { return r.cs("proxy-" + name) }
+
+// file writes a fixture file and returns its path.
+func (r *attribRig) file(name, content string) string {
+	r.t.Helper()
+	p := filepath.Join(r.root, name)
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	return p
+}
+
+var readHeader = regexp.MustCompile(`mtime=(\S+) sha256=([0-9a-f]{64})`)
+
+// read is the real read_file, recorded in s's read tracker; it returns the
+// version header an agent would copy into expected_mtime / expected_sha.
+func (r *attribRig) read(s *connSession, path string) (mtime, sha string) {
+	r.t.Helper()
+	rf := tools.NewReadFile(s.readTracker).WithReadsFor(s.readTrackerFor).WithWorkspace(s.workspaceFor)
+	out, err := rf.Execute(context.Background(), attribJSON(r.t, map[string]any{"file_path": path}))
+	if err != nil {
+		r.t.Fatalf("read_file: %v", err)
+	}
+	m := readHeader.FindStringSubmatch(out)
+	if m == nil {
+		r.t.Fatalf("no version header in read_file output:\n%s", out)
+	}
+	return m[1], m[2]
+}
+
+// edit is the real edit_file on s's connection.
+func (r *attribRig) edit(s *connSession, path, old, repl string, extra map[string]any) (string, error) {
+	r.t.Helper()
+	args := map[string]any{
+		"file_path": path,
+		"edits":     []map[string]string{{"old_string": old, "new_string": repl}},
+	}
+	for k, v := range extra {
+		args[k] = v
+	}
+	return tools.NewEditFile(s.buildWriteDeps()).Execute(context.Background(), attribJSON(r.t, args))
+}
+
+func attribJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// nativeWrite changes path the way an editor, a formatter or git would: no plumb
+// tool, so no history row.
+func (r *attribRig) nativeWrite(path, content string) {
+	r.t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(path, later, later); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// refuse runs an edit that must be refused and returns the refusal's text.
+func (r *attribRig) refuse(s *connSession, path, old, repl string, extra map[string]any) string {
+	r.t.Helper()
+	out, err := r.edit(s, path, old, repl, extra)
+	if err == nil {
+		r.t.Fatalf("the edit must be refused, but it applied:\n%s", out)
+	}
+	return err.Error()
+}
+
+func requireAll(t *testing.T, msg string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(msg, w) {
+			t.Errorf("refusal lacks %q:\n%s", w, msg)
+		}
+	}
+}
+
+func requireNone(t *testing.T, msg string, banned ...string) {
+	t.Helper()
+	for _, b := range banned {
+		if strings.Contains(msg, b) {
+			t.Errorf("refusal must not contain %q:\n%s", b, msg)
+		}
+	}
+}
+
+// Acceptance 1: A reads, B writes through plumb, A's edit with the old token is
+// refused with B's session name, "peer" and an age. Control: when B changes the
+// file with a native write instead, A's refusal says "outside plumb", so the
+// classifier is not a constant.
+func TestStaleAttribution_PeerWriteIsNamed(t *testing.T) {
+	for _, token := range []string{"expected_mtime", "expected_sha"} {
+		t.Run(token, func(t *testing.T) {
+			rig := newAttribRig(t)
+			a, b := rig.session("a"), rig.session("b")
+			path := rig.file("shared.txt", "alpha\nbeta\n")
+			mtime, sha := rig.read(a, path)
+			tok := map[string]any{"expected_mtime": mtime}
+			if token == "expected_sha" {
+				tok = map[string]any{"expected_sha": sha}
+			}
+
+			if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+				t.Fatalf("B's edit: %v\n%s", err, out)
+			}
+			msg := rig.refuse(a, path, "beta", "beta (A)", tok)
+			requireAll(t, msg, "cause: peer", b.sessionName(), " ago (history #")
+			requireNone(t, msg, "cause: self", "cause: outside plumb", "cause: unknown")
+			if a.sessionName() == b.sessionName() {
+				t.Fatal("the two sessions share a name, so the assertion above cannot tell them apart")
+			}
+			requireNone(t, msg, "changed it "+a.sessionName()) // never the refused agent itself
+		})
+	}
+
+	t.Run("control: a native write is outside plumb", func(t *testing.T) {
+		rig := newAttribRig(t)
+		a := rig.session("a")
+		path := rig.file("shared.txt", "alpha\nbeta\n")
+		mtime, _ := rig.read(a, path)
+		rig.nativeWrite(path, "alpha (native)\nbeta\n")
+
+		msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+		requireAll(t, msg, "cause: outside plumb")
+		requireNone(t, msg, "cause: peer", "cause: self", "cause: unknown")
+	})
+
+	t.Run("control: a formatter after a recorded write is outside plumb", func(t *testing.T) {
+		rig := newAttribRig(t)
+		a, b := rig.session("a"), rig.session("b")
+		path := rig.file("shared.txt", "alpha\nbeta\n")
+		mtime, _ := rig.read(a, path)
+		if _, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+			t.Fatal(err)
+		}
+		rig.nativeWrite(path, "alpha (B) formatted\nbeta\n") // after B's recorded write
+
+		msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+		requireAll(t, msg, "cause: outside plumb")
+		requireNone(t, msg, "cause: peer") // B did write, but the current bytes are not B's
+	})
+}
+
+// Acceptance 2: A reads, A writes, A edits with the original token: "self", and
+// the message says the token predates the agent's own write. Control: remove A's
+// intervening write and "self" never appears.
+func TestStaleAttribution_OwnWriteIsSelf(t *testing.T) {
+	for _, token := range []string{"expected_mtime", "expected_sha"} {
+		t.Run(token, func(t *testing.T) {
+			rig := newAttribRig(t)
+			a := rig.session("a")
+			path := rig.file("shared.txt", "alpha\nbeta\n")
+			mtime, sha := rig.read(a, path)
+			tok := map[string]any{"expected_mtime": mtime}
+			if token == "expected_sha" {
+				tok = map[string]any{"expected_sha": sha}
+			}
+
+			if out, err := rig.edit(a, path, "alpha", "alpha (A)", nil); err != nil {
+				t.Fatalf("A's own edit: %v\n%s", err, out)
+			}
+			msg := rig.refuse(a, path, "beta", "beta (A2)", tok)
+			requireAll(t, msg, "cause: self", "your own write", "your token predates it", "history #")
+			requireNone(t, msg, "cause: peer", "cause: outside plumb", "cause: unknown")
+		})
+	}
+
+	t.Run("control: without A's own write the same refusal is never self", func(t *testing.T) {
+		rig := newAttribRig(t)
+		a, b := rig.session("a"), rig.session("b")
+		path := rig.file("shared.txt", "alpha\nbeta\n")
+		mtime, _ := rig.read(a, path)
+		if _, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil { // B, not A, intervenes
+			t.Fatal(err)
+		}
+		msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+		requireNone(t, msg, "cause: self")
+		requireAll(t, msg, "cause: peer")
+	})
+
+	t.Run("a peer's write before A's own still names the peer", func(t *testing.T) {
+		rig := newAttribRig(t)
+		a, b := rig.session("a"), rig.session("b")
+		path := rig.file("shared.txt", "alpha\nbeta\ngamma\n")
+		_, sha := rig.read(a, path)
+		if _, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := rig.edit(a, path, "gamma", "gamma (A)", map[string]any{"reconcile": true}); err != nil {
+			t.Fatalf("A's reconciled edit: %v", err)
+		}
+		msg := rig.refuse(a, path, "beta", "beta (A2)", map[string]any{"expected_sha": sha})
+		requireAll(t, msg, "cause: peer", b.sessionName())
+		requireNone(t, msg, "cause: self")
+	})
+}
+
+// Acceptance 3: with history disabled the message says "unknown (history off)",
+// not "outside plumb". Control: with it on, the same sequence is classified.
+func TestStaleAttribution_HistoryOffIsUnknown(t *testing.T) {
+	sequence := func(t *testing.T, historyOn bool) string {
+		t.Helper()
+		rig := newAttribRig(t)
+		a, b := rig.session("a"), rig.session("b")
+		for _, s := range []*connSession{a, b} {
+			s.mutate(func(v *sessionView) { v.history.Enabled = historyOn })
+		}
+		path := rig.file("shared.txt", "alpha\nbeta\n")
+		mtime, _ := rig.read(a, path)
+		if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+			t.Fatalf("B's edit: %v\n%s", err, out)
+		}
+		return rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+	}
+
+	off := sequence(t, false)
+	requireAll(t, off, "cause: unknown (history off)")
+	requireNone(t, off, "outside plumb", "cause: peer", "cause: self")
+
+	on := sequence(t, true)
+	requireAll(t, on, "cause: peer")
+	requireNone(t, on, "cause: unknown")
+}
+
+// Acceptance 4: a refusal for a never-read file (strict mode) is not attributed
+// to a peer. Control: the same file after a peer write, once read, is.
+func TestStaleAttribution_StrictNeverReadIsNotAPeer(t *testing.T) {
+	rig := newAttribRig(t)
+	a, b := rig.session("a"), rig.session("b")
+	a.mutate(func(v *sessionView) { v.edits.Strict = true })
+	path := rig.file("shared.txt", "alpha\nbeta\n")
+
+	// B writes through plumb; A has never read the file.
+	if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+		t.Fatalf("B's edit: %v\n%s", err, out)
+	}
+	msg := rig.refuse(a, path, "beta", "beta (A)", nil)
+	requireAll(t, msg, "has not been read in this daemon session")
+	requireNone(t, msg, "cause:", "peer", b.sessionName())
+
+	// Control: A reads, B writes again, and A's strict refusal now names B.
+	rig.read(a, path)
+	if out, err := rig.edit(b, path, "beta", "beta (B)", nil); err != nil {
+		t.Fatalf("B's second edit: %v\n%s", err, out)
+	}
+	msg = rig.refuse(a, path, "alpha (B)", "alpha (A)", nil)
+	requireAll(t, msg, "strict mode", "cause: peer", b.sessionName())
+}
+
+// A refusal asks the history only once it is certain the file changed, and a
+// clean write on a real connection never does: the history store is read, not
+// touched, on the write path. The writer's own queue is the witness: a clean edit
+// adds exactly its own row, and the lookup adds none.
+func TestStaleAttribution_RefusalDoesNotWriteHistory(t *testing.T) {
+	rig := newAttribRig(t)
+	a, b := rig.session("a"), rig.session("b")
+	path := rig.file("shared.txt", "alpha\nbeta\n")
+	mtime, _ := rig.read(a, path)
+	if _, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+		t.Fatal(err)
+	}
+	before := rig.hs.store().Enqueued()
+	rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+	if after := rig.hs.store().Enqueued(); after != before {
+		t.Errorf("a refusal enqueued %d history rows; it writes nothing", after-before)
+	}
+	// Control: a successful edit does enqueue, so the counter is live.
+	if _, err := rig.edit(b, path, "beta", "beta (B)", nil); err != nil {
+		t.Fatal(err)
+	}
+	if rig.hs.store().Enqueued() == before {
+		t.Error("control: a clean edit enqueued nothing, so the counter above proves nothing")
+	}
+}
+
+// writersFromEntries is the identity rule: who is "self", and when the answer is
+// "cannot say".
+func TestWritersFromEntries(t *testing.T) {
+	sha := func(b byte) []byte { return []byte{b, 1, 2, 3} }
+	entry := func(seq int64, agent, session string, before, after byte) history.Entry {
+		return history.Entry{Seq: seq, LogicalAgent: agent, SessionID: session, BeforeSHA: sha(before), AfterSHA: sha(after), SessionName: "n" + session}
+	}
+	hexOf := func(b byte) string { return hex.EncodeToString(sha(b)) }
+
+	t.Run("an identified caller owns its agent id on any connection", func(t *testing.T) {
+		rows, ok := writersFromEntries([]history.Entry{
+			entry(2, "me", "other-conn", 2, 3), entry(1, "peer", "conn", 1, 2),
+		}, "", "conn", "me", 10)
+		if !ok || len(rows) != 1 || !rows[0].Self {
+			t.Fatalf("rows = %+v ok=%v, want the newest, self", rows, ok)
+		}
+	})
+	t.Run("a sub-agent on the caller's connection is a peer", func(t *testing.T) {
+		rows, ok := writersFromEntries([]history.Entry{entry(2, "sub", "conn", 2, 3)}, "", "conn", "me", 10)
+		if !ok || rows[0].Self {
+			t.Fatalf("a different agent on the same connection must not be self: %+v", rows)
+		}
+	})
+	t.Run("an unidentified row beside an identified caller is ambiguous, not a guess", func(t *testing.T) {
+		if rows, ok := writersFromEntries([]history.Entry{entry(2, "", "conn", 2, 3)}, "", "conn", "me", 10); ok || rows != nil {
+			t.Fatalf("want (nil,false), got %+v ok=%v", rows, ok)
+		}
+	})
+	t.Run("control: the same unidentified row is self to an unidentified caller", func(t *testing.T) {
+		rows, ok := writersFromEntries([]history.Entry{entry(2, "", "conn", 2, 3)}, "", "conn", "", 10)
+		if !ok || !rows[0].Self {
+			t.Fatalf("rows = %+v ok=%v", rows, ok)
+		}
+	})
+	t.Run("an unidentified caller never owns another connection's row", func(t *testing.T) {
+		rows, _ := writersFromEntries([]history.Entry{entry(2, "", "other", 2, 3)}, "", "conn", "", 10)
+		if rows[0].Self {
+			t.Fatal("another connection's unidentified write is not the caller's")
+		}
+	})
+	t.Run("cuts after the row whose before side is the version asked for", func(t *testing.T) {
+		es := []history.Entry{entry(3, "p", "c", 3, 4), entry(2, "p", "c", 2, 3), entry(1, "p", "c", 1, 2)}
+		rows, ok := writersFromEntries(es, hexOf(2), "conn", "me", 10)
+		if !ok || len(rows) != 2 || rows[1].Seq != 2 {
+			t.Fatalf("rows = %+v ok=%v, want seqs 3,2", rows, ok)
+		}
+	})
+	t.Run("a full page that never reached the version cannot vouch", func(t *testing.T) {
+		es := []history.Entry{entry(3, "p", "c", 3, 4), entry(2, "p", "c", 2, 3)}
+		if _, ok := writersFromEntries(es, hexOf(9), "conn", "me", 2); ok {
+			t.Fatal("a page of exactly the limit may have more behind it")
+		}
+		// Control: the same rows under a larger limit are the whole history.
+		if _, ok := writersFromEntries(es, hexOf(9), "conn", "me", 3); !ok {
+			t.Fatal("control: a short page is everything there is")
+		}
+	})
+	t.Run("a rename or copy replaces the path's content", func(t *testing.T) {
+		e := entry(2, "p", "c", 2, 3)
+		e.From = "elsewhere.txt"
+		rows, _ := writersFromEntries([]history.Entry{e}, "", "conn", "me", 10)
+		if !rows[0].Replaces {
+			t.Fatal("a row with a source must be marked as replacing")
+		}
+	})
+	t.Run("the gap flags carry through", func(t *testing.T) {
+		e := entry(2, "p", "c", 2, 3)
+		e.GapBefore, e.GapDropped = true, true
+		rows, _ := writersFromEntries([]history.Entry{e}, "", "conn", "me", 10)
+		if !rows[0].GapBefore || !rows[0].GapDropped {
+			t.Fatalf("flags lost: %+v", rows[0])
+		}
+	})
+}
+
+// A caller with no identity cannot tell its writes from a peer's, so it is told
+// nothing rather than something false.
+func TestWritersSince_NoIdentityIsUnknown(t *testing.T) {
+	rig := newAttribRig(t)
+	a := rig.session("a")
+	path := rig.file("shared.txt", "alpha\n")
+	rig.read(a, path)
+	if _, err := rig.edit(a, path, "alpha", "alpha 2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if rows, ok := a.writersSince(mcp.WithLogicalAgent(context.Background(), ""), path, ""); !ok || len(rows) == 0 {
+		t.Fatalf("control: an identified session reads its own row: %v %v", rows, ok)
+	}
+	a.setSessionID("")
+	if rows, ok := a.writersSince(context.Background(), path, ""); ok || rows != nil {
+		t.Fatalf("a caller with no identity must get (nil, false), got %v %v", rows, ok)
+	}
+}

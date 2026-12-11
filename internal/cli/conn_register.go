@@ -111,6 +111,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		TopologyNotify:    topologyNotify,
 		HistoryFn:         s.recordHistory,
 		HistoryEnabledFn:  func() bool { return s.historyConfig().Enabled },
+		WritersSinceFn:    s.writersSince,
 	}
 }
 
