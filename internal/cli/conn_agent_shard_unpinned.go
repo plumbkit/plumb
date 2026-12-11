@@ -146,7 +146,9 @@ func (s *connSession) unpinnedAgentErr(ctx context.Context) error {
 // unpinnedWhy says why an unpinned agent's paths are not resolved against the
 // connection's pin, from who the pin is recorded as chosen by, never from a guess:
 //
-//   - another conversation: that conversation pinned the serve to its own project;
+//   - another conversation: that conversation pinned the serve to its own project
+//     (named instead on a client that identified itself and runs one conversation
+//     per serve, as after a /clear, where no other conversation is live);
 //   - a session_start with no identity: on a multiplexing client that was another
 //     conversation (a chat carries none); on a one-conversation client it was
 //     most likely this agent's own hookless call, so the remedy is to repeat it;
@@ -156,8 +158,11 @@ func (s *connSession) unpinnedWhy(id string) string {
 	const another = "Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there."
 	chooser := s.view().pinChooser
 	switch {
-	case chosenByAConversation(chooser) && chooser != linkageIDOf(id):
+	case chosenByAConversation(chooser) && chooser != linkageIDOf(id) && (s.multiplexesConversations() || s.clientNameStr() == ""):
 		return another
+	case chosenByAConversation(chooser) && chooser != linkageIDOf(id):
+		return fmt.Sprintf("This serve's workspace was chosen by conversation %q, not yours, and plumb will not resolve "+
+			"your paths there.", chooser)
 	case chooser == sessionstate.PinChooserAnonymous && s.multiplexesConversations():
 		return another
 	case chooser == sessionstate.PinChooserAnonymous:
