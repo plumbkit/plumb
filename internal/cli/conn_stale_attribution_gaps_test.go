@@ -228,6 +228,25 @@ func TestHistoryLastDrop(t *testing.T) {
 			t.Fatalf("got (%v, %v), want (zero, true)", d, ok)
 		}
 	})
+	t.Run("a history.db that cannot be read cannot say", func(t *testing.T) {
+		rig := newAttribRig(t)
+		rig.hs.store() // open history.db
+		s := rig.session("a")
+		if _, ok := s.historyLastDrop(context.Background()); !ok {
+			t.Fatal("control: a readable history.db answers")
+		}
+		db, err := sqlitex.Open(history.DBPath(), sqlitex.Options{MaxOpenConns: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.Exec("DROP TABLE changes"); err != nil {
+			t.Fatalf("break history.db: %v", err)
+		}
+		if d, ok := s.historyLastDrop(context.Background()); ok || !d.IsZero() {
+			t.Fatalf("got (%v, %v), want (zero, false): a drop that cannot be read cannot be ruled out", d, ok)
+		}
+	})
 	t.Run("a drop the store has not yet persisted is still reported", func(t *testing.T) {
 		rig := newAttribRig(t)
 		store := rig.overflowingHistory()

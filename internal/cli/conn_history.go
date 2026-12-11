@@ -105,10 +105,10 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 // store or the file cannot be read, because a caller that cannot see the drops
 // cannot say none happened.
 func (s *connSession) historyLastDrop(context.Context) (time.Time, bool) {
-	if s == nil || s.historyStore == nil {
+	if s == nil {
 		return time.Time{}, false
 	}
-	store := s.historyStore.store()
+	store := s.historyStore.store() // nil-safe: no store is no answer
 	if store == nil {
 		return time.Time{}, false
 	}
