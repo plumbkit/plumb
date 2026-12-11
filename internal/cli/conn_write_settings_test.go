@@ -91,3 +91,29 @@ func TestWriteSettingsFrom_MapsEveryKnob(t *testing.T) {
 		t.Errorf("zero config = %+v, want everything off and the diagnostics wait disabled (-1)", got)
 	}
 }
+
+// During a re-pin the connection's acquiredRoot moves before applyProjectConfig
+// swaps the config in, so for that window the view's [edits] are still the OLD
+// project's. A write in the new root must not run under them: only the root the
+// config was loaded for (configRoot) may read the view.
+func TestWriteSettingsFor_ReadsTheViewOnlyForTheRootItsConfigIsFor(t *testing.T) {
+	c := newCallerScopeConn(t, nil)
+	writeProjectConfig(t, c.rootB, "[edits]\nstrict = true\nblock_dirty_writes = true\n")
+	// The window: the connection already works in B, but its config is A's.
+	c.s.mutate(func(v *sessionView) {
+		v.acquiredRoot, v.configRoot = c.rootB, c.rootA
+		v.edits.Strict = false
+		v.edits.BlockDirtyWrites = false
+	})
+	if ws := c.s.workspaceFor(context.Background()); ws != c.rootB {
+		t.Fatalf("setup: the connection's caller resolves to %q, want B %q", ws, c.rootB)
+	}
+	if got := c.s.writeSettingsFor(context.Background()); !got.Strict || !got.BlockDirty {
+		t.Errorf("a write in B during the re-pin ran under A's still-loaded [edits]: %+v", got)
+	}
+	// Control: once the config is B's, the view is read as before.
+	c.s.mutate(func(v *sessionView) { v.configRoot = c.rootB; v.edits.Strict = true })
+	if got := c.s.writeSettingsFor(context.Background()); !got.Strict {
+		t.Errorf("control: the view loaded for B lost B's strict: %+v", got)
+	}
+}

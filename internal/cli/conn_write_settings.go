@@ -25,7 +25,10 @@ import (
 func (s *connSession) writeSettingsFor(ctx context.Context) tools.WriteSettings {
 	v := s.view()
 	ws := s.workspaceFor(ctx)
-	if (ws == "" && v.acquiredRoot == "") || (ws != "" && (ws == s.workspace() || onConfigRoot(&v, ws))) || s.store == nil {
+	// configRoot, not the connection's workspace: during a re-pin acquiredRoot
+	// moves before applyProjectConfig swaps the config in, and for that window a
+	// write in the new root would run under the old project's [edits].
+	if (ws == "" && v.acquiredRoot == "") || (ws != "" && onConfigRoot(&v, ws)) || s.store == nil {
 		return writeSettingsFrom(v.edits, v.history)
 	}
 	base := s.store.Current()
