@@ -111,15 +111,21 @@ type staleStart struct {
 	// recorded: the caller holds a token older than its own later read or write.
 	older bool
 	// held is a time by which the caller is known to have held the version: when the
-	// session recorded the read, else the file's mtime then (earlier, so more
-	// cautious). Zero when the session recorded no read of this very version.
+	// session recorded the read, else the file's mtime then. An mtime is only a
+	// cautious bound when it is in the past; a future one (clock skew, a touched file)
+	// would place a later drop before the read, so it counts as unknown. Zero when the
+	// session recorded no read of this very version.
 	held time.Time
 }
 
-// heldSince is the earliest moment the entry shows its session held the version.
+// heldSince is the earliest moment the entry shows its session held the version,
+// or the zero time when the only evidence is an mtime ahead of the clock.
 func (e readEntry) heldSince() time.Time {
 	if !e.at.IsZero() {
 		return e.at
+	}
+	if e.mtime.After(time.Now()) {
+		return time.Time{}
 	}
 	return e.mtime
 }

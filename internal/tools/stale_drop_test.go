@@ -14,6 +14,37 @@ import (
 	"time"
 )
 
+// A read restored after a restart has no recorded time, so its held time falls back
+// to the file's mtime. An mtime ahead of the clock must count as unknown, or a drop
+// made after the real read would compare as before it and the cause would say the
+// change came from outside plumb.
+func TestHeldSince(t *testing.T) {
+	now := time.Now()
+	at := now.Add(-time.Minute)
+	past := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	cases := []struct {
+		name string
+		e    readEntry
+		want time.Time
+	}{
+		{"recorded read wins over mtime", readEntry{mtime: past, at: at}, at},
+		{"restored read falls back to a past mtime", readEntry{mtime: past}, past},
+		{"restored read with a future mtime is unknown", readEntry{mtime: future}, time.Time{}},
+		{"recorded read wins over a future mtime", readEntry{mtime: future, at: at}, at},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.e.heldSince(); !got.Equal(tc.want) {
+				t.Errorf("heldSince() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if !dropMayHideWrite(now, readEntry{mtime: future}.heldSince()) {
+		t.Error("a drop after a read held under a future mtime must be treated as possibly hiding a write")
+	}
+}
+
 func TestDropMayHideWrite(t *testing.T) {
 	held := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 	cases := []struct {

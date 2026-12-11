@@ -178,7 +178,7 @@ func writersFromEntries(entries []history.Entry, sinceSHA, sessionID, agent stri
 			BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
 			AfterSHA:       hex.EncodeToString(e.AfterSHA),
 			Self:           self,
-			SameConnection: !self && e.SessionID == sessionID,
+			SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
 			GapBefore:      e.GapBefore,
 			GapDropped:     e.GapDropped,
 			Replaces:       e.From != "",

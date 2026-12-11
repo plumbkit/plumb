@@ -110,6 +110,14 @@ func newAttribFile(t *testing.T, content string) (ws, path string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Backdate the file so the test's own edit always moves its mtime. On a
+	// coarse-grained filesystem (overlayfs in the verify container) an edit can land
+	// in the same tick as the read, and an unchanged mtime and sha rightly let the
+	// "stale" token through.
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, past, past); err != nil {
+		t.Fatal(err)
+	}
 	return ws, path
 }
 

@@ -48,7 +48,8 @@ type readEntry struct {
 	sha   string
 	// at is when this daemon recorded the read, the instant the caller is known to
 	// have held the version. It is never persisted, so a hydrated entry has none and
-	// a reader of it falls back to mtime, an earlier and so more cautious bound.
+	// a reader of it falls back to mtime, a cautious bound only while that mtime is
+	// in the past (see heldSince).
 	at time.Time
 }
 
