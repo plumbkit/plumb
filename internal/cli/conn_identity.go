@@ -86,7 +86,8 @@ func (s *connSession) renameSession(name string) (string, error) {
 // errRenameNotOwner refuses rename_session to an agent that is not the
 // connection's owner: the session it would rename is the owner's.
 var errRenameNotOwner = errors.New("rename_session renames this connection's own session, which belongs to " +
-	"another agent on the connection; your session's name is the one session_start reported")
+	"the conversation the connection is linked to, and this call is not from it. A conversation new to this serve " +
+	"(after a /clear, say) calls session_start with its session_id first; otherwise your name is the one session_start reported")
 
 // renameSessionFor is rename_session's entry: renameSession for the
 // connection's owner, refused for any other agent on a shared connection, which
