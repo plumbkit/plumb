@@ -35,6 +35,7 @@ language `none`.
 | [`plumb mail`](#plumb-mail) | Report whether a session has unread agent-to-agent messages |
 | [`plumb history`](#plumb-history) | Review the diffs of every file write plumb made |
 | [`plumb stats`](#plumb-stats) | Show tool-call statistics (alias: `status`) |
+| [`plumb stats collisions`](#plumb-stats-collisions) | How often a write was refused because the file changed, and who changed it |
 | [`plumb trace`](#plumb-trace) | One session's tool calls in order, what each cost, and the patterns worth fixing |
 | [`plumb web`](#plumb-web) | Open the opt-in, loopback-only web UI |
 | [`plumb build` / `test` / `lint` / `e2e` / `verify`](#plumb-build--test--lint--e2e--verify) | Run the workspace's configured task command for that slot |
@@ -1253,6 +1254,51 @@ buckets and failed calls the table is leaving out.
 > Statistics are global to the daemon (`stats.db`) but filtered to the requested
 > workspace. `plumb status` is identical to `plumb stats` — it does **not**
 > launch the TUI dashboard (run bare `plumb` for that).
+
+### `plumb stats collisions`
+
+```
+plumb stats collisions [--since <date|age>] [--stats-db <file>] [--history-db <file>]
+```
+
+Count the stale-read refusals in `stats.db` and say who changed each file, from
+`history.db`. It reads both databases read-only, across every workspace, and
+names the files it read.
+
+A refusal is *stale* when the file changed after the agent read it, and *unread*
+when strict mode refused a file the agent never read; only stale ones are about
+anyone changing anything. Each stale refusal is asked two questions, and the report
+keeps both because they disagree:
+
+- **By the six hours before it** (the baseline's definition): did `history.db`
+  record a write to that file by another agent (*peer*), only by the refused agent
+  (*own writes only*), or by nobody (*none*)? For the peers it also gives how many
+  were on another connection and how many a parent or sub-agent on the same one,
+  on how many days, and the median and longest time between the peer's write and
+  the refusal. This needs only the refusal's time, so it is a guess about *when*:
+  a formatter, git or an editor changes a file without leaving a row, and
+  "own writes only" overstates self-inflicted staleness.
+- **By the sha chain:** compare the file's content at the refusal (the `current
+  sha256` its text records) with what the newest recorded write left behind. Equal
+  to the refused agent's own write: *proven self*. Equal to another agent's:
+  *another agent's recorded write*. Different from every recorded write: *outside
+  plumb* (an editor, formatter, git or a native tool changed it after the last
+  recorded write). A refusal whose text records no current sha (the strict-mode
+  and overwrite refusals) is *unproven*. One the history cannot speak for, because
+  it predates the first recorded change, history was empty, a workspace was never
+  recorded, or a write may have been dropped, is *unknown* and is never counted as
+  outside plumb. An older refusal does not record which version the agent had read,
+  so a peer's write before the window is not ruled out for *proven self*.
+
+The report is a cross-tabulation of the two. Refusals recorded since attribution
+shipped also carry the cause the refusal itself stated (`cause: peer`, `self`,
+`outside plumb`, `touched` or `unknown`), tallied at the end.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--since <date\|age>` | all recorded refusals | Only count refusals since a UTC date (`2026-10-01`), an RFC 3339 time, or an age (`90m`, `24h`, `7d`, `2w`). |
+| `--stats-db <file>` | the daemon's `stats.db` | Read this stats database instead, such as a copy kept for a measurement. |
+| `--history-db <file>` | the daemon's `history.db` | Read this history database instead. A file that does not exist is an empty history: every refusal is unknown and the peer count is 0. |
 
 ---
 

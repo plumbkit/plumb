@@ -50,6 +50,7 @@ func (t *EditFile) notFoundError(ctx context.Context, i int, path, sent, searche
 	case !recorded.IsZero() && !recorded.Equal(preReadMtime):
 		fmt.Fprintf(&b, "\n  your read mtime: %s", recorded.Format(time.RFC3339Nano))
 		fmt.Fprintf(&b, "\n  current mtime:  %s", preReadMtime.Format(time.RFC3339Nano))
+		b.WriteString(causeTail(t.deps.staleAttrib(ctx), path, staleEvidence{}))
 		b.WriteString("\n  Re-read the file with read_file, then retry with the updated content.")
 	case !recorded.IsZero():
 		fmt.Fprintf(&b, "\n  This file has not been modified since your read at %s.", recorded.Format(time.RFC3339Nano))

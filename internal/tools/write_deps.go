@@ -190,6 +190,16 @@ type WriteDeps struct {
 	// HistoryEnabledFn reports whether write-diff history is enabled for this
 	// session/call. nil means enabled when HistoryFn is non-nil.
 	HistoryEnabledFn func() bool
+	// WritersSinceFn, when non-nil, lets a stale-read refusal name who changed the
+	// file: it looks up the recorded writes to a path from the version the caller
+	// last held to now (stale_attrib.go). It is called only on a refusal path and
+	// under a time budget, never on a clean write. nil is "history unavailable":
+	// the refusal still says what it said, and names its cause as unknown.
+	WritersSinceFn WritersSinceFn
+	// LastDropFn, when non-nil, reports when the history writer last dropped a write,
+	// so a refusal does not call a change "outside plumb" while a plumb write of that
+	// age may be the one that was dropped. nil cannot vouch: such a refusal is unknown.
+	LastDropFn LastDropFn
 	// Owed is the per-session ledger of writes whose post-write diagnostics
 	// were never confirmed, so a later confirmed pass on the same
 	// file names the errors they left behind. nil disables it.

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"time"
@@ -48,6 +49,154 @@ func (s *connSession) recordHistory(ctx context.Context, c history.Change) {
 		// The same verdict the response gate takes, so the two cannot disagree.
 		Sensitive: s.changeSensitive(ctx, c.Path, c.From),
 	}))
+}
+
+// writersLookback bounds how many recorded writes to one path a stale-read
+// attribution reads. A file written more often than this since the caller's
+// version is reported as unverifiable rather than guessed at.
+const writersLookback = 128
+
+// writersSince is WriteDeps.WritersSinceFn: the recorded writes to path, newest
+// first, from the version sinceSHA names to now, read from history.db for a
+// stale-read refusal (internal/tools/stale_attrib.go).
+//
+// It runs only on a refusal path, opens history.db read-only for that one lookup
+// and closes it, and never touches the writer: a refusal is rare, so there is no
+// handle to keep, and a reader cannot block the daemon's own writes. Every doubt
+// is (nil, false), because the classifier turns a false ok into "unknown" and
+// never into "outside plumb":
+//
+//   - the store is not open or history is off for the project the path is in;
+//   - a queued write could not be flushed in time, so its row may not have landed;
+//   - the caller has no identity to tell its own writes from a peer's;
+//   - a row is ambiguous between the caller and its connection (writersFromEntries);
+//   - the lookback ran out before the version was reached.
+func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) ([]tools.Writer, bool) {
+	if s == nil || s.historyStore == nil {
+		return nil, false
+	}
+	sid, agent := s.sessionID(), s.attributedAgent(mcp.LogicalAgentFromCtx(ctx))
+	if sid == "" && agent == "" {
+		return nil, false
+	}
+	root := s.historyRootFor(ctx, path)
+	if !s.historyConfigFor(root).Enabled || !s.flushHistory(ctx) {
+		return nil, false
+	}
+	r, err := history.OpenReadOnly()
+	if err != nil || r == nil {
+		return nil, false
+	}
+	defer r.Close()
+	// All workspaces, not just this one's: the chain belongs to the physical file,
+	// and two agents pinned at different roots (a monorepo and a project inside it)
+	// file their rows for the same path under different roots. Reading one root's
+	// rows would cut the chain at the other's write and call it "outside plumb".
+	entries, err := r.List(history.Filter{All: true, File: path, Limit: writersLookback})
+	if err != nil {
+		return nil, false
+	}
+	return writersFromEntries(entries, sinceSHA, sid, agent, writersLookback)
+}
+
+// historyLastDrop is WriteDeps.LastDropFn: when the history writer last dropped a
+// write, the later of this process's own record of it and the one history.db holds
+// (a drop in an earlier run, or a batch the writer lost). It reports false when the
+// store or the file cannot be read, because a caller that cannot see the drops
+// cannot say none happened.
+func (s *connSession) historyLastDrop(context.Context) (time.Time, bool) {
+	if s == nil {
+		return time.Time{}, false
+	}
+	store := s.historyStore.store() // nil-safe: no store is no answer
+	if store == nil {
+		return time.Time{}, false
+	}
+	r, err := history.OpenReadOnly()
+	if err != nil || r == nil {
+		return time.Time{}, false
+	}
+	defer r.Close()
+	cov, err := r.Coverage()
+	if err != nil {
+		return time.Time{}, false
+	}
+	if mem := store.LastDrop(); mem.After(cov.LastDrop) {
+		return mem, true
+	}
+	return cov.LastDrop, true
+}
+
+// writersFlushBudget bounds the wait for the history writer to commit what is
+// queued before a stale-read lookup reads history.db.
+const writersFlushBudget = 250 * time.Millisecond
+
+// flushHistory makes every write already enqueued visible to a reader, and
+// reports whether it did. The caller holds the refused path's lock and every
+// write to it records history before releasing that lock, so once the queue is
+// flushed no write to the path can be missing from history.db. With nothing
+// queued (the usual case) it costs one atomic read; otherwise one bounded
+// Store.Sync, which waits only for this caller and never holds up Enqueue.
+func (s *connSession) flushHistory(ctx context.Context) bool {
+	store := s.historyStore.store()
+	if store == nil {
+		return false
+	}
+	if store.Pending() == 0 {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, writersFlushBudget)
+	defer cancel()
+	return store.Sync(ctx) == nil
+}
+
+// writersFromEntries turns history rows (newest first) into the classifier's
+// writers, cutting after the row whose before side is sinceSHA (or after the
+// newest row when sinceSHA is ""). limit is the lookback the rows were fetched
+// under: a full page that never reached sinceSHA cannot vouch for what lies
+// beyond it.
+//
+// A row is the caller's own when it carries the caller's logical agent id, on any
+// connection; an unidentified caller owns the unidentified rows of its own
+// connection. An unidentified row on the caller's connection while the caller IS
+// identified is ambiguous: it may be the caller's, from before the connection
+// became shared, or another agent's. The answer then is unknown, never a guess in
+// either direction.
+func writersFromEntries(entries []history.Entry, sinceSHA, sessionID, agent string, limit int) ([]tools.Writer, bool) {
+	out := make([]tools.Writer, 0, len(entries))
+	for _, e := range entries {
+		if agent != "" && e.LogicalAgent == "" && e.SessionID == sessionID {
+			return nil, false
+		}
+		self := isOwnRow(e, sessionID, agent)
+		w := tools.Writer{
+			Seq:            e.Seq,
+			AtUnix:         e.At.UnixMilli(),
+			Name:           e.SessionName,
+			SessionID:      e.SessionID,
+			Tool:           e.Tool,
+			BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
+			AfterSHA:       hex.EncodeToString(e.AfterSHA),
+			Self:           self,
+			SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
+			GapBefore:      e.GapBefore,
+			GapDropped:     e.GapDropped,
+			Replaces:       e.From != "",
+		}
+		out = append(out, w)
+		if sinceSHA == "" || w.BeforeSHA == sinceSHA {
+			return out, true
+		}
+	}
+	return out, len(entries) < limit
+}
+
+// isOwnRow reports a row written by the caller's own logical agent.
+func isOwnRow(e history.Entry, sessionID, agent string) bool {
+	if agent != "" {
+		return e.LogicalAgent == agent
+	}
+	return e.LogicalAgent == "" && e.SessionID == sessionID
 }
 
 // historyOnFor reports whether recordHistory would record a write to path, so

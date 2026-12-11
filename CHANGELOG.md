@@ -468,6 +468,49 @@
   cap cannot ship without someone deciding what the reader is told when it
   cuts. The table runs a fixture over and under each cap and fails the one row
   whose notice is missing.
+- **A stale-read refusal says who changed the file.** Every guard that refuses
+  because the file changed since your read (`edit_file`, `write_file`,
+  `transaction_apply`, the symbol-edit tools and strict mode), and `edit_file`'s
+  "changed on disk" warning, now ends with one line, `cause: peer`, `self`,
+  `outside plumb`, `touched` or `unknown`, read from the change history's
+  before/after sha chain:
+  - a peer's cause names its session, how long ago and the history row
+    (`cause: peer — otter-7 changed it 12 min ago (history #8123)`), and says
+    `(same connection)` when the writer is another agent sharing the caller's own
+    connection, whose session name is the caller's;
+  - `self` says the caller's own write, or its own later read, is newer than
+    the token it passed;
+  - `outside plumb` means the chain is complete and no recorded write accounts
+    for the change (an editor, formatter, git or a native tool);
+  - history that is off, lagging, unreadable, or that dropped a write since
+    the caller read the file is `unknown (<reason>)`, never `outside plumb`. A
+    dropped newest write leaves no later row to carry a gap flag, so the
+    writer's last drop time is checked against the moment the caller held its
+    version. `outside plumb` still speaks only for recorded writes: history
+    switched on, or pruned, after the read cannot show an earlier plumb write.
+
+  The lookup runs only after a guard has refused, is bounded to 400 ms, and
+  falls back to `unknown`, so a clean write is untouched and history trouble
+  cannot fail one. A write by the caller's own agent is never reported as a
+  peer's, and a peer's name is scrubbed and capped. A strict-mode refusal for a
+  file you never read carries no cause. The error kind and remediation class
+  are unchanged, and no tool schema or description grew. The line is also what
+  `stats.db` records, so the split can be counted.
+- **`plumb stats collisions` counts who changes files under an agent.** It
+  reads `stats.db` and `history.db` read-only and, for every stale-read refusal,
+  asks the history two questions: did another agent record a write to the file in
+  the six hours before (the baseline's window), and does the file's content at the
+  refusal equal what the newest recorded write left behind? The second splits
+  "only the agent's own writes" into proven self and outside plumb, and calls a
+  refusal the history cannot speak for unknown. `--since` takes a date, a time or
+  an age; `--stats-db` and `--history-db` read copies. A missing or empty history
+  is zero peers, not an error.
+- **`history.Store.Pending`, `history.Store.LastDrop` and
+  `history.Reader.Coverage`.** The first counts changes accepted but not yet
+  committed, so a reader can tell "no row" from "row on its way"; the second is
+  the store's own record of its latest dropped write, which history.db holds
+  only after a later batch; the third reports the oldest row and the last
+  persisted drop, so a report can say what the history can vouch for.
 - **`lsp_query` reaches the four hidden navigation tools from one listed
   schema.** `get_definition`, `explain_symbol`, `call_hierarchy` and
   `type_hierarchy` stopped being listed in 0.31.0, which left clients that
