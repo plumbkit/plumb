@@ -323,11 +323,14 @@ func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk b
 		batches[dir].bases = append(batches[dir].bases, filepath.Base(p))
 		batches[dir].fulls = append(batches[dir].fulls, p)
 	}
+	// The caller's own write record, as edit_file uses: on a shared connection
+	// another agent's uncommitted plumb write is still work this caller would lose.
+	writes := deps.writes(ctx)
 	var dirtyPaths []string
 	for dir, batch := range batches {
 		dirty := dirtyBasenamesInDir(ctx, dir, batch.bases, false)
 		for i, base := range batch.bases {
-			if dirty[base] && !deps.Writes.Wrote(batch.fulls[i]) {
+			if dirty[base] && !writes.Wrote(batch.fulls[i]) {
 				dirtyPaths = append(dirtyPaths, batch.fulls[i])
 			}
 		}

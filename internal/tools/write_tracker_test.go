@@ -307,3 +307,37 @@ func TestEditFile_DirtyGuardDisabledByKnob(t *testing.T) {
 		t.Fatalf("guard off: the edit should be allowed, got: %v", err)
 	}
 }
+
+// TestTxDirtyCheck_UsesTheCallersWriteTracker pins transaction_apply's dirty
+// guard to the caller's own write record, as edit_file's is. On a shared
+// connection, a file another agent wrote with plumb and has not committed is
+// still uncommitted work to this caller: the connection-level record must not
+// excuse it, and the caller's own earlier writes must.
+func TestTxDirtyCheck_UsesTheCallersWriteTracker(t *testing.T) {
+	ctx := context.Background()
+	dir := initGitRepo(t)
+	f := filepath.Join(dir, "shared.txt")
+	if err := os.WriteFile(f, []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitExec(t, dir, "add", "shared.txt")
+	gitExec(t, dir, "commit", "-m", "add shared")
+	if err := os.WriteFile(f, []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, caller := NewWriteTracker(), NewWriteTracker()
+	conn.Record(f) // another agent on the connection wrote it
+	deps := WriteDeps{Writes: conn, WritesFor: func(context.Context) *WriteTracker { return caller }}
+
+	err := txDirtyCheck(ctx, deps, []string{f}, false)
+	if err == nil || !strings.Contains(err.Error(), "uncommitted changes") {
+		t.Fatalf("a file another agent dirtied must be refused for this caller, got: %v", err)
+	}
+
+	// Control: once the caller itself wrote the file, its own write is excused.
+	caller.Record(f)
+	if err := txDirtyCheck(ctx, deps, []string{f}, false); err != nil {
+		t.Fatalf("the caller's own earlier write must not be refused: %v", err)
+	}
+}

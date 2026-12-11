@@ -152,6 +152,11 @@
   uncommitted work in files at the top of a repository. Uncommitted work in
   any subdirectory was overwritten or deleted without a refusal. It is now
   refused like any other.
+- **`transaction_apply`'s dirty guard uses the caller's own write record.**
+  On a connection shared by several agents it excused a file another agent
+  had written with plumb and not committed, so one agent's transaction could
+  overwrite another's uncommitted work without a refusal, while `edit_file`
+  refused the same write. It now refuses it, as `edit_file` does.
 - **Tools that act as a session act as the calling agent's.** On a
   connection shared by several agents, `session_start` reported the
   connection's project's diagnostics (file paths and messages included) to an
