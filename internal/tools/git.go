@@ -25,8 +25,8 @@ import (
 // removal guard in git_worktree.go. This file holds the MCP Tool surface and
 // request orchestration.
 //
-// Concurrency: Execute is safe for concurrent use. sessID/sessNameFn/sessNameForFn
-// are set once at registration (WithSession/WithSessionNameFor); the
+// Concurrency: Execute is safe for concurrent use. The session identity fields
+// are set once at registration (WithSession/WithSessionFor); the
 // cross-session ledger itself lives in the process-global gitRefStates map
 // (git_ref_guard.go).
 type Git struct {
@@ -35,6 +35,7 @@ type Git struct {
 	sessID        func() string
 	sessNameFn    func() string
 	sessNameForFn func(ctx context.Context) string
+	sessIDForFn   func(ctx context.Context) string
 	// Peer repo-intent warning wiring (git_intent_warn.go), all nil-safe and
 	// consulted lazily per call: unwired means no warning is ever computed.
 	// hintBudgetBytes is the [collab] hint_budget_bytes snapshot the rendered
@@ -302,8 +303,8 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 			return "", err
 		}
 	}
-	guard := t.armRefGuard(a, tier)
-	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(ctx, a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(), window)
+	guard := t.armRefGuard(ctx, a, tier)
+	out, err := runGit(ctx, a.Repo, a.Subcommand, argv, tier, guard, t.peerIntentWarnFn(ctx, a.Subcommand, tier), child, t.deps.writes(ctx), t.sessionKey(ctx), window)
 	if err != nil {
 		return "", t.stagedNewFailure(ctx, a, child, err, staged, headBefore)
 	}
@@ -314,14 +315,11 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	return switchNote + out + warning, nil
 }
 
-// sessionKey is the calling session's identity for the once-per-session report
+// sessionKey is the calling agent's identity for the once-per-session report
 // of a finished background git op (git_background.go); "" when unwired, which
 // makes every identity-less caller one reader.
-func (t *Git) sessionKey() string {
-	if t.sessID == nil {
-		return ""
-	}
-	return t.sessID()
+func (t *Git) sessionKey(ctx context.Context) string {
+	return t.sessionIDAt(ctx)
 }
 
 // armRefGuard builds the per-call ref-movement guard (git_ref_guard.go). It
@@ -332,11 +330,8 @@ func (t *Git) sessionKey() string {
 // — and records this session's HEAD/branch observation after every successful
 // call (reads included), which is what keeps single-session use friction-free:
 // a session's own moves are always its latest observation.
-func (t *Git) armRefGuard(a gitToolArgs, tier gitTier) *gitRefGuard {
-	sessID := ""
-	if t.sessID != nil {
-		sessID = t.sessID()
-	}
+func (t *Git) armRefGuard(ctx context.Context, a gitToolArgs, tier gitTier) *gitRefGuard {
+	sessID := t.sessionIDAt(ctx)
 	if sessID == "" && a.ExpectedHead == "" {
 		return nil
 	}
@@ -346,9 +341,7 @@ func (t *Git) armRefGuard(a gitToolArgs, tier gitTier) *gitRefGuard {
 		confirm:      a.Confirm,
 		check:        tier == tierWrite || tier == tierDestructive || tier == tierNetwork,
 	}
-	if t.sessNameFn != nil {
-		g.sessName = t.sessNameFn()
-	}
+	g.sessName = t.sessionNameAt(ctx)
 	return g
 }
 

@@ -172,3 +172,25 @@ func TestSessionStartBindCaller_BindsTheCallersProject(t *testing.T) {
 		t.Error("caller b was handed a topology store for a root with none open")
 	}
 }
+
+// The git tool acts as the calling agent: the per-call identity wins over the
+// connection's, and its answer is final, an empty one included.
+func TestGitSessionIdentityIsTheCallers(t *testing.T) {
+	g := NewGit(WriteDeps{}, nil).WithSession(func() string { return "conn-id" }, func() string { return "conn-name" })
+	if g.sessionIDAt(callerCtx("a")) != "conn-id" || g.sessionNameAt(callerCtx("a")) != "conn-name" {
+		t.Error("an unwired per-call identity did not fall back to the connection's")
+	}
+	g.WithSessionFor(callerOf, func(ctx context.Context) string { return "name-" + callerOf(ctx) })
+	if got := g.sessionIDAt(callerCtx("b")); got != "b" {
+		t.Errorf("caller b's git calls are keyed %q, want its own ID", got)
+	}
+	if got := g.sessionNameAt(callerCtx("b")); got != "name-b" {
+		t.Errorf("caller b's git calls are named %q, want its own name", got)
+	}
+	if got := g.sessionIDAt(callerCtx("")); got != "" {
+		t.Errorf("a caller with no identity was keyed as the connection (%q)", got)
+	}
+	if g.armRefGuard(callerCtx("b"), gitToolArgs{}, tierWrite).sessID != "b" {
+		t.Error("the ref guard was armed for the connection's session, not caller b's")
+	}
+}

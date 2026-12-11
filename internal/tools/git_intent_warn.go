@@ -55,7 +55,7 @@ func repoStateVerb(sub string, tier gitTier) bool {
 // wired, [collab] intents is off, or the connection has no session identity
 // (without one every intent would look like a peer's).
 func (t *Git) peerIntentWarnFn(ctx context.Context, sub string, tier gitTier) func(context.Context, string) string {
-	if !repoStateVerb(sub, tier) || t.sessID == nil || t.sessID() == "" {
+	if !repoStateVerb(sub, tier) || t.sessionIDAt(ctx) == "" {
 		return nil
 	}
 	if !t.peerIntentsOn(ctx) {
@@ -86,11 +86,7 @@ func (t *Git) peerRepoIntentWarning(ctx context.Context, repoRoot string, tier g
 	if err != nil {
 		return ""
 	}
-	sessID := ""
-	if t.sessID != nil {
-		sessID = t.sessID()
-	}
-	return formatRepoIntentWarning(intents, ws, repoRoot, sessID, now, tier, t.intentWarningBudget(ctx))
+	return formatRepoIntentWarning(intents, ws, repoRoot, t.sessionIDAt(ctx), now, tier, t.intentWarningBudget(ctx))
 }
 
 // formatRepoIntentWarning renders the warning block for the matching claims,

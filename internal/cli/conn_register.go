@@ -191,8 +191,9 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewFindFiles(s.workspaceFor).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
 	// No connection policy: the git policy, the project [git] request a refusal
 	// explains, and the peer intents it warns about are the CALLER's project's.
-	srv.Register(tools.NewGit(wd, nil).WithSession(s.sessionID, s.sessionName).
-		WithSessionNameFor(s.sessionNameFor).
+	// The ref guard, intent warning and trailer act for the CALLING agent: keyed
+	// by the connection's session, a second agent's move was the first's own.
+	srv.Register(tools.NewGit(wd, nil).WithSessionFor(s.sessionIDFor, s.sessionNameFor).
 		WithCallerScope(s.gitCallerScope()))
 	srv.Register(tools.NewGitInit(wd))
 	srv.Register(tools.NewTasks(wd, s.taskResolver))
@@ -239,7 +240,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithBinaryOnDisk(s.binaryOnDiskRow).
 		WithLSPPool(s.lspPoolSummary).
 		WithProtocol(s.protocolStatus))
-	srv.Register(tools.NewRenameSession(s.renameSession))
+	srv.Register(tools.NewRenameSession(s.renameSessionFor))
 	srv.Register(tools.NewToolFeedback())
 	// No connection workspace, boundary, store or [collab] snapshot: the listing is
 	// of the CALLER's workspace (rosterIdentity, final even when empty), checked

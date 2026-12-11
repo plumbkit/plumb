@@ -136,6 +136,16 @@
   global settings, never to the connection's project. A connection with one
   conversation writes as before, and the registration test now also fails
   when a write setting is wired from the connection's state.
+- **Tools that act as a session act as the calling agent's.** On a
+  connection shared by several agents, `session_start` reported the
+  connection's project's diagnostics (file paths and messages included) to an
+  agent in another project; the `git` tool's cross-session ref guard keyed
+  every agent by the connection's session, so a commit by one agent was
+  another's "own" move and was not held for `confirm`; and `rename_session`
+  renamed the connection's session for whichever agent asked. Each now
+  answers for the caller: its project's diagnostics, its own session in the
+  ref guard and intent warning, and a rename refused to any agent but the
+  one the connection belongs to.
 - **A caller with no workspace is refused instead of served the connection's.**
   `workspace_sessions`, `share_intent`, `leave_note` and `check_messages`
   fell back to the connection's workspace, store and policy when the caller's

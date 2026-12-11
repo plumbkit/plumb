@@ -14,7 +14,7 @@ import (
 
 func TestRenameSession_PreservesCase(t *testing.T) {
 	var got string
-	tool := NewRenameSession(func(name string) (string, error) {
+	tool := NewRenameSession(func(_ context.Context, name string) (string, error) {
 		got = name
 		return "build-fix", nil
 	})
@@ -33,7 +33,7 @@ func TestRenameSession_PreservesCase(t *testing.T) {
 
 func TestRenameSession_MixedCase(t *testing.T) {
 	var got string
-	tool := NewRenameSession(func(name string) (string, error) {
+	tool := NewRenameSession(func(_ context.Context, name string) (string, error) {
 		got = name
 		return "Build-Fix", nil
 	})
@@ -51,7 +51,7 @@ func TestRenameSession_MixedCase(t *testing.T) {
 }
 
 func TestRenameSession_PropagatesValidationError(t *testing.T) {
-	tool := NewRenameSession(func(string) (string, error) {
+	tool := NewRenameSession(func(context.Context, string) (string, error) {
 		return "", errTestRename
 	})
 
@@ -103,7 +103,7 @@ func TestSessionNamePattern_DoesNotEncodeTheReservedName(t *testing.T) {
 // branch. The wrap must preserve errors.Is for callers, and must add WHY — an
 // agent told only "taken" retries the same name.
 func TestRenameSession_NameTakenReachesTheAgentWithAReason(t *testing.T) {
-	tool := NewRenameSession(func(string) (string, error) {
+	tool := NewRenameSession(func(context.Context, string) (string, error) {
 		return "", fmt.Errorf("%w: %q", session.ErrNameTaken, "reviewer")
 	})
 

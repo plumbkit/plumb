@@ -76,7 +76,7 @@ func (t *Git) stageNewForCommit(ctx context.Context, a gitToolArgs, child gitChi
 	}
 	// --literal-pathspecs: a file named with glob characters is that file, not a pattern.
 	addArgv := append([]string{"--literal-pathspecs", "add", "--"}, toStage...)
-	if _, err := runGit(ctx, a.Repo, "add", addArgv, tierWrite, nil, nil, child, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); err != nil {
+	if _, err := runGit(ctx, a.Repo, "add", addArgv, tierWrite, nil, nil, child, t.deps.writes(ctx), t.sessionKey(ctx), gitWindow{}); err != nil {
 		return nil, fmt.Errorf("git commit: staging the new file(s) %s first failed: %w", strings.Join(toStage, ", "), err)
 	}
 	return toStage, nil
@@ -138,7 +138,7 @@ func (t *Git) stagedNewFailure(ctx context.Context, a gitToolArgs, child gitChil
 	bounded := child
 	bounded.WriteTimeout = stagedNewCleanupTimeout
 	bounded.DetachAfter = stagedNewCleanupTimeout
-	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, bounded, t.deps.writes(ctx), t.sessionKey(), gitWindow{}); uerr != nil {
+	if _, uerr := runGit(ctx, a.Repo, "rm", argv, tierWrite, nil, nil, bounded, t.deps.writes(ctx), t.sessionKey(ctx), gitWindow{}); uerr != nil {
 		return fmt.Errorf("%w\n  The commit did not complete, and the new file(s) %s it staged could not be unstaged (%v); "+
 			"unstage them with `git restore --staged` or retry the commit once the cause above is fixed",
 			err, strings.Join(staged, ", "), uerr)
