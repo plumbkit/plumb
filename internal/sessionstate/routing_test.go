@@ -383,3 +383,42 @@ func TestRoutingState_AMoveRecordsItsChooserForTheNewRoot(t *testing.T) {
 		t.Errorf("a same-root write changed the chooser to %q, want conv-b kept", p.ChosenBy)
 	}
 }
+
+// A pin promoted from roots to session_start on the SAME root records its new
+// chooser in that write: the row must never read as "nobody chose it" between
+// the promotion and a later SetPinChooser. A chooser already bound to the root
+// stays, and a legacy row's empty chooser is not overwritten by a write that
+// names nobody.
+func TestRoutingState_ASameRootPromotionRecordsItsChooserInTheSameWrite(t *testing.T) {
+	s := newTestStore(t)
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceRoots}))
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart, ChosenBy: PinChooserAnonymous}))
+	if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != PinChooserAnonymous || p.Source != PinSourceSessionStart {
+		t.Errorf("promoted pin = %+v, want session_start chosen by %q in the promotion's own write", p, PinChooserAnonymous)
+	}
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart, ChosenBy: "conv-b"}))
+	if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != PinChooserAnonymous {
+		t.Errorf("a second same-root write took the pin from its chooser: %q", p.ChosenBy)
+	}
+
+	// A chooser an older binary left bound to another root is no chooser: the
+	// same-root write that names one records it for this root.
+	stale := newTestStore(t)
+	must(t, stale.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart, ChosenBy: "conv-a"}))
+	if _, err := stale.db.Exec(`UPDATE pinned_workspace SET workspace='/ws/b' WHERE proxy_session_id='P' AND logical_agent_id=''`); err != nil {
+		t.Fatal(err)
+	}
+	must(t, stale.UpsertConnectionPin("P", PinRow{Workspace: "/ws/b", Source: PinSourceSessionStart, ChosenBy: "conv-b"}))
+	if p := mustLoad(t, stale, "P").ConnectionPin; p.ChosenBy != "conv-b" {
+		t.Errorf("a same-root write naming conv-b over a stale chooser reads as %q, want conv-b", p.ChosenBy)
+	}
+
+	// Control: a legacy session_start row whose chooser is empty and bound to its
+	// root keeps it through a restore's write, which names nobody.
+	legacy := newTestStore(t)
+	must(t, legacy.UpsertPin("P", "/ws/a", "", PinSourceSessionStart))
+	must(t, legacy.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart}))
+	if p := mustLoad(t, legacy, "P").ConnectionPin; p.ChosenBy != "" {
+		t.Errorf("a restore's write of a legacy row recorded chooser %q, want it left as nobody", p.ChosenBy)
+	}
+}

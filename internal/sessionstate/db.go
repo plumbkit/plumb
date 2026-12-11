@@ -296,7 +296,7 @@ func (s *Store) UpsertPinForAgent(proxySessionID, logicalAgentID, workspace, lan
 	// Whether the pin arrived unverified is not known on this path, so the row
 	// records a verified pin; the connection's own writer says otherwise.
 	pin := PinRow{Workspace: workspace, Language: language, Source: source}
-	if err := upsertPinRow(s.db, proxySessionID, logicalAgentID, pin); err != nil {
+	if err := upsertPinRow(s.db, proxySessionID, logicalAgentID, pin, ""); err != nil {
 		return fmt.Errorf("sessionstate: upsert pin: %w", err)
 	}
 	return nil

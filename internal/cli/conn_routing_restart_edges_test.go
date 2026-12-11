@@ -293,3 +293,25 @@ func TestAReclaimedServesReplayIsNoConversationsPin(t *testing.T) {
 		t.Errorf("conv-b resolves against %s, conv-a's project, on the strength of the serve's replay alone: %+v", ws[0], got)
 	}
 }
+
+// An anonymous session_start names the root the client's roots already pinned:
+// the promotion. Its pin write is the record of who chose the pin, so a daemon
+// that stops right after it (before any further write) comes back with the pin
+// chosen by an anonymous caller, and the lone conversation does not adopt it.
+func TestASameRootPromotionIsNotAdoptedIfTheDaemonStopsAfterItsPinWrite(t *testing.T) {
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 1)
+	first := newPersistSession(t, store, ss, edgeProxy)
+	first.attachWorkspace(context.Background(), "file://"+ws[0])
+	v := first.view()
+	if err := first.persistPin(context.Background(), v.proxySessionID, ws[0], v.acquiredLanguage, v.session.PersistState, sessionstate.PinSourceSessionStart, pinTriggerLive); err != nil {
+		t.Fatal(err)
+	}
+	first.close() // the daemon stops before the chooser is written again
+	second := restartOn(t, first, ss, "")
+	second.recordLogicalAgentCall("conv-a")
+	got := observeRouting(second, []string{"conv-a"})
+	if got.calls["conv-a"].ws == ws[0] {
+		t.Errorf("conv-a adopted a pin an anonymous caller declared: %+v", got)
+	}
+}

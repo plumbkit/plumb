@@ -169,7 +169,8 @@ UNION ALL SELECT proxy_session_id, MAX(updated_at) FROM logical_agent GROUP BY p
 UNION ALL SELECT proxy_session_id, MAX(updated_at) FROM declared_linkage GROUP BY proxy_session_id`
 
 // UpsertConnectionPin records the connection-level pin, whether it arrived
-// unverified and, when it moves, who chose it, all in one statement. A
+// unverified and who chose it (on a move, or on the same root when it had no
+// chooser and this write names one; see upsertPinRow), all in one statement. A
 // session_start pin whose chooser the caller cannot name (a replay restored with
 // no row, or a move recorded without one) is recorded as the anonymous chooser's:
 // a deliberate pin is somebody's, and a conversation that cannot show it was
@@ -179,12 +180,13 @@ func (s *Store) UpsertConnectionPin(proxySessionID string, pin PinRow) error {
 	if s == nil || proxySessionID == "" || pin.Workspace == "" {
 		return nil
 	}
+	named := pin.ChosenBy
 	if pin.Source == PinSourceSessionStart && pin.ChosenBy == "" {
 		pin.ChosenBy = PinChooserAnonymous
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := upsertPinRow(s.db, proxySessionID, "", pin); err != nil {
+	if err := upsertPinRow(s.db, proxySessionID, "", pin, named); err != nil {
 		return fmt.Errorf("sessionstate: upsert connection pin: %w", err)
 	}
 	return nil
@@ -201,7 +203,7 @@ func (s *Store) UpsertChosenPinForAgent(proxySessionID, logicalAgentID string, p
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return withTx(s.db, "upsert chosen agent pin", func(tx *sql.Tx) error {
-		if err := upsertPinRow(tx, proxySessionID, logicalAgentID, pin); err != nil {
+		if err := upsertPinRow(tx, proxySessionID, logicalAgentID, pin, ""); err != nil {
 			return err
 		}
 		_, err := tx.Exec(
@@ -312,20 +314,30 @@ type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
-// upsertPinRow writes one pin row. Who chose the pin is a fact about one root:
-// a write to the same root keeps the chooser recorded for it (SetPinChooser is
-// how it changes), and a move records the pin's own ChosenBy, bound to its new
-// root, in the same statement as the move.
-func upsertPinRow(db execer, proxySessionID, logicalAgentID string, pin PinRow) error {
+// upsertPinRow writes one pin row. Who chose the pin is a fact about one root,
+// written in the same statement as the pin:
+//
+//   - A move records pin.ChosenBy, bound to the new root.
+//   - A write to the same root keeps the chooser bound to it, except where it has
+//     none (empty, or bound to another root by an older binary) and the write
+//     names one (named): a pin promoted from roots to session_start on the same
+//     root is then recorded as chosen in the promotion's own write, never left
+//     reading as nobody's until a second statement lands. A write that names
+//     nobody (a restore) leaves the row's chooser as it is.
+func upsertPinRow(db execer, proxySessionID, logicalAgentID string, pin PinRow, named string) error {
 	_, err := db.Exec(
 		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, unverified, chosen_by, chosen_root, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?3, ?8)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE excluded.chosen_by END,
-		               chosen_root=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_root ELSE excluded.chosen_root END,
+		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace<>excluded.workspace THEN excluded.chosen_by
+		                              WHEN ?9<>'' AND (pinned_workspace.chosen_by='' OR pinned_workspace.chosen_root<>pinned_workspace.workspace) THEN ?9
+		                              ELSE pinned_workspace.chosen_by END,
+		               chosen_root=CASE WHEN pinned_workspace.workspace<>excluded.workspace THEN excluded.chosen_root
+		                                WHEN ?9<>'' AND (pinned_workspace.chosen_by='' OR pinned_workspace.chosen_root<>pinned_workspace.workspace) THEN excluded.workspace
+		                                ELSE pinned_workspace.chosen_root END,
 		               workspace=excluded.workspace, language=excluded.language, source=excluded.source,
 		               unverified=excluded.unverified, updated_at=excluded.updated_at`,
-		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), pin.ChosenBy, pin.Workspace, time.Now().UnixMilli(),
+		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), pin.ChosenBy, time.Now().UnixMilli(), named,
 	)
 	return err
 }
