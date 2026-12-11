@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
@@ -40,7 +41,18 @@ func newAttribRig(t *testing.T) *attribRig {
 // marked false, none, so a path under it detects no project of its own.
 func newAttribRigMarked(t *testing.T, marked bool) *attribRig {
 	t.Helper()
+	return newAttribRigWith(t, marked, nil)
+}
+
+// newAttribRigWith is newAttribRigMarked over a global config the caller adjusts.
+func newAttribRigWith(t *testing.T, marked bool, adjust func(*config.Config)) *attribRig {
+	t.Helper()
 	store, ss := newOriginStore(t) // also points XDG_DATA_HOME at a private dir
+	if adjust != nil {
+		cfg := config.Defaults()
+		adjust(&cfg)
+		store = config.NewStore(cfg)
+	}
 	root := freshTempDir(t)
 	if marked {
 		mustGitDir(t, root)
@@ -286,6 +298,46 @@ func TestStaleAttribution_HistoryOffIsUnknown(t *testing.T) {
 
 	off := sequence(t, false)
 	requireAll(t, off, "cause: unknown (history off)")
+	requireNone(t, off, "outside plumb", "cause: peer", "cause: self")
+
+	on := sequence(t, true)
+	requireAll(t, on, "cause: peer")
+	requireNone(t, on, "cause: unknown")
+}
+
+// History can be off for the project a write landed in while the connection's own
+// project has it on: recording follows the config of the project the write landed
+// in, and the connection's view describes only its own. Here the global [history]
+// is off and the connection's project (alone) turned it on, as a trusted project
+// config can, so a write into a nested project records no row. The refusal must say
+// unknown, not "outside plumb": an empty history there is not proof that no plumb
+// write happened. Control: with the global config on, the same layout names the peer.
+func TestStaleAttribution_HistoryOffInTheWrittenProjectIsUnknown(t *testing.T) {
+	sequence := func(t *testing.T, globalOn bool) string {
+		t.Helper()
+		rig := newAttribRigWith(t, true, func(c *config.Config) { c.History.Enabled = globalOn })
+		nested := filepath.Join(rig.root, "nested")
+		mustGitDir(t, nested)
+		a, b := rig.session("a"), rig.session("b")
+		for _, s := range []*connSession{a, b} {
+			s.mutate(func(v *sessionView) { v.history.Enabled = true })
+		}
+		path := rig.file(filepath.Join("nested", "shared.txt"), "alpha\nbeta\n")
+		if got := a.historyConfigFor(a.historyRootFor(context.Background(), path)).Enabled; got != globalOn {
+			t.Fatalf("setup: history enabled for the written project = %v, want %v", got, globalOn)
+		}
+		if !a.historyConfig().Enabled {
+			t.Fatal("setup: the connection's own project must have history on")
+		}
+		mtime, _ := rig.read(a, path)
+		if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+			t.Fatalf("B's edit: %v\n%s", err, out)
+		}
+		return rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+	}
+
+	off := sequence(t, false)
+	requireAll(t, off, "cause: unknown")
 	requireNone(t, off, "outside plumb", "cause: peer", "cause: self")
 
 	on := sequence(t, true)
