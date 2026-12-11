@@ -243,6 +243,29 @@ func TestALiveMoveRecordsItsChooserWithThePin(t *testing.T) {
 	}
 }
 
+// An older binary moves the pin without knowing who chose it, and leaves the
+// previous root's chooser in the row. That chooser belongs to the root it was
+// recorded for, so conv-a, which chose the old root, is not routed onto the new
+// one.
+func TestAChooserAnOlderBinaryLeftBehindDoesNotFollowThePin(t *testing.T) {
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 2)
+	first := newPersistSession(t, store, ss, edgeProxy)
+	pinConnAs(t, first, "conv-a", ws[0])
+	first.close()
+	// The older binary's statement in effect: it sets workspace, language,
+	// source and updated_at, and knows no other column.
+	deleteRows(t, fmt.Sprintf(`UPDATE pinned_workspace SET workspace='%s', source='session_start', updated_at=%d WHERE proxy_session_id='%s' AND logical_agent_id=''`,
+		ws[1], time.Now().UnixMilli(), edgeProxy))
+	got := observeRouting(restartOn(t, first, ss, ""), []string{"conv-a"})
+	if got.conn != ws[1] {
+		t.Fatalf("precondition: connection restored %q, want the moved pin %q", got.conn, ws[1])
+	}
+	if got.calls["conv-a"].ws == ws[1] {
+		t.Errorf("conv-a resolves against %s, a pin it never chose (chooser cached as %q); it chose %s", ws[1], got.chooser, ws[0])
+	}
+}
+
 // A serve whose rows were reclaimed comes back with its replay and nothing else.
 // The replay says the pin was chosen, not by whom, so it is no conversation's,
 // and conv-b, calling first, does not take conv-a's project.

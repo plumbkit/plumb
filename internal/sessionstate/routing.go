@@ -30,7 +30,8 @@ type PinRow struct {
 	// ChosenBy is who set the connection's pin (the conversation, or
 	// PinChooserAnonymous), "" when nobody chose it; see SetPinChooser. Only the
 	// connection-level row carries one. A move writes it with the pin, in the
-	// same statement, so no reader sees a moved pin without its chooser.
+	// same statement, so no reader sees a moved pin without its chooser. On a
+	// read it is the chooser of THIS root only (chooserColumn).
 	ChosenBy string
 	// Unverified marks a pin that arrived over the serve proxy's unauthenticated
 	// initialize _meta channel (issue #318). It keeps the pin's rank, and
@@ -97,11 +98,17 @@ type RoutingState struct {
 //     only its own session_start writes such a row.
 //   - A serve's last-seen time starts at its newest row, so retention at upgrade
 //     is what it was.
+//   - Every existing chooser is bound to the root its row holds (chosen_root):
+//     until now nothing could tell them apart. From here a chooser counts only
+//     for the root it was recorded with, so one an older binary left behind when
+//     it moved the pin (it does not know chosen_by) is not read as the new
+//     root's.
 func migrateV14(tx *sql.Tx) error {
 	adds := []struct{ table, column, decl string }{
 		{"logical_agent", "committed", "INTEGER NOT NULL DEFAULT 0"},
 		{"logical_agent", "chose_root", "INTEGER NOT NULL DEFAULT 0"},
 		{"pinned_workspace", "unverified", "INTEGER NOT NULL DEFAULT 0"},
+		{"pinned_workspace", "chosen_root", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, a := range adds {
 		have, err := columnExists(tx, a.table, a.column)
@@ -131,6 +138,7 @@ func migrateV14(tx *sql.Tx) error {
     last_seen_at     INTEGER NOT NULL,
     updated_at       INTEGER NOT NULL
 ) WITHOUT ROWID`,
+		`UPDATE pinned_workspace SET chosen_root = workspace WHERE chosen_root = ''`,
 		`UPDATE logical_agent SET committed = 1`,
 		`INSERT OR IGNORE INTO logical_agent (proxy_session_id, logical_agent_id, updated_at, committed)
     SELECT proxy_session_id, logical_agent_id, MAX(updated_at), 1 FROM pinned_workspace
@@ -306,20 +314,29 @@ type execer interface {
 
 // upsertPinRow writes one pin row. Who chose the pin is a fact about one root:
 // a write to the same root keeps the chooser recorded for it (SetPinChooser is
-// how it changes), and a move records the pin's own ChosenBy in the same
-// statement as the move.
+// how it changes), and a move records the pin's own ChosenBy, bound to its new
+// root, in the same statement as the move.
 func upsertPinRow(db execer, proxySessionID, logicalAgentID string, pin PinRow) error {
 	_, err := db.Exec(
-		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, unverified, chosen_by, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, unverified, chosen_by, chosen_root, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
 		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE excluded.chosen_by END,
+		               chosen_root=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_root ELSE excluded.chosen_root END,
 		               workspace=excluded.workspace, language=excluded.language, source=excluded.source,
 		               unverified=excluded.unverified, updated_at=excluded.updated_at`,
-		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), pin.ChosenBy, time.Now().UnixMilli(),
+		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), pin.ChosenBy, pin.Workspace, time.Now().UnixMilli(),
 	)
 	return err
 }
+
+// chooserColumn reads chosen_by as the chooser of the row's CURRENT root. A
+// chooser recorded for another root (an older binary moved the pin and left it)
+// is unknown: for a session_start pin that is the anonymous chooser, since a
+// deliberate pin is somebody's and no conversation can show it was theirs; for
+// any other pin, nobody.
+const chooserColumn = `CASE WHEN chosen_root = workspace THEN chosen_by
+            WHEN source = 'session_start' THEN '` + PinChooserAnonymous + `' ELSE '' END`
 
 func markConnected(db execer, proxySessionID string, at time.Time) error {
 	_, err := db.Exec(
@@ -352,7 +369,7 @@ func boolInt(b bool) int {
 }
 
 func loadPinRows(tx *sql.Tx, proxy string, st *RoutingState) error {
-	rows, err := tx.Query(`SELECT logical_agent_id, workspace, language, source, chosen_by, unverified
+	rows, err := tx.Query(`SELECT logical_agent_id, workspace, language, source, `+chooserColumn+`, unverified
 	                         FROM pinned_workspace WHERE proxy_session_id=?`, proxy)
 	if err != nil {
 		return err

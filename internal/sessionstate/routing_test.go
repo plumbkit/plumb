@@ -136,7 +136,7 @@ func TestMigrateV14_FreshDatabaseHasTheRoutingState(t *testing.T) {
 			t.Errorf("a fresh database lacks %s", tbl)
 		}
 	}
-	if cols := pinColumns(t, s); !cols["chosen_by"] || !cols["unverified"] {
+	if cols := pinColumns(t, s); !cols["chosen_by"] || !cols["unverified"] || !cols["chosen_root"] {
 		t.Errorf("pinned_workspace columns = %v", cols)
 	}
 	if cols := logicalAgentColumns(t, s); !cols["committed"] || !cols["chose_root"] {
@@ -334,6 +334,37 @@ func TestRoutingState_ConcurrentWritersAndReaper(t *testing.T) {
 		}
 		if (a.Refusal == nil) != (i%2 == 0) {
 			t.Errorf("%s refusal = %+v, want present only for odd agents", id, a.Refusal)
+		}
+	}
+}
+
+// A chooser is a fact about the root it was recorded for. An older binary that
+// moves the pin sets workspace and knows nothing of chosen_by, so the previous
+// root's chooser is left in the row; read against the new root it is unknown:
+// the anonymous chooser for a session_start pin, nobody for any other.
+func TestRoutingState_AChooserCountsOnlyForTheRootItWasRecordedFor(t *testing.T) {
+	for _, tc := range []struct {
+		source PinSource
+		want   string
+	}{{PinSourceSessionStart, PinChooserAnonymous}, {PinSourceRoots, ""}} {
+		s := newTestStore(t)
+		must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart, ChosenBy: "conv-a"}))
+		if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != "conv-a" {
+			t.Fatalf("connection pin = %+v, want chosen by conv-a", p)
+		}
+		if _, err := s.db.Exec(`UPDATE pinned_workspace SET workspace='/ws/b', source=? WHERE proxy_session_id='P' AND logical_agent_id=''`, string(tc.source)); err != nil {
+			t.Fatal(err)
+		}
+		if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != tc.want {
+			t.Errorf("%s pin moved by an older binary reads as chosen by %q, want %q", tc.source, p.ChosenBy, tc.want)
+		}
+		if got, err := s.LoadPinChooser("P", "/ws/b"); err != nil || got != tc.want {
+			t.Errorf("%s: LoadPinChooser = %q, %v, want %q", tc.source, got, err, tc.want)
+		}
+		// Naming the chooser again binds it to the root the row now holds.
+		must(t, s.SetPinChooser("P", "/ws/b", "conv-b"))
+		if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != "conv-b" {
+			t.Errorf("%s: after SetPinChooser the pin reads as chosen by %q, want conv-b", tc.source, p.ChosenBy)
 		}
 	}
 }

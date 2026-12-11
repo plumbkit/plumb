@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS pinned_workspace (
 //	    whose explicit session_start set the connection pin, so a shared
 //	    connection never hands that pin to another conversation
 //	14 — durable routing state (routing.go): logical_agent.committed +
-//	    chose_root, pinned_workspace.unverified, declaration_refusal, and
+//	    chose_root, pinned_workspace.unverified + chosen_root (the root a
+//	    chooser was recorded for), declaration_refusal, and
 //	    connection_state (the contested latch and the serve's last-seen time,
 //	    which retention keys on)
 const SchemaVersion = 14
