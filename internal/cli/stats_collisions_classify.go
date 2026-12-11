@@ -294,12 +294,13 @@ func chainVerdictFor(cur string, newest *history.Entry, cov history.Coverage, at
 	}
 	// A write the history dropped between the newest row and the refusal could be
 	// what is on disk, so a mismatch proves nothing then. Only the latest drop is
-	// recorded, so this catches that one and no earlier one.
+	// recorded, so this catches that one and no earlier one. A history that never
+	// dropped has the zero time, which sorts before every floor and so never counts.
 	floor := cov.First
 	if newest != nil {
 		floor = newest.At
 	}
-	if !cov.LastDrop.IsZero() && !cov.LastDrop.Before(floor) && !cov.LastDrop.After(at) {
+	if !cov.LastDrop.Before(floor) && !cov.LastDrop.After(at) {
 		return verdictUnknown
 	}
 	if newest == nil || hex.EncodeToString(newest.AfterSHA) != cur {
