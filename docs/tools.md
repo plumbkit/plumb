@@ -139,6 +139,19 @@ These apply across many tools:
   **warns** but still applies. A file the session never read — including a
   brand-new one — is never flagged, and a write you yourself just made is not a
   change, so consecutive edits to your own file are never flagged.
+- **Who changed it.** A staleness refusal, and the `edit_file` warning, ends
+  with one line saying why the file differs from your read:
+  `cause: peer — <session> changed it <age> ago (history #<n>)`;
+  `cause: self` (your own later write or read is newer than the token you passed);
+  `cause: outside plumb` (no recorded write accounts for the change: an editor,
+  formatter, git or a native tool); `cause: touched` (the same bytes, only the
+  modification time moved); or `cause: unknown (<reason>)`. The line is read from
+  the change history's before/after sha chain (`[history]`), looked up only once
+  a guard has refused, so a clean write pays nothing. When history is off,
+  lagging, or has dropped a row, the answer is `unknown`, never `outside plumb`.
+  A refusal for a file you never read (strict mode) carries no cause: you hold no
+  version to be stale against. `plumb stats collisions` reports the same split
+  over everything recorded.
 - **Line-number gutter.** `read_file` and `read_symbol` prefix every content
   line with its 1-based file line number and a tab (`cat -n` style), so range
   math is exact. The gutter is **display-only** — strip the leading `<n>\t`
