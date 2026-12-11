@@ -277,6 +277,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithEpisodic(s.latestEpisodic).
+		WithUnpinned(s.unpinnedAgentErr).
 		WithCallerIdentity(s.sessionNameFor, s.sessionIDFor).
 		WithSurcharge(func() (int, int, int) {
 			r := clientcaps.ProfileSurcharge(srv.ToolSchemaBytes(), srv.ToolFilter)

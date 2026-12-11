@@ -2,6 +2,33 @@
 
 ## 0.31.0 (unreleased)
 
+### Security
+
+- **A new conversation on a shared `plumb serve` no longer starts in another
+  conversation's project.** Claude desktop runs one `plumb serve` for every
+  Code-tab session, so conversations in unrelated projects share one
+  connection. A conversation that had not chosen a workspace was given the
+  connection's pin, which the first conversation had set to its own project:
+  its relative paths resolved there, its own `session_start` naming its
+  project was refused as a move to an unrelated workspace, and an absolute
+  path into its own project was refused as being in a different project. A
+  new conversation now starts with no workspace. Its path-bearing calls are
+  refused with `reason: agent_unpinned`, naming `session_start` as the
+  remedy, and its first `session_start` always lands, as on a fresh
+  connection. A move of the connection's pin never takes it along. The
+  conversation that was the connection before it was shared keeps the
+  connection's pin, so a single conversation and its subagents work as
+  before. That is the conversation the connection is linked to (its
+  `session_id`), or else the first one it saw; after a daemon restart it is
+  decided from the identities recently declared there. A subagent
+  (`<conversation>/<agent>`) still starts where its conversation chose, and
+  now also follows its conversation's first pin. An agent that identifies
+  itself with a plain id is a conversation of its own, so a subagent that is
+  not stamped `<conversation>/<agent>` (no identity hook) also starts with no
+  workspace and names one in its first `session_start`. An agent's own
+  persisted pin still restores. Anonymous calls are unchanged: their writes
+  on a shared connection are refused.
+
 ### Changed
 
 - **`docs/architecture.md` gives the current topology index version (10), and

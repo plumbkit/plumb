@@ -62,6 +62,15 @@ func (r RepinReport) headerRoot() string {
 	return r.Root
 }
 
+// WithUnpinned wires the refusal for a caller that has no workspace and must name
+// one: on a shared connection, another conversation's agent, which plumb will not
+// resolve in the project the connection is pinned to. Nil-safe: unwired, or
+// returning nil, falls through to the client's roots. Returns the receiver.
+func (t *SessionStart) WithUnpinned(fn func(ctx context.Context) error) *SessionStart {
+	t.unpinnedFn = fn
+	return t
+}
+
 // resolveSessionWorkspace resolves the workspace for this call: the root the
 // CALLER resolves against, which is what the packet's header names. repinLine
 // is the rendered re-pin announcement when an explicit `workspace` argument
@@ -97,6 +106,13 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 	// "workspaces".
 	if a.Workspace != "" {
 		return t.resolveUnattachedWorkspace(ctx, a.Workspace, a.Language, a.Force, connScope)
+	}
+	// A caller that must name its workspace is told so, rather than oriented on
+	// the client's roots, which are not where its calls resolve.
+	if t.unpinnedFn != nil {
+		if err := t.unpinnedFn(ctx); err != nil {
+			return "", "", err
+		}
 	}
 	if t.roots != nil {
 		if ws := t.roots(ctx); ws != "" {

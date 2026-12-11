@@ -24,6 +24,9 @@ package cli
 // (a) says must not happen. The exemption is still right; the claim that
 // something else was guarding it was not.
 //
+// The subagents are `coordinator/<agent>`: another conversation's agent starts
+// with no workspace and must name one in its first session_start.
+//
 // WHY THIS COULD NOT BE CLOSED BY A GUARD ALONE.
 //
 // Refusing the anonymous forced move breaks the shard-following behaviour, which DELIBERATELY makes
@@ -57,7 +60,7 @@ func TestAnonymousForcedRepinIsRefusedOnASharedConnection(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 	if !committedShared(m.s) {
@@ -95,7 +98,7 @@ func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 	if !committedShared(m.s) {
@@ -107,7 +110,7 @@ func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 		t.Errorf("a bare session_start must never be refused — it is how an agent orients: %v", err)
 	}
 	// A declaration: no per-call stamp, but it names itself.
-	if err := m.sessionStart(t, map[string]any{"session_id": "third"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/third"}); err != nil {
 		t.Errorf("a session_start declaring an identity must not be refused: %v", err)
 	}
 }
@@ -125,7 +128,7 @@ func TestIdentifiedAgentCanMoveTheConnectionPin(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 

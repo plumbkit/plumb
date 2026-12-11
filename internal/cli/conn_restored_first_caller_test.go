@@ -275,8 +275,11 @@ func TestALegacyFollowerRowIsNotRestoredAsAChosenPin(t *testing.T) {
 		rowOwner string // whose legacy follower row exists
 		caller   string // who calls after the restart
 	}{
-		{"the agent's own row", "sub", "sub"},
-		{"its conversation's row", "conv", "conv/sub"},
+		// The caller is the coordinator's subagent: only the connection's own
+		// conversation (here, the one all the durable evidence answers to) follows
+		// the connection's pin (conn_agent_shard_unpinned.go).
+		{"the agent's own row", "coordinator/sub", "coordinator/sub"},
+		{"its conversation's row", "coordinator", "coordinator/sub"},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

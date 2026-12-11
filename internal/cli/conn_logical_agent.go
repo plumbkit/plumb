@@ -55,6 +55,10 @@ type logicalAgentState struct {
 	// it re-attached (see noteConnectionWasShared). It decides ROUTING only: it never
 	// enters seen, so it cannot arm the anonymous-write gate.
 	priorShared atomic.Bool
+	// origin is the conversation that WAS this connection before anyone shared
+	// it, once decided (originSet); see conn_agent_shard_unpinned.go.
+	origin    string
+	originSet bool
 }
 
 // record commits an identity and reports the connection's shared STATE and,
@@ -82,6 +86,7 @@ func (l *logicalAgentState) record(id string) (shared, transition bool) {
 		l.seen = make(map[string]struct{})
 	}
 	l.seen[id] = struct{}{}
+	l.noteOriginLocked(id)
 	shared = len(l.seen) > 1
 	return shared, shared && !wasShared
 }

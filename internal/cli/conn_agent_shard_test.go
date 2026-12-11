@@ -248,8 +248,10 @@ func TestRefusedRepinCommitsNoIdentity(t *testing.T) {
 	// ctx is derived through declaredAgentCtx — the real channel session_start
 	// uses — because what is under test is precisely whether THAT step writes the
 	// declaration down. Building the ctx with mcp.WithLogicalAgent directly would
-	// bypass the mechanism and pass no matter what it does.
-	ctxB := s.declaredAgentCtx(context.Background(), "drifter")
+	// bypass the mechanism and pass no matter what it does. A subagent of the
+	// coordinator, so it is seeded on rootA and the move is refused: another
+	// conversation would start unpinned and its first pin would land.
+	ctxB := s.declaredAgentCtx(context.Background(), "coordinator/drifter")
 	if _, err := s.repinWorkspace(ctxB, "file://"+rootB, "", false, false); err == nil {
 		t.Fatal("precondition: the cross-workspace re-pin should have been refused")
 	}

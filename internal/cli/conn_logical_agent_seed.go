@@ -94,9 +94,14 @@ func (s *connSession) seedLogicalAgentsFromState(proxySessionID string) {
 // calls. A parent idle for longer than that while one subagent works drops out
 // of the evidence; if the daemon restarts then, the subagent is the only agent
 // recently declared and falls back to the connection, as it did before this.
+//
+// The same evidence decides which conversation WAS the connection (its origin),
+// since the first identity this process happens to see is no evidence of that
+// after a restart: see decideOriginFromEvidence.
 func (s *connSession) noteConnectionWasShared(proxySessionID string) {
 	if ids := s.recentLogicalAgentIDs(proxySessionID); len(ids) >= 2 {
 		s.logicalAgents.priorShared.Store(true)
+		s.logicalAgents.decideOriginFromEvidence(ids)
 	}
 }
 

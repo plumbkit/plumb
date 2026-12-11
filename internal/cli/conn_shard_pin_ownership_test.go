@@ -33,6 +33,10 @@ package cli
 // containment is why the drift stayed silent: the same relative path exists in
 // both roots, so the wrong root returned a plausible file instead of a boundary
 // error.
+//
+// A seeded shard is a SUBAGENT of the conversation that pinned the connection
+// (`peer/agent-A`, `coordinator/agent-A`): another conversation's agent starts
+// with no workspace, so it is never seeded at all (conn_agent_shard_unpinned.go).
 
 import (
 	"context"
@@ -97,7 +101,7 @@ func TestSeededShardDoesNotInheritAPeersStickiness(t *testing.T) {
 
 	// The reporting agent's FIRST session_start, naming its own worktree. It
 	// has never pinned anything on this connection.
-	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-A")
+	ctxAgent := mcp.WithLogicalAgent(context.Background(), "peer/agent-A")
 	rootRep, err := s.repinWorkspace(ctxAgent, worktree, "", false, false)
 	root := rootRep.Root
 	if err != nil {
@@ -276,8 +280,8 @@ func TestConfirmingASeededWorkspaceStopsTheShardFollowing(t *testing.T) {
 		t.Fatalf("connection pin to the worktree: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")
-	s.recordLogicalAgentAttach("agent-A")
-	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-A")
+	s.recordLogicalAgentAttach("coordinator/agent-A")
+	ctxAgent := mcp.WithLogicalAgent(context.Background(), "coordinator/agent-A")
 	if got := s.workspaceFor(ctxAgent); got != worktree {
 		t.Fatalf("precondition: the shard seeded at %q, want %q", got, worktree)
 	}
@@ -315,14 +319,14 @@ func TestConfirmedWorkspaceIsPersisted(t *testing.T) {
 		t.Fatalf("connection pin: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")
-	s.recordLogicalAgentAttach("agent-A")
-	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-A")
+	s.recordLogicalAgentAttach("coordinator/agent-A")
+	ctxAgent := mcp.WithLogicalAgent(context.Background(), "coordinator/agent-A")
 	_ = s.workspaceFor(ctxAgent) // seed the shard
 	if _, err := s.repinWorkspace(ctxAgent, worktree, "", false, false); err != nil {
 		t.Fatalf("the agent's same-root session_start: %v", err)
 	}
 
-	root, _, origin, ok, err := ss.LoadPinForAgent("proxy-confirm-persist", "agent-A")
+	root, _, origin, ok, err := ss.LoadPinForAgent("proxy-confirm-persist", "coordinator/agent-A")
 	if err != nil {
 		t.Fatalf("LoadPinForAgent: %v", err)
 	}
@@ -359,7 +363,7 @@ func TestSeededShardStillRefusesAnUnrelatedWorkspace(t *testing.T) {
 	}
 	s.recordLogicalAgentAttach("peer")
 
-	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-A")
+	ctxAgent := mcp.WithLogicalAgent(context.Background(), "peer/agent-A")
 	_, err := s.repinWorkspace(ctxAgent, elsewhere, "", false, false)
 	if err == nil {
 		t.Fatal("a seeded shard re-pinning to a workspace outside the connection's project was accepted — the #182 guard is fail-open")

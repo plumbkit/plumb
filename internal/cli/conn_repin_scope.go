@@ -74,6 +74,9 @@ func (s *connSession) repinConnection(ctx context.Context, folder, langOverride 
 	// settling path for its caller too, so clear the caller's own marker —
 	// otherwise it kept resolving to nothing after a successful call.
 	s.clearDeclarationRefused(id)
+	// A detached caller does not follow the connection, so it takes the root it
+	// just named as its own first pin (conn_agent_shard_unpinned.go).
+	s.adoptConnectionPin(ctx, out.root)
 	out.effective = s.connScopeCallerRoot(id, out)
 	return out, nil
 }

@@ -19,8 +19,10 @@ import (
 // root, when the conversation chose one: its in-memory shard is self-pinned or
 // restored from its own persisted pin, or, when that shard is not in memory
 // (after a daemon restart, before the parent's next call), its persisted
-// per-agent pin still verifies. Otherwise sh keeps the connection seed, which is
-// then also the conversation's root. A no-op for an id that is its own linkage.
+// per-agent pin still verifies. Otherwise sh keeps its seed, which is then also
+// the conversation's: the connection's pin for the connection's own
+// conversation, no root for another's (conn_agent_shard_unpinned.go). A no-op
+// for an id that is its own linkage.
 //
 // Caller holds s.shardsMu; the parent's mu is taken beneath it, which is the
 // documented lock order (shardsMu before sh.mu).
@@ -54,18 +56,23 @@ func (s *connSession) seedFromParentLocked(sh *agentShard) {
 	}
 }
 
-// followParentShard re-seeds, after conversation parentID moved its own shard
-// off prevRoot, every subagent `<parentID>/*` shard that never chose or
-// restored a root of its own, wherever it currently sits. Seeding at creation alone left a subagent
+// followParentShard re-seeds, after conversation parentID moved its own shard,
+// every subagent `<parentID>/*` shard that never chose or restored a root of its
+// own, wherever it currently sits. Seeding at creation alone left a subagent
 // that had made any call before its parent re-pinned (a background subagent, a
 // continued one) on the old root — another conversation's checkout — for good.
 // The counterpart of followConnectionShards, for the parent's move.
 //
+// Including a parent's FIRST pin, from no root at all: a conversation that is
+// not the connection's own starts unpinned, and so do the subagents it spawned
+// before choosing (conn_agent_shard_unpinned.go). Skipping a move from "" left
+// them resolving against nothing after their conversation had chosen.
+//
 // Lock order: shardsMu, then the parent's mu (read and RELEASED), then each
 // child's mu in turn. No shard's mu is held while another's is taken. Called
 // from repinAgent's post-unlock defer, so the parent's mu is not held here.
-func (s *connSession) followParentShard(parentID, prevRoot string) {
-	if prevRoot == "" || linkageIDOf(parentID) != parentID {
+func (s *connSession) followParentShard(parentID string) {
+	if linkageIDOf(parentID) != parentID {
 		return
 	}
 	s.shardsMu.Lock()
@@ -83,8 +90,8 @@ func (s *connSession) followParentShard(parentID, prevRoot string) {
 		}
 		sh.mu.Lock()
 		// No root comparison: a subagent that never chose a root always follows
-		// its conversation. Comparing against prevRoot was NOT equivalent —
-		// a concurrent connection move could drag the subagent off prevRoot
+		// its conversation. Comparing against the parent's previous root was NOT
+		// equivalent — a concurrent connection move could drag the subagent off it
 		// between the parent's move and this follow (followConnectionShards
 		// read parentChose before the parent committed), and the check would
 		// then strand it on the connection's new root (review of #535).

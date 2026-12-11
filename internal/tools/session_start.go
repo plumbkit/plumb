@@ -116,6 +116,7 @@ type SessionStart struct {
 	declaredAgent  func(ctx context.Context, id string) context.Context                                                    // may be nil; derives the per-call ctx carrying the logical-agent identity declared by session_id
 	pinConflict    func(requested string)                                                                                  // may be nil; records a same-connection workspace switch attempt
 	repin          func(ctx context.Context, workspace, language string, force, connectionScope bool) (RepinReport, error) // may be nil; re-pins to an explicit workspace, optionally forcing a primary language, and reports which pin moved; force overrides the sticky-pin guard
+	unpinnedFn     func(ctx context.Context) error                                                                         // may be nil; refuses a caller that must name its workspace (WithUnpinned)
 	episodicFn     func(ws string) (string, bool)                                                                          // may be nil; returns the last episodic summary for the workspace
 	toolProfile    func() (profile string, hidden int, reason string)                                                      // may be nil; the resolved tool profile, count of tools hidden from tools/list, and the resolution reason
 	lspServerFn    func(ws string) (language string, started bool)                                                         // may be nil; the language whose server serves ws, and whether it has started

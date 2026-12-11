@@ -44,6 +44,7 @@ func newStampedConn(t *testing.T) *stampedConn {
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	srv.Register(tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
+		WithUnpinned(s.unpinnedAgentErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithLinkage(s.linkExternalID))
 	srv.Register(tools.NewWriteFile(s.buildWriteDeps()))

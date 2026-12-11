@@ -8,6 +8,10 @@ package cli
 // connection, and it took the first one's linkage, name and mail. A stamped second
 // conversation now keeps its own; a /clear marker, sent by the SessionStart hook,
 // is the one thing that hands the connection to a new conversation id.
+//
+// A newcomer the connection is NOT handed to is another conversation, so it
+// starts with no workspace and names its own in its first session_start
+// (conn_agent_shard_unpinned.go); the newcomers below do.
 
 import (
 	"fmt"
@@ -139,7 +143,7 @@ func TestConversationIdentity_ClearHandsOverOnAnyFirstCall(t *testing.T) {
 func TestConversationIdentity_NoMarkerMeansNoHandover(t *testing.T) {
 	f := newConvFixture(t)
 
-	f.c.start(convNew, "", convNew, nil)
+	f.c.start(convNew, f.ws, convNew, nil)
 
 	if got := f.c.s.externalID(); got != convOld {
 		t.Fatalf("linkage = %q, want it left on %q", got, convOld)
@@ -183,7 +187,7 @@ func TestConversationIdentity_MarkerIsConnectionScopedAndOneShot(t *testing.T) {
 	}
 
 	// Spent: the same conversation reaching the other connection is a newcomer there.
-	c1.start(convNew, "", convNew, nil)
+	c1.start(convNew, ws, convNew, nil)
 	if got := c1.s.externalID(); got != "conv-ONE" {
 		t.Errorf("a spent marker handed a second connection over: linkage = %q", got)
 	}
@@ -201,7 +205,7 @@ func TestConversationIdentity_ExpiredMarkerDoesNothing(t *testing.T) {
 	f.w.registry.clears.mark(convNew)
 	now = now.Add(24*time.Hour + time.Second)
 
-	f.c.start(convNew, "", convNew, nil)
+	f.c.start(convNew, f.ws, convNew, nil)
 
 	if got := f.c.s.externalID(); got != convOld {
 		t.Errorf("an expired marker moved the linkage to %q", got)
@@ -249,7 +253,7 @@ func TestConversationIdentity_ClearOnASharedConnectionHandsNothingOver(t *testin
 	// B2's first call is session_start, as the model's is after /clear: a call that
 	// changes state from an undeclared identity on a shared connection is refused
 	// before the handover is ever considered, which would make this test vacuous.
-	out := c.start(convB2, "", convB2, nil)
+	out := c.start(convB2, ws, convB2, nil)
 	got, _ := c.call(convB2, "check_messages", nil)
 
 	if strings.Contains(out+got, "A-SECRET") {
@@ -283,7 +287,7 @@ func TestConversationIdentity_ClearWithASecondConversationKnownOnlyBySubagent(t 
 	}
 
 	f.w.registry.clears.mark("conv-B2")
-	f.c.start("conv-B2", "", "conv-B2", nil)
+	f.c.start("conv-B2", f.ws, "conv-B2", nil)
 
 	if got := f.c.s.externalID(); got != convOld {
 		t.Errorf("a /clear beside a second conversation took the connection: linkage = %q, want %q", got, convOld)
@@ -294,7 +298,7 @@ func TestConversationIdentity_ClearWithASecondConversationKnownOnlyBySubagent(t 
 // turns up late does not take the connection from the conversation that holds it.
 func TestConversationIdentity_MarkerDoesNotApplyToAKnownConversation(t *testing.T) {
 	f := newConvFixture(t)
-	f.c.start(convNew, "", convNew, nil) // a newcomer first, with no marker
+	f.c.start(convNew, f.ws, convNew, nil) // a newcomer first, with no marker
 
 	f.w.registry.clears.mark(convNew)
 	f.c.call(convNew, "check_messages", nil)
