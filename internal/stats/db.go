@@ -350,7 +350,12 @@ func Open() (*DB, error) {
 // OpenReadOnly opens the existing global stats database for reading only.
 // Returns (nil, nil) if the database does not yet exist.
 func OpenReadOnly() (*DB, error) {
-	path := DBPathFor()
+	return OpenReadOnlyAt(DBPathFor())
+}
+
+// OpenReadOnlyAt is OpenReadOnly for a database at an explicit path, such as a
+// copy kept for inspection. It returns (nil, nil) if no file is there.
+func OpenReadOnlyAt(path string) (*DB, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil, nil
 	}
