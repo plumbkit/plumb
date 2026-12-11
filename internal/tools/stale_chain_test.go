@@ -163,7 +163,7 @@ func TestCauseText(t *testing.T) {
 			name: "peer names the session, the age and the history row",
 			v:    staleVerdict{cause: causePeer, hasNewest: true, newest: Writer{Seq: 8123, Name: "otter-7", AtUnix: at(12 * time.Minute)}, peerWrites: 1},
 			want: []string{"cause: peer", "otter-7", "12 min ago", "history #8123"},
-			none: []string{"self", "outside plumb"},
+			none: []string{"self", "outside plumb", "more peer"},
 		},
 		{
 			name: "more peer writes are counted, not listed",
@@ -252,6 +252,13 @@ func TestCauseText_NamelessPeerFallsBackToSessionID(t *testing.T) {
 	if got := named(Writer{Seq: 1, SessionID: "0123456789abcdef", AtUnix: now.UnixMilli()}); !strings.Contains(got, "01234567 changed it") || strings.Contains(got, "89abcdef") {
 		t.Errorf("session id fallback: %q", got)
 	}
+	// One byte over the cap is cut too; exactly the cap is left alone.
+	if got := named(Writer{Seq: 1, SessionID: "012345678", AtUnix: now.UnixMilli()}); !strings.Contains(got, "01234567 changed it") {
+		t.Errorf("a nine-byte session id must be cut to eight: %q", got)
+	}
+	if got := named(Writer{Seq: 1, SessionID: "01234567", AtUnix: now.UnixMilli()}); !strings.Contains(got, "01234567 changed it") {
+		t.Errorf("an eight-byte session id is kept whole: %q", got)
+	}
 	if got := named(Writer{Seq: 1, AtUnix: now.UnixMilli()}); !strings.Contains(got, "another agent changed it") {
 		t.Errorf("anonymous fallback: %q", got)
 	}
@@ -273,5 +280,19 @@ func TestAgeText(t *testing.T) {
 		if got := ageText(tc.d); got != tc.want {
 			t.Errorf("ageText(%v) = %q, want %q", tc.d, got, tc.want)
 		}
+	}
+}
+
+// A chain that was walked but holds no write at all cannot be classified; the
+// walk never produces one, so this pins the guard directly rather than through
+// classifyChain.
+func TestVerdictFromChain_EmptyChainIsUnknown(t *testing.T) {
+	got := verdictFromChain(nil)
+	if got.cause != causeUnknown || got.reason != "history unavailable" {
+		t.Fatalf("an empty chain must be unknown (history unavailable), got %+v", got)
+	}
+	// Control: one write in the chain is a verdict, not unknown.
+	if got := verdictFromChain([]Writer{row(1, "a", "b", false)}); got.cause != causePeer {
+		t.Fatalf("control: a one-write chain is a peer verdict, got %+v", got)
 	}
 }

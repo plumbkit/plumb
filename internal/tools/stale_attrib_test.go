@@ -6,7 +6,9 @@ package tools
 // internal/cli/conn_stale_attribution_test.go.
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,6 +190,15 @@ func TestResolveStart(t *testing.T) {
 		r := NewReadTracker()
 		r.Record("/f", m2, "")
 		if got := resolveStart(r, "/f", staleEvidence{}); got != (staleStart{}) {
+			t.Errorf("resolveStart = %+v, want none", got)
+		}
+	})
+	t.Run("a read whose hash failed names no version even against an older token", func(t *testing.T) {
+		// "older" is only meaningful beside a version; an unhashed read must not
+		// leave a flag behind that claims one.
+		r := NewReadTracker()
+		r.Record("/f", m2, "")
+		if got := resolveStart(r, "/f", staleEvidence{tokenMtime: m1}); got != (staleStart{}) {
 			t.Errorf("resolveStart = %+v, want none", got)
 		}
 	})
@@ -421,15 +432,26 @@ func TestStaleAttribution_LookupFailsSoft(t *testing.T) {
 		}
 	})
 	t.Run("not wired", func(t *testing.T) {
+		logs := captureSlog(t)
 		got, _ := refuse(t, nil)
 		if !strings.Contains(got, unavailable) {
 			t.Errorf("no hook is unknown: %s", got)
 		}
+		// Unwired is an ordinary state (a unit test, a tool run without a
+		// connection), answered up front; it must not be left to the panic guard.
+		if strings.Contains(logs.String(), "panicked") {
+			t.Errorf("an unwired hook was answered by the panic guard: %s", logs.String())
+		}
 	})
 	t.Run("panics", func(t *testing.T) {
+		logs := captureSlog(t)
 		got, _ := refuse(t, func(context.Context, string, string) ([]Writer, bool) { panic("history exploded") })
 		if !strings.Contains(got, unavailable) {
 			t.Errorf("a panicking hook is unknown: %s", got)
+		}
+		// Positive control for the check above: a real panic is logged.
+		if !strings.Contains(logs.String(), "panicked") {
+			t.Errorf("a panic in the hook must be logged: %q", logs.String())
 		}
 	})
 	t.Run("hangs", func(t *testing.T) {
@@ -512,4 +534,79 @@ func TestStaleAttribution_NotFoundOnAMovedFile(t *testing.T) {
 		t.Errorf("a stale not-found refusal must name its cause: %v", err)
 	}
 	assertClassified(t, err, toolerror.KindUnreadOrStale, toolerror.ClassReRead, true)
+}
+
+// When the content equals the caller's version the cause is the caller's own
+// later state, and the history only adds a row to cite. Both facts it needs must
+// hold: history is on, and the newest row is the caller's own write of exactly
+// this content.
+func TestStaleAttribution_UnchangedContentCitesOnlyItsOwnWrite(t *testing.T) {
+	setup := func(t *testing.T) (deps WriteDeps, h *fakeWriterLog, path, oldMtime, curSHA string) {
+		t.Helper()
+		ws, path := newAttribFile(t, "alpha\nbeta\n")
+		h = &fakeWriterLog{ok: true}
+		deps = attribDeps(ws, h.fn)
+		oldMtime, _ = readAs(t, deps, path)
+		if _, err := editWithToken(deps, path, "alpha", "alpha 2", nil); err != nil { // moves the tracker past the token
+			t.Fatal(err)
+		}
+		cur, err := fileSHA256(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return deps, h, path, oldMtime, cur
+	}
+	refuse := func(deps WriteDeps, path, mtime string) string {
+		t.Helper()
+		_, err := editWithToken(deps, path, "beta", "gamma", map[string]any{"expected_mtime": mtime})
+		if err == nil {
+			t.Fatal("the old token must be refused")
+		}
+		return err.Error()
+	}
+	now := time.Now().UnixMilli()
+
+	t.Run("history off: self, no row, nothing asked", func(t *testing.T) {
+		deps, h, path, m1, cur := setup(t)
+		h.rows = []Writer{{Seq: 3, Name: "me", Self: true, AtUnix: now, AfterSHA: cur}}
+		deps.HistoryEnabledFn = func() bool { return false }
+		got := refuse(deps, path, m1)
+		if !strings.Contains(got, "cause: self") || strings.Contains(got, "history #") || h.calls.Load() != 0 {
+			t.Errorf("history off must not be consulted (calls %d): %s", h.calls.Load(), got)
+		}
+	})
+	t.Run("a peer's row producing this content is not cited as the caller's write", func(t *testing.T) {
+		deps, h, path, m1, cur := setup(t)
+		h.rows = []Writer{{Seq: 3, Name: "otter-7", Self: false, AtUnix: now, AfterSHA: cur}}
+		got := refuse(deps, path, m1)
+		if !strings.Contains(got, "cause: self") || strings.Contains(got, "history #") || strings.Contains(got, "otter-7") {
+			t.Errorf("the caller's own state is the cause; a peer's row must not be cited: %s", got)
+		}
+	})
+	t.Run("a row for other content is not cited either", func(t *testing.T) {
+		deps, h, path, m1, _ := setup(t)
+		h.rows = []Writer{{Seq: 3, Name: "me", Self: true, AtUnix: now, AfterSHA: "not-this-content"}}
+		if got := refuse(deps, path, m1); strings.Contains(got, "history #") {
+			t.Errorf("a row that did not produce this content was cited: %s", got)
+		}
+	})
+	t.Run("control: the caller's own row producing this content is cited", func(t *testing.T) {
+		deps, h, path, m1, cur := setup(t)
+		h.rows = []Writer{{Seq: 3, Name: "me", Self: true, AtUnix: now, AfterSHA: cur}}
+		if got := refuse(deps, path, m1); !strings.Contains(got, "cause: self") || !strings.Contains(got, "history #3") {
+			t.Errorf("control: want the own row cited: %s", got)
+		}
+	})
+}
+
+// captureSlog routes the default logger into a buffer for the test's duration.
+// The tests that use it are serial, so the swap cannot catch a parallel test's
+// output.
+func captureSlog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
 }
