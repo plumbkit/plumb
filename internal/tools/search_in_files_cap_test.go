@@ -57,8 +57,8 @@ func TestSearchInFiles_MaxResultsCapsMatchLinesPerHit(t *testing.T) {
 			if got := len(searchHitLineRE.FindAllString(out, -1)); got != 3 {
 				t.Errorf("want exactly 3 match lines, got %d:\n%s", got, out)
 			}
-			if !strings.Contains(out, "showing the first 3 hit(s) only") {
-				t.Errorf("truncation banner should still say the first 3 hit(s) are shown:\n%s", out)
+			if !strings.HasPrefix(out, "\u26a0 TRUNCATED \u2014 3 of 3+ hits shown") {
+				t.Errorf("the first line should say the first 3 hit(s) are shown:\n%s", out)
 			}
 			if strings.Contains(out, "needle 3\n") {
 				t.Errorf("the fourth hit must not be rendered:\n%s", out)

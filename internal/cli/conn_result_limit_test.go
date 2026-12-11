@@ -26,7 +26,7 @@ func TestEnrichToolOutput_CutsToTheClientsResultLimit(t *testing.T) {
 		s := &connSession{store: config.NewStore(config.Defaults())}
 		s.mutate(func(v *sessionView) { v.clientName = tc.client })
 		got := s.enrichToolOutput(context.Background(), "search_in_files", json.RawMessage(`{}`), big)
-		if cut := strings.Contains(got, "# plumb-note: response cut"); cut != tc.cut {
+		if cut := strings.HasPrefix(got, "⚠ TRUNCATED"); cut != tc.cut {
 			t.Errorf("%s: cut = %v, want %v (len %d)", tc.client, cut, tc.cut, len(got))
 		}
 		if tc.cut && len(got) > 60*1024 {
@@ -49,7 +49,7 @@ func TestEnrichToolOutput_CutsBeforeAppending(t *testing.T) {
 	})
 	big := strings.Repeat("internal/x.go:12: some match text here\n", 4000)
 	got := s.enrichToolOutput(context.Background(), "search_in_files", json.RawMessage(`{}`), big)
-	if !strings.Contains(got, "response cut at") {
+	if !strings.HasPrefix(got, "⚠ TRUNCATED") {
 		t.Fatalf("the result was not cut to claude-code's limit (%d bytes)", len(got))
 	}
 	if !strings.HasSuffix(got, "COLLAB POLICY CHANGED") {

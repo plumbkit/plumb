@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
+	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -338,22 +340,33 @@ func formatReachabilityLayers(g *topology.PackageGraph, res *topology.Reachabili
 	return capReachabilityBytes(sb.String())
 }
 
-// reachabilityTruncatedNote is included in the hard total response cap.
-const reachabilityTruncatedNote = "\n  [response truncated to fit the byte cap]"
-
 // capReachabilityBytes is the hard backstop under reachabilityMaxBytes,
-// truncating on a line boundary and saying so. The per-shape sample caps
+// truncating on a line boundary and saying so first. The per-shape sample caps
 // above are what actually shape a normal answer; this only fires on a
-// pathologically wide result.
+// pathologically wide result. The notice is counted inside the cap, so the cut
+// is made to the room it leaves.
 func capReachabilityBytes(s string) string {
 	s = strings.TrimRight(s, "\n")
 	if len(s) <= reachabilityMaxBytes {
 		return s
 	}
-	budget := reachabilityMaxBytes - len(reachabilityTruncatedNote)
-	cut := s[:budget]
+	total := strings.Count(s, "\n") + 1
+	// The notice's width depends on the line counts it states, so it is sized for
+	// the widest it could be: every line shown.
+	room := reachabilityMaxBytes - len(answer.Lead(reachabilityCut(total, total))) - len("\n\n")
+	cut := s[:room]
 	if idx := strings.LastIndexByte(cut, '\n'); idx > 0 {
 		cut = cut[:idx]
 	}
-	return cut + reachabilityTruncatedNote
+	return withTruncationBanner(cut, reachabilityCut(strings.Count(cut, "\n")+1, total))
+}
+
+// reachabilityCut describes a reachability response cut at its byte cap.
+func reachabilityCut(shown, total int) answer.Cut {
+	return answer.Cut{
+		Unit: "lines", Shown: shown, Total: total,
+		Cause:  "the " + textfmt.HumanBytes(reachabilityMaxBytes) + " reachability response cap",
+		Regrow: "none kept: ask for less (roots, path_to, or granularity)",
+		Narrow: []string{"roots", "path_to", "granularity"},
+	}
 }

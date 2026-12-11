@@ -134,5 +134,10 @@ func runResolved(ctx context.Context, rc ResolvedCommand) (string, error) {
 	default:
 		fmt.Fprintf(&b, "→ exit %d (%s)\n", res.ExitCode, elapsed.Round(time.Millisecond))
 	}
-	return b.String(), nil
+	cut := res.Cut
+	if !cut.IsZero() {
+		cut.Regrow = "a narrower target, or a command that prints less"
+		cut.Narrow = []string{"target"}
+	}
+	return withTruncationBanner(b.String(), cut), nil
 }

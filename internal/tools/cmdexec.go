@@ -8,6 +8,9 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/answer"
+	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
 // cmdexec.go is the bounded, no-shell argv executor shared by the task runner.
@@ -37,6 +40,30 @@ type ExecResult struct {
 	// GOWORK=off (git_gowork.go), or "" when the environment was left alone. A
 	// failure report names it: a command can fail BECAUSE of the switch.
 	GoWorkOff string
+	// Cut describes what the output caps took from Stdout and Stderr together, or is
+	// the zero Cut when neither stream was cut. It carries no Regrow or Narrow: the
+	// way to get the rest depends on the arguments of the tool that ran the command.
+	Cut answer.Cut
+}
+
+// outputCut describes the cut the caps made across both streams: before is the
+// streams as the child wrote them, after as they are kept, and lost is how many
+// lines the caps dropped. A stream cut inside one very long line loses no line
+// but does lose bytes, so the notice still leads, with the byte counts to show it.
+func outputCut(beforeOut, beforeErr, afterOut, afterErr string, lost int) answer.Cut {
+	before, after := len(beforeOut)+len(beforeErr), len(afterOut)+len(afterErr)
+	// A line cap swaps lines for a marker line, so a cut result is not always
+	// shorter than its input: the lines lost are what say it was cut.
+	if lost == 0 && after >= before {
+		return answer.Cut{}
+	}
+	total := displayLineCount(beforeOut) + displayLineCount(beforeErr)
+	return answer.Cut{
+		Unit: "lines", Shown: max(total-lost, 0), Total: total,
+		ShownBytes: after, TotalBytes: before,
+		Cause: fmt.Sprintf("the output cap of %d lines or %s keeps the head, the tail and the failure lines",
+			maxTaskLines, textfmt.HumanBytes(maxTaskBytes)),
+	}
 }
 
 // RunArgv executes argv[0] with argv[1:] in workdir with NO shell, capturing
@@ -136,9 +163,12 @@ func runArgv(ctx context.Context, workdir string, argv, env, unset []string, tim
 
 	runErr := cmd.Run()
 	ctxErr := cctx.Err()
+	keptOut, lostOut := capTaskOutputCounted(stdout.String())
+	keptErr, lostErr := capTaskOutputCounted(stderr.String())
 	res := ExecResult{
-		Stdout:    capTaskOutput(stdout.String()),
-		Stderr:    capTaskOutput(stderr.String()),
+		Stdout:    keptOut,
+		Stderr:    keptErr,
+		Cut:       outputCut(stdout.String(), stderr.String(), keptOut, keptErr, lostOut+lostErr),
 		TimedOut:  errors.Is(ctxErr, context.DeadlineExceeded),
 		Cancelled: errors.Is(ctxErr, context.Canceled),
 		NoGoTests: autoGoWork && isGoTest(argv) && goTestNoMatches(stdout.String()),

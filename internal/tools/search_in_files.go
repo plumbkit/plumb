@@ -219,7 +219,7 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 	}
 
 	ann := t.annotateWithSymbols(ctx, a, results)
-	return pathNote + fallbackNote + formatSearchOutput(results, ann, a, timedOut, truncated, totalLines, totalSkipped) +
+	return withLeadNotes(pathNote+fallbackNote, formatSearchOutput(results, ann, a, timedOut, truncated, totalLines, totalSkipped)) +
 		literalRegexHint(a.Pattern, usedRegex, true) + withheldNote, nil
 }
 

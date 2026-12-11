@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
@@ -40,10 +41,19 @@ func formatListResult(res writeHistoryResult) string {
 			sb.WriteByte('\n')
 		}
 	}
+	var cut answer.Cut
 	if res.Limit > 0 && len(res.Entries) == res.Limit {
 		fmt.Fprintf(&sb, "\n… more may exist: next page offset=%d\n", res.Offset+len(res.Entries))
+		// A full page is all that is known: whether a further row exists is not, so
+		// the total is a floor and the notice says more MAY exist by counting one.
+		cut = answer.Cut{
+			Unit: "changes", Shown: len(res.Entries), Total: len(res.Entries) + 1, TotalIsFloor: true,
+			Cause:  "the page is full",
+			Regrow: fmt.Sprintf("offset=%d", res.Offset+len(res.Entries)),
+			Narrow: []string{"file", "tool", "session"},
+		}
 	}
-	return strings.TrimRight(sb.String(), "\n")
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cut)
 }
 
 func formatHistoryLine(e history.Entry) string {
@@ -107,11 +117,18 @@ func formatShowResult(res writeHistoryResult) string {
 	// eat it. The whole response is capped too: a call of thousands of withheld
 	// or binary rows spends no diff bytes but prints a header for each.
 	diffSpent := 0
+	var cut answer.Cut
 
 	for i, e := range res.Entries {
 		if diffSpent >= maxTotalShowBytes || sb.Len() >= maxShowOutputBytes {
 			omitted := len(res.Entries) - i
 			fmt.Fprintf(&sb, "… (%d change(s) omitted to stay within the response budget; continue with offset=%d, or show one with seq)\n", omitted, res.Offset+i)
+			cut = answer.Cut{
+				Unit: "changes", Shown: i, Total: len(res.Entries),
+				Cause:  "the response budget",
+				Regrow: fmt.Sprintf("offset=%d, or seq=N for one change", res.Offset+i),
+				Narrow: []string{"seq", "max_diff_bytes"},
+			}
 			break
 		}
 
@@ -136,7 +153,7 @@ func formatShowResult(res writeHistoryResult) string {
 			sb.WriteByte('\n')
 		}
 	}
-	return strings.TrimRight(sb.String(), "\n")
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cut)
 }
 
 func (res writeHistoryResult) diffAt(i int) (string, error) {

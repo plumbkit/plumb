@@ -172,8 +172,8 @@ func TestReachabilityBytesCap_ShortUnchangedLongTruncated(t *testing.T) {
 	if len(got) > reachabilityMaxBytes {
 		t.Errorf("truncated output too long: %d bytes (cap %d)", len(got), reachabilityMaxBytes)
 	}
-	if !strings.Contains(got, "[response truncated to fit the byte cap]") {
-		t.Errorf("expected the truncation note, got:\n%s", got[len(got)-200:])
+	if !strings.HasPrefix(got, truncationMarker) || !strings.Contains(got, "reachability response cap") {
+		t.Errorf("expected the truncation notice first, got:\n%s", got[:min(len(got), 300)])
 	}
 	if got == long {
 		t.Error("long input must actually be truncated, not returned verbatim")

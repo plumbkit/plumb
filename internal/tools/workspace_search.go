@@ -138,7 +138,10 @@ func (t *WorkspaceSearch) Execute(ctx context.Context, raw json.RawMessage) (str
 	code, docs, topoStatus := t.searchTopology(ctx, a)
 	mem, memStatus := t.searchMemory(ctx, a)
 	merged := interleaveHits(a.Limit, code, docs, mem)
-	return formatWorkspaceSearch(a, merged, topoStatus, memStatus), nil
+	// Each source is asked for one row past the limit, so a list that held exactly
+	// the limit can be told from one the limit cut.
+	cut := rankedListCut("hits", len(code)+len(docs)+len(mem), a.Limit, "limit=N (up to 100)", "query", "corpora")
+	return withTruncationBanner(formatWorkspaceSearch(a, merged, topoStatus, memStatus), cut), nil
 }
 
 // searchTopology queries the topology FTS index for the code and docs corpora.
@@ -219,9 +222,8 @@ func (t *WorkspaceSearch) searchCode(ctx context.Context, store *topology.Store,
 		return code[i].score > code[j].score
 	})
 
-	if len(code) > a.Limit {
-		code = code[:a.Limit]
-	}
+	// Not cut to the limit here: interleaveHits takes only what the limit allows,
+	// and the rows past it are what tell the caller the answer was cut.
 	return code
 }
 
@@ -273,7 +275,7 @@ func countMatchedTerms(n topology.Node, terms []string) int {
 func searchDocs(ctx context.Context, store *topology.Store, a workspaceSearchArgs) []wsHit {
 	var docs []wsHit
 	for _, lang := range []string{"markdown", "html"} {
-		results, err := store.Search(ctx, a.Query, topology.SearchOpts{Limit: a.Limit, Snippets: true, Language: lang})
+		results, err := store.Search(ctx, a.Query, topology.SearchOpts{Limit: a.Limit + 1, Snippets: true, Language: lang})
 		if err != nil {
 			continue
 		}
@@ -325,7 +327,7 @@ func (t *WorkspaceSearch) searchMemory(ctx context.Context, a workspaceSearchArg
 		status = "stale"
 		ix.ReindexAsync(ws)
 	}
-	hits, err := ix.Search(ctx, a.Query, memory.SearchOpts{Limit: a.Limit, Snippets: true})
+	hits, err := ix.Search(ctx, a.Query, memory.SearchOpts{Limit: a.Limit + 1, Snippets: true})
 	if err != nil {
 		return nil, status
 	}

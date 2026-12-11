@@ -68,11 +68,11 @@ func (t *Git) runCleanClone(ctx context.Context, a gitToolArgs, window gitWindow
 		return "", fmt.Errorf("%s%w", body, runErr)
 	}
 	if window.wanted() {
-		windowed, werr := applyGitWindow(body, window)
+		windowed, windowCut, werr := applyGitWindow(body, window)
 		if werr != nil {
 			return "", werr
 		}
-		return formatGitOutput("merge-tree", windowed, true), nil
+		return formatGitOutputCut("merge-tree", windowed, true, windowCut), nil
 	}
 	return formatGitOutput("merge-tree", body, false), nil
 }

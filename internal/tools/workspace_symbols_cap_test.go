@@ -33,7 +33,12 @@ func TestWorkspaceSymbols_ExactFirstAndCapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(out, "\n")
+	// The cut leads: the notice is the first line, then the header and the list.
+	if first, _, _ := strings.Cut(out, "\n"); !strings.HasPrefix(first, "\u26a0 TRUNCATED \u2014 50 of 121 symbols shown") {
+		t.Errorf("the first line must be the cut notice: %q", first)
+	}
+	_, listing, _ := strings.Cut(out, "\n\n")
+	lines := strings.Split(listing, "\n")
 	if !strings.Contains(lines[0], "Found 121 symbol(s)") || !strings.Contains(lines[0], "1 named exactly") {
 		t.Errorf("header: %q", lines[0])
 	}
@@ -60,7 +65,7 @@ func TestWorkspaceSymbols_UnderTheCapListsEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out, "\n- ") != 2 || strings.Contains(out, "not listed") || strings.Contains(out, "named exactly") {
+	if strings.Count(out, "\n- ") != 2 || strings.Contains(out, "not listed") || strings.Contains(out, "named exactly") || strings.Contains(out, "TRUNCATED") {
 		t.Errorf("under the cap:\n%s", out)
 	}
 }

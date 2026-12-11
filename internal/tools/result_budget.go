@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/plumbkit/plumb/internal/answer"
 )
 
 // resultBudgetCharsPerToken converts a client's result limit in tokens to a
@@ -43,7 +45,12 @@ var gutterLine = regexp.MustCompile(`^ *([0-9]+)\t`)
 // The cut falls on a line boundary. For read_file it names the next line, so
 // start_line continues the read exactly. JSON is left whole, because half a
 // JSON document is worse than a spill, and so is a result already within
-// budget. client names the client in the note. The bool reports a cut.
+// budget. client names the client in the notice. The bool reports a cut.
+//
+// The notice leads the result (after read_file's header line, which the savings
+// scorer reads first) and a one-line tail repeats the way on, so a reader who
+// only looks at the end of a long result still finds it. Before, a single note
+// followed the cut text, which is the part of a long result nothing reads.
 func FitResultBudget(tool, text, client string, maxTokens int) (string, bool) {
 	budget := ResultBudgetBytes(maxTokens)
 	if budget == 0 || len(text) <= budget {
@@ -52,17 +59,21 @@ func FitResultBudget(tool, text, client string, maxTokens int) (string, bool) {
 	if t := strings.TrimLeft(text, " \t\r\n"); strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[") {
 		return text, false
 	}
-	const noteRoom = 512
-	if budget <= 2*noteRoom {
+	if budget <= 2*resultNoteRoom {
 		return text, false // a limit too small to cut usefully: let the client handle it
 	}
-	cut := text[:budget-noteRoom]
+	cut := text[:budget-resultNoteRoom]
 	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
 		cut = cut[:i+1]
 	} else {
 		cut = trimPartialRune(cut) + "\n"
 	}
-	kept, total := len(cut)/1024, len(text)/1024
+	c := answer.Cut{
+		Unit: "KiB", Shown: len(cut) / 1024, Total: len(text) / 1024,
+		Cause:  fmt.Sprintf("the call completed; the result was cut to fit %s's ~%d-token MCP result limit, over which it saves to a file outside plumb's tools", client, maxTokens),
+		Regrow: "a narrower call",
+		Narrow: []string{"a path", "glob", "max_results", "line window", "fewer files"},
+	}
 	if tool == "read_file" {
 		last, ok := lastGutterLine(cut)
 		if !ok && gutterAnywhere.MatchString(text) {
@@ -72,22 +83,33 @@ func FitResultBudget(tool, text, client string, maxTokens int) (string, bool) {
 			return text, false
 		}
 		if ok {
-			return cut + fmt.Sprintf("# plumb-note: response cut after line %d (%d of %d KiB): the whole of it is over "+
-				"%s's MCP result limit (~%d tokens), and the client would save it to a file outside plumb's tools. "+
-				"Continue with start_line=%d (repeating any pattern), or use file_outline for the structure.\n",
-				last, kept, total, client, maxTokens, last+1), true
+			c.Regrow = fmt.Sprintf("start_line=%d (repeating any pattern)", last+1)
+			c.Narrow = []string{"file_outline for the structure"}
 		}
 	}
-	note := fmt.Sprintf("# plumb-note: response cut at %d of %d KiB to fit %s's MCP result limit (~%d tokens), "+
-		"which would otherwise save it to a file outside plumb's tools. The call itself completed; narrow it to "+
-		"see the rest (a path, glob, max_results, line window or fewer files).\n", kept, total, client, maxTokens)
+	tail := answer.Tail(c) + "\n"
 	if tool == "run_command" {
 		// run_command's verdict (→ ok / → exit N) is its last line: keep it.
-		if tail := lastLine(text); tail != "" && len(tail) <= 256 {
-			note += "# plumb-note: its last line, the command's verdict:\n" + tail + "\n"
+		if last := lastLine(text); last != "" && len(last) <= 256 {
+			tail += answer.TailPrefix + " its last line, the command's verdict:\n" + last + "\n"
 		}
 	}
-	return cut + note, true
+	return leadAfterHeader(cut, answer.Lead(c)) + tail, true
+}
+
+// resultNoteRoom is the part of the budget kept back for the notice and its tail.
+const resultNoteRoom = 512
+
+// leadAfterHeader puts lead on the first line of body, or on the line after a
+// plumb-read header when body opens with one: clientcaps.Score and
+// baselineBytesFrom read that header from the first line, so it must stay there.
+func leadAfterHeader(body, lead string) string {
+	if strings.HasPrefix(body, "# plumb-read") {
+		if i := strings.IndexByte(body, '\n'); i >= 0 {
+			return body[:i+1] + lead + "\n" + body[i+1:]
+		}
+	}
+	return lead + "\n\n" + body
 }
 
 // gutterAnywhere finds a read_file gutter line anywhere in a result.

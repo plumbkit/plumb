@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/answer"
+	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
 var fileDiffSchema = json.RawMessage(`{
@@ -159,7 +162,14 @@ func (t *FileDiff) Execute(ctx context.Context, raw json.RawMessage) (string, er
 
 	result := string(out)
 	if len(result) > maxFileDiffBytes {
-		result = result[:maxFileDiffBytes] + "\n… (output truncated at 100 KiB)"
+		kept := keepWholeLines(result, maxFileDiffBytes)
+		return withTruncationBanner(kept, answer.Cut{
+			Unit: "lines", Shown: displayLineCount(kept), Total: displayLineCount(result),
+			ShownBytes: len(kept), TotalBytes: len(result),
+			Cause:  "the diff is cut at " + textfmt.HumanBytes(maxFileDiffBytes),
+			Regrow: "context_lines=0 or ignore_whitespace=true (a diff cannot be paged)",
+			Narrow: []string{"file_a", "file_b"},
+		}), nil
 	}
 	return result, nil
 }

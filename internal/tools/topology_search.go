@@ -106,7 +106,10 @@ func (t *TopologySearch) Execute(ctx context.Context, raw json.RawMessage) (stri
 	// re-ranking, over-fetch FTS5 candidates so the cosine pass has a pool.
 	sem := t.semanticConfig()
 	doRerank := sem.active() && (a.Rerank == nil || *a.Rerank)
-	fetchLimit := a.Limit
+	// One row past the limit is fetched so a cut can be told from a list that
+	// happened to end there: without it a search that stopped at limit was
+	// indistinguishable from one that had nothing more to say.
+	fetchLimit := a.Limit + 1
 	if doRerank && sem.candidates() > fetchLimit {
 		fetchLimit = sem.candidates()
 	}
@@ -119,10 +122,11 @@ func (t *TopologySearch) Execute(ctx context.Context, raw json.RawMessage) (stri
 	if doRerank {
 		results, reranked = rerankSearchResults(ctx, store, sem.Embedder, a.Query, results)
 	}
+	cut := rankedListCut("results", len(results), a.Limit, "limit=N", "query", "kinds", "language")
 	if len(results) > a.Limit {
 		results = results[:a.Limit]
 	}
-	return withIndexHealth(store, formatTopologySearchResults(results, a, reranked)), nil
+	return withIndexHealth(store, withTruncationBanner(formatTopologySearchResults(results, a, reranked), cut)), nil
 }
 
 func parseTopologySearchArgs(raw json.RawMessage) (topologySearchArgs, error) {

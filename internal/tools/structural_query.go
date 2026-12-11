@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -323,8 +324,10 @@ func formatStructuralFindings(a structuralQueryArgs, findings []structFinding) s
 		}
 		fmt.Fprintf(&sb, "  %s %s\n    %s — %s\n", f.kind, f.name, loc, f.detail)
 	}
+	var cut answer.Cut
 	if truncated {
 		fmt.Fprintf(&sb, "\n… showing first %d of %d (raise limit to see more).", a.Limit, total)
+		cut = answer.Cut{Unit: "findings", Shown: a.Limit, Total: total, Regrow: "limit=N", Narrow: []string{"language", "min_lines"}}
 	}
-	return strings.TrimRight(sb.String(), "\n")
+	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), cut)
 }

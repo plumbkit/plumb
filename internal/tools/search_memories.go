@@ -114,15 +114,23 @@ func (t *searchMemoriesTool) searchFTS(ctx context.Context, ix *memory.Index, ws
 			return "", false
 		}
 	}
-	hits, err := ix.Search(ctx, a.Pattern, memory.SearchOpts{Limit: 50, Snippets: true})
+	// One past the cap, so a list that stopped there can be told from one that was
+	// cut there.
+	hits, err := ix.Search(ctx, a.Pattern, memory.SearchOpts{Limit: maxMemoryResults + 1, Snippets: true})
 	if err != nil {
 		return "", false
 	}
 	if len(hits) == 0 && a.Mode != "fts" {
 		return "", false // auto + zero FTS hits → let grep try a substring match
 	}
-	return formatMemoryHits(a.Pattern, hits), true
+	cut := rankedListCut("hits", len(hits), maxMemoryResults, "mode=grep, which lists every matching line", "pattern")
+	hits = hits[:min(len(hits), maxMemoryResults)]
+	return withTruncationBanner(formatMemoryHits(a.Pattern, hits), cut), true
 }
+
+// maxMemoryResults caps the ranked memory hits one search lists. No parameter
+// raises it: the ranked list is a way to find the memory, not to dump them all.
+const maxMemoryResults = 50
 
 func (t *searchMemoriesTool) searchGrep(a searchMemoriesArgs, ws string) (string, error) {
 	re, err := buildMemoryRegex(a.Pattern, a.UseRegex, a.CaseSensitive)

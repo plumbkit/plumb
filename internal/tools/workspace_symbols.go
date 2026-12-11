@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/answer"
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/lsp"
@@ -291,14 +292,19 @@ func formatWorkspaceSymbols(query string, syms []protocol.SymbolInformation) str
 			s.Name, symbolKindName(s.Kind),
 			s.Location.URI, s.Location.Range.Start.Line+1)
 	}
+	var cut answer.Cut
 	if rest := len(ordered) - len(shown); rest > 0 {
 		what := "fuzzy match(es)"
 		if exactLeft := exact - len(shown); exactLeft > 0 {
 			what = fmt.Sprintf("match(es), %d of them named exactly,", exactLeft)
 		}
 		fmt.Fprintf(&sb, "\n(%d more %s not listed: use a more specific query, or pass uri to search one file.)\n", rest, what)
+		cut = answer.Cut{
+			Unit: "symbols", Shown: len(shown), Total: len(ordered),
+			Regrow: "a more specific query, or uri to search one file", Narrow: []string{"query", "uri"},
+		}
 	}
-	return sb.String()
+	return withTruncationBanner(sb.String(), cut)
 }
 
 // namesExactly reports whether a symbol is the one query names, ignoring case

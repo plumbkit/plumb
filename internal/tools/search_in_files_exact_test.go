@@ -35,7 +35,9 @@ func TestSearchInFiles_ExactlyMaxResultsIsNotTruncated(t *testing.T) {
 			if got := len(searchHitLineRE.FindAllString(out, -1)); got != 6 {
 				t.Errorf("want 6 match lines, got %d:\n%s", got, out)
 			}
-			cut := strings.Contains(out, "more matches exist") || strings.Contains(out, "limit reached")
+			// The leading banner is the instrument: the trailing summary also says
+			// "limit reached", so matching it would pass with the banner deleted.
+			cut := strings.HasPrefix(out, "\u26a0 TRUNCATED")
 			if cut != tc.truncated {
 				t.Errorf("reported a cut = %v, want %v:\n%s", cut, tc.truncated, out)
 			}
