@@ -397,7 +397,7 @@ func TestArmRefGuard_ArmsNetworkTier(t *testing.T) {
 		{"destructive", tierDestructive, true},
 		{"network", tierNetwork, true},
 	} {
-		g := tool.armRefGuard(gitToolArgs{ExpectedHead: "HEAD"}, tc.tier)
+		g := tool.armRefGuard(context.Background(), gitToolArgs{ExpectedHead: "HEAD"}, tc.tier)
 		if g == nil {
 			t.Fatalf("%s: expected a guard when expected_head is set", tc.name)
 		}

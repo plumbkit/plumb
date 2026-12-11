@@ -135,11 +135,14 @@ func (s *Server) fireInitParamHooks(ctx context.Context, params json.RawMessage)
 	if s.OnResumeCredentialConsumer != nil && resumeCredentialConsumerFromParams(params) {
 		s.OnResumeCredentialConsumer(ctx)
 	}
+	// Also before OnProxySession: its restore must never run before the connection
+	// knows it is multiplexed, since a restored pin or linkage is the
+	// one-conversation rules' to hand back and not a shared connection's.
+	fireStringHook(ctx, s.OnMultiplexed, func() string { return stringFromMeta(params, MetaMultiplexedKey) })
 	fireStringHook(ctx, s.OnProxySession, func() string { return proxySessionFromParams(params) })
 	fireStringHook(ctx, s.OnProxyVersion, func() string { return proxyVersionFromParams(params) })
 	fireStringHook(ctx, s.OnWorkspaceHint, func() string { return workspaceHintFromParams(params) })
 	fireStringHook(ctx, s.OnPinnedWorkspace, func() string { return pinnedWorkspaceFromParams(params) })
-	fireStringHook(ctx, s.OnMultiplexed, func() string { return stringFromMeta(params, MetaMultiplexedKey) })
 	fireStringHook(ctx, s.OnSessionID, func() string { return stringFromMeta(params, MetaSessionIDKey) })
 }
 

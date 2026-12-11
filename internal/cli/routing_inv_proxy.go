@@ -308,19 +308,30 @@ func (r *routingInvProxy) AllDiagnosticTimes() map[string]time.Time {
 // agent's project. A URI-less diagnostics query used to answer from the
 // connection's attach-time primary, so an agent pinned elsewhere was shown
 // another project's (usually empty) report rather than its own.
+//
+// A caller the per-call workspace places NOWHERE (an anonymous caller on a
+// shared connection, or one whose declaration was refused) gets no
+// diagnostics: "" is not the connection's project. Only an unwired proxy, which
+// has no per-call answer, reports the connection's.
 func (r *routingInvProxy) AllDiagnosticsFor(ctx context.Context) map[string][]protocol.Diagnostic {
-	root := r.agentWorkspace(ctx)
-	if root == "" || root == r.connectionRoot() {
+	root, wired := r.callerRoot(ctx)
+	switch {
+	case !wired || root == r.connectionRoot():
 		return r.AllDiagnostics()
+	case root == "":
+		return nil
 	}
 	return aggregateDiagnosticsUnder(r.pool.entriesUnderRoot(root), root)
 }
 
 // AllDiagnosticTimesFor is the timestamp half of AllDiagnosticsFor.
 func (r *routingInvProxy) AllDiagnosticTimesFor(ctx context.Context) map[string]time.Time {
-	root := r.agentWorkspace(ctx)
-	if root == "" || root == r.connectionRoot() {
+	root, wired := r.callerRoot(ctx)
+	switch {
+	case !wired || root == r.connectionRoot():
 		return r.AllDiagnosticTimes()
+	case root == "":
+		return nil
 	}
 	return aggregateTimesUnder(r.pool.entriesUnderRoot(root), root)
 }
@@ -331,14 +342,16 @@ func (r *routingInvProxy) connectionRoot() string {
 	return r.primaryRoot
 }
 
-func (r *routingInvProxy) agentWorkspace(ctx context.Context) string {
+// callerRoot is the calling agent's workspace, and whether a per-call
+// workspace is wired at all.
+func (r *routingInvProxy) callerRoot(ctx context.Context) (root string, wired bool) {
 	r.mu.RLock()
 	fn := r.workspaceFn
 	r.mu.RUnlock()
 	if fn == nil {
-		return ""
+		return "", false
 	}
-	return fn(ctx)
+	return fn(ctx), true
 }
 
 // aggregateDiagnosticsUnder merges the diagnostics of every server attached

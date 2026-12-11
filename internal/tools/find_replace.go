@@ -126,7 +126,7 @@ func (t *findReplaceTool) Execute(ctx context.Context, args json.RawMessage) (st
 		return "", err
 	}
 
-	wantDiff := t.deps.showWriteDiff()
+	wantDiff := t.deps.showWriteDiff(ctx)
 	changes, writeErrs, totalReplacements, truncated := t.findReplaceRunWorkers(ctx, files, a, re, wantDiff)
 
 	var formatted int
@@ -538,7 +538,7 @@ func appendFindReplaceDiffs(ctx context.Context, sb *strings.Builder, deps *Writ
 			sections = append(sections, d)
 		}
 	}
-	if relay := deps.relayNoteFor(sections...); relay != "" {
+	if relay := deps.relayNoteFor(ctx, sections...); relay != "" {
 		sb.WriteString("\n")
 		sb.WriteString(relay)
 		sb.WriteString("\n")

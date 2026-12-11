@@ -839,7 +839,11 @@ plumb recognises Claude desktop by its client name (the `local-agent-mode-`
 prefix). Any other client gets the one-conversation rules, which suit a client
 that runs one conversation per `serve` (the Claude Code CLI). A client that does
 multiplex but is not recognised, including Claude desktop under a changed
-client name, should force the rules on in its server entry:
+client name, MUST force the rules on in its server entry. Without the flag such
+a client gets the one-conversation rules, under which an unstamped
+`session_start` that relinks the connection takes over the connection's pin, as
+a one-conversation client is meant to; on a multiplexing client that pin is
+another conversation's.
 
 ```json
 { "command": "plumb", "args": ["serve", "--multiplexed"] }
@@ -847,7 +851,9 @@ client name, should force the rules on in its server entry:
 
 or set `PLUMB_MULTIPLEXED=1` in the server entry's `env`. The setting travels
 in the `initialize` handshake (`_meta` key `dev.plumbkit/multiplexed`), so it
-applies per connection and survives a reconnect. It only tightens isolation:
+applies per connection and survives a reconnect of that `serve`. It is not
+persisted anywhere else: a `serve` relaunched without the flag (or the variable)
+falls back to recognition by client name. It only tightens isolation:
 nothing in it can relax a rule, so a client that sends the key itself gains
 nothing. The default (off) leaves recognition by name exactly as before.
 

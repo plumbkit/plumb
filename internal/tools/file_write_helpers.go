@@ -489,7 +489,10 @@ func dirtyBasenamesInDir(ctx context.Context, dir string, files []string, skipUn
 	}
 	args := make([]string, 0, 4+len(files))
 	args = append(args, "status", "--porcelain", "--")
-	args = append(args, files...)
+	for _, f := range files {
+		// Literal: a basename is never a glob, so it matches only itself in dir.
+		args = append(args, ":(literal)"+f)
+	}
 	// Read-only: never take .git/index.lock (see gitReadArgv). This runs on
 	// every destructive write, so it is the likeliest source of a stranded lock.
 	cmd := gitCommand(ctx, gitReadArgv(args)...) //nolint:gosec // G204: argv is package literals plus `files`, which are basenames within dir supplied by plumb's own write path and passed after the "--" separator, so they cannot be read as flags
@@ -514,7 +517,10 @@ func dirtyBasenamesInDir(ctx context.Context, dir string, files []string, skipUn
 		if i := strings.Index(name, " -> "); i >= 0 {
 			name = name[i+4:]
 		}
-		dirty[strings.TrimSpace(name)] = true
+		// Porcelain paths are relative to the REPOSITORY root, not to dir, so a file
+		// below the root reads "sub/y.txt". The literal pathspecs confine every
+		// line to dir, so its basename is the file asked about.
+		dirty[filepath.Base(strings.TrimSpace(name))] = true
 	}
 	return dirty
 }
@@ -545,7 +551,7 @@ func pathIsDirtyIgnoringUntracked(ctx context.Context, path string) bool {
 // work, so re-editing it is never blocked; pre-existing uncommitted work still
 // is. The caller gates on dirty_ok, which overrides this entirely.
 func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirty() {
+	if !d.blockDirtyAt(ctx, path) {
 		return false
 	}
 	if d.writes(ctx).Wrote(path) {
@@ -559,7 +565,7 @@ func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
 // dirtyBlocksWrite: untracked sources don't count, and a source plumb wrote
 // this session is never blocked. It, too, is a no-op when the guard is disabled.
 func dirtyBlocksMove(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirty() {
+	if !d.blockDirtyAt(ctx, path) {
 		return false
 	}
 	if d.writes(ctx).Wrote(path) {

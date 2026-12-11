@@ -125,6 +125,55 @@
 
   A connection with one conversation behaves as before. A registration test
   now fails when a tool is wired to a connection-level accessor.
+- **Writes follow the write settings of the caller's project.** An agent
+  pinned to project B wrote there under project A's `[edits]` and `[history]`
+  when A owned the connection: B's `strict = true` did not stop an edit to a
+  file the agent never read, and B's `block_dirty_writes = true` did not stop
+  an overwrite of uncommitted work. Every write tool now resolves `strict`,
+  `block_dirty_writes`, the post-write diagnostics windows,
+  `show_write_diff`, `relay_write_diff` and `[history] enabled` per call
+  from the caller's project; an unreadable project config falls back to the
+  global settings, never to the connection's project. A connection with one
+  conversation writes as before, and the registration test now also fails
+  when a write setting is wired from the connection's state.
+  During a re-pin the connection's workspace moves before its config is
+  swapped in; a write in the new root no longer runs under the old project's
+  `strict` and `block_dirty_writes` in that window. A caller's project config
+  is loaded once per call, not once per setting read.
+- **A write is held to the stricter of the caller's and the landing
+  project's guards.** `strict` and `block_dirty_writes` came from the
+  caller's project even when the file lay in another one (a nested project
+  with its own `.plumb/config.toml`, or another root), so a write into a
+  project that sets `strict = true` could edit a file never read. Both keys
+  only tighten, so the stricter of the two now applies.
+- **The dirty guard sees files below a repository's root.** `git status
+  --porcelain` names files relative to the repository root, and the guard
+  compared those names with bare file names, so it only ever caught
+  uncommitted work in files at the top of a repository. Uncommitted work in
+  any subdirectory was overwritten or deleted without a refusal. It is now
+  refused like any other.
+- **`transaction_apply`'s dirty guard uses the caller's own write record.**
+  On a connection shared by several agents it excused a file another agent
+  had written with plumb and not committed, so one agent's transaction could
+  overwrite another's uncommitted work without a refusal, while `edit_file`
+  refused the same write. It now refuses it, as `edit_file` does.
+- **Tools that act as a session act as the calling agent's.** On a
+  connection shared by several agents, `session_start` reported the
+  connection's project's diagnostics (file paths and messages included) to an
+  agent in another project; the `git` tool's cross-session ref guard keyed
+  every agent by the connection's session, so a commit by one agent was
+  another's "own" move and was not held for `confirm`; and `rename_session`
+  renamed the connection's session for whichever agent asked. Each now
+  answers for the caller: its project's diagnostics, its own session in the
+  ref guard and intent warning, and a rename refused to any agent but the
+  one the connection belongs to.
+- **A caller placed in no workspace gets no symbols or diagnostics.** On a
+  shared connection an anonymous caller, or one whose declaration was
+  refused, resolves to no workspace, and the whole-workspace
+  `workspace_symbols` query and `diagnostics` report took that to mean the
+  connection's own project and answered with its symbols and diagnostics.
+  `workspace_symbols` now refuses, naming `session_start`, and the
+  diagnostics report is empty.
 - **A caller with no workspace is refused instead of served the connection's.**
   `workspace_sessions`, `share_intent`, `leave_note` and `check_messages`
   fell back to the connection's workspace, store and policy when the caller's
@@ -169,6 +218,21 @@
   conversations over one serve needs `--multiplexed`.
   Retention now keys on the serve: a connected serve's rows are never
   pruned, and a serve gone for `persist_state_ttl_minutes` is reclaimed whole.
+  A group-shared location (a group-writable or setgid data directory, or a
+  group-writable database) is left as it is, with one Info log line, so
+  other users of a shared install are not locked out.
+  In a group-shared directory (group-writable or setgid, and neither
+  world-writable nor sticky) an existing database is left as it is and a new
+  one is created `0660`, with one Info log line, so other users of a shared
+  install are not locked out. A world-writable directory such as `/tmp` is
+  In a group-shared location (a group-writable or setgid directory that is
+  neither world-writable nor sticky, or a group-writable database) a new
+  database is created `0660`, and an existing one and its directory keep
+  their group access but lose access for other users (`0644` becomes `0640`,
+  `0664` becomes `0660`), with one Info log line, so the group sharing an
+  install is not locked out. A world-writable directory such as `/tmp` is
+  not group-shared: a database there is still private. The umask never
+  decides the mode of a database plumb creates.
 
 ### Changed
 

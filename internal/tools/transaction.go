@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -302,12 +303,13 @@ func (t *TransactionApply) txCanonicalPaths(ctx context.Context, ops []txOperati
 }
 
 // txDirtyCheck batches paths by directory and refuses if any are dirty and not
-// written by plumb this session. It is a no-op when dirty_ok is set or the
-// dirty-guard is disabled ([edits].block_dirty_writes = false).
+// written by plumb this session. It is a no-op when dirty_ok is set; a path is
+// checked only where the dirty guard holds for it (blockDirtyAt).
 func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk bool) error {
-	if dirtyOk || !deps.blockDirty() {
+	if dirtyOk {
 		return nil
 	}
+	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return !deps.blockDirtyAt(ctx, p) })
 	type dirBatch struct {
 		bases []string
 		fulls []string
@@ -321,11 +323,14 @@ func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk b
 		batches[dir].bases = append(batches[dir].bases, filepath.Base(p))
 		batches[dir].fulls = append(batches[dir].fulls, p)
 	}
+	// The caller's own write record, as edit_file uses: on a shared connection
+	// another agent's uncommitted plumb write is still work this caller would lose.
+	writes := deps.writes(ctx)
 	var dirtyPaths []string
 	for dir, batch := range batches {
 		dirty := dirtyBasenamesInDir(ctx, dir, batch.bases, false)
 		for i, base := range batch.bases {
-			if dirty[base] && !deps.Writes.Wrote(batch.fulls[i]) {
+			if dirty[base] && !writes.Wrote(batch.fulls[i]) {
 				dirtyPaths = append(dirtyPaths, batch.fulls[i])
 			}
 		}
@@ -547,7 +552,7 @@ func (t *TransactionApply) txPhase3Notify(ctx context.Context, written []txPrepa
 // while each file's diff still follows that file's summary.
 func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPrepared) string {
 	diffs := make([]string, len(written))
-	if deps.showWriteDiff() {
+	if deps.showWriteDiff(ctx) {
 		for i, p := range written {
 			diffs[i] = deps.gatedDiff(ctx, p.path, unifiedDiff(p.path, p.before, p.after))
 		}
@@ -558,7 +563,7 @@ func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPr
 		totalBytes += len(p.after)
 	}
 	fmt.Fprintf(&sb, "transaction applied: %d files updated (%d bytes total)\n", len(written), totalBytes)
-	if relay := deps.relayNoteFor(diffs...); relay != "" {
+	if relay := deps.relayNoteFor(ctx, diffs...); relay != "" {
 		sb.WriteString(relay)
 		sb.WriteByte('\n')
 	}

@@ -239,14 +239,11 @@ func projectGitStatusOf(st config.ProjectPolicyStatus) tools.ProjectGitStatus {
 	return out
 }
 
-// isStrict reports whether strict mode is in effect for this session.
+// isStrict reports whether strict mode is in effect for the CONNECTION's
+// project. Writes do not read it: they resolve the caller's project per call
+// (writeSettingsFor), so an agent pinned elsewhere is not held to this one.
 func (s *connSession) isStrict() bool {
 	return s.view().edits.Strict
-}
-
-// editsConfig returns the current resolved edits config.
-func (s *connSession) editsConfig() config.EditsConfig {
-	return s.view().edits
 }
 
 // memoryConfig returns the current resolved [memory] config off the lock-free

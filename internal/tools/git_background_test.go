@@ -221,7 +221,7 @@ func TestGit_FinishedBackgroundReportedToEachSession(t *testing.T) {
 			t.Fatalf("git log: %v", err)
 		}
 		if !strings.Contains(out, "landed as") {
-			t.Errorf("session %q was not told where the background commit landed:\n%s", g.sessionKey(), out)
+			t.Errorf("session %q was not told where the background commit landed:\n%s", g.sessionKey(context.Background()), out)
 		}
 	}
 }

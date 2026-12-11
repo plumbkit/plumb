@@ -64,53 +64,45 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 	// other workspace. runDaemon installs it once from the global config store.
 	//
 	// Caller scope: the workspace, boundary, trackers, undo and rate limit below
-	// are per caller. The [edits] knobs (strict, block_dirty_writes, the diff
-	// relay and the diagnostics windows) and [history] enabled are still the
-	// CONNECTION's project's, so an agent pinned elsewhere writes under them.
-	// They decide how a write is checked and reported, not which project it
-	// reaches; resolving them per caller needs ctx on these accessors, which
-	// WriteDeps does not yet pass.
+	// are per caller, and so are the [edits] and [history] write settings
+	// (SettingsFor): an agent pinned to another project writes under that
+	// project's strict mode, dirty guard, diagnostics windows, diff relay and
+	// history, never the connection's. Wire no ctx-less settings Fn here; the
+	// parity guard (TestCallerScopedToolWiring) fails on one.
 	return tools.WriteDeps{
-		Client:                s.sessionProxy,
-		Cache:                 s.sessionCache,
-		Diag:                  s.sessionInv,
-		Limiter:               s.writeLimiter,
-		LimiterFor:            s.rateLimiterFor,
-		Strict:                s.isStrict,
-		Reads:                 s.readTracker,
-		ReadsFor:              s.readTrackerFor,
-		Writes:                s.writeTracker,
-		WritesFor:             s.writeTrackerFor,
-		Undo:                  s.undoStore,
-		UndoFor:               s.undoStoreFor,
-		Owed:                  s.owedDiag,
-		OwedFor:               s.owedDiagFor,
-		PostWriteDiagWindowFn: func() time.Duration { return postWriteDiagWindow(s.editsConfig()) },
-		DiagWait:              tools.NewDiagWaitEstimator(),
-		CrossFileDiagFn:       func() bool { return s.editsConfig().PostWriteCrossFile },
-		CrossFileSettleFn:     func() time.Duration { return crossFileSettle(s.editsConfig()) },
-		ConcurrentWriteSkewFn: func() time.Duration { return concurrentWriteSkew(s.editsConfig()) },
-		WorkspaceFn:           s.workspaceFor,
+		Client:           s.sessionProxy,
+		Cache:            s.sessionCache,
+		Diag:             s.sessionInv,
+		Limiter:          s.writeLimiter,
+		LimiterFor:       s.rateLimiterFor,
+		Reads:            s.readTracker,
+		ReadsFor:         s.readTrackerFor,
+		Writes:           s.writeTracker,
+		WritesFor:        s.writeTrackerFor,
+		Undo:             s.undoStore,
+		UndoFor:          s.undoStoreFor,
+		Owed:             s.owedDiag,
+		OwedFor:          s.owedDiagFor,
+		DiagWait:         tools.NewDiagWaitEstimator(),
+		SettingsFor:      s.writeSettingsFor,
+		LandingGuardsFor: s.landingGuardsFor,
+		WorkspaceFn:      s.workspaceFor,
 		// The rule a per-call run_task env change must pass, wired here because
 		// the taxonomy (a name that steers execution) is config's and
 		// internal/tools does not import config. A session that did not wire it
 		// refuses the overrides rather than applying them unchecked.
-		TaskEnvRefusal:  config.ValidateTaskEnvOverrides,
-		Boundary:        s.writeBoundaryGuardFor,
-		Contested:       s.pinContested,
-		ShowWriteDiffFn: func() bool { return s.editsConfig().ShowWriteDiff },
-		RelayDiffFn:     func() bool { return s.editsConfig().RelayWriteDiff },
+		TaskEnvRefusal: config.ValidateTaskEnvOverrides,
+		Boundary:       s.writeBoundaryGuardFor,
+		Contested:      s.pinContested,
 		// The response diff takes the store's own sensitive-file decision
 		// (changeSensitive, which recordHistory also uses), so content withheld
 		// from history.db is withheld from the transcript too (which leaves the
 		// machine; history.db does not).
 		SensitivePathFn:   s.changeSensitive,
-		BlockDirtyFn:      func() bool { return s.editsConfig().BlockDirtyWrites },
 		PostWriteNotifyFn: s.javaPostWriteNotify,
 		QualityReport:     qualityReport,
 		TopologyNotify:    topologyNotify,
 		HistoryFn:         s.recordHistory,
-		HistoryEnabledFn:  func() bool { return s.historyConfig().Enabled },
 		WritersSinceFn:    s.writersSince,
 		LastDropFn:        s.historyLastDrop,
 	}
@@ -200,8 +192,9 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewFindFiles(s.workspaceFor).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
 	// No connection policy: the git policy, the project [git] request a refusal
 	// explains, and the peer intents it warns about are the CALLER's project's.
-	srv.Register(tools.NewGit(wd, nil).WithSession(s.sessionID, s.sessionName).
-		WithSessionNameFor(s.sessionNameFor).
+	// The ref guard, intent warning and trailer act for the CALLING agent: keyed
+	// by the connection's session, a second agent's move was the first's own.
+	srv.Register(tools.NewGit(wd, nil).WithSessionFor(s.sessionIDFor, s.sessionNameFor).
 		WithCallerScope(s.gitCallerScope()))
 	srv.Register(tools.NewGitInit(wd))
 	srv.Register(tools.NewTasks(wd, s.taskResolver))
@@ -248,7 +241,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithBinaryOnDisk(s.binaryOnDiskRow).
 		WithLSPPool(s.lspPoolSummary).
 		WithProtocol(s.protocolStatus))
-	srv.Register(tools.NewRenameSession(s.renameSession))
+	srv.Register(tools.NewRenameSession(s.renameSessionFor))
 	srv.Register(tools.NewToolFeedback())
 	// No connection workspace, boundary, store or [collab] snapshot: the listing is
 	// of the CALLER's workspace (rosterIdentity, final even when empty), checked
@@ -319,7 +312,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		// Git policy, index, [collab] switches and the connection-only LSP and
 		// pin facts answer for the CALLER's project (bound per call).
 		WithCallerScope(s.sessionStartCallerScope()))
-	showDiffFn := func() bool { return s.editsConfig().ShowWriteDiff }
+	showDiffFn := s.showWriteDiffFor
 	srv.Register(tools.NewRenameSymbol(s.sessionProxy, lspTimeout).WithLSPWarmup(warmupFn).WithBoundary(writeBoundary).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithStructuralFallback(wd).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
 	srv.Register(tools.NewInsertBeforeSymbol(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
 	srv.Register(tools.NewInsertAfterSymbol(s.sessionProxy, lspTimeout).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithWorkspace(s.workspaceFor).WithCache(s.sessionCache).WithShowWriteDiff(showDiffFn).WithWriteDeps(wd).WithContested(s.pinContested))
@@ -330,8 +323,8 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	// (resolveMemoryIndex) and uses it only when it is the caller's workspace's.
 	srv.Register(tools.NewListMemories(s.workspaceFor).WithBoundary(readBoundaryFor))
 	srv.Register(tools.NewReadMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithTopology(topoFn))
-	srv.Register(tools.NewWriteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, func() bool { return s.historyConfig().Enabled }).WithWriteDeps(wd))
-	srv.Register(tools.NewDeleteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, func() bool { return s.historyConfig().Enabled }).WithWriteDeps(wd))
+	srv.Register(tools.NewWriteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, s.historyEnabledFor).WithWriteDeps(wd))
+	srv.Register(tools.NewDeleteMemory(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor).WithHistory(s.recordHistory, s.historyEnabledFor).WithWriteDeps(wd))
 	srv.Register(tools.NewSearchMemories(s.workspaceFor).WithIndex(s.memoryIndexLive).WithBoundary(readBoundaryFor))
 	srv.Register(tools.NewRelevantMemories(s.workspaceFor).WithBoundary(readBoundaryFor))
 	// Resources and prompts arrive with no per-call identity: requestWorkspaceFor

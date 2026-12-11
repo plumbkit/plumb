@@ -66,6 +66,12 @@ const DirPerm os.FileMode = 0o700
 // file's mode, so creating the main file with it covers all three.
 const FilePerm os.FileMode = 0o600
 
+// SharedFilePerm is the permission of a database created in a group-shared
+// directory (group-writable or setgid, and neither world-writable nor sticky):
+// the group is meant to open it, so it is readable and writable by the group
+// and by no one else.
+const SharedFilePerm os.FileMode = 0o660
+
 // Sync selects the synchronous pragma, which is the durability/throughput
 // trade-off for commits.
 type Sync int

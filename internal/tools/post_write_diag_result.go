@@ -87,7 +87,7 @@ func (d WriteDeps) postWriteDiagnosticsPass(ctx context.Context, uri, before, co
 	if r, handled := d.pullPostWriteDiagnostics(ctx, uri, before, content, opt, baseline); handled {
 		return r
 	}
-	ceiling := d.postWriteDiagWindow()
+	ceiling := d.postWriteDiagWindow(ctx)
 	disabled := ceiling < 0
 	if opt.awaitFresh && !disabled && ceiling < longPostWriteDiagWindow {
 		ceiling = longPostWriteDiagWindow
@@ -219,10 +219,10 @@ func buildDelta(uri string, newErrs, pre, post []protocol.Diagnostic, breaks []c
 // to re-publish after the baseline, so a dependent file still being analysed is
 // invisible to it. It reports diagScopeIncomplete when it ran at all.
 func (d WriteDeps) crossFileDiagnostics(ctx context.Context, editedURI string, fresh bool, baseline *diagBaseline) (string, []crossFileBreak, string) {
-	if baseline == nil || !fresh || !d.crossFileEnabled() {
+	if baseline == nil || !fresh || !d.crossFileEnabled(ctx) {
 		return "", nil, diagScopeNotChecked
 	}
-	if settle := d.crossFileSettleWindow(); settle > 0 {
+	if settle := d.crossFileSettleWindow(ctx); settle > 0 {
 		waitForCrossFileSettle(d.Diag, settle)
 	}
 	post, postTimes, ok := crossFileSnapshot(ctx, d.Diag)

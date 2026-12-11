@@ -111,7 +111,7 @@ func (t *CopyFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	// contentSide, not historySide: the destination's bytes feed the response
 	// diff as well as the history row, so the read must happen when EITHER wants
 	// them (see wantContent).
-	destBefore := t.deps.contentSide(to)
+	destBefore := t.deps.contentSide(ctx, to)
 	res, err := safeWrite(to, data, perm)
 	if err != nil {
 		return "", fmt.Errorf("copy_file: writing destination: %w", err)
@@ -140,7 +140,7 @@ func (t *CopyFile) formatCopyResult(ctx context.Context, from, to string, data [
 	// a sensitive SOURCE to a name matching no glob would otherwise print the
 	// secret.
 	diff := t.deps.responseDiffAcross(ctx, to, from, sideOf(destBefore), bytesSide(data))
-	appendSections(&sb, t.deps.relayNoteFor(diff), diff)
+	appendSections(&sb, t.deps.relayNoteFor(ctx, diff), diff)
 	return sb.String()
 }
 

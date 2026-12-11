@@ -49,7 +49,7 @@ func TestContentSide_OverTheCapWithHistoryOffIsStatOnly(t *testing.T) {
 	sparseFile(t, path, size)
 
 	deps := WriteDeps{ShowWriteDiff: true} // history off: the response is the only consumer
-	got := deps.contentSide(path)
+	got := deps.contentSide(context.Background(), path)
 
 	if !got.Exists {
 		t.Fatal("the side must report that the file exists")
@@ -74,7 +74,7 @@ func TestContentSide_UnderTheCapWithHistoryOffStillReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps := WriteDeps{ShowWriteDiff: true}
-	if got := deps.contentSide(path); string(got.Content) != "small\n" {
+	if got := deps.contentSide(context.Background(), path); string(got.Content) != "small\n" {
 		t.Errorf("a file under the cap must still be read for the diff, got %q", got.Content)
 	}
 }
@@ -88,7 +88,7 @@ func TestContentSide_HistoryOnStillReadsOrHashes(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "carried.bin")
 		sparseFile(t, path, size)
 
-		got := historyOnDeps().contentSide(path)
+		got := historyOnDeps().contentSide(context.Background(), path)
 		if int64(len(got.Content)) != size {
 			t.Errorf("history on must still carry the bytes (got %d, want %d)", len(got.Content), size)
 		}
@@ -97,7 +97,7 @@ func TestContentSide_HistoryOnStillReadsOrHashes(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "huge.bin")
 		sparseFile(t, path, int64(history.HardMaxContentBytes)+1)
 
-		got := historyOnDeps().contentSide(path)
+		got := historyOnDeps().contentSide(context.Background(), path)
 		if got.Content != nil {
 			t.Errorf("over the hard cap the side must not be carried, got %d bytes", len(got.Content))
 		}
@@ -128,7 +128,7 @@ func TestContentSide_NoConsumerReadsNothing(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := (WriteDeps{}).contentSide(path); got.Exists {
+	if got := (WriteDeps{}).contentSide(context.Background(), path); got.Exists {
 		t.Errorf("with no consumer the side must stay absent, got %+v", got)
 	}
 }

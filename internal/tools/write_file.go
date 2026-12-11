@@ -137,7 +137,7 @@ func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	isNew := os.IsNotExist(statErr)
 	histBefore := history.Side{}
 	if !isNew {
-		histBefore = t.deps.historySide(path)
+		histBefore = t.deps.historySide(ctx, path)
 	}
 	uri := "file://" + path
 
@@ -257,7 +257,7 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 // and the write is undoable by deletion. A read failure or an over-cap file
 // disables undo for this write rather than erroring.
 func (t *WriteFile) writeFileCapture(ctx context.Context, path string, isNew, wantRollback bool) (oldContent, undoBefore string, undoOK bool) {
-	wantDiff := t.deps.showWriteDiff()
+	wantDiff := t.deps.showWriteDiff(ctx)
 	// wantRollback (fail_on_new_errors) needs the pre-write bytes regardless of
 	// whether an undo store is wired — they ARE the restore source. The 1 MiB cap
 	// below still applies, and the tool refuses fail_on_new_errors over it
@@ -314,14 +314,14 @@ func (t *WriteFile) formatWriteFileResult(ctx context.Context, path, newContent,
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s %s %s", verb, path, sizeSummary(newContent))
-	if t.deps.showWriteDiff() {
+	if t.deps.showWriteDiff(ctx) {
 		if isNew {
 			// A creation deliberately reports the marker rather than the whole
 			// content: the agent supplied those bytes, so re-sending them is
 			// cost without information.
 			sb.WriteString("\nnew file")
 		} else if d := t.deps.gatedDiff(ctx, path, unifiedDiff(path, oldContent, newContent)); d != "" {
-			appendSections(&sb, t.deps.relayNoteFor(d), d)
+			appendSections(&sb, t.deps.relayNoteFor(ctx, d), d)
 		}
 	}
 	sb.WriteString(diag.text)

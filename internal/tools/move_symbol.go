@@ -33,11 +33,11 @@ type MoveSymbol struct {
 	client    lsp.Client
 	timeout   time.Duration
 	topo      topologyStoreFn
-	warmup    LSPWarmupFn  // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
-	ws        WorkspaceFn  // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
-	cache     *cache.Cache // may be nil; evicted after a successful apply so the next query sees fresh symbols
-	showDiff  func() bool  // may be nil; resolves the show_write_diff toggle (defaults on)
+	warmup    LSPWarmupFn                // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
+	ws        WorkspaceFn                // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn                // may be nil; refuses a relative uri once the pin is contested
+	cache     *cache.Cache               // may be nil; evicted after a successful apply so the next query sees fresh symbols
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -83,7 +83,7 @@ func (t *MoveSymbol) WithContested(fn ContestedFn) *MoveSymbol {
 }
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe.
-func (t *MoveSymbol) WithShowWriteDiff(fn func() bool) *MoveSymbol {
+func (t *MoveSymbol) WithShowWriteDiff(fn func(context.Context) bool) *MoveSymbol {
 	t.showDiff = fn
 	return t
 }
@@ -460,7 +460,7 @@ func (t *MoveSymbol) formatMove(ctx context.Context, plans []movePlan, name, not
 	// Render the per-file diffs first so the relay instruction can sit above
 	// them, while each diff keeps its place after the summary.
 	var sections []string
-	if resolveShowDiff(t.showDiff) {
+	if resolveShowDiff(ctx, t.showDiff) {
 		for _, p := range plans {
 			if d := t.deps.gatedDiffAcross(ctx, p.path, p.from, unifiedDiff(p.path, string(p.before), string(p.after))); d != "" {
 				sections = append(sections, d)
@@ -475,7 +475,7 @@ func (t *MoveSymbol) formatMove(ctx context.Context, plans []movePlan, name, not
 	} else {
 		fmt.Fprintf(&sb, "Moved %q from %s to %s\n", name, srcPath, dstPath)
 	}
-	if relay := t.deps.relayNoteFor(sections...); relay != "" {
+	if relay := t.deps.relayNoteFor(ctx, sections...); relay != "" {
 		sb.WriteString(relay)
 		sb.WriteString("\n")
 	}

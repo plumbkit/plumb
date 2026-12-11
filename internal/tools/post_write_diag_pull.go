@@ -52,7 +52,7 @@ func (d WriteDeps) pullPostWriteDiagnostics(ctx context.Context, uri, before, co
 	if !ok || !pullModeActive(pp.DiagnosticsMode(uri)) {
 		return postWriteDiagResult{}, false
 	}
-	ceiling := d.postWriteDiagWindow()
+	ceiling := d.postWriteDiagWindow(ctx)
 	if ceiling < 0 {
 		return postWriteDiagResult{}, false // post-write diagnostics disabled: the push body's honest handling applies
 	}
@@ -169,7 +169,7 @@ func (d WriteDeps) pullEdited(ctx context.Context, pp postWritePuller, uri strin
 // would wrongly make the caller's out non-empty, suppressing the
 // awaitFresh ✓ clean-pass line for every gopls-class server).
 func (d WriteDeps) pullCrossFileDiagnostics(ctx context.Context, editedURI string, baseline *diagBaseline) (string, []crossFileBreak, string) {
-	if baseline == nil || !d.crossFileEnabled() {
+	if baseline == nil || !d.crossFileEnabled(ctx) {
 		return "", nil, diagScopeNotChecked
 	}
 	// The capability check comes FIRST, but the SNAPSHOT comes after the

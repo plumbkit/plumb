@@ -129,7 +129,7 @@ func (d WriteDeps) responseDiff(ctx context.Context, path string, before, after 
 // classifies it; asking about each path on its own lets the two disagree when
 // the paths sit in projects with different globs.
 func (d WriteDeps) responseDiffAcross(ctx context.Context, path, from string, before, after diffContent) string {
-	if !d.showWriteDiff() {
+	if !d.showWriteDiff(ctx) {
 		return ""
 	}
 	if m := d.withheldForResponse(ctx, path, from); m != "" {
@@ -160,7 +160,7 @@ func ResponseDiffSuffix(ctx context.Context, deps WriteDeps, path string, before
 		return ""
 	}
 	var sb strings.Builder
-	if relay := deps.relayNoteFor(section); relay != "" {
+	if relay := deps.relayNoteFor(ctx, section); relay != "" {
 		sb.WriteString("\n")
 		sb.WriteString(relay)
 	}
@@ -277,10 +277,10 @@ func diffShown(section string) bool { return strings.HasPrefix(section, "--- a/"
 // relayNoteFor returns the relay instruction when at least one section actually
 // rendered content. A write with nothing to show — a rename that destroyed
 // nothing, a withheld sensitive path — does not ask the agent to show anything.
-func (d WriteDeps) relayNoteFor(sections ...string) string {
+func (d WriteDeps) relayNoteFor(ctx context.Context, sections ...string) string {
 	for _, s := range sections {
 		if diffShown(s) {
-			return d.relayNote()
+			return d.relayNote(ctx)
 		}
 	}
 	return ""
@@ -289,21 +289,11 @@ func (d WriteDeps) relayNoteFor(sections ...string) string {
 // relayNote is the instruction to show the change to the user, or "" when the
 // relay knob is off. Callers append it once per response, and only when a diff
 // was shown.
-func (d WriteDeps) relayNote() string {
-	if !d.relayDiff() {
+func (d WriteDeps) relayNote(ctx context.Context) string {
+	if !d.relayDiff(ctx) {
 		return ""
 	}
 	return relayDiffNote
-}
-
-// relayDiff resolves the relay toggle for this call, mirroring showWriteDiff:
-// a nil resolver falls back to the struct field, so a bare WriteDeps{} stays
-// quiet.
-func (d WriteDeps) relayDiff() bool {
-	if d.RelayDiffFn != nil {
-		return d.RelayDiffFn()
-	}
-	return d.RelayDiff
 }
 
 // diffSections returns the per-file diff sections of a multi-file response: the

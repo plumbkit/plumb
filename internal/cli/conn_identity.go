@@ -7,7 +7,12 @@ package cli
 // The predecessor identities a session may also answer to live in
 // conn_persist.go, next to the persistence that establishes them.
 
-import "github.com/plumbkit/plumb/internal/session"
+import (
+	"context"
+	"errors"
+
+	"github.com/plumbkit/plumb/internal/session"
+)
 
 // sessionName returns the current human-readable session name. For DISPLAY —
 // the TUI, daemon_info, log context, the stats row. Use addressableName for
@@ -76,6 +81,22 @@ func (s *connSession) setPurpose(purpose string) {
 // through this same path rather than needing a second, weaker one.
 func (s *connSession) renameSession(name string) (string, error) {
 	return s.renameSessionClaiming(name, nameClaim{})
+}
+
+// errRenameNotOwner refuses rename_session to an agent that is not the
+// connection's owner: the session it would rename is the owner's.
+var errRenameNotOwner = errors.New("rename_session renames this connection's own session, which belongs to " +
+	"the conversation the connection is linked to, and this call is not from it. A conversation new to this serve " +
+	"(after a /clear, say) calls session_start with its session_id first; otherwise your name is the one session_start reported")
+
+// renameSessionFor is rename_session's entry: renameSession for the
+// connection's owner, refused for any other agent on a shared connection, which
+// would otherwise rename the owner's session (its mailbox address included).
+func (s *connSession) renameSessionFor(ctx context.Context, name string) (string, error) {
+	if _, owner := s.callerFor(ctx); !owner {
+		return "", errRenameNotOwner
+	}
+	return s.renameSession(name)
 }
 
 // renameSessionResuming renames a session that is taking back a name on the

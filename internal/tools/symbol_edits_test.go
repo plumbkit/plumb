@@ -264,7 +264,7 @@ func TestReplaceSymbolBody_ShowWriteDiffOffSuppressesDiff(t *testing.T) {
 			"content": "func Foo() { return }", "dry_run": &dry,
 		})
 		mock := &mockLSP{docSymbols: []protocol.DocumentSymbol{symbolAt("Foo", 2, 2, 13)}}
-		tool := tools.NewReplaceSymbolBody(mock, 0).WithShowWriteDiff(func() bool { return false })
+		tool := tools.NewReplaceSymbolBody(mock, 0).WithShowWriteDiff(func(context.Context) bool { return false })
 		out, err := tool.Execute(context.Background(), args)
 		if err != nil {
 			t.Fatalf("Execute (dry=%v): %v", dry, err)

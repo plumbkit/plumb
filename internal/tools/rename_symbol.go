@@ -44,7 +44,7 @@ type RenameSymbol struct {
 	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
 	cache     *cache.Cache // may be nil; evicted per modified file after a successful apply
 	fallback  *findReplaceTool
-	showDiff  func() bool // may be nil; resolves the show_write_diff toggle (defaults on)
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -101,7 +101,7 @@ func (t *RenameSymbol) WithStructuralFallback(deps WriteDeps) *RenameSymbol {
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe;
 // when unset (e.g. in tests) the diff defaults on, matching the config default.
-func (t *RenameSymbol) WithShowWriteDiff(fn func() bool) *RenameSymbol {
+func (t *RenameSymbol) WithShowWriteDiff(fn func(context.Context) bool) *RenameSymbol {
 	t.showDiff = fn
 	return t
 }
@@ -368,7 +368,7 @@ func (t *RenameSymbol) applyOrPreview(ctx context.Context, a renameSymbolArgs, w
 	// Reconstruct the diff against the current on-disk content BEFORE applying,
 	// so the read bytes are the true "before" in both the dry-run and apply paths.
 	diff := ""
-	if resolveShowDiff(t.showDiff) {
+	if resolveShowDiff(ctx, t.showDiff) {
 		diff = renameFileDiffs(we, files)
 	}
 

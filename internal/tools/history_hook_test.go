@@ -48,15 +48,15 @@ func TestRecordHistoryStampsTimeAndKind(t *testing.T) {
 func TestHistoryOffCostsNothing(t *testing.T) {
 	var f fakeHistory
 	off := WriteDeps{HistoryFn: f.record, HistoryEnabledFn: func() bool { return false }}
-	if off.historyOn() {
+	if off.historyOn(context.Background()) {
 		t.Fatal("disabled config reported on")
 	}
-	if (WriteDeps{}).historyOn() {
+	if (WriteDeps{}).historyOn(context.Background()) {
 		t.Fatal("nil HistoryFn reported on")
 	}
 	var nilSink historySink
 	nilSink.recordHistory(history.Change{}) // must not panic
-	if !(WriteDeps{HistoryFn: f.record}).historyOn() {
+	if !(WriteDeps{HistoryFn: f.record}).historyOn(context.Background()) {
 		t.Fatal("positive control: an enabled recorder must report on")
 	}
 }

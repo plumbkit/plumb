@@ -19,11 +19,13 @@ const sessionNamePattern = `^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`
 // renameSession lets the current MCP session replace its generated display
 // name with a short user- or agent-chosen name.
 type renameSession struct {
-	rename func(string) (string, error)
+	rename func(ctx context.Context, name string) (string, error)
 }
 
 // NewRenameSession creates a tool for renaming the current MCP session.
-func NewRenameSession(rename func(string) (string, error)) *renameSession {
+// rename receives the call's ctx so the daemon can refuse an agent that is not
+// the session's owner.
+func NewRenameSession(rename func(ctx context.Context, name string) (string, error)) *renameSession {
 	return &renameSession{rename: rename}
 }
 
@@ -63,7 +65,7 @@ func (t *renameSession) Execute(ctx context.Context, args json.RawMessage) (stri
 	if t.rename == nil {
 		return "", errors.New("session rename is not available")
 	}
-	name, err := t.rename(a.Name)
+	name, err := t.rename(ctx, a.Name)
 	if err != nil {
 		if errors.Is(err, session.ErrNameTaken) {
 			// Say why it is refused rather than just that it is: an agent that

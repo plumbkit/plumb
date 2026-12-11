@@ -22,14 +22,15 @@ import (
 const workspaceTestAgent = "agent-A"
 
 // agentScopedWorkspace answers with the agent's root for the declared agent and
-// "" otherwise, the same shape connSession.workspaceFor has on a shared
-// connection.
-func agentScopedWorkspace(agentRoot string) func(context.Context) string {
+// the connection's root for the connection's own (unattributed) caller, the
+// shape connSession.workspaceFor has. A caller it places nowhere is covered by
+// routing_no_workspace_test.go.
+func agentScopedWorkspace(connRoot, agentRoot string) func(context.Context) string {
 	return func(ctx context.Context) string {
 		if mcp.LogicalAgentFromCtx(ctx) == workspaceTestAgent {
 			return agentRoot
 		}
-		return ""
+		return connRoot
 	}
 }
 
@@ -50,7 +51,7 @@ func TestRoutingProxy_WorkspaceSymbolsUsesTheAgentsRoot(t *testing.T) {
 	rp := newRoutingProxy(pool)
 	rp.setPrimary(connRoot, "go", pool.entries[poolKey{connRoot, "go"}].proxy)
 	rp.setDiscovered(connRoot, nil)
-	rp.setWorkspaceFn(agentScopedWorkspace(agentRoot))
+	rp.setWorkspaceFn(agentScopedWorkspace(connRoot, agentRoot))
 
 	agentCtx := mcp.WithLogicalAgent(context.Background(), workspaceTestAgent)
 	got, err := rp.WorkspaceSymbols(agentCtx, protocol.WorkspaceSymbolParams{Query: "Fn"})
@@ -90,7 +91,7 @@ func TestRoutingInvProxy_AllDiagnosticsFor_UsesTheAgentsRoot(t *testing.T) {
 
 	ri := newRoutingInvProxy(pool)
 	ri.setPrimary(connRoot, "go", invConn)
-	ri.setWorkspaceFn(agentScopedWorkspace(agentRoot))
+	ri.setWorkspaceFn(agentScopedWorkspace(connRoot, agentRoot))
 
 	agentCtx := mcp.WithLogicalAgent(context.Background(), workspaceTestAgent)
 	got := ri.AllDiagnosticsFor(agentCtx)

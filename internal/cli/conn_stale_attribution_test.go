@@ -326,7 +326,7 @@ func TestStaleAttribution_HistoryOffInTheWrittenProjectIsUnknown(t *testing.T) {
 		if got := a.historyConfigFor(a.historyRootFor(context.Background(), path)).Enabled; got != globalOn {
 			t.Fatalf("setup: history enabled for the written project = %v, want %v", got, globalOn)
 		}
-		if !a.historyConfig().Enabled {
+		if v := a.view(); !v.history.Enabled {
 			t.Fatal("setup: the connection's own project must have history on")
 		}
 		mtime, _ := rig.read(a, path)

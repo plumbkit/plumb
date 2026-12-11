@@ -16,7 +16,7 @@ type deleteMemoryTool struct {
 	guard   BoundaryGuard
 	indexFn func() *memory.Index
 	histFn  func(context.Context, history.Change)
-	histOn  func() bool
+	histOn  func(context.Context) bool
 	// deps carries the response policy for the diff this tool now appends. A zero
 	// WriteDeps renders nothing, which is what a tool constructed without it
 	// should do.
@@ -36,7 +36,7 @@ func (t *deleteMemoryTool) WithIndex(fn func() *memory.Index) *deleteMemoryTool 
 	return t
 }
 
-func (t *deleteMemoryTool) WithHistory(fn func(context.Context, history.Change), on func() bool) *deleteMemoryTool {
+func (t *deleteMemoryTool) WithHistory(fn func(context.Context, history.Change), on func(context.Context) bool) *deleteMemoryTool {
 	t.histFn = fn
 	t.histOn = on
 	return t
@@ -49,12 +49,12 @@ func (t *deleteMemoryTool) WithWriteDeps(deps WriteDeps) *deleteMemoryTool {
 	return t
 }
 
-func (t *deleteMemoryTool) historyOn() bool {
-	return t.histFn != nil && (t.histOn == nil || t.histOn())
+func (t *deleteMemoryTool) historyOn(ctx context.Context) bool {
+	return t.histFn != nil && (t.histOn == nil || t.histOn(ctx))
 }
 
 func (t *deleteMemoryTool) recordHistory(ctx context.Context, c history.Change) {
-	if t.historyOn() {
+	if t.historyOn(ctx) {
 		c.At, c.Kind = time.Now(), history.KindFile
 		t.histFn(ctx, c)
 	}
@@ -109,7 +109,7 @@ func (t *deleteMemoryTool) Execute(ctx context.Context, args json.RawMessage) (s
 	// reported, but no row or diff is fabricated from content nobody read.
 	before := history.Side{}
 	readable := true
-	if t.historyOn() || t.deps.showWriteDiff() {
+	if t.historyOn(ctx) || t.deps.showWriteDiff(ctx) {
 		s, err := history.SideFromFile(path)
 		before, readable = s, err == nil
 	}

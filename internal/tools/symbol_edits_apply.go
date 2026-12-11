@@ -19,11 +19,11 @@ import (
 // resolveShowDiff resolves a per-session show_write_diff toggle. A nil resolver
 // means the tool was constructed without WithShowWriteDiff (e.g. in tests), in
 // which case it defaults to on — matching the config default.
-func resolveShowDiff(fn func() bool) bool {
+func resolveShowDiff(ctx context.Context, fn func(context.Context) bool) bool {
 	if fn == nil {
 		return true
 	}
-	return fn()
+	return fn(ctx)
 }
 
 type symbolEditResolver func(context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error)
@@ -114,7 +114,7 @@ func applySingleEdit(ctx context.Context, client lsp.Client, c *cache.Cache, dep
 			edit.Range.Start.Line, edit.Range.Start.Character,
 			edit.Range.End.Line, edit.Range.End.Character)
 		if diff != "" {
-			appendSections(&sb, deps.relayNoteFor(diff), diff)
+			appendSections(&sb, deps.relayNoteFor(ctx, diff), diff)
 		}
 		sb.WriteString("\nTo apply, re-run with dry_run=false.")
 		return sb.String(), nil
@@ -155,7 +155,7 @@ func applySingleEdit(ctx context.Context, client lsp.Client, c *cache.Cache, dep
 	sb.WriteString(fallbackNote)
 	fmt.Fprintf(&sb, "%s symbol %q in %s\n", capitalise(summary), sym.Name, path)
 	if diff != "" {
-		appendSections(&sb, deps.relayNoteFor(diff), diff)
+		appendSections(&sb, deps.relayNoteFor(ctx, diff), diff)
 	}
 	sb.WriteString(semanticPostWrite(ctx, deps, client, c, path, uri, string(before), string(after), toolName, baseline, res.written))
 	return sb.String(), nil
@@ -198,7 +198,7 @@ func semanticWritePreflight(ctx context.Context, deps *WriteDeps, toolName, path
 // not the WHAT. rename_symbol is the deliberate exemption — see preflightTargets
 // in rename_symbol.go. A dry run authors nothing and is never gated.
 func semanticStrictGate(ctx context.Context, deps *WriteDeps, toolName, path string) error {
-	if deps == nil || !strictEnabled(deps.Strict) {
+	if deps == nil || !deps.strictAt(ctx, path) {
 		return nil
 	}
 	return requireStrictRead(deps.reads(ctx), toolName, path, deps.staleAttrib(ctx))
