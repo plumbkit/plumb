@@ -7,6 +7,22 @@ import (
 	"time"
 )
 
+// pauseWriterUntilCleanup holds the writer, and lets it go again when the test ends
+// whether it resumed it or failed first: a store closed with its writer still held
+// waits out the writer's grace period, which turns a failed assertion into a hang.
+func pauseWriterUntilCleanup(t *testing.T, s *Store) {
+	t.Helper()
+	s.pauseWriter()
+	t.Cleanup(func() {
+		s.mu.Lock()
+		held := s.pause != nil
+		s.mu.Unlock()
+		if held {
+			s.resumeWriter()
+		}
+	})
+}
+
 // LastDrop is the store's own, in-memory record of its most recent drop: a reader
 // of history.db sees a drop only once a later batch has persisted it.
 func TestStoreLastDropIsTheMostRecentDropNotYetPersisted(t *testing.T) {
@@ -14,7 +30,7 @@ func TestStoreLastDropIsTheMostRecentDropNotYetPersisted(t *testing.T) {
 	if d := s.LastDrop(); !d.IsZero() {
 		t.Fatalf("a new store has dropped at %v", d)
 	}
-	s.pauseWriter()
+	pauseWriterUntilCleanup(t, s)
 	p := filepath.Join(t.TempDir(), "f.txt")
 	write := func(i int) { s.Enqueue(item(OpUpdate, p, []byte{byte('a' + i), '\n'}, []byte{byte('b' + i), '\n'})) }
 	write(0) // the channel
