@@ -7,7 +7,12 @@ import (
 )
 
 func TestProjectOfIsTheNearestConfiguredDirectory(t *testing.T) {
-	outer := t.TempDir()
+	// HOME bounds the walk, so the test sees only its own tree: a temporary
+	// directory may lie inside a configured project (a checkout's own
+	// .plumb/config.toml when TMPDIR is inside it).
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	outer := filepath.Join(base, "proj")
 	inner := filepath.Join(outer, "nested")
 	deep := filepath.Join(inner, "a", "b")
 	if err := os.MkdirAll(deep, 0o755); err != nil {
