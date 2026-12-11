@@ -15,7 +15,9 @@ package tools
 
 import (
 	"context"
+	"time"
 
+	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -136,6 +138,9 @@ type callerScope = SessionCallerScope
 // session_start that has just moved its pin is told about the project it moved
 // to. Run only on the copy forCall returned.
 func (t *SessionStart) bindCaller(ctx context.Context) {
+	if src, ok := t.diag.(ctxDiagnosticsSource); ok {
+		t.diag = callerDiagnostics{diagnosticsSource: t.diag, scoped: src, ctx: ctx}
+	}
 	if topo := t.topo; topo != nil {
 		t.topoNow = func() *topology.Store { return topo(ctx) }
 	}
@@ -157,4 +162,23 @@ func (t *SessionStart) bindCaller(ctx context.Context) {
 		t.pinProvFn = nil
 		t.xcodeHintFn = nil
 	}
+}
+
+// callerDiagnostics is a routing diagnostics source bound to one call's caller:
+// its whole-workspace aggregate is the caller's project's (AllDiagnosticsFor),
+// not the connection's attach-time primary, so session_start's count, error
+// flag and diagnostics section never list another project's files. A per-URI
+// lookup already routes by the URI's own workspace.
+type callerDiagnostics struct {
+	diagnosticsSource
+	scoped ctxDiagnosticsSource
+	ctx    context.Context
+}
+
+func (c callerDiagnostics) AllDiagnostics() map[string][]protocol.Diagnostic {
+	return c.scoped.AllDiagnosticsFor(c.ctx)
+}
+
+func (c callerDiagnostics) AllDiagnosticTimes() map[string]time.Time {
+	return c.scoped.AllDiagnosticTimesFor(c.ctx)
 }
