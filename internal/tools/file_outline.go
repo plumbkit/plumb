@@ -195,14 +195,36 @@ func preferStructuralOutline(uri string) bool {
 // the emptiness. Naming the language and pointing at the tools that DO work on
 // it turns a dead end into a route.
 func uncoveredOutlineNote(uri string) string {
-	lang, ok := langsupport.ByPath(paths.URIToPath(uri))
-	if !ok || lang.Structural != langsupport.EngineNone {
+	lang, ok := uncoveredLanguage(uri)
+	if !ok {
 		return ""
 	}
 	return fmt.Sprintf("plumb has no structural extractor for %s, so the Map holds no symbols for this "+
 		"file — this is a coverage gap, NOT an empty file.\n"+
 		"Use read_file, or search_in_files for an exact scan; a language server, if one is "+
 		"attached for %s, still answers hover and definition queries.\n", lang.Name, lang.Name)
+}
+
+// uncoveredLanguage returns the language plumb recognises for uri but has no
+// structural extractor for (Structural == EngineNone), and whether it is one.
+func uncoveredLanguage(uri string) (langsupport.Language, bool) {
+	lang, ok := langsupport.ByPath(paths.URIToPath(uri))
+	return lang, ok && lang.Structural == langsupport.EngineNone
+}
+
+// outlineSource is the source named in the header. An outline with no symbols for
+// a language plumb has no extractor for came from no source: the Map holds
+// nothing, and a language server that answered at all (one for another language,
+// as no adapter exists for this one) said nothing. Calling that "lsp" reads as a
+// server's verdict on the file, which the coverage-gap note beneath it contradicts.
+func outlineSource(res *outlineResult) string {
+	if len(res.entries) > 0 {
+		return res.source
+	}
+	if _, uncovered := uncoveredLanguage(res.uri); uncovered {
+		return "none"
+	}
+	return res.source
 }
 
 // entries resolves the file's symbols, preferring the language server and
@@ -364,7 +386,7 @@ func formatFileOutline(res *outlineResult, store *topology.Store) string {
 	if res.source == "topology" {
 		stale = staleIndexSuffixFor(store, time.Now())
 	}
-	fmt.Fprintf(&sb, "Outline of %s — %d symbols (source=%s)%s\n", res.uri, len(res.entries), res.source, stale)
+	fmt.Fprintf(&sb, "Outline of %s — %d symbols (source=%s)%s\n", res.uri, len(res.entries), outlineSource(res), stale)
 	sb.WriteString("Signatures shown; bodies collapsed. Line ranges are 1-based.\n\n")
 	if len(res.entries) == 0 {
 		sb.WriteString("(no symbols)\n")

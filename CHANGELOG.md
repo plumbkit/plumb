@@ -664,6 +664,44 @@
   Both reachability headers now list ten roots and say how many more there are
   (`roots (50): …, [+40 more]`).
 
+- **`call_hierarchy` no longer says a language server "provides no call
+  hierarchy" when the server declares one.** When the server resolved no item,
+  the reconstructed answer made that claim for every server, and it was false
+  for those that declare `callHierarchyProvider`: gopls, pyright,
+  rust-analyzer, sourcekit-lsp, kotlin-lsp and jdtls, six of the nine servers
+  checked, where the cause was usually just "no callable symbol at this
+  position". The wording now follows the server's own initialize result. A
+  server that declares none "does not offer call hierarchy (declared absent)"; one
+  that declares it but returned no item "declares call hierarchy but found no
+  callable symbol at this position"; and a server whose capabilities are not
+  known yet, that is still warming, or whose request failed gets no claim about
+  why. In a workspace with several languages the answer uses the server that
+  owns the file, not the connection's primary one. plumb now also records
+  six more capabilities a server declares (call and type hierarchy,
+  implementation, type definition, formatting, code action); only call
+  hierarchy is read so far. Guarded by `TestCallHierarchyBanner_*`, the nine recorded initialize
+  results under `internal/lsp/protocol/testdata/initialize`, and
+  `TestRoutingProxy_CapabilitiesForFollowsTheFilesServer`.
+
+- **`diagnostics` no longer says "all tracked files are clean" about files
+  nothing checks, and `file_outline` no longer says `source=lsp` for an outline
+  nothing produced.** A language with no language server or checker reports
+  nothing because nothing looked, which read exactly like a clean file. When any
+  tracked file is of such a language (svelte, vue, markdown, json, yaml, shell
+  and the other registered languages with no adapter), a clean verdict now
+  names what was and was not checked, for example `No issues found — clean (Go);
+  not checked: svelte (2 files), because plumb has no language server or checker
+  for that language.`; when nothing tracked is checked it says `No verdict`
+  instead of `No issues found`. A tracked set whose files all have a checker
+  keeps the text it always had, and a file type plumb does not recognise at all
+  (`go.mod`) counts toward neither side, so an ordinary Go workspace is
+  unchanged. `file_outline` on a svelte or vue file used to head an empty outline
+  `source=lsp` while the note beneath it said plumb has no extractor for the
+  language; the header now says `source=none` there, and keeps `source=lsp`
+  whenever a server did return symbols. No tool description or schema changed.
+  Guarded by `TestDiagnostics_CleanVerdict*`, `TestHasChecker*` and
+  `TestFileOutline_UncoveredLanguageNeverSaysSourceLSP`.
+
 ## 0.30.1 (2026-12-07)
 
 ### Fixed

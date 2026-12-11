@@ -1,0 +1,211 @@
+{
+  "capabilities": {
+    "positionEncoding": "utf-16",
+    "textDocumentSync": {
+      "openClose": true,
+      "change": 2,
+      "save": {}
+    },
+    "completionProvider": {
+      "triggerCharacters": [
+        ":",
+        ".",
+        "'",
+        "("
+      ],
+      "resolveProvider": false,
+      "completionItem": {
+        "labelDetailsSupport": false
+      }
+    },
+    "hoverProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "(",
+        ",",
+        "<"
+      ]
+    },
+    "declarationProvider": true,
+    "definitionProvider": true,
+    "typeDefinitionProvider": true,
+    "implementationProvider": true,
+    "referencesProvider": true,
+    "documentHighlightProvider": true,
+    "documentSymbolProvider": true,
+    "codeActionProvider": true,
+    "codeLensProvider": {
+      "resolveProvider": true
+    },
+    "workspaceSymbolProvider": true,
+    "documentFormattingProvider": true,
+    "documentRangeFormattingProvider": false,
+    "documentOnTypeFormattingProvider": {
+      "firstTriggerCharacter": ".",
+      "moreTriggerCharacter": [
+        "=",
+        "<",
+        ">",
+        "{",
+        "(",
+        "|",
+        "+"
+      ]
+    },
+    "renameProvider": {
+      "prepareProvider": true
+    },
+    "foldingRangeProvider": true,
+    "selectionRangeProvider": true,
+    "callHierarchyProvider": true,
+    "semanticTokensProvider": {
+      "legend": {
+        "tokenTypes": [
+          "comment",
+          "decorator",
+          "enumMember",
+          "enum",
+          "function",
+          "interface",
+          "keyword",
+          "macro",
+          "method",
+          "namespace",
+          "number",
+          "operator",
+          "parameter",
+          "property",
+          "string",
+          "struct",
+          "typeParameter",
+          "variable",
+          "type",
+          "label",
+          "angle",
+          "arithmetic",
+          "attributeBracket",
+          "attribute",
+          "bitwise",
+          "boolean",
+          "brace",
+          "bracket",
+          "builtinAttribute",
+          "builtinType",
+          "character",
+          "colon",
+          "comma",
+          "comparison",
+          "constParameter",
+          "const",
+          "deriveHelper",
+          "derive",
+          "dot",
+          "escapeSequence",
+          "formatSpecifier",
+          "generic",
+          "invalidEscapeSequence",
+          "lifetime",
+          "logical",
+          "macroBang",
+          "negation",
+          "parenthesis",
+          "procMacro",
+          "punctuation",
+          "selfKeyword",
+          "selfTypeKeyword",
+          "semicolon",
+          "static",
+          "toolModule",
+          "typeAlias",
+          "union",
+          "unresolvedReference"
+        ],
+        "tokenModifiers": [
+          "async",
+          "documentation",
+          "declaration",
+          "static",
+          "defaultLibrary",
+          "deprecated",
+          "associated",
+          "attribute",
+          "callable",
+          "constant",
+          "consuming",
+          "controlFlow",
+          "crateRoot",
+          "injected",
+          "intraDocLink",
+          "library",
+          "macro",
+          "mutable",
+          "procMacro",
+          "public",
+          "reference",
+          "trait",
+          "unsafe"
+        ]
+      },
+      "range": true,
+      "full": {
+        "delta": true
+      }
+    },
+    "inlayHintProvider": {
+      "resolveProvider": false
+    },
+    "diagnosticProvider": {
+      "identifier": "rust-analyzer",
+      "interFileDependencies": true,
+      "workspaceDiagnostics": false
+    },
+    "workspace": {
+      "workspaceFolders": {
+        "supported": true,
+        "changeNotifications": true
+      },
+      "fileOperations": {
+        "willRename": {
+          "filters": [
+            {
+              "scheme": "file",
+              "pattern": {
+                "glob": "**/*.rs",
+                "matches": "file"
+              }
+            },
+            {
+              "scheme": "file",
+              "pattern": {
+                "glob": "**",
+                "matches": "folder"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "experimental": {
+      "externalDocs": true,
+      "hoverRange": true,
+      "joinLines": true,
+      "matchingBrace": true,
+      "moveItem": true,
+      "onEnter": true,
+      "openCargoToml": true,
+      "parentModule": true,
+      "childModules": true,
+      "runnables": {
+        "kinds": [
+          "cargo"
+        ]
+      },
+      "ssr": true,
+      "workspaceSymbolScopeKindFiltering": true
+    }
+  },
+  "serverInfo": {
+    "name": "rust-analyzer",
+    "version": "1.100.1 (20ddd0171 2026-11-25)"
+  }
+}

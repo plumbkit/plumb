@@ -1,0 +1,30 @@
+{
+  "capabilities": {
+    "textDocumentSync": 2,
+    "hoverProvider": true,
+    "documentHighlightProvider": true,
+    "documentRangeFormattingProvider": false,
+    "documentFormattingProvider": false,
+    "documentLinkProvider": {
+      "resolveProvider": false
+    },
+    "documentSymbolProvider": true,
+    "definitionProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "("
+      ]
+    },
+    "referencesProvider": true,
+    "colorProvider": {},
+    "foldingRangeProvider": true,
+    "selectionRangeProvider": true,
+    "renameProvider": true,
+    "linkedEditingRangeProvider": true,
+    "diagnosticProvider": {
+      "documentSelector": null,
+      "interFileDependencies": false,
+      "workspaceDiagnostics": false
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "capabilities": {
+    "textDocumentSync": 2,
+    "completionProvider": {
+      "triggerCharacters": [
+        ".",
+        "\"",
+        "'",
+        "/",
+        "@",
+        "<"
+      ],
+      "resolveProvider": true
+    },
+    "codeActionProvider": true,
+    "codeLensProvider": {
+      "resolveProvider": true
+    },
+    "definitionProvider": true,
+    "documentFormattingProvider": true,
+    "documentRangeFormattingProvider": true,
+    "documentHighlightProvider": true,
+    "documentSymbolProvider": true,
+    "executeCommandProvider": {
+      "commands": [
+        "_typescript.applyRefactoring",
+        "_typescript.configurePlugin",
+        "_typescript.organizeImports",
+        "_typescript.applyRenameFile",
+        "_typescript.goToSourceDefinition",
+        "_typescript.applyCodeActionCommand",
+        "_typescript.applyFixAllCodeAction",
+        "typescript.tsserverRequest"
+      ]
+    },
+    "hoverProvider": true,
+    "inlayHintProvider": true,
+    "linkedEditingRangeProvider": false,
+    "renameProvider": true,
+    "referencesProvider": true,
+    "selectionRangeProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "(",
+        ",",
+        "<"
+      ],
+      "retriggerCharacters": [
+        ")"
+      ]
+    },
+    "workspaceSymbolProvider": true,
+    "implementationProvider": true,
+    "typeDefinitionProvider": true,
+    "foldingRangeProvider": true,
+    "semanticTokensProvider": {
+      "documentSelector": null,
+      "legend": {
+        "tokenTypes": [
+          "class",
+          "enum",
+          "interface",
+          "namespace",
+          "typeParameter",
+          "type",
+          "parameter",
+          "variable",
+          "enumMember",
+          "property",
+          "function",
+          "member"
+        ],
+        "tokenModifiers": [
+          "declaration",
+          "static",
+          "async",
+          "readonly",
+          "defaultLibrary",
+          "local"
+        ]
+      },
+      "full": true,
+      "range": true
+    },
+    "workspace": {
+      "fileOperations": {
+        "willRename": {
+          "filters": [
+            {
+              "scheme": "file",
+              "pattern": {
+                "glob": "**/*.{ts,js,jsx,tsx,mjs,mts,cjs,cts}",
+                "matches": "file"
+              }
+            },
+            {
+              "scheme": "file",
+              "pattern": {
+                "glob": "**",
+                "matches": "folder"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

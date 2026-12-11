@@ -1,0 +1,120 @@
+{
+  "capabilities": {
+    "positionEncoding": "utf-16",
+    "textDocumentSync": {
+      "openClose": true,
+      "change": 2,
+      "willSaveWaitUntil": true,
+      "save": true
+    },
+    "completionProvider": {
+      "triggerCharacters": [
+        ".",
+        ":",
+        "@",
+        "]",
+        "\"",
+        "/"
+      ],
+      "resolveProvider": false,
+      "completionItem": {
+        "labelDetailsSupport": true
+      }
+    },
+    "hoverProvider": true,
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "("
+      ],
+      "retriggerCharacters": [
+        ","
+      ]
+    },
+    "declarationProvider": true,
+    "definitionProvider": true,
+    "typeDefinitionProvider": true,
+    "referencesProvider": true,
+    "documentHighlightProvider": true,
+    "documentSymbolProvider": true,
+    "codeActionProvider": {
+      "codeActionKinds": [
+        "quickfix",
+        "refactor",
+        "source",
+        "source.organizeImports",
+        "source.fixAll"
+      ]
+    },
+    "colorProvider": false,
+    "workspaceSymbolProvider": true,
+    "documentFormattingProvider": true,
+    "documentRangeFormattingProvider": false,
+    "renameProvider": {
+      "prepareProvider": true
+    },
+    "foldingRangeProvider": true,
+    "selectionRangeProvider": true,
+    "semanticTokensProvider": {
+      "legend": {
+        "tokenTypes": [
+          "namespace",
+          "type",
+          "class",
+          "enum",
+          "interface",
+          "struct",
+          "typeParameter",
+          "parameter",
+          "variable",
+          "property",
+          "enumMember",
+          "event",
+          "function",
+          "method",
+          "macro",
+          "keyword",
+          "modifier",
+          "comment",
+          "string",
+          "escapeSequence",
+          "number",
+          "regexp",
+          "operator",
+          "decorator",
+          "errorTag",
+          "builtin",
+          "label",
+          "keywordLiteral"
+        ],
+        "tokenModifiers": [
+          "declaration",
+          "definition",
+          "readonly",
+          "static",
+          "deprecated",
+          "abstract",
+          "async",
+          "modification",
+          "documentation",
+          "defaultLibrary",
+          "generic",
+          "mutable",
+          "_"
+        ]
+      },
+      "range": true,
+      "full": true
+    },
+    "inlayHintProvider": true,
+    "workspace": {
+      "workspaceFolders": {
+        "supported": true,
+        "changeNotifications": true
+      }
+    }
+  },
+  "serverInfo": {
+    "name": "zls",
+    "version": "0.17.0"
+  }
+}

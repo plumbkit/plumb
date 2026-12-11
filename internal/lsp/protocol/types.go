@@ -311,6 +311,16 @@ func (b BoolOrOptions) MarshalJSON() ([]byte, error) {
 	return []byte("true"), nil
 }
 
+// declared reports whether the server declared a capability: true for a bare
+// true or an options object, false for false, null or a field the server left
+// out. It is nil-safe, so an absent provider reads as "not declared" rather than
+// panicking at every call site. A function rather than a method because
+// BoolOrOptions already mixes pointer and value receivers for JSON, and a third
+// method would trip recvcheck.
+func declared(b *BoolOrOptions) bool {
+	return b != nil && b.Enabled
+}
+
 // TextDocumentSyncKind describes how documents are synced.
 type TextDocumentSyncKind int
 
@@ -354,15 +364,33 @@ type RenameOptions struct {
 }
 
 // ServerCapabilities lists what an LSP server supports.
+//
+// It records what the server DECLARED in its initialize result, nothing more: a
+// field that is absent means the server did not declare it, which is not proof
+// the server refuses the request (typescript-language-server answers call
+// hierarchy although plumb's handshake leaves it undeclared).
 type ServerCapabilities struct {
-	TextDocumentSync        *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
-	HoverProvider           *BoolOrOptions           `json:"hoverProvider,omitempty"`
-	DefinitionProvider      *BoolOrOptions           `json:"definitionProvider,omitempty"`
-	ReferencesProvider      *BoolOrOptions           `json:"referencesProvider,omitempty"`
-	DocumentSymbolProvider  *BoolOrOptions           `json:"documentSymbolProvider,omitempty"`
-	WorkspaceSymbolProvider *BoolOrOptions           `json:"workspaceSymbolProvider,omitempty"`
-	RenameProvider          json.RawMessage          `json:"renameProvider,omitempty"`
-	DiagnosticProvider      *BoolOrOptions           `json:"diagnosticProvider,omitempty"`
+	TextDocumentSync           *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
+	HoverProvider              *BoolOrOptions           `json:"hoverProvider,omitempty"`
+	DefinitionProvider         *BoolOrOptions           `json:"definitionProvider,omitempty"`
+	ReferencesProvider         *BoolOrOptions           `json:"referencesProvider,omitempty"`
+	DocumentSymbolProvider     *BoolOrOptions           `json:"documentSymbolProvider,omitempty"`
+	WorkspaceSymbolProvider    *BoolOrOptions           `json:"workspaceSymbolProvider,omitempty"`
+	RenameProvider             json.RawMessage          `json:"renameProvider,omitempty"`
+	DiagnosticProvider         *BoolOrOptions           `json:"diagnosticProvider,omitempty"`
+	CallHierarchyProvider      *BoolOrOptions           `json:"callHierarchyProvider,omitempty"`
+	TypeHierarchyProvider      *BoolOrOptions           `json:"typeHierarchyProvider,omitempty"`
+	ImplementationProvider     *BoolOrOptions           `json:"implementationProvider,omitempty"`
+	TypeDefinitionProvider     *BoolOrOptions           `json:"typeDefinitionProvider,omitempty"`
+	DocumentFormattingProvider *BoolOrOptions           `json:"documentFormattingProvider,omitempty"`
+	CodeActionProvider         *BoolOrOptions           `json:"codeActionProvider,omitempty"`
+}
+
+// CallHierarchyEnabled reports whether the server declared callHierarchyProvider.
+// A nil receiver reports false: callers that must tell "capabilities not yet
+// received" from "declared absent" check for nil themselves first.
+func (c *ServerCapabilities) CallHierarchyEnabled() bool {
+	return c != nil && declared(c.CallHierarchyProvider)
 }
 
 // PullDiagnosticsEnabled reports whether the server advertises pull diagnostics

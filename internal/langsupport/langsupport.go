@@ -176,6 +176,21 @@ func ByPath(path string) (Language, bool) {
 	return Language{}, false
 }
 
+// HasChecker reports whether plumb has a checker for the file: a language it
+// recognises that names a language server adapter, the source of the
+// diagnostics tool's findings. It is false for a recognised language with no
+// adapter (svelte, markdown, json: there is nothing to run) and for a file of a
+// type langsupport does not recognise, where plumb cannot say either way (gopls
+// checks go.mod, which is no registered language). The [quality] analysers add
+// nothing here: each targets a language that already names an adapter.
+//
+// It answers from the registry alone. Whether the adapter's server is running
+// for the workspace is a run-time fact this package cannot know.
+func HasChecker(path string) bool {
+	l, ok := ByPath(path)
+	return ok && l.LSPAdapter != ""
+}
+
 // MatchExtPattern reports whether a registry-style pattern matches a file's
 // extension or basename. Dot-prefixed patterns (".go") match the extension; bare
 // patterns ("dockerfile") match the basename exactly or as a dotted
