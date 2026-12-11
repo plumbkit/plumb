@@ -125,6 +125,17 @@
 
   A connection with one conversation behaves as before. A registration test
   now fails when a tool is wired to a connection-level accessor.
+- **Writes follow the write settings of the caller's project.** An agent
+  pinned to project B wrote there under project A's `[edits]` and `[history]`
+  when A owned the connection: B's `strict = true` did not stop an edit to a
+  file the agent never read, and B's `block_dirty_writes = true` did not stop
+  an overwrite of uncommitted work. Every write tool now resolves `strict`,
+  `block_dirty_writes`, the post-write diagnostics windows,
+  `show_write_diff`, `relay_write_diff` and `[history] enabled` per call
+  from the caller's project; an unreadable project config falls back to the
+  global settings, never to the connection's project. A connection with one
+  conversation writes as before, and the registration test now also fails
+  when a write setting is wired from the connection's state.
 - **A caller with no workspace is refused instead of served the connection's.**
   `workspace_sessions`, `share_intent`, `leave_note` and `check_messages`
   fell back to the connection's workspace, store and policy when the caller's
