@@ -138,10 +138,10 @@ func (t *RenameFile) Execute(ctx context.Context, raw json.RawMessage) (string, 
 	// shows when this move destroys it. The source side feeds the history row
 	// alone, so it stays on historySide — reading up to 8 MiB for a diff that
 	// never renders it would be waste on every rename with history off.
-	src := t.deps.historySide(from)
+	src := t.deps.historySide(ctx, from)
 	var dest history.Side
 	if !same {
-		dest = t.deps.contentSide(to)
+		dest = t.deps.contentSide(ctx, to)
 	}
 	if err := os.Rename(from, to); err != nil {
 		return "", fmt.Errorf("rename_file: %w", err)
@@ -185,7 +185,7 @@ func (t *RenameFile) formatRenameResult(ctx context.Context, from, to string, de
 	}
 	// The pair goes to the gate as one change, as the store classifies it.
 	diff := t.deps.responseDiffAcross(ctx, to, from, sideOf(dest), absentSide())
-	appendSections(&sb, t.deps.relayNoteFor(diff), diff)
+	appendSections(&sb, t.deps.relayNoteFor(ctx, diff), diff)
 	return sb.String()
 }
 

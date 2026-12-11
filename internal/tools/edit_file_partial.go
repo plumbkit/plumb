@@ -87,9 +87,9 @@ func (t *EditFile) formatPartialAppliedHeader(ctx context.Context, path, origina
 	if s := summariseLineChanges(original, content); s != "" {
 		fmt.Fprintf(&sb, "%s\n", s)
 	}
-	if t.deps.showWriteDiff() {
+	if t.deps.showWriteDiff(ctx) {
 		if d := t.deps.gatedDiff(ctx, path, unifiedDiff(path, original, content)); d != "" {
-			appendSections(&sb, t.deps.relayNoteFor(d), d)
+			appendSections(&sb, t.deps.relayNoteFor(ctx, d), d)
 		}
 	}
 	sb.WriteString("\n")

@@ -137,7 +137,7 @@ func (t *UndoEdit) applyUndo(ctx context.Context, path string, snap undoSnapshot
 	if !snap.existedBefore {
 		// contentSide, not historySide: the removed bytes are the response diff
 		// as well as the history row (see wantContent).
-		cur := t.deps.contentSide(path)
+		cur := t.deps.contentSide(ctx, path)
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return "", fmt.Errorf("undo_edit: removing %q: %w", path, err)
 		}
@@ -155,14 +155,14 @@ func (t *UndoEdit) applyUndo(ctx context.Context, path string, snap undoSnapshot
 		// The removal is a real change to the file's content, so it gets the same
 		// diff treatment as a delete_file: every line the undo took away.
 		diff := t.deps.responseDiff(ctx, path, sideOf(cur), absentSide())
-		appendSections(&sb, t.deps.relayNoteFor(diff), diff)
+		appendSections(&sb, t.deps.relayNoteFor(ctx, diff), diff)
 		return sb.String(), nil
 	}
 
 	// contentSide, not a bare ReadFile: a force undo of a file deleted since
 	// plumb wrote it must record and show an ABSENT before-side, not an existing
 	// empty file.
-	current := t.deps.contentSide(path)
+	current := t.deps.contentSide(ctx, path)
 	perm := os.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm() != 0 {
 		perm = info.Mode().Perm()
@@ -206,6 +206,6 @@ func (t *UndoEdit) formatUndoRestore(ctx context.Context, path string, current h
 	// The restored side is in hand; the replaced side is whatever contentSide
 	// read, absent when the file had been deleted.
 	diff := t.deps.responseDiff(ctx, path, sideOf(current), presentSide(snap.before))
-	appendSections(&sb, t.deps.relayNoteFor(diff), diff)
+	appendSections(&sb, t.deps.relayNoteFor(ctx, diff), diff)
 	return sb.String()
 }

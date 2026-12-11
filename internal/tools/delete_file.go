@@ -120,13 +120,13 @@ func (t *DeleteFile) Execute(ctx context.Context, raw json.RawMessage) (string, 
 		if err != nil {
 			// Report what already went, so a partial batch is never silent.
 			if len(removed) > 0 {
-				return deleteReport(removed, t.deps), fmt.Errorf("%w (stopped after %d successful deletion(s))", err, len(removed))
+				return deleteReport(ctx, removed, t.deps), fmt.Errorf("%w (stopped after %d successful deletion(s))", err, len(removed))
 			}
 			return "", err
 		}
 		removed = append(removed, res)
 	}
-	return deleteReport(removed, t.deps), nil
+	return deleteReport(ctx, removed, t.deps), nil
 }
 
 // deleteRequestedPaths reads the requested paths from either shape, rejecting
@@ -245,7 +245,7 @@ func (t *DeleteFile) removeTarget(ctx context.Context, tgt deleteTarget) (delete
 	if data != nil || tgt.size == 0 {
 		before = history.SideFromBytes(data)
 	} else {
-		before = t.deps.contentSide(tgt.path)
+		before = t.deps.contentSide(ctx, tgt.path)
 	}
 
 	if err := os.Remove(tgt.path); err != nil {
@@ -289,7 +289,7 @@ type deleteResult struct{ line, diff string }
 // instruction once, then the per-file diff sections. The instruction sits ahead
 // of the diffs so a client that truncates a long response cannot hide it behind
 // the content it is about.
-func deleteReport(results []deleteResult, deps WriteDeps) string {
+func deleteReport(ctx context.Context, results []deleteResult, deps WriteDeps) string {
 	if len(results) == 0 {
 		return ""
 	}
@@ -311,7 +311,7 @@ func deleteReport(results []deleteResult, deps WriteDeps) string {
 	// Both the rendered sections and the relay decision come from diffSections,
 	// so the instruction cannot outlive the diff it is about (see its doc).
 	shown := diffSections(sections)
-	if relay := deps.relayNoteFor(shown...); relay != "" {
+	if relay := deps.relayNoteFor(ctx, shown...); relay != "" {
 		sb.WriteString("\n")
 		sb.WriteString(relay)
 	}

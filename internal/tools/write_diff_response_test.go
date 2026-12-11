@@ -69,7 +69,7 @@ func TestGatedDiffWithoutResolversPassesTheDiffThrough(t *testing.T) {
 	if got := deps.gatedDiff(context.Background(), "/w/.env", diff); got != diff {
 		t.Fatalf("zero deps = %q, want the diff unchanged", got)
 	}
-	if got := deps.relayNoteFor(diff); got != "" {
+	if got := deps.relayNoteFor(context.Background(), diff); got != "" {
 		t.Fatalf("zero deps relayed %q, want nothing", got)
 	}
 }
@@ -158,24 +158,24 @@ func TestDiffSectionsCapsTheNumberOfFiles(t *testing.T) {
 func TestRelayNoteFiresOnlyForShownContent(t *testing.T) {
 	on := &WriteDeps{RelayDiff: true}
 	const diff = "--- a/x\n+++ b/x\n"
-	if got := on.relayNoteFor(diff); got != relayDiffNote {
+	if got := on.relayNoteFor(context.Background(), diff); got != relayDiffNote {
 		t.Fatalf("relayNoteFor(shown diff) = %q, want the instruction", got)
 	}
 	// A withheld section has nothing to relay, and an empty one has nothing at
 	// all — neither may ask the agent to show anything.
-	if got := on.relayNoteFor(withheldSensitiveNote); got != "" {
+	if got := on.relayNoteFor(context.Background(), withheldSensitiveNote); got != "" {
 		t.Fatalf("relayNoteFor(marker) = %q, want nothing", got)
 	}
-	if got := on.relayNoteFor("", withheldTooLargeNote); got != "" {
+	if got := on.relayNoteFor(context.Background(), "", withheldTooLargeNote); got != "" {
 		t.Fatalf("relayNoteFor(empty, marker) = %q, want nothing", got)
 	}
 	off := &WriteDeps{RelayDiff: false}
-	if got := off.relayNoteFor(diff); got != "" {
+	if got := off.relayNoteFor(context.Background(), diff); got != "" {
 		t.Fatalf("relay off = %q, want nothing", got)
 	}
 	// The resolver wins over the field, which is how the daemon wires it.
 	fn := &WriteDeps{RelayDiff: true, RelayDiffFn: func() bool { return false }}
-	if got := fn.relayNoteFor(diff); got != "" {
+	if got := fn.relayNoteFor(context.Background(), diff); got != "" {
 		t.Fatalf("relay resolver off = %q, want nothing", got)
 	}
 }

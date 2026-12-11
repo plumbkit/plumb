@@ -305,7 +305,7 @@ func (t *TransactionApply) txCanonicalPaths(ctx context.Context, ops []txOperati
 // written by plumb this session. It is a no-op when dirty_ok is set or the
 // dirty-guard is disabled ([edits].block_dirty_writes = false).
 func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk bool) error {
-	if dirtyOk || !deps.blockDirty() {
+	if dirtyOk || !deps.blockDirty(ctx) {
 		return nil
 	}
 	type dirBatch struct {
@@ -547,7 +547,7 @@ func (t *TransactionApply) txPhase3Notify(ctx context.Context, written []txPrepa
 // while each file's diff still follows that file's summary.
 func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPrepared) string {
 	diffs := make([]string, len(written))
-	if deps.showWriteDiff() {
+	if deps.showWriteDiff(ctx) {
 		for i, p := range written {
 			diffs[i] = deps.gatedDiff(ctx, p.path, unifiedDiff(p.path, p.before, p.after))
 		}
@@ -558,7 +558,7 @@ func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPr
 		totalBytes += len(p.after)
 	}
 	fmt.Fprintf(&sb, "transaction applied: %d files updated (%d bytes total)\n", len(written), totalBytes)
-	if relay := deps.relayNoteFor(diffs...); relay != "" {
+	if relay := deps.relayNoteFor(ctx, diffs...); relay != "" {
 		sb.WriteString(relay)
 		sb.WriteByte('\n')
 	}

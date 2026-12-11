@@ -200,6 +200,13 @@ type WriteDeps struct {
 	// so a refusal does not call a change "outside plumb" while a plumb write of that
 	// age may be the one that was dropped. nil cannot vouch: such a refusal is unknown.
 	LastDropFn LastDropFn
+	// SettingsFor, when set, resolves every per-project write setting above
+	// (strict, the dirty guard, the diagnostics windows, the diff relay and
+	// history) for the CALLER in ctx, and takes precedence over each Fn and
+	// plain field. The daemon wires it: on a shared connection an agent pinned
+	// to another project writes under that project's [edits] and [history],
+	// never the connection's. See write_settings.go.
+	SettingsFor WriteSettingsFn
 	// Owed is the per-session ledger of writes whose post-write diagnostics
 	// were never confirmed, so a later confirmed pass on the same
 	// file names the errors they left behind. nil disables it.
@@ -254,33 +261,12 @@ func (d WriteDeps) undo(ctx context.Context) *UndoStore {
 	return d.Undo
 }
 
-func (d WriteDeps) postWriteDiagWindow() time.Duration {
-	if d.PostWriteDiagWindowFn != nil {
-		return d.PostWriteDiagWindowFn()
-	}
-	return d.PostWriteDiagWindow
-}
-
 // longPostWriteDiagWindow is the wait used when a write tool requests an
 // authoritative post-write diagnostics pass (await_diagnostics:true). It is far
 // longer than the default adaptive window so the language server almost always
 // re-publishes within it — giving the agent a trustworthy "did my change
 // compile?" answer without shelling out to a build.
 const longPostWriteDiagWindow = 5 * time.Second
-
-func (d WriteDeps) crossFileEnabled() bool {
-	if d.CrossFileDiagFn != nil {
-		return d.CrossFileDiagFn()
-	}
-	return d.CrossFileDiag
-}
-
-func (d WriteDeps) crossFileSettleWindow() time.Duration {
-	if d.CrossFileSettleFn != nil {
-		return d.CrossFileSettleFn()
-	}
-	return d.CrossFileSettle
-}
 
 // capturePreWriteBaseline snapshots the language server's pre-write state for a
 // write to uri. It ALWAYS records the edited file's own diagnostics (used by the
@@ -295,7 +281,7 @@ func (d WriteDeps) capturePreWriteBaseline(ctx context.Context, uri string) *dia
 	}
 	defer callphase.Begin(ctx, callphase.DiagBaseline)()
 	var b *diagBaseline
-	if d.crossFileEnabled() {
+	if d.crossFileEnabled(ctx) {
 		b = newDiagBaseline(ctx, d.Diag) // nil when the source cannot serve a whole-workspace snapshot
 	}
 	if b == nil {
@@ -319,30 +305,6 @@ func (d WriteDeps) workspaceRoot() string {
 		return ""
 	}
 	return d.WorkspaceFn(context.Background())
-}
-
-func (d WriteDeps) concurrentWriteSkew() time.Duration {
-	if d.ConcurrentWriteSkewFn != nil {
-		return d.ConcurrentWriteSkewFn()
-	}
-	return d.ConcurrentWriteSkew
-}
-
-func (d WriteDeps) showWriteDiff() bool {
-	if d.ShowWriteDiffFn != nil {
-		return d.ShowWriteDiffFn()
-	}
-	return d.ShowWriteDiff
-}
-
-// blockDirty reports whether the dirty-guard is enabled for this call. A nil
-// BlockDirtyFn defaults to true so a bare WriteDeps{} (tests, headless) keeps
-// the safe default; the daemon wires it to the resolved [edits].block_dirty_writes.
-func (d WriteDeps) blockDirty() bool {
-	if d.BlockDirtyFn != nil {
-		return d.BlockDirtyFn()
-	}
-	return true
 }
 
 // reportQuality invokes QualityReport if set and returns its output.

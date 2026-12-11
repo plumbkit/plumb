@@ -154,11 +154,11 @@ type InsertBeforeSymbol struct {
 	client    lsp.Client
 	timeout   time.Duration
 	topo      topologyStoreFn
-	warmup    LSPWarmupFn  // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
-	ws        WorkspaceFn  // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
-	cache     *cache.Cache // may be nil; evicted after a successful apply so the next query sees fresh symbols
-	showDiff  func() bool  // may be nil; resolves the show_write_diff toggle (defaults on)
+	warmup    LSPWarmupFn                // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
+	ws        WorkspaceFn                // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn                // may be nil; refuses a relative uri once the pin is contested
+	cache     *cache.Cache               // may be nil; evicted after a successful apply so the next query sees fresh symbols
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -204,7 +204,7 @@ func (t *InsertBeforeSymbol) WithContested(fn ContestedFn) *InsertBeforeSymbol {
 }
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe.
-func (t *InsertBeforeSymbol) WithShowWriteDiff(fn func() bool) *InsertBeforeSymbol {
+func (t *InsertBeforeSymbol) WithShowWriteDiff(fn func(context.Context) bool) *InsertBeforeSymbol {
 	t.showDiff = fn
 	return t
 }
@@ -243,7 +243,7 @@ func (t *InsertBeforeSymbol) Execute(ctx context.Context, args json.RawMessage) 
 	if a.DryRun != nil {
 		dryRun = *a.DryRun
 	}
-	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(t.showDiff), "insert before", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
+	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(ctx, t.showDiff), "insert before", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
 		sym, reason, err := resolveSymbolOrFallback(ctx, lspCtx, t.client, t.topo, t.warmup, a.URI, a.NamePath)
 		if err != nil {
 			return protocol.TextEdit{}, nil, "", err
@@ -265,11 +265,11 @@ type InsertAfterSymbol struct {
 	client    lsp.Client
 	timeout   time.Duration
 	topo      topologyStoreFn
-	warmup    LSPWarmupFn  // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
-	ws        WorkspaceFn  // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
-	cache     *cache.Cache // may be nil; evicted after a successful apply so the next query sees fresh symbols
-	showDiff  func() bool  // may be nil; resolves the show_write_diff toggle (defaults on)
+	warmup    LSPWarmupFn                // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
+	ws        WorkspaceFn                // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn                // may be nil; refuses a relative uri once the pin is contested
+	cache     *cache.Cache               // may be nil; evicted after a successful apply so the next query sees fresh symbols
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -314,7 +314,7 @@ func (t *InsertAfterSymbol) WithContested(fn ContestedFn) *InsertAfterSymbol {
 }
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe.
-func (t *InsertAfterSymbol) WithShowWriteDiff(fn func() bool) *InsertAfterSymbol {
+func (t *InsertAfterSymbol) WithShowWriteDiff(fn func(context.Context) bool) *InsertAfterSymbol {
 	t.showDiff = fn
 	return t
 }
@@ -352,7 +352,7 @@ func (t *InsertAfterSymbol) Execute(ctx context.Context, args json.RawMessage) (
 	if a.DryRun != nil {
 		dryRun = *a.DryRun
 	}
-	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(t.showDiff), "insert after", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
+	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(ctx, t.showDiff), "insert after", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
 		sym, reason, err := resolveSymbolOrFallback(ctx, lspCtx, t.client, t.topo, t.warmup, a.URI, a.NamePath)
 		if err != nil {
 			return protocol.TextEdit{}, nil, "", err
@@ -370,11 +370,11 @@ type ReplaceSymbolBody struct {
 	client    lsp.Client
 	timeout   time.Duration
 	topo      topologyStoreFn
-	warmup    LSPWarmupFn  // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
-	ws        WorkspaceFn  // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
-	cache     *cache.Cache // may be nil; evicted after a successful apply so the next query sees fresh symbols
-	showDiff  func() bool  // may be nil; resolves the show_write_diff toggle (defaults on)
+	warmup    LSPWarmupFn                // may be nil; distinguishes a warming server from an unavailable one in the fallback banner
+	ws        WorkspaceFn                // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn                // may be nil; refuses a relative uri once the pin is contested
+	cache     *cache.Cache               // may be nil; evicted after a successful apply so the next query sees fresh symbols
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -419,7 +419,7 @@ func (t *ReplaceSymbolBody) WithContested(fn ContestedFn) *ReplaceSymbolBody {
 }
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe.
-func (t *ReplaceSymbolBody) WithShowWriteDiff(fn func() bool) *ReplaceSymbolBody {
+func (t *ReplaceSymbolBody) WithShowWriteDiff(fn func(context.Context) bool) *ReplaceSymbolBody {
 	t.showDiff = fn
 	return t
 }
@@ -458,7 +458,7 @@ func (t *ReplaceSymbolBody) Execute(ctx context.Context, args json.RawMessage) (
 	if a.DryRun != nil {
 		dryRun = *a.DryRun
 	}
-	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(t.showDiff), "replace", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
+	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(ctx, t.showDiff), "replace", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
 		sym, reason, err := resolveSymbolOrFallback(ctx, lspCtx, t.client, t.topo, t.warmup, a.URI, a.NamePath)
 		if err != nil {
 			return protocol.TextEdit{}, nil, "", err

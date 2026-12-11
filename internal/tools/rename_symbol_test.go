@@ -136,7 +136,7 @@ func TestRenameSymbol_ShowDiffGateOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	mock := &mockLSP{renameResult: renameEditFor(path, "Bar")}
-	tool := tools.NewRenameSymbol(mock, 0).WithShowWriteDiff(func() bool { return false })
+	tool := tools.NewRenameSymbol(mock, 0).WithShowWriteDiff(func(context.Context) bool { return false })
 
 	args, _ := json.Marshal(map[string]any{
 		"uri": "file://" + path, "line": 2, "character": 5, "new_name": "Bar", "dry_run": false,

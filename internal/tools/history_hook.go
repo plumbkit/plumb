@@ -28,17 +28,11 @@ func (h historySink) recordHistory(c history.Change) {
 	h(c)
 }
 
-// historyOn reports whether this call's writes are recorded; write sites check
-// it before reading a before-side they would not otherwise need.
-func (d WriteDeps) historyOn() bool {
-	return d.HistoryFn != nil && (d.HistoryEnabledFn == nil || d.HistoryEnabledFn())
-}
-
 // recordHistory reports one landed write. Call it after the write succeeds and
 // BEFORE releasing the per-path lock (the recordUndo contract), so ts order
 // matches lock order.
 func (d WriteDeps) recordHistory(ctx context.Context, c history.Change) {
-	if !d.historyOn() {
+	if !d.historyOn(ctx) {
 		return
 	}
 	d.historySink(ctx).recordHistory(c)
@@ -46,7 +40,7 @@ func (d WriteDeps) recordHistory(ctx context.Context, c history.Change) {
 
 // historySink binds ctx so a free function can record.
 func (d WriteDeps) historySink(ctx context.Context) historySink {
-	if !d.historyOn() {
+	if !d.historyOn(ctx) {
 		return nil
 	}
 	return func(c history.Change) { d.HistoryFn(ctx, c) }
@@ -55,8 +49,8 @@ func (d WriteDeps) historySink(ctx context.Context) historySink {
 // historySide reads path's current content for a change's before-side, or the
 // zero (absent) Side when history is off — so a write never pays for a read it
 // would not record. A read error degrades to an absent side, logged.
-func (d WriteDeps) historySide(path string) history.Side {
-	if !d.historyOn() {
+func (d WriteDeps) historySide(ctx context.Context, path string) history.Side {
+	if !d.historyOn(ctx) {
 		return history.Side{}
 	}
 	return d.readSide(path)
@@ -66,8 +60,8 @@ func (d WriteDeps) historySide(path string) history.Side {
 // otherwise not need. The two consumers are independent: history records the
 // bytes, and the response renders them. Either one wants them, or the read is
 // skipped — which is why this is not historyOn().
-func (d WriteDeps) wantContent() bool {
-	return d.historyOn() || d.showWriteDiff()
+func (d WriteDeps) wantContent(ctx context.Context) bool {
+	return d.historyOn(ctx) || d.showWriteDiff(ctx)
 }
 
 // contentSide reads path for a site that needs the bytes for EITHER the
@@ -81,11 +75,11 @@ func (d WriteDeps) wantContent() bool {
 // hashing — such a file to print that marker is pure waste, so it is stat'ed and
 // answered with existence and size alone. With history ON the store
 // needs the bytes, so the read is unchanged.
-func (d WriteDeps) contentSide(path string) history.Side {
-	if !d.wantContent() {
+func (d WriteDeps) contentSide(ctx context.Context, path string) history.Side {
+	if !d.wantContent(ctx) {
 		return history.Side{}
 	}
-	if !d.historyOn() {
+	if !d.historyOn(ctx) {
 		if s, ok := sideOverResponseCap(path); ok {
 			return s
 		}

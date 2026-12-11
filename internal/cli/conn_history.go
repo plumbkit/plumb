@@ -289,10 +289,6 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 	}
 }
 
-func (s *connSession) historyConfig() config.HistoryConfig {
-	return s.view().history
-}
-
 // historyConfigFor is the [history] config of the project a write LANDED in.
 // The connection's view describes only the project it was loaded for, so a write
 // into another root — an agent pinned elsewhere on a shared connection, or an

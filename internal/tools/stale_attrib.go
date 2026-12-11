@@ -171,7 +171,7 @@ func (d WriteDeps) classifyStale(ctx context.Context, path string, ev staleEvide
 	switch {
 	case start.sha == "":
 		return unknownVerdict("your read version is not recorded")
-	case !d.historyOn():
+	case !d.historyOn(ctx):
 		return unknownVerdict("history off")
 	}
 	rows, ok := d.lookupWriters(ctx, path, start.sha)
@@ -219,7 +219,7 @@ func (d WriteDeps) unchangedVerdict(ctx context.Context, path string, start stal
 		return staleVerdict{cause: causeTouched}
 	}
 	v := staleVerdict{cause: causeSelf}
-	if !d.historyOn() {
+	if !d.historyOn(ctx) {
 		return v
 	}
 	if rows, ok := d.lookupWriters(ctx, path, ""); ok && len(rows) > 0 && rows[0].AfterSHA == cur && rows[0].Self {

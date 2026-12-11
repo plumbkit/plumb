@@ -31,7 +31,7 @@ func (t *EditFile) editFileApply(ctx context.Context, path string, a editFileArg
 			slog.Warn("edit_file: attempt failed", "path", path, "attempt", attempt, "err", err)
 			continue
 		}
-		if concurrentWriteDetected(path, result, t.deps.concurrentWriteSkew()) {
+		if concurrentWriteDetected(path, result, t.deps.concurrentWriteSkew(ctx)) {
 			slog.Warn("edit_file: concurrent write detected after rename, retrying",
 				"path", path, "attempt", attempt)
 			lastErr = fmt.Errorf(
@@ -107,11 +107,11 @@ func (t *EditFile) formatEditFileSuccess(ctx context.Context, path string, attem
 		sb.WriteString("\n")
 		sb.WriteString(summary)
 	}
-	if t.deps.showWriteDiff() {
+	if t.deps.showWriteDiff(ctx) {
 		// gatedDiff: a sensitive path shows the withholding marker instead, so
 		// the transcript and history.db agree about what may be seen.
 		if d := t.deps.gatedDiff(ctx, path, renderUnifiedDiff(path, script)); d != "" {
-			appendSections(&sb, t.deps.relayNoteFor(d), d)
+			appendSections(&sb, t.deps.relayNoteFor(ctx, d), d)
 		}
 	}
 	sb.WriteString(diag.text)

@@ -16,7 +16,7 @@ type writeMemoryTool struct {
 	guard   BoundaryGuard
 	indexFn func() *memory.Index
 	histFn  func(context.Context, history.Change)
-	histOn  func() bool
+	histOn  func(context.Context) bool
 	// deps carries the response policy (the show-diff and relay knobs, and the
 	// sensitive-path resolver) for the diff this tool now appends. A zero
 	// WriteDeps renders nothing, which is what a tool constructed without it
@@ -37,7 +37,7 @@ func (t *writeMemoryTool) WithIndex(fn func() *memory.Index) *writeMemoryTool {
 	return t
 }
 
-func (t *writeMemoryTool) WithHistory(fn func(context.Context, history.Change), on func() bool) *writeMemoryTool {
+func (t *writeMemoryTool) WithHistory(fn func(context.Context, history.Change), on func(context.Context) bool) *writeMemoryTool {
 	t.histFn = fn
 	t.histOn = on
 	return t
@@ -50,12 +50,12 @@ func (t *writeMemoryTool) WithWriteDeps(deps WriteDeps) *writeMemoryTool {
 	return t
 }
 
-func (t *writeMemoryTool) historyOn() bool {
-	return t.histFn != nil && (t.histOn == nil || t.histOn())
+func (t *writeMemoryTool) historyOn(ctx context.Context) bool {
+	return t.histFn != nil && (t.histOn == nil || t.histOn(ctx))
 }
 
 func (t *writeMemoryTool) recordHistory(ctx context.Context, c history.Change) {
-	if t.historyOn() {
+	if t.historyOn(ctx) {
 		c.At, c.Kind = time.Now(), history.KindFile
 		t.histFn(ctx, c)
 	}
@@ -115,7 +115,7 @@ func (t *writeMemoryTool) Execute(ctx context.Context, args json.RawMessage) (st
 	// The file's bytes feed the history row AND the response diff, so they are
 	// read when EITHER wants them — the same union gate the file tools use. With
 	// both off, nothing is read at all.
-	want := t.historyOn() || t.deps.showWriteDiff()
+	want := t.historyOn(ctx) || t.deps.showWriteDiff(ctx)
 	// A side that cannot be read is unknown, not absent: recording it as absent
 	// would fabricate history and render content nobody saw, so an unreadable
 	// side records and shows nothing (writeAgentConfig does the same).

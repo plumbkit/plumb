@@ -109,7 +109,7 @@ func (s *connSession) writeAgentConfig(ctx context.Context, ws, cfgPath string, 
 	unlock := tools.LockPath(cfgPath)
 	defer unlock()
 	record := s.historyOnFor(ctx, cfgPath)
-	want := record || s.editsConfig().ShowWriteDiff
+	want := record || s.showWriteDiffFor(ctx)
 	var before history.Side
 	if want {
 		before, _ = history.SideFromFile(cfgPath)

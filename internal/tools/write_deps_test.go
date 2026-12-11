@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -15,13 +16,13 @@ func TestWriteDepsDynamicEditConfig(t *testing.T) {
 		ShowWriteDiffFn:       func() bool { return showDiff },
 	}
 
-	if got := deps.postWriteDiagWindow(); got != diagWindow {
+	if got := deps.postWriteDiagWindow(context.Background()); got != diagWindow {
 		t.Fatalf("postWriteDiagWindow = %v, want %v", got, diagWindow)
 	}
-	if got := deps.concurrentWriteSkew(); got != skew {
+	if got := deps.concurrentWriteSkew(context.Background()); got != skew {
 		t.Fatalf("concurrentWriteSkew = %v, want %v", got, skew)
 	}
-	if got := deps.showWriteDiff(); got != showDiff {
+	if got := deps.showWriteDiff(context.Background()); got != showDiff {
 		t.Fatalf("showWriteDiff = %v, want %v", got, showDiff)
 	}
 
@@ -29,13 +30,13 @@ func TestWriteDepsDynamicEditConfig(t *testing.T) {
 	skew = 150 * time.Millisecond
 	showDiff = true
 
-	if got := deps.postWriteDiagWindow(); got != diagWindow {
+	if got := deps.postWriteDiagWindow(context.Background()); got != diagWindow {
 		t.Fatalf("postWriteDiagWindow after update = %v, want %v", got, diagWindow)
 	}
-	if got := deps.concurrentWriteSkew(); got != skew {
+	if got := deps.concurrentWriteSkew(context.Background()); got != skew {
 		t.Fatalf("concurrentWriteSkew after update = %v, want %v", got, skew)
 	}
-	if got := deps.showWriteDiff(); got != showDiff {
+	if got := deps.showWriteDiff(context.Background()); got != showDiff {
 		t.Fatalf("showWriteDiff after update = %v, want %v", got, showDiff)
 	}
 }

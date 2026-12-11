@@ -19,11 +19,11 @@ import (
 type SafeDeleteSymbol struct {
 	client    lsp.Client
 	timeout   time.Duration
-	warmup    LSPWarmupFn  // optional; rewrites a cold-LSP failure into a still-warming advisory
-	ws        WorkspaceFn  // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn  // may be nil; refuses a relative uri once the pin is contested
-	cache     *cache.Cache // may be nil; evicted after a successful apply so the next query sees fresh symbols
-	showDiff  func() bool  // may be nil; resolves the show_write_diff toggle (defaults on)
+	warmup    LSPWarmupFn                // optional; rewrites a cold-LSP failure into a still-warming advisory
+	ws        WorkspaceFn                // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn                // may be nil; refuses a relative uri once the pin is contested
+	cache     *cache.Cache               // may be nil; evicted after a successful apply so the next query sees fresh symbols
+	showDiff  func(context.Context) bool // may be nil; resolves the show_write_diff toggle (defaults on)
 	deps      WriteDeps
 	hasDeps   bool
 }
@@ -60,7 +60,7 @@ func (t *SafeDeleteSymbol) WithContested(fn ContestedFn) *SafeDeleteSymbol {
 }
 
 // WithShowWriteDiff wires the per-session show_write_diff resolver. Nil-safe.
-func (t *SafeDeleteSymbol) WithShowWriteDiff(fn func() bool) *SafeDeleteSymbol {
+func (t *SafeDeleteSymbol) WithShowWriteDiff(fn func(context.Context) bool) *SafeDeleteSymbol {
 	t.showDiff = fn
 	return t
 }
@@ -106,7 +106,7 @@ func (t *SafeDeleteSymbol) Execute(ctx context.Context, args json.RawMessage) (s
 	if a.DryRun != nil {
 		dryRun = *a.DryRun
 	}
-	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(t.showDiff), "delete", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
+	return applySingleEdit(ctx, t.client, t.cache, writeDepsPtr(t.hasDeps, &t.deps), a.URI, dryRun, resolveShowDiff(ctx, t.showDiff), "delete", t.Name(), a.DirtyOK, func(ctx context.Context) (protocol.TextEdit, *protocol.DocumentSymbol, string, error) {
 		sym, err := resolveSymbol(ctx, t.client, a.URI, a.NamePath)
 		if err != nil {
 			if werr := coldLSPWarmingErr("safe_delete_symbol", t.warmup, a.URI); werr != nil {
