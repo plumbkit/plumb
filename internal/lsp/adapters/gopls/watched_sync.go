@@ -122,8 +122,6 @@ func (a *Adapter) flushWatchedFiles(ctx context.Context, uri string) {
 	}); err != nil {
 		return
 	}
-	w.settled.Store(covered)
-
 	// Best-effort: a transport that cannot take a didClose cannot take the pull
 	// that follows either.
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), watchedCloseTimeout)
@@ -131,4 +129,9 @@ func (a *Adapter) flushWatchedFiles(ctx context.Context, uri string) {
 	_ = a.DidClose(closeCtx, protocol.DidCloseTextDocumentParams{
 		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
 	})
+	// Marked settled only once the document is closed again. A pull checks
+	// outstanding without the barrier, so marking it any earlier would let a
+	// concurrent pull see nothing outstanding and reach gopls between the didOpen
+	// and the didClose, where it is answered from the open overlay.
+	w.settled.Store(covered)
 }

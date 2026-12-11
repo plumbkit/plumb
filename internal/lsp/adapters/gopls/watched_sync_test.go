@@ -22,6 +22,7 @@ import (
 type hookCaller struct {
 	*jsonrpc.MockCaller
 	failNotify map[string]error
+	before     func(method string)
 	after      func(method string)
 }
 
@@ -31,6 +32,9 @@ func (h *hookCaller) Notify(ctx context.Context, method string, params any) erro
 	}
 	if err := h.failNotify[method]; err != nil {
 		return err
+	}
+	if h.before != nil {
+		h.before(method)
 	}
 	err := h.MockCaller.Notify(ctx, method, params)
 	if h.after != nil {
@@ -371,11 +375,13 @@ func TestDiagnostic_NotificationDuringFlushStaysOutstanding(t *testing.T) {
 	assertMethods(t, h.MockCaller, mDWF, mOpen, mDWF, mClose, mPull, mOpen, mClose, mPull)
 }
 
-// A pull with nothing outstanding must not queue behind a flush in flight: the
-// flush is serialised, the common path is not. The second pull here is started
-// while the first still holds the flush (inside its didClose), and has to finish
-// without waiting for it.
-func TestDiagnostic_PullWithNothingOutstandingDoesNotWaitForAFlush(t *testing.T) {
+// A pull that arrives while another pull's flush is still in flight (here, while
+// just before its didClose is sent) waits for that flush to finish and then goes out
+// without a flush of its own. It must never reach gopls between the didOpen and
+// the didClose: gopls would answer it from the open overlay, the stale-answer
+// path the flush exists to close. The old ordering marked the batch settled
+// before the didClose, so such a pull saw nothing outstanding and overtook it.
+func TestDiagnostic_PullDuringAFlushWaitsForItsClose(t *testing.T) {
 	ad, h := newWatchedAdapter(t)
 	_, uri := goFile(t, "a.go", "package a\n")
 	ctx := context.Background()
@@ -383,26 +389,28 @@ func TestDiagnostic_PullWithNothingOutstandingDoesNotWaitForAFlush(t *testing.T)
 	if err := ad.DidChangeWatchedFiles(ctx, watchedChange(uri)); err != nil {
 		t.Fatal(err)
 	}
+	second := make(chan error, 1)
 	var once sync.Once
-	h.after = func(method string) {
+	h.before = func(method string) {
 		if method != mClose {
 			return
 		}
 		once.Do(func() {
-			done := make(chan error, 1)
-			go func() { done <- pull(t, ad, uri) }()
-			select {
-			case err := <-done:
-				if err != nil {
-					t.Error(err)
-				}
-			case <-time.After(2 * time.Second):
-				t.Error("a pull with nothing outstanding waited on a flush in flight")
-			}
+			go func() { second <- pull(t, ad, uri) }()
+			// Give the second pull every chance to overtake before the didClose.
+			time.Sleep(50 * time.Millisecond)
 		})
 	}
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case err := <-second:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pull that arrived during the flush never finished")
 	}
 	assertMethods(t, h.MockCaller, mDWF, mOpen, mClose, mPull, mPull)
 }
