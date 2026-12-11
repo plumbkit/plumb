@@ -33,9 +33,18 @@ type attribRig struct {
 
 func newAttribRig(t *testing.T) *attribRig {
 	t.Helper()
+	return newAttribRigMarked(t, true)
+}
+
+// newAttribRigMarked is a rig whose root carries a project marker (.git) or, with
+// marked false, none, so a path under it detects no project of its own.
+func newAttribRigMarked(t *testing.T, marked bool) *attribRig {
+	t.Helper()
 	store, ss := newOriginStore(t) // also points XDG_DATA_HOME at a private dir
 	root := freshTempDir(t)
-	mustGitDir(t, root)
+	if marked {
+		mustGitDir(t, root)
+	}
 	r := &attribRig{t: t, root: root, hs: newHistoryStore(nil)}
 	t.Cleanup(r.hs.Close)
 	r.cs = func(proxy, pin string) *connSession {
@@ -335,18 +344,22 @@ func TestStaleAttribution_RefusalDoesNotWriteHistory(t *testing.T) {
 	}
 }
 
-// The chain belongs to the file, not to one project's rows: a peer pinned at a
-// project inside the caller's root files its rows under that inner root, and the
-// caller's refusal must still find them.
+// The chain belongs to the file, not to one project's rows. With no project
+// marker anywhere, a write is filed under the root its agent is pinned at, so a
+// caller pinned at a directory and a peer pinned at a directory inside it file
+// their rows for one file under different roots; the caller's refusal must still
+// find the peer's.
 func TestStaleAttribution_PeerPinnedAtAnotherRootIsFound(t *testing.T) {
-	rig := newAttribRig(t)
+	rig := newAttribRigMarked(t, false)
 	inner := filepath.Join(rig.root, "inner")
 	if err := os.MkdirAll(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, inner)
 	a, b := rig.session("a"), rig.sessionAt("b", inner)
 	path := rig.file(filepath.Join("inner", "shared.txt"), "alpha\nbeta\n")
+	if a.historyRootFor(context.Background(), path) == b.historyRootFor(context.Background(), path) {
+		t.Fatal("setup: the two sessions must file this path under different roots")
+	}
 	mtime, _ := rig.read(a, path)
 
 	if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
@@ -414,6 +427,12 @@ func TestWritersFromEntries(t *testing.T) {
 		rows, ok := writersFromEntries([]history.Entry{entry(2, "", "conn", 2, 3)}, "", "conn", "", 10)
 		if !ok || !rows[0].Self {
 			t.Fatalf("rows = %+v ok=%v", rows, ok)
+		}
+	})
+	t.Run("an unidentified caller does not own a stamped agent's row on its own connection", func(t *testing.T) {
+		rows, ok := writersFromEntries([]history.Entry{entry(2, "agent-x", "conn", 2, 3)}, "", "conn", "", 10)
+		if !ok || rows[0].Self {
+			t.Fatalf("rows = %+v ok=%v, want a peer row", rows, ok)
 		}
 	})
 	t.Run("an unidentified caller never owns another connection's row", func(t *testing.T) {
