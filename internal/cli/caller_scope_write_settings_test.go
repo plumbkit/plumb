@@ -109,6 +109,12 @@ func (w *fieldWalker) walk(v reflect.Value, depth int) {
 		for i := range min(v.Len(), 64) {
 			w.walk(v.Index(i), depth+1)
 		}
+	case reflect.Map:
+		n := 0
+		for it := v.MapRange(); it.Next() && n < 64; n++ {
+			w.walk(it.Key(), depth+1)
+			w.walk(it.Value(), depth+1)
+		}
 	}
 }
 

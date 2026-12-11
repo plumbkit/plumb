@@ -43,6 +43,25 @@ func connectionStateAccessors(s *connSession) map[string]any {
 		"routedLanguageNames":    s.routedLanguageNames,
 		"lspHomeSkipNote":        s.lspHomeSkipNote,
 		"pinProvenance":          s.pinProvenance,
+		// The connection's own identity: a peer addressed, a note authored or a
+		// rename applied through these acts as the CONNECTION's session, which on
+		// a shared serve is another conversation's.
+		"sessionID":       s.sessionID,
+		"sessionName":     s.sessionName,
+		"addressableName": s.addressableName,
+		"renameSession":   s.renameSession,
+		"pinContested":    s.pinContested,
+		"isStrict":        s.isStrict,
+	}
+}
+
+// connectionStateValues are connection-level objects (not funcs) a tool may
+// hold, named as connectionStateAccessors are. editsConfig and historyConfig,
+// the ctx-less [edits] and [history] accessors, no longer exist: writes
+// resolve them per call (writeSettingsFor), so nothing can be wired to them.
+func connectionStateValues(s *connSession) map[string]any {
+	return map[string]any{
+		"sessionInv": s.sessionInv,
 	}
 }
 
@@ -66,22 +85,52 @@ var connectionWiringAllowed = map[string]string{
 	"session_start.routedLanguageNames":    "connection-only LSP fact; dropped per call by bindCaller off the connection's root",
 	"session_start.lspHomeSkipNote":        "connection-only LSP fact; dropped per call by bindCaller off the connection's root",
 	"session_start.pinProvenance":          "the connection's pin provenance; dropped per call by bindCaller off the connection's root",
+	// The connection's identity, where what it identifies IS the connection.
+	"daemon_info.sessionID": "daemon_info describes the connection (the serve process the agents share), not a project; " +
+		"it reports no project data under that identity",
+	"daemon_info.sessionName": "daemon_info describes the connection (the serve process the agents share), not a project",
+	"write_history.sessionID": "the recorder stamps every write with the connection's session ID and the caller's logical " +
+		"agent (conn_history.go), and session:\"self\" narrows by both: the agent half is caller-scoped (WithSelfAgent)",
+	"workspace_sessions.sessionID": "the unwired fallback only: WithAgentIdentity (rosterIdentity) answers per call and is " +
+		"final, an empty answer included, and WithNamespace replaces the session-row namespace lookup",
+	"workspace_sessions.addressableName": "the unwired fallback only: WithAgentName (addressableNameFor) answers per call " +
+		"and is final, an empty answer included",
+}
+
+// connectionAccessorAllowed excuses an accessor on EVERY surface, for state that
+// is per-connection by nature rather than a project's answer, with why.
+var connectionAccessorAllowed = map[string]string{
+	"pinContested": "whether the connection's own pin is contested by undeclared agents is a fact of the connection; " +
+		"it only ever refuses a relative path, never answers with a project's data",
+	"sessionInv": "routingInvProxy routes a per-URI lookup to the workspace that holds the URI, and a whole-workspace " +
+		"aggregate is read through AllDiagnosticsFor(ctx) (allDiagnosticsAt, and session_start's bindCaller)",
 }
 
 // connectionWired lists every "<surface>.<accessor>" where a registered tool,
-// the resource provider or a prompt holds one of the connection-level accessors.
-// It walks func values held directly or in nested option structs of the tools,
-// memory and mcp packages; a closure that CALLS such an accessor is beyond what
-// reflection can see, which is why the accessors the closures in
-// registerAllTools call are themselves caller-scoped (see conn_caller_scope.go).
+// the resource provider or a prompt holds one of the connection-level accessors
+// or objects. It walks func values and pointers held directly or in nested
+// option structs, slices and maps of the tools, memory and mcp packages.
+//
+// Blind spot: a CLOSURE cannot be inspected. Reflection sees a func literal as
+// an opaque code pointer, not the accessors it calls or the variables it
+// captured, so a closure that calls s.workspace() passes this guard. That is
+// why the accessors the closures in registerAllTools call are themselves
+// caller-scoped (see conn_caller_scope.go), and why a write setting is checked
+// by identity against its resolver (caller_scope_write_settings_test.go).
 func connectionWired(s *connSession, srv *mcp.Server) []string {
 	forbidden := map[uintptr]string{}
 	for name, fn := range connectionStateAccessors(s) {
 		forbidden[reflect.ValueOf(fn).Pointer()] = name
 	}
+	objects := map[uintptr]string{}
+	for name, v := range connectionStateValues(s) {
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && !rv.IsNil() {
+			objects[rv.Pointer()] = name
+		}
+	}
 	found := map[string]bool{}
 	walk := func(surface string, v reflect.Value) {
-		w := wiringWalker{forbidden: forbidden, seen: map[uintptr]bool{}, hit: func(name string) { found[surface+"."+name] = true }}
+		w := wiringWalker{forbidden: forbidden, objects: objects, seen: map[uintptr]bool{}, hit: func(name string) { found[surface+"."+name] = true }}
 		w.walk(v, 0)
 	}
 	for _, name := range srv.ToolNames() {
@@ -104,6 +153,7 @@ func connectionWired(s *connSession, srv *mcp.Server) []string {
 // wiringWalker descends a registered value looking for forbidden func values.
 type wiringWalker struct {
 	forbidden map[uintptr]string
+	objects   map[uintptr]string
 	seen      map[uintptr]bool
 	hit       func(name string)
 }
@@ -129,7 +179,13 @@ func (w *wiringWalker) walk(v reflect.Value, depth int) {
 			w.walk(v.Elem(), depth+1)
 		}
 	case reflect.Pointer:
-		if v.IsNil() || w.seen[v.Pointer()] || !walkable(v.Type().Elem()) {
+		if v.IsNil() {
+			return
+		}
+		if name, bad := w.objects[v.Pointer()]; bad {
+			w.hit(name)
+		}
+		if w.seen[v.Pointer()] || !walkable(v.Type().Elem()) {
 			return
 		}
 		w.seen[v.Pointer()] = true
@@ -144,6 +200,12 @@ func (w *wiringWalker) walk(v reflect.Value, depth int) {
 	case reflect.Slice, reflect.Array:
 		for i := range min(v.Len(), 64) {
 			w.walk(v.Index(i), depth+1)
+		}
+	case reflect.Map:
+		n := 0
+		for it := v.MapRange(); it.Next() && n < 64; n++ {
+			w.walk(it.Key(), depth+1)
+			w.walk(it.Value(), depth+1)
 		}
 	}
 }
@@ -172,6 +234,11 @@ func TestCallerScopedToolWiring(t *testing.T) {
 	observed := map[string]bool{}
 	for _, site := range connectionWired(s, srv) {
 		observed[site] = true
+		accessor := strings.SplitN(site, ".", 2)[1]
+		if _, ok := connectionAccessorAllowed[accessor]; ok {
+			observed[accessor] = true
+			continue
+		}
 		if _, ok := connectionWiringAllowed[site]; !ok {
 			t.Errorf("%s is wired to the connection-level accessor %q: it answers every caller on the connection from "+
 				"the connection's project. Wire the caller-scoped resolver (conn_caller_scope.go) instead, or record in "+
@@ -181,6 +248,35 @@ func TestCallerScopedToolWiring(t *testing.T) {
 	for site := range connectionWiringAllowed {
 		if !observed[site] {
 			t.Errorf("connectionWiringAllowed excuses %s, which is no longer wired: remove the stale entry", site)
+		}
+	}
+	for accessor := range connectionAccessorAllowed {
+		if !observed[accessor] {
+			t.Errorf("connectionAccessorAllowed excuses %s, which is no longer wired: remove the stale entry", accessor)
+		}
+	}
+}
+
+// TestCallerScopedToolWiring_SeesIntoMapsAndObjects is the control for the
+// walker's reach: a connection accessor held only as a map value, and the
+// connection's diagnostics object held through an interface, are both found.
+func TestCallerScopedToolWiring_SeesIntoMapsAndObjects(t *testing.T) {
+	s, _ := buildTestConnSession(t)
+	forbidden := map[uintptr]string{}
+	for name, fn := range connectionStateAccessors(s) {
+		forbidden[reflect.ValueOf(fn).Pointer()] = name
+	}
+	objects := map[uintptr]string{reflect.ValueOf(s.sessionInv).Pointer(): "sessionInv"}
+	found := map[string]bool{}
+	w := wiringWalker{forbidden: forbidden, objects: objects, seen: map[uintptr]bool{}, hit: func(n string) { found[n] = true }}
+	held := struct {
+		ByName map[string]func() string
+		Diag   any
+	}{ByName: map[string]func() string{"x": s.sessionName}, Diag: s.sessionInv}
+	w.walk(reflect.ValueOf(held), 0)
+	for _, want := range []string{"sessionName", "sessionInv"} {
+		if !found[want] {
+			t.Errorf("the walker missed %s (found %v)", want, found)
 		}
 	}
 }
