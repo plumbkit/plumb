@@ -59,6 +59,13 @@ const DefaultBusyTimeout = 5 * time.Second
 // user's own workspace state, so they are private rather than world-readable.
 const DirPerm os.FileMode = 0o700
 
+// FilePerm is the permission of a database file and its -wal/-shm sidecars.
+// stats.db records the input and output of every tool call in every project,
+// history.db the before and after of every write: other local users must not
+// be able to read them, whatever the umask. SQLite gives the sidecars the main
+// file's mode, so creating the main file with it covers all three.
+const FilePerm os.FileMode = 0o600
+
 // Sync selects the synchronous pragma, which is the durability/throughput
 // trade-off for commits.
 type Sync int
@@ -100,6 +107,14 @@ type Options struct {
 	// it used to be what made a post-open pragma Exec accidentally safe — so
 	// set it only where serialised access is genuinely wanted.
 	MaxOpenConns int
+
+	// PrivateDir tightens an EXISTING parent directory to DirPerm too, not
+	// only one Open creates. Set it for plumb's own data directory, which
+	// earlier releases left at whatever mode it was created with (0755 seen).
+	// Leave it unset for a database inside a project's .plumb/ directory: that
+	// directory is the project's, holds files meant to be shared (config,
+	// memories), and is not plumb's to lock down.
+	PrivateDir bool
 }
 
 // ReadOnlyOptions configures a read-only open.
@@ -123,11 +138,16 @@ type ReadOnlyOptions struct {
 // rows accumulate; there is no case in this codebase where that is wanted, and
 // it costs nothing for a schema that declares no foreign keys.
 //
+// The file is private to its owner (FilePerm): created that way, and tightened
+// on open when an earlier release left it readable by others. See makePrivate
+// for what is and is not changed on an existing install.
+//
 // The caller still owns its schema: apply DDL and consult Version afterwards.
 func Open(path string, opts Options) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), DirPerm); err != nil {
 		return nil, fmt.Errorf("sqlitex: creating database directory: %w", err)
 	}
+	makePrivate(path, opts.PrivateDir)
 	db, err := sql.Open(driverName, readWriteDSN(path, opts))
 	if err != nil {
 		return nil, fmt.Errorf("sqlitex: opening %s: %w", path, err)

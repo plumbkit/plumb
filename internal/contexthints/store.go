@@ -204,7 +204,7 @@ func openAt(path string) (*Store, error) {
 	// SyncNormal under WAL: a commit survives a process exit, which is the
 	// restart the allowance must outlive; losing the last commit to a power cut
 	// costs one observation.
-	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1})
+	db, err := sqlitex.Open(path, sqlitex.Options{Sync: sqlitex.SyncNormal, MaxOpenConns: 1, PrivateDir: true})
 	if err != nil {
 		return nil, fmt.Errorf("contexthints: open %s: %w", path, err)
 	}
