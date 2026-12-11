@@ -126,3 +126,31 @@ func TestIsolationAudit_DirtyGuardIsTheStricterOfCallerAndLandingProject(t *test
 		t.Errorf("a write from guarded B into unguarded C dropped B's dirty guard: %s", firstLine(got))
 	}
 }
+
+// transaction_apply checks the dirty guard per path: a batch from B (guard off)
+// touching a dirty file in C (guard on) is refused for that file.
+func TestIsolationAudit_TransactionDirtyGuardIsTheLandingProjects(t *testing.T) {
+	global := config.Defaults()
+	global.Edits.BlockDirtyWrites = false
+	wsB, wsC := nestedProjectRepo(t, "", "[edits]\nblock_dirty_writes = true\n")
+	m := soloOn(t, global, wsB)
+	y := filepath.Join(wsC, "y.txt")
+	if err := os.WriteFile(y, []byte("original uncommitted\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tx := func(path string) string {
+		return callTool(t, m.s, "transaction_apply", `{"operations":[{"file_path":`+quoteJSON(t, path)+
+			`,"edits":[{"old_string":"original","new_string":"edited"}]}],"allow_nondurable":true}`)
+	}
+	if got := tx(y); !strings.Contains(got, dirtyRefusal) {
+		t.Errorf("a transaction from B edited uncommitted work in C, though C sets block_dirty_writes = true: %s", firstLine(got))
+	}
+	// Control: B's own dirty file, under B's guard (off), is edited.
+	x := filepath.Join(wsB, "x.txt")
+	if err := os.WriteFile(x, []byte("original uncommitted\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := tx(x); strings.Contains(got, dirtyRefusal) || strings.Contains(got, "ERROR") {
+		t.Errorf("control: a transaction on B's own dirty file was refused under B's disabled guard: %s", firstLine(got))
+	}
+}

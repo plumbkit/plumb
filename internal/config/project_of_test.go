@@ -39,3 +39,33 @@ func TestProjectOfIsTheNearestConfiguredDirectory(t *testing.T) {
 		}
 	}
 }
+
+// The walk stops below the home directory: a .plumb/config.toml in home is a
+// machine-wide config in the wrong place, not the project of every file under it.
+func TestProjectOfStopsBelowHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".plumb"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ProjectConfigPath(home), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(home, "code", "repo")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := ProjectOf(sub); got != "" {
+		t.Errorf("ProjectOf(home/code/repo) = %q: home's own config is no project", got)
+	}
+	// Control: a project below home is found.
+	if err := os.MkdirAll(filepath.Join(sub, ".plumb"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ProjectConfigPath(sub), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ProjectOf(sub), canonRoot(sub); got != want {
+		t.Errorf("control: ProjectOf(sub) = %q, want %q", got, want)
+	}
+}
