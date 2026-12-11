@@ -294,9 +294,12 @@ func (t *EditFile) staleReadNote(ctx context.Context, path string, a editFileArg
 	if !changedSinceSessionRead(t.deps.reads(ctx), path) {
 		return ""
 	}
+	// The one place attribution runs on a write that proceeds: a staleness signal
+	// has already fired, so the lookup costs only this anomaly, never a clean edit.
 	return "\n# plumb-warn: this file changed on disk since your session last read it — " +
 		"your edit applied against the newer content (the old_string match protected the edited " +
-		"region, but surrounding context may have moved); re-read before further edits"
+		"region, but surrounding context may have moved); re-read before further edits" +
+		causeTail(t.deps.staleAttrib(ctx), path, staleEvidence{})
 }
 
 func parseEditFileArgs(raw json.RawMessage) (editFileArgs, error) {
@@ -364,7 +367,7 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 		return dirtyWrite(&editLogicErr{fmt.Errorf("edit_file: %q has uncommitted changes; "+
 			"review and commit first, or pass dirty_ok: true to proceed", path)})
 	}
-	if err := checkExpectedVersion(path, a, t.isStrict(), t.deps.reads(ctx)); err != nil {
+	if err := checkExpectedVersion(path, a, t.isStrict(), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
 		return err
 	}
 	return t.checkStrictRead(ctx, path)
@@ -386,11 +389,11 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 // hint is suppressed in strict mode, where reconcile alone is NOT enough —
 // checkStrictRead would still demand a fresh read — so pointing at reconcile there
 // would just cost an extra failed round-trip.
-func checkExpectedVersion(path string, a editFileArgs, strict bool, reads *ReadTracker) error {
+func checkExpectedVersion(path string, a editFileArgs, strict bool, reads *ReadTracker, att staleAttrib) error {
 	if a.Reconcile {
 		return nil
 	}
-	err := verifyExpectedVersion("edit_file", path, a.ExpectedMtime, a.ExpectedSha, reads)
+	err := verifyExpectedVersion("edit_file", path, a.ExpectedMtime, a.ExpectedSha, reads, att)
 	if err == nil {
 		return nil
 	}
@@ -423,7 +426,7 @@ func (t *EditFile) checkStrictRead(ctx context.Context, path string) error {
 	if !t.isStrict() {
 		return nil
 	}
-	if err := requireStrictRead(t.deps.reads(ctx), "edit_file", path); err != nil {
+	if err := requireStrictRead(t.deps.reads(ctx), "edit_file", path, t.deps.staleAttrib(ctx)); err != nil {
 		return &editLogicErr{err}
 	}
 	return nil

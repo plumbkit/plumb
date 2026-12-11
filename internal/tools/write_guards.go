@@ -20,7 +20,11 @@ import (
 // and edit_file's checkExpectedVersion delegates here (wrapping a failure as an
 // edit-logic error, and appending a reconcile hint for an anchored batch), so the
 // two enforce identical semantics and wording.
-func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads *ReadTracker) error {
+//
+// att, when non-nil, adds a `cause:` line naming who changed the file (see
+// stale_attrib.go). It is consulted only once a mismatch is certain, so a write
+// whose guards pass never reaches it.
+func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads *ReadTracker, att staleAttrib) error {
 	if expectedMtime == "" && expectedSha == "" {
 		return nil
 	}
@@ -40,14 +44,16 @@ func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads 
 			return badArgument(fmt.Errorf("%s: expected_mtime is not RFC3339Nano: %w", tool, err))
 		}
 		if !currentMtime.Equal(want) {
+			cur, _ := fileSHA256(path)
 			return staleRead(fmt.Errorf(
 				"%s: file %q was modified since you read it\n"+
 					"  expected_mtime: %s\n"+
 					"  current mtime:  %s\n"+
 					"%s"+
+					"%s"+
 					"  Re-read the file and try again",
 				tool, path, want.Format(time.RFC3339Nano), currentMtime.Format(time.RFC3339Nano),
-				currentShaLine(path)))
+				shaLine(cur), causeLines(att, path, staleEvidence{tokenMtime: want, tokenSHA: expectedSha, curSHA: cur})))
 		}
 		if expectedSha == "" {
 			if readSha, cur, changed := changedAtSameMtime(reads, path, want); changed {
@@ -56,8 +62,10 @@ func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads 
 						"  expected_mtime:  %s\n"+
 						"  read sha256:     %s\n"+
 						"  current sha256:  %s\n"+
+						"%s"+
 						"  Re-read the file and try again",
-					tool, path, want.Format(time.RFC3339Nano), readSha, cur))
+					tool, path, want.Format(time.RFC3339Nano), readSha, cur,
+					causeLines(att, path, staleEvidence{tokenMtime: want, curSHA: cur})))
 			}
 		}
 	}
@@ -72,22 +80,33 @@ func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads 
 					"  expected sha256: %s\n"+
 					"  current  sha256: %s\n"+
 					"  current mtime:   %s\n"+
+					"%s"+
 					"  Re-read the file and try again",
-				tool, path, expectedSha, current, currentMtime.Format(time.RFC3339Nano)))
+				tool, path, expectedSha, current, currentMtime.Format(time.RFC3339Nano),
+				causeLines(att, path, staleEvidence{tokenSHA: expectedSha, curSHA: current})))
 		}
 	}
 	return nil
 }
 
-// currentShaLine returns a formatted "  current sha256: <hex>\n" line for path,
-// or "" when the hash cannot be computed. Informational only: a secondary read
-// error here must never mask the primary mtime-mismatch rejection it decorates.
-func currentShaLine(path string) string {
-	sha, err := fileSHA256(path)
-	if err != nil {
+// shaLine returns a formatted "  current sha256: <hex>\n" line for a hash, or ""
+// when there is none (the hash could not be computed). Informational only: a
+// secondary read error must never mask the primary mtime-mismatch rejection it
+// decorates.
+func shaLine(sha string) string {
+	if sha == "" {
 		return ""
 	}
 	return fmt.Sprintf("  current sha256: %s\n", sha)
+}
+
+// causeLines is the attribution line, newline-terminated for the multi-line
+// refusal formats, or "" when no attributor is wired.
+func causeLines(att staleAttrib, path string, ev staleEvidence) string {
+	if line := att.cause(path, ev); line != "" {
+		return line + "\n"
+	}
+	return ""
 }
 
 // changedAtSameMtime reports whether path's content differs from what this

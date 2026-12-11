@@ -127,7 +127,7 @@ func TestRequireStrictRead_Classified(t *testing.T) {
 	reads := NewReadTracker()
 
 	t.Run("never read", func(t *testing.T) {
-		err := requireStrictRead(reads, "edit_file", path)
+		err := requireStrictRead(reads, "edit_file", path, nil)
 		assertClassified(t, err, toolerror.KindUnreadOrStale, toolerror.ClassReRead, true)
 		if te := mustClassify(t, err); te.Remediation.Tool != "read_file" {
 			t.Errorf("Remediation.Tool = %q, want read_file", te.Remediation.Tool)
@@ -136,7 +136,7 @@ func TestRequireStrictRead_Classified(t *testing.T) {
 
 	t.Run("changed since read", func(t *testing.T) {
 		reads.Record(path, time.Now().Add(-time.Hour), "")
-		err := requireStrictRead(reads, "edit_file", path)
+		err := requireStrictRead(reads, "edit_file", path, nil)
 		assertClassified(t, err, toolerror.KindUnreadOrStale, toolerror.ClassReRead, true)
 	})
 }
@@ -149,16 +149,16 @@ func TestVerifyExpectedVersion_Classified(t *testing.T) {
 	}
 
 	stale := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
-	err := verifyExpectedVersion("write_file", path, stale, "", nil)
+	err := verifyExpectedVersion("write_file", path, stale, "", nil, nil)
 	assertClassified(t, err, toolerror.KindUnreadOrStale, toolerror.ClassReRead, true)
 
-	err = verifyExpectedVersion("write_file", path, "", "0000000000000000000000000000000000000000000000000000000000000000", nil)
+	err = verifyExpectedVersion("write_file", path, "", "0000000000000000000000000000000000000000000000000000000000000000", nil, nil)
 	assertClassified(t, err, toolerror.KindUnreadOrStale, toolerror.ClassReRead, true)
 
 	// A malformed expected_mtime is the caller's argument, not a concurrent
 	// change — so it is classified, but as invalid_arguments, never as a
 	// staleness refusal that would send the caller to re-read a fine file.
-	err = verifyExpectedVersion("write_file", path, "not-a-time", "", nil)
+	err = verifyExpectedVersion("write_file", path, "not-a-time", "", nil, nil)
 	assertClassified(t, err, toolerror.KindInvalidArguments, toolerror.ClassFixArguments, true)
 }
 

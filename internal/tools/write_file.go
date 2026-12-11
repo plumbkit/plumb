@@ -228,7 +228,7 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 		return dirtyWrite(fmt.Errorf("write_file: %q has uncommitted changes; "+
 			"review and commit first, or pass dirty_ok: true to overwrite", path))
 	}
-	if err := verifyExpectedVersion("write_file", path, a.ExpectedMtime, a.ExpectedSha, t.deps.reads(ctx)); err != nil {
+	if err := verifyExpectedVersion("write_file", path, a.ExpectedMtime, a.ExpectedSha, t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
 		return err
 	}
 	// Automatic session-aware guard: if the caller gave no explicit version guard
@@ -238,7 +238,8 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 		changedSinceSessionRead(t.deps.reads(ctx), path) {
 		return staleOverride(fmt.Errorf("write_file: %q changed on disk since you read it this session — "+
 			"a peer agent or process edited it after your read, and a full overwrite would discard that change. "+
-			"Re-read to merge, or pass overwrite_changed: true to overwrite anyway", path))
+			"Re-read to merge, or pass overwrite_changed: true to overwrite anyway%s", path,
+			causeTail(t.deps.staleAttrib(ctx), path, staleEvidence{})))
 	}
 	createDirs := a.CreateDirs == nil || *a.CreateDirs
 	if !createDirs {

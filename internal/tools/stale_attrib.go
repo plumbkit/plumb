@@ -1,0 +1,261 @@
+package tools
+
+// stale_attrib.go — naming who changed a file, on the refusal path only.
+//
+// A stale-read refusal (and edit_file's applied-with-warning) used to say that
+// the file changed since the caller read it, and never who changed it. This file
+// adds the cause: a peer (named, aged), the caller itself (its token predates its
+// own write), a writer outside plumb, or unknown. The verdict comes from the sha
+// chain in history.db (stale_chain.go), not from a time window.
+//
+// Three rules keep it safe:
+//
+//   - It runs only when a staleness signal has already fired. A clean write never
+//     reaches here, so the write path pays nothing (TestStaleAttribution_CleanWriteNeverLooksUp).
+//   - It fails soft. The lookup is bounded by staleLookupBudget, runs off the
+//     caller's goroutine, and any failure, panic or timeout is "unknown", which
+//     the message words as unknown and never as "outside plumb".
+//   - It never changes the refusal. The kind and class (KindUnreadOrStale,
+//     ClassReRead) and every existing sentence stay as they were; the cause is one
+//     added line, `  cause: <kind> ...`, a stable form `plumb stats collisions`
+//     reads back out of stats.db's error_msg.
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/textfmt"
+)
+
+// WritersSinceFn looks up the recorded plumb writes to path, newest first, for
+// the stale-read classifier. The daemon wires it from history.db.
+//
+// It returns rows from the newest back to and including the first whose
+// BeforeSHA equals sinceSHA (the version the caller last held), so the slice is
+// the whole chain from that version to now. sinceSHA "" asks for the newest row
+// alone. ok is false whenever the history cannot vouch for the answer: not
+// readable, writes still queued, a write dropped, the lookback exhausted before
+// the version was reached. A false ok is never read as "no writer".
+//
+// The function may block on I/O: the caller bounds it by staleLookupBudget and
+// abandons it past that. It runs only on a refusal path.
+type WritersSinceFn func(ctx context.Context, path, sinceSHA string) (writers []Writer, ok bool)
+
+// staleLookupBudget bounds one history lookup. A refusal is rare and the lookup
+// is a read-only query against a local file, so this is generous; past it the
+// refusal goes out with "unknown" rather than wait.
+const staleLookupBudget = 400 * time.Millisecond
+
+// staleEvidence is what a guard knows when it refuses.
+type staleEvidence struct {
+	// tokenMtime and tokenSHA are the version guards the caller passed
+	// (expected_mtime, expected_sha); zero and "" when the guard that fired took
+	// none (strict mode, the automatic write_file guard, the edit_file warning).
+	tokenMtime time.Time
+	tokenSHA   string
+	// curSHA is the current content's sha when the guard already hashed it; ""
+	// makes the attributor hash the file.
+	curSHA string
+}
+
+// staleAttrib renders the cause line for a refusal; nil renders nothing, which
+// is what a caller with no write dependencies (a unit test of one guard) gets.
+type staleAttrib func(path string, ev staleEvidence) string
+
+// cause is the nil-safe call: the line, without a newline, or "".
+func (a staleAttrib) cause(path string, ev staleEvidence) string {
+	if a == nil {
+		return ""
+	}
+	return a(path, ev)
+}
+
+// causeTail is the cause line for a refusal or warning whose text does not end in
+// a newline: "\n  cause: ...", or "" when no attributor is wired.
+func causeTail(att staleAttrib, path string, ev staleEvidence) string {
+	if line := att.cause(path, ev); line != "" {
+		return "\n" + line
+	}
+	return ""
+}
+
+// staleAttrib binds one call's context and trackers to the attribution logic.
+func (d WriteDeps) staleAttrib(ctx context.Context) staleAttrib {
+	return func(path string, ev staleEvidence) string {
+		return causeLine(d.classifyStale(ctx, path, ev), time.Now())
+	}
+}
+
+// staleStart is the version a refusal measures the change from.
+type staleStart struct {
+	sha string
+	// older reports that the token's mtime predates the version the session last
+	// recorded: the caller holds a token older than its own later read or write.
+	older bool
+}
+
+// resolveStart names the version the caller last held, from what it passed and
+// what its session recorded. An explicit sha is the strongest evidence. An mtime
+// token resolves through the read tracker when it is not newer than the tracker's
+// state: the tracker's version is then the caller's latest, and the chain from it
+// names everything that changed since. A token newer than anything recorded came
+// from somewhere this session cannot see, so it names no version.
+func resolveStart(reads *ReadTracker, path string, ev staleEvidence) staleStart {
+	if ev.tokenSHA != "" {
+		return staleStart{sha: strings.ToLower(ev.tokenSHA)}
+	}
+	e, ok := reads.recorded(path)
+	if !ok || e.sha == "" {
+		return staleStart{}
+	}
+	sha := strings.ToLower(e.sha)
+	switch {
+	case ev.tokenMtime.IsZero():
+		return staleStart{sha: sha}
+	case e.mtime.Before(ev.tokenMtime):
+		return staleStart{}
+	}
+	return staleStart{sha: sha, older: e.mtime.After(ev.tokenMtime)}
+}
+
+// classifyStale is the one decision behind every cause line.
+func (d WriteDeps) classifyStale(ctx context.Context, path string, ev staleEvidence) staleVerdict {
+	cur := ev.curSHA
+	if cur == "" {
+		cur, _ = fileSHA256(path)
+	}
+	start := resolveStart(d.reads(ctx), path, ev)
+	if start.sha != "" && start.sha == cur {
+		return d.unchangedVerdict(ctx, path, start, cur)
+	}
+	switch {
+	case start.sha == "":
+		return unknownVerdict("your read version is not recorded")
+	case !d.historyOn():
+		return unknownVerdict("history off")
+	}
+	rows, ok := d.lookupWriters(ctx, path, start.sha)
+	return classifyChain(rows, ok, start.sha, cur)
+}
+
+// unchangedVerdict handles a refusal whose content equals the version the caller
+// held: nothing was rewritten, so the cause is the token or the timestamp. A
+// token older than the session's own later state is self, named after the write
+// that made the version when history can say so; otherwise the file was touched.
+func (d WriteDeps) unchangedVerdict(ctx context.Context, path string, start staleStart, cur string) staleVerdict {
+	if !start.older {
+		return staleVerdict{cause: causeTouched}
+	}
+	v := staleVerdict{cause: causeSelf}
+	if !d.historyOn() {
+		return v
+	}
+	if rows, ok := d.lookupWriters(ctx, path, ""); ok && len(rows) > 0 && rows[0].AfterSHA == cur && rows[0].Self {
+		v.newest, v.hasNewest, v.ownWrites = rows[0], true, 1
+	}
+	return v
+}
+
+// lookupWriters runs WritersSinceFn under staleLookupBudget. It is the only place
+// the hook is called, so the budget, the panic guard and the unwired case are
+// decided once. Any failure is (nil, false).
+func (d WriteDeps) lookupWriters(ctx context.Context, path, since string) ([]Writer, bool) {
+	if d.WritersSinceFn == nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, staleLookupBudget)
+	defer cancel()
+	type answer struct {
+		rows []Writer
+		ok   bool
+	}
+	done := make(chan answer, 1) // buffered: an abandoned lookup must not leak its goroutine
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Warn("tools: stale-read attribution lookup panicked; answering unknown", "panic", r)
+				done <- answer{}
+			}
+		}()
+		rows, ok := d.WritersSinceFn(ctx, path, since)
+		done <- answer{rows, ok}
+	}()
+	select {
+	case a := <-done:
+		return a.rows, a.ok
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
+// causeLine renders a verdict as the stable `  cause: ...` line, no newline.
+// The kind word after "cause: " is one of peer, self, outside plumb, touched or
+// unknown; `plumb stats collisions` reads it back, so these words are a contract.
+func causeLine(v staleVerdict, now time.Time) string {
+	return "  cause: " + causeText(v, now)
+}
+
+func causeText(v staleVerdict, now time.Time) string {
+	switch v.cause {
+	case causePeer:
+		return fmt.Sprintf("peer — %s changed it %s%s", writerName(v.newest), writerAge(v.newest, now), peerExtra(v))
+	case causeSelf:
+		if v.hasNewest {
+			return fmt.Sprintf("self — your own write %s changed it; your token predates it", writerAge(v.newest, now))
+		}
+		return "self — the file has not changed since your own later read or write; your token predates it"
+	case causeOutside:
+		return "outside plumb — no recorded write accounts for the change since your read " +
+			"(an editor, formatter, git or a native tool changed it)"
+	case causeTouched:
+		return "touched — the content is byte-identical to your read; only the modification time moved"
+	}
+	return "unknown (" + v.reason + ")"
+}
+
+// peerExtra says how much more than the named write is in the chain.
+func peerExtra(v staleVerdict) string {
+	n := v.peerWrites - 1
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(", and %d more peer %s", n, textfmt.Plural(n, "write", "writes"))
+}
+
+// maxWriterName caps a peer's display name in a message. The name is the peer's
+// own claim, so it is scrubbed and bounded before a model reads it.
+const maxWriterName = 40
+
+func writerName(w Writer) string {
+	name := textfmt.TerminalSafeLine(strings.TrimSpace(w.Name))
+	if name == "" {
+		name = textfmt.TerminalSafeLine(w.SessionID)
+		if len(name) > 8 {
+			name = name[:8]
+		}
+	}
+	if name == "" {
+		return "another agent"
+	}
+	return textfmt.Ellipsis(name, maxWriterName)
+}
+
+// writerAge is "<age> ago (history #<seq>)" — the row a reader can open.
+func writerAge(w Writer, now time.Time) string {
+	return fmt.Sprintf("%s ago (history #%d)", ageText(now.Sub(time.UnixMilli(w.AtUnix))), w.Seq)
+}
+
+// ageText is a coarse human age. A negative age (a clock that stepped back) is
+// shown as zero rather than as a negative duration.
+func ageText(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", max(0, int(d.Seconds())))
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%d h", int(d.Hours()))
+}

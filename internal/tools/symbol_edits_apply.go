@@ -201,7 +201,7 @@ func semanticStrictGate(ctx context.Context, deps *WriteDeps, toolName, path str
 	if deps == nil || !strictEnabled(deps.Strict) {
 		return nil
 	}
-	return requireStrictRead(deps.reads(ctx), toolName, path)
+	return requireStrictRead(deps.reads(ctx), toolName, path, deps.staleAttrib(ctx))
 }
 
 func captureSemanticBaseline(ctx context.Context, deps *WriteDeps, uri string) *diagBaseline {

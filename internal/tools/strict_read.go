@@ -30,7 +30,11 @@ func strictEnabled(fn StrictModeFn) bool {
 // edit_file and the four symbol-edit tools alike. rename_symbol is the one
 // deliberate exemption; the reason is recorded on preflightTargets
 // (internal/tools/rename_symbol.go).
-func requireStrictRead(reads *ReadTracker, tool, path string) error {
+//
+// att, when non-nil, names who changed a file the session did read (the second
+// refusal). The first, a file never read, is deliberately not attributed: the
+// caller holds no version to be stale against, so no writer is to blame.
+func requireStrictRead(reads *ReadTracker, tool, path string, att staleAttrib) error {
 	recorded := reads.Mtime(path)
 	if recorded.IsZero() {
 		return staleRead(fmt.Errorf(
@@ -47,8 +51,10 @@ func requireStrictRead(reads *ReadTracker, tool, path string) error {
 			"%s: strict mode: %q has changed since you read it\n"+
 				"  recorded mtime: %s\n"+
 				"  current mtime:  %s\n"+
+				"%s"+
 				"  Re-read the file and try again",
 			tool, path, recorded.Format(time.RFC3339Nano), info.ModTime().Format(time.RFC3339Nano),
+			causeLines(att, path, staleEvidence{}),
 		))
 	}
 	return nil

@@ -187,7 +187,7 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 		return "", err
 	}
 
-	prepared, err := txPhase1Validate(a.Operations, t.deps.reads(ctx))
+	prepared, err := txPhase1Validate(a.Operations, t.deps.reads(ctx), t.deps.staleAttrib(ctx))
 	if err != nil {
 		return "", err
 	}
@@ -342,11 +342,12 @@ func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk b
 }
 
 // txPhase1Validate validates every operation in memory. No writes happen. reads
-// is the session's read tracker, for the same-mtime content check.
-func txPhase1Validate(ops []txOperation, reads *ReadTracker) ([]txPrepared, error) {
+// is the session's read tracker, for the same-mtime content check; att names who
+// changed a file whose version guard refuses (nil adds nothing).
+func txPhase1Validate(ops []txOperation, reads *ReadTracker, att staleAttrib) ([]txPrepared, error) {
 	prepared := make([]txPrepared, 0, len(ops))
 	for i, op := range ops {
-		p, err := txValidateOp(i, op, paths.URIToPath(op.Path), reads)
+		p, err := txValidateOp(i, op, paths.URIToPath(op.Path), reads, att)
 		if err != nil {
 			return nil, err
 		}
@@ -357,7 +358,7 @@ func txPhase1Validate(ops []txOperation, reads *ReadTracker) ([]txPrepared, erro
 
 // txValidateOp validates a single operation against the current on-disk state
 // and returns the prepared in-memory result.
-func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPrepared, error) {
+func txValidateOp(i int, op txOperation, path string, reads *ReadTracker, att staleAttrib) (txPrepared, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return txPrepared{}, &editLogicErr{fmt.Errorf("transaction_apply: op[%d]: stat %q: %w", i, path, err)}
@@ -369,8 +370,9 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 		}
 		if !info.ModTime().Equal(want) {
 			return txPrepared{}, staleRead(&editLogicErr{fmt.Errorf(
-				"transaction_apply: op[%d]: %q changed since you read it (expected %s, got %s)",
+				"transaction_apply: op[%d]: %q changed since you read it (expected %s, got %s)%s",
 				i, path, want.Format(time.RFC3339Nano), info.ModTime().Format(time.RFC3339Nano),
+				causeTail(att, path, staleEvidence{tokenMtime: want, tokenSHA: op.ExpectedSha}),
 			)})
 		}
 		if op.ExpectedSha == "" {
@@ -378,8 +380,9 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 				return txPrepared{}, staleRead(&editLogicErr{fmt.Errorf(
 					"transaction_apply: op[%d]: %q changed since you read it (same mtime, different content)\n"+
 						"  read sha256:    %s\n"+
-						"  current sha256: %s",
+						"  current sha256: %s%s",
 					i, path, readSha, cur,
+					causeTail(att, path, staleEvidence{tokenMtime: want, curSHA: cur}),
 				)})
 			}
 		}
@@ -393,8 +396,9 @@ func txValidateOp(i int, op txOperation, path string, reads *ReadTracker) (txPre
 			return txPrepared{}, staleRead(&editLogicErr{fmt.Errorf(
 				"transaction_apply: op[%d]: %q content has changed since you read it\n"+
 					"  expected sha256: %s\n"+
-					"  current  sha256: %s",
+					"  current  sha256: %s%s",
 				i, path, op.ExpectedSha, current,
+				causeTail(att, path, staleEvidence{tokenSHA: op.ExpectedSha, curSHA: current}),
 			)})
 		}
 	}
