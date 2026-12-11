@@ -136,6 +136,22 @@
   global settings, never to the connection's project. A connection with one
   conversation writes as before, and the registration test now also fails
   when a write setting is wired from the connection's state.
+  During a re-pin the connection's workspace moves before its config is
+  swapped in; a write in the new root no longer runs under the old project's
+  `strict` and `block_dirty_writes` in that window. A caller's project config
+  is loaded once per call, not once per setting read.
+- **A write is held to the stricter of the caller's and the landing
+  project's guards.** `strict` and `block_dirty_writes` came from the
+  caller's project even when the file lay in another one (a nested project
+  with its own `.plumb/config.toml`, or another root), so a write into a
+  project that sets `strict = true` could edit a file never read. Both keys
+  only tighten, so the stricter of the two now applies.
+- **The dirty guard sees files below a repository's root.** `git status
+  --porcelain` names files relative to the repository root, and the guard
+  compared those names with bare file names, so it only ever caught
+  uncommitted work in files at the top of a repository. Uncommitted work in
+  any subdirectory was overwritten or deleted without a refusal. It is now
+  refused like any other.
 - **Tools that act as a session act as the calling agent's.** On a
   connection shared by several agents, `session_start` reported the
   connection's project's diagnostics (file paths and messages included) to an
