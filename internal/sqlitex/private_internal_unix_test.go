@@ -53,3 +53,49 @@ func TestTightenOnlyRemovesBits(t *testing.T) {
 		t.Errorf("a 0444 file is %04o after tighten, want 0400 (group/other read removed, nothing added)", got)
 	}
 }
+
+// The swap race: tighten decides on the file at name, and before it changes the
+// mode the file is replaced by a symlink to a file the attacker wants made
+// private-to-its-owner (here the victim is ours, so the chmod would succeed).
+// A path chmod follows the new link; a chmod on the descriptor tighten decided
+// on changes only the file it inspected.
+func TestTightenDoesNotChmodAFileSwappedForASymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim")
+	name := filepath.Join(dir, "state.db")
+	for _, p := range []string{victim, name} {
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	swapped := false
+	beforeChmod = func(n string) {
+		if n != name || swapped {
+			return
+		}
+		swapped = true
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, name); err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+	}
+	t.Cleanup(func() { beforeChmod = nil })
+
+	tighten(name, FilePerm)
+
+	if !swapped {
+		t.Fatal("control: the race seam never ran, so the swap was not exercised")
+	}
+	info, err := os.Stat(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o644 {
+		t.Errorf("the symlink's target was chmodded to %04o through a file swapped in after the check", got)
+	}
+}

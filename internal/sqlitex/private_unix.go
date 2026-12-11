@@ -35,22 +35,35 @@ func makePrivate(path string, privateDir bool) {
 }
 
 // tighten clears the permission bits of name that perm does not grant, when
-// name is a regular file or directory owned by the current user. Lstat, so a
-// symlink is never followed: chmod would change its target, which plumb may
-// not own and did not create.
+// name is a regular file or directory owned by the current user.
+//
+// It opens name with O_NOFOLLOW and decides and changes the mode on that
+// descriptor alone. A check by path followed by a chmod by path is a race: a
+// user who can write the directory (a shared project's .plumb/) could swap the
+// file for a symlink in between and have the chmod land on the link's target,
+// a file of the victim's. O_NONBLOCK keeps a FIFO planted at name from
+// blocking the open.
 func tighten(name string, perm fs.FileMode) {
-	info, err := os.Lstat(name)
-	if err != nil || (!info.Mode().IsRegular() && !info.IsDir()) {
+	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return // a symlink (ELOOP), absent, or unreadable: leave it as it is
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
 		return
 	}
-	if !ownedByMe(info) {
+	if (!info.Mode().IsRegular() && !info.IsDir()) || !ownedByMe(info) {
 		return
 	}
 	cur := info.Mode().Perm()
 	if cur&^perm == 0 {
 		return
 	}
-	_ = os.Chmod(name, cur&perm) // best effort: a failure leaves the mode as it was
+	if beforeChmod != nil {
+		beforeChmod(name)
+	}
+	_ = f.Chmod(cur & perm) // fchmod; best effort: a failure leaves the mode as it was
 }
 
 // ownedByMe reports whether info describes a file the current user owns.
@@ -58,3 +71,7 @@ func ownedByMe(info fs.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	return ok && int(st.Uid) == os.Getuid()
 }
+
+// beforeChmod is a test seam: when set, it runs between tighten's decision and
+// its chmod, so a test can swap the file in that window.
+var beforeChmod func(name string)
