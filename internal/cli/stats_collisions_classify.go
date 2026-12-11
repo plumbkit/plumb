@@ -219,13 +219,17 @@ func (r *collisionReport) addStale(ref stats.StaleRefusal, hist collisionHistory
 		r.Peer.add(ref, others)
 	}
 	verdict := chainVerdictFor(cur, newest, r.Coverage, ref.At, actorOf(ref.LogicalAgent, ref.SessionID))
-	if verdict == verdictOutside && newest == nil && ref.Workspace != "" {
+	if verdict == verdictOutside && newest == nil {
 		// No write to this path was ever recorded. That is "outside plumb" only if
 		// history was recording this workspace at all; a project with history off
-		// looks exactly the same, and must not be called an outsider's work.
-		seen, err := workspaceRecorded(hist, ref.Workspace, ref.At)
-		if err != nil {
-			return err
+		// looks exactly the same, and must not be called an outsider's work. A refusal
+		// that names no workspace cannot be checked, so it is unknown too.
+		seen := false
+		if ref.Workspace != "" {
+			var err error
+			if seen, err = workspaceRecorded(hist, ref.Workspace, ref.At); err != nil {
+				return err
+			}
 		}
 		if !seen {
 			verdict = verdictUnknown

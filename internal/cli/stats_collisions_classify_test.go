@@ -189,6 +189,41 @@ func TestBuildCollisionReport_Scenarios(t *testing.T) {
 			group: groupNone, verd: verdictUnknown,
 		},
 		{
+			name: "control: the same refusal naming no workspace cannot be checked, so it is unknown",
+			hist: func() *fakeCollisionHistory {
+				h := covered()
+				h.rows = []history.Entry{{Path: "/work/proj/other.go", Workspace: collisionWS, At: t0.Add(-48 * time.Hour), SessionID: "x"}}
+				return h
+			}(),
+			ref: func() stats.StaleRefusal {
+				r := refusal("me", "", mtimeMsg(collisionFile, cur))
+				r.Workspace = ""
+				return r
+			}(),
+			group: groupNone, verd: verdictUnknown,
+		},
+		{
+			// The path HAS a recorded write, under another root than the refusal's
+			// workspace, and it is not what is on disk: the chain is broken whether or
+			// not the refusal's own workspace ever recorded anything.
+			name:  "a recorded write under another root that is not what is on disk is outside plumb",
+			hist:  covered(history.Entry{Path: collisionFile, Workspace: "/elsewhere", At: t0.Add(-10 * time.Minute), SessionID: "me", AfterSHA: shaBytes("own content")}),
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupOwn, verd: verdictOutside,
+		},
+		{
+			name:  "a refusal at the very instant of history's first row is covered",
+			hist:  &fakeCollisionHistory{cov: history.Coverage{First: t0}, rows: []history.Entry{{Path: "/work/proj/other.go", Workspace: collisionWS, At: t0, SessionID: "x"}}},
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupNone, verd: verdictOutside,
+		},
+		{
+			name:  "control: a refusal a millisecond before history's first row is not",
+			hist:  &fakeCollisionHistory{cov: history.Coverage{First: t0.Add(time.Millisecond)}, rows: []history.Entry{{Path: "/work/proj/other.go", Workspace: collisionWS, At: t0.Add(time.Millisecond), SessionID: "x"}}},
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupNoHistory, verd: verdictUnknown,
+		},
+		{
 			name:  "a peer's write older than the window that is on disk is peer by the chain only",
 			hist:  covered(wrote(8*time.Hour, "other-conn", "", "current")),
 			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
