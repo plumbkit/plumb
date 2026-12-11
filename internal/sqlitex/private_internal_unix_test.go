@@ -3,9 +3,13 @@
 package sqlitex
 
 import (
+	"bytes"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -118,7 +122,7 @@ func (f fakeInfo) ModTime() time.Time { return time.Time{} }
 func (f fakeInfo) IsDir() bool        { return f.mode.IsDir() }
 func (f fakeInfo) Sys() any           { return &syscall.Stat_t{Uid: f.uid} }
 
-func TestTightenedModeChangesOnlyTheCallersOwnFiles(t *testing.T) {
+func TestTightenedModeChangesOnlyTheCallersOwnUnsharedFiles(t *testing.T) {
 	const me = 501
 	cases := []struct {
 		name   string
@@ -130,6 +134,8 @@ func TestTightenedModeChangesOnlyTheCallersOwnFiles(t *testing.T) {
 		{"own world-readable dir", fakeInfo{mode: fs.ModeDir | 0o755, uid: me}, 0o700, true},
 		{"another user's file", fakeInfo{mode: 0o644, uid: me + 1}, 0, false},
 		{"already private", fakeInfo{mode: 0o600, uid: me}, 0, false},
+		{"group-writable file", fakeInfo{mode: 0o664, uid: me}, 0, false},
+		{"setgid dir", fakeInfo{mode: fs.ModeDir | fs.ModeSetgid | 0o755, uid: me}, 0, false},
 		{"symlink", fakeInfo{mode: fs.ModeSymlink | 0o777, uid: me}, 0, false},
 		{"fifo", fakeInfo{mode: fs.ModeNamedPipe | 0o644, uid: me}, 0, false},
 	}
@@ -152,3 +158,76 @@ func TestTightenedModeChangesOnlyTheCallersOwnFiles(t *testing.T) {
 type plainInfo struct{ fakeInfo }
 
 func (plainInfo) Sys() any { return nil }
+
+// A group-shared data directory: other users are meant to open the databases
+// in it, so neither the directory nor an existing database is made private,
+// and why is logged once.
+func TestOpenLeavesAGroupSharedLocationAlone(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	sharedLogged = sync.Once{}
+
+	dir := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	if err := os.WriteFile(path, nil, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	makePrivate(path, true)
+	makePrivate(path, true)
+	if got := modeOf(t, dir); got != 0o775 {
+		t.Errorf("a group-writable data directory was changed to %04o", got)
+	}
+	if got := modeOf(t, path); got != 0o664 {
+		t.Errorf("a database in a group-shared directory was changed to %04o", got)
+	}
+	if n := strings.Count(buf.String(), "group-shared"); n != 1 {
+		t.Errorf("the group-shared location was logged %d times, want once: %q", n, buf.String())
+	}
+	if !strings.Contains(buf.String(), "level=INFO") {
+		t.Errorf("the log line is not at Info: %q", buf.String())
+	}
+
+	// Control: the same files in a directory that is not shared are tightened.
+	plain := filepath.Join(t.TempDir(), "plain")
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p2 := filepath.Join(plain, "state.db")
+	if err := os.WriteFile(p2, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	makePrivate(p2, true)
+	if modeOf(t, plain) != DirPerm || modeOf(t, p2) != FilePerm {
+		t.Errorf("control: an unshared location was not tightened (dir %04o, file %04o)", modeOf(t, plain), modeOf(t, p2))
+	}
+}
+
+// A group-writable database file in a private directory is shared on purpose
+// too: it is left alone, and the database is still opened.
+func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	if err := os.WriteFile(path, nil, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	makePrivate(path, false)
+	if got := modeOf(t, path); got != 0o664 {
+		t.Errorf("a group-writable database was changed to %04o", got)
+	}
+}

@@ -180,6 +180,9 @@
   conversations over one serve needs `--multiplexed`.
   Retention now keys on the serve: a connected serve's rows are never
   pruned, and a serve gone for `persist_state_ttl_minutes` is reclaimed whole.
+  A group-shared location (a group-writable or setgid data directory, or a
+  group-writable database) is left as it is, with one Info log line, so
+  other users of a shared install are not locked out.
 
 ### Changed
 
