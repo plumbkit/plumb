@@ -215,34 +215,60 @@ func refineRefReset(sub string, args []string, tier gitTier, probe *refProbe) gi
 	return tierWrite
 }
 
-// refineTier applies refineRefReset to a call, building the repository probe
-// only for a call that could be lowered.
-func (t *Git) refineTier(ctx context.Context, a gitToolArgs, tier gitTier) gitTier {
+// refineTier lowers a destructive call that the evidence shows to be a write:
+// a ref reset that creates a new ref (refineRefReset), or a rebase of a private
+// branch (refineRebase, git_rebase.go). It builds a repository probe only for a
+// call that could be lowered. The string is why a rebase stays destructive, for
+// the refusal to name; it is "" for every other call.
+func (t *Git) refineTier(ctx context.Context, a gitToolArgs, tier gitTier, policy GitPolicy) (gitTier, string) {
 	if tier != tierDestructive {
-		return tier
+		return tier, ""
+	}
+	if a.Subcommand == "rebase" {
+		return refineRebase(a.Args, tier, t.rebaseProbeIn(ctx, a), policy)
 	}
 	if _, _, ok := refResetForm(a.Subcommand, a.Args); !ok {
-		return tier
+		return tier, ""
 	}
-	return refineRefReset(a.Subcommand, a.Args, tier, t.refProbeIn(ctx, a))
+	return refineRefReset(a.Subcommand, a.Args, tier, t.refProbeIn(ctx, a)), ""
+}
+
+// gitProbeRun runs one read-only git query in a repository and returns its
+// stdout.
+type gitProbeRun = func(args ...string) ([]byte, error)
+
+// probeRunnerIn returns a runner for read-only queries in the repository a call
+// targets, and that repository's root, or nil when the repository cannot be
+// resolved inside the workspace boundary — which keeps the call destructive.
+func (t *Git) probeRunnerIn(ctx context.Context, a gitToolArgs) (gitProbeRun, string) {
+	repo, err := t.defaultRepo(ctx, a.Repo)
+	if err != nil || repo == "" || t.deps.checkBoundary(ctx, repo) != nil {
+		return nil, ""
+	}
+	root, err := findGitRoot(repo)
+	if err != nil {
+		return nil, ""
+	}
+	return gitRunnerIn(ctx, root), root
+}
+
+// gitRunnerIn returns a runner for read-only queries with dir as the working
+// directory.
+func gitRunnerIn(ctx context.Context, dir string) gitProbeRun {
+	return func(args ...string) ([]byte, error) {
+		cmd := gitCommand(ctx, append([]string{gitNoOptionalLocks}, args...)...) //nolint:gosec // G204: every caller passes literals plus a full ref (it starts with refs/), a branch name gitReadsRefPlainly refuses when dash-leading, or a revision rebaseStartForm refuses when dash-leading, so none can be read as an option
+		cmd.Dir = dir
+		return cmd.Output()
+	}
 }
 
 // refProbeIn returns the ref probe for the repository a call targets, or nil
 // when that repository cannot be resolved inside the workspace boundary —
 // which keeps the call destructive.
 func (t *Git) refProbeIn(ctx context.Context, a gitToolArgs) *refProbe {
-	repo, err := t.defaultRepo(ctx, a.Repo)
-	if err != nil || repo == "" || t.deps.checkBoundary(ctx, repo) != nil {
+	run, _ := t.probeRunnerIn(ctx, a)
+	if run == nil {
 		return nil
-	}
-	root, err := findGitRoot(repo)
-	if err != nil {
-		return nil
-	}
-	run := func(args ...string) ([]byte, error) {
-		cmd := gitCommand(ctx, append([]string{gitNoOptionalLocks}, args...)...) //nolint:gosec // G204: argv is literals plus a full ref (it starts with refs/) or a branch name that gitReadsRefPlainly refuses when dash-leading, so it cannot be read as an option
-		cmd.Dir = root
-		return cmd.Output()
 	}
 	return &refProbe{
 		plainName: func(ref string) bool { return gitReadsRefPlainly(run, ref) },
@@ -274,7 +300,7 @@ func gitRefExists(run func(args ...string) ([]byte, error), ref string) (bool, e
 	switch {
 	case err == nil:
 		return true, nil
-	case isExitCode(err, 1) && len(out) == 0:
+	case exitedWithOne(err) && len(out) == 0:
 		return false, nil
 	default:
 		return false, err

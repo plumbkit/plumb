@@ -1451,8 +1451,9 @@ separate argument, a long option's `=value` or anything after `--` that names an
 existing path outside the repository is refused — even a search pattern such as
 `/usr`. **Write**
 needs `[git] allow_writes` (`add` via `files`, `commit` via `message`, `switch`,
-`merge`, branch/tag create, stash push/pop). **Destructive** (`reset`, `clean`,
-`checkout`, `restore`, `rebase`, `revert`, `cherry-pick`, …) needs
+`merge`, branch/tag create, stash push/pop, the everyday `rebase` below).
+**Destructive** (`reset`, `clean`, `checkout`, `restore`, every other
+`rebase`, `revert`, `cherry-pick`, …) needs
 `allow_destructive` + `confirm:true`.
 **Network** (`push`, `fetch`, `pull`) needs `allow_push` + `confirm:true`.
 Force-push to a protected branch and ad-hoc URL pushes are always refused. See
@@ -1514,8 +1515,31 @@ them.
   `--quit` (also abbreviated, as git expands them) are **destructive**.
   `--continue`, `--no-verify`, `-e`/`--edit` and `-F`/`--file` are refused —
   conclude a merge with `commit` and a message. A merge that stops on conflicts
-  fails naming the conflicted files and leaves git's merging state (`MERGE_HEAD`)
-  to resolve, `add`, and `commit`.
+  fails naming the conflicted files, with each file's hunk count and line
+  ranges, and leaves git's merging state (`MERGE_HEAD`) to resolve, `add`, and
+  `commit`.
+- `rebase` is **destructive** as classified, and lowered to **write** on
+  evidence read from the repository just before the call. `rebase <upstream>`
+  and `rebase --onto <newbase> <upstream>`, with no other option and neither
+  revision dash-leading, `^`-negated or a range, are a write when HEAD is on a
+  branch that `[git] protected_branches` does not name, `core.logAllRefUpdates`
+  is not false, and no commit in `<upstream>..HEAD` is reachable from a remote
+  branch other than the branch's own published copy (its upstream or push
+  destination, when that is the same-named branch on its remote). Rebasing your
+  own pushed PR branch is therefore a write; publishing it is still a force
+  push at the network tier. `--continue` is a write while a rebase is in
+  progress and the index has no unmerged paths, and `--abort` while one is in
+  progress. `--skip`, `--quit`, `-i`, `--exec`, `--root`, `--autosquash`, a
+  strategy, `--update-refs`, `--rebase-merges`, `--autostash`, `--no-verify`, a
+  second positional and anything else stay **destructive**, and the refusal ends
+  with `(this rebase stays destructive: …)` naming the disqualifier. A finished
+  rebase adds `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard
+  <old-sha>`, plus the `push --force-with-lease <remote> <branch>` that updates
+  a published copy the new history no longer contains. A rebase that stops on
+  conflicts lists each file's hunks and line ranges, says that the `<<<<<<<`
+  side is the upstream and the `>>>>>>>` side the commit being replayed, and is
+  recorded as a HEAD move, so a peer session's next write is refused until it
+  re-checks, as after any other move.
 
 A file plumb wrote this session and then changed on disk through this tool (a
 `switch`, `merge`, `restore`, `stash pop`, `reset`, `pull`, …) is re-recorded

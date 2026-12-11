@@ -53,6 +53,7 @@ type cutSite struct {
 var capAllowList = map[string]string{
 	"maxAnnotatedSymbols":          "names on one annotation line; the rest are counted inline as (+N more), which is the whole notice and sits beside what it qualifies",
 	"maxCallerSites":               "call sites read as evidence for one finding; no list the reader sees is cut by it",
+	"maxConflictScanBytes":         "bounds which conflicted files a failure report reads for hunk counts; a larger file is still listed by name, so no entry is cut",
 	"maxDeletePaths":               "a batch over it is refused with an error naming the maximum, not cut",
 	"maxFileStatusPaths":           "a batch over it is refused with an error naming the maximum, not cut",
 	"maxEndOvershootLines":         "tolerance for an edit range that runs past the file's end; beyond it the edit is refused, nothing is cut",

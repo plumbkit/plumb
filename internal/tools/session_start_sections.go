@@ -384,7 +384,8 @@ func formatGitPolicy(p GitPolicy) string {
 	var sb strings.Builder
 	if p.AllowWrites {
 		sb.WriteString("Commits & staging ENABLED — commit through the `git` tool, not the shell.\n")
-		fmt.Fprintf(&sb, "Destructive (reset/checkout/rebase): %s.\n", gitGateLabel(p.AllowDestructive))
+		sb.WriteString("Rebase onto an upstream, --continue and --abort run as writes on an unprotected branch whose commits no other remote branch holds.\n")
+		fmt.Fprintf(&sb, "Destructive (reset/checkout/other rebases): %s.\n", gitGateLabel(p.AllowDestructive))
 		fmt.Fprintf(&sb, "Push/fetch/pull: %s.\n", gitGateLabel(p.AllowPush))
 		if len(p.ProtectedBranches) > 0 {
 			fmt.Fprintf(&sb, "Protected branches: %s.\n", strings.Join(p.ProtectedBranches, ", "))

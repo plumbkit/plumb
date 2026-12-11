@@ -60,6 +60,15 @@ Pass `fail_on_new_errors=true` on `edit_file` or `write_file` when the edit shou
 
 `transaction_apply` takes the same flag, scoped to the whole batch: since a coordinated multi-file change is only correct as a set, confirmed new errors in ANY written file roll back EVERY file in the transaction, not just the one that broke. That is the tool this skill's own table above routes a multi-file refactor to, so it — not just the single-file tools — is where `fail_on_new_errors` belongs on a cross-file rename or move.
 
+## Resolving conflict hunks
+
+When a merge or rebase stops on conflicts, the `git` tool's report names each file with its hunk count and line ranges. Find the markers, then replace each hunk — from its `<<<<<<<` line to its `>>>>>>>` line — with the resolved text in one range edit, working from the last hunk up so the earlier line numbers stay valid:
+
+    read_file(file_path="internal/tools/git.go", pattern="^(<<<<<<<|=======|>>>>>>>)", use_regex=true)
+    edit_file(file_path="internal/tools/git.go", edits=[{start_line: 120, end_line: 128, new_string: "…"}], dirty_ok=true)
+
+A conflicted file has uncommitted changes git wrote, so the edit needs `dirty_ok`. In a rebase the `<<<<<<<` side (git's "ours") is the upstream and the `>>>>>>>` side ("theirs") is your commit — the reverse of a merge. Never resolve with python or sed: they bypass the per-path lock, the language-server notification and `undo_edit`. Stage the file with the `git` tool's `add` and continue (plumb-git, "Keeping a branch current").
+
 ## Moving a declaration between files (`move_symbol`)
 
 `move_symbol` relocates a whole top-level declaration (function, method, type, const, or var) — including its leading doc comment by default — from one file to another, atomically: if the destination write fails, the source is rolled back, so the declaration is never duplicated or lost.

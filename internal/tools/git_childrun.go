@@ -71,15 +71,27 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 	if err != nil {
 		// git check-ignore exits 1 when NONE of the listed paths are ignored —
 		// a normal "no match" result, not a failure.
-		if r.sub == "check-ignore" && isExitCode(err, 1) && strings.TrimSpace(r.stderr.String()) == "" {
+		if r.sub == "check-ignore" && exitedWithOne(err) && strings.TrimSpace(r.stderr.String()) == "" {
 			out, perr := postProcessGit(r.ctx, r.repoRoot, r.sub, r.stdout.String(), r.window)
 			return out, nil, perr
 		}
+		r.recordConflictStop(err)
 		return "", nil, r.failure(err)
 	}
 	r.guard.postExec(r.execCtx)
 	processed, err := postProcessGit(r.ctx, r.repoRoot, r.sub, r.output(), r.window)
 	return r.warning + processed, nil, err
+}
+
+// recordConflictStop records the ref state a child left behind when it failed
+// by stopping on conflicts. A rebase that stops has moved HEAD partway (detached,
+// with some commits replayed), so without this record a peer's next write would
+// run against the moved HEAD with no warning, exactly as if no plumb session
+// had moved it. Any other failure moved nothing worth attributing.
+func (r *gitChildRun) recordConflictStop(err error) {
+	if r.guard != nil && stoppedOnConflict(r.repoRoot, err) {
+		r.guard.postExec(r.execCtx)
+	}
 }
 
 // output is the child's report: stdout, or stderr when stdout is empty

@@ -184,7 +184,7 @@ strict = true                  # require read_file before edit_file (default: fa
 rate_limit_per_minute = 30     # bound runaway agent loops (default: 120)
 
 [git]
-allow_destructive = false      # reset/checkout/rebase: off by default
+allow_destructive = false      # reset/checkout/rebase -i: off by default
 allow_push = false             # push/fetch/pull: off by default
 ```
 

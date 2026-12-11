@@ -195,9 +195,12 @@ func classifyGit(sub string, args []string) gitTier {
 	case "merge":
 		return classifyMerge(args) // git_merge.go
 	// cherry-pick is flat-classified, like rebase — its closest analogue, and the
-	// other sequencer verb here. Arg inspection (classifyStash, classifyBranch,
-	// classifyCheckout) exists only where a subcommand's arg space SPANS tiers;
-	// cherry-pick's does not. Its state flags are no safer than the bare form:
+	// other sequencer verb here. (rebase's everyday forms are lowered afterwards,
+	// on evidence from the repository: refineRebase in git_rebase.go. Lexically it
+	// stays here, so a call nothing can inspect keeps the safe tier.) Arg
+	// inspection (classifyStash, classifyBranch, classifyCheckout) exists only
+	// where a subcommand's arg space SPANS tiers; cherry-pick's does not. Its
+	// state flags are no safer than the bare form:
 	// --continue commits and moves HEAD, --skip and --abort reset the working
 	// tree (discarding any conflict resolution), and --quit strands a
 	// half-applied pick. Every form belongs at the same tier, so splitting them

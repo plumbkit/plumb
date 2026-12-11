@@ -1,13 +1,6 @@
 package tools
 
-import (
-	"context"
-	"errors"
-	"fmt"
-	"strings"
-
-	"github.com/plumbkit/plumb/internal/textfmt"
-)
+import "errors"
 
 // git_merge.go holds what is particular to the merge subcommand (#530): which
 // forms are writes and which are destructive, the flags refused because they
@@ -17,7 +10,7 @@ import (
 // Merging the base branch into a work branch is the non-rewriting way to update
 // it, so an ordinary merge sits in the WRITE tier beside commit: it adds a
 // commit (or fast-forwards) and runs the same kind of hooks. The state flags are
-// treated as rebase's and cherry-pick's are: --abort resets the working tree,
+// treated as cherry-pick's are: --abort resets the working tree,
 // discarding any conflict resolution, and --quit strands a half-done merge, so
 // both are DESTRUCTIVE. --continue is refused outright rather than tiered: it
 // runs `git commit` and takes git's prepared message unseen (the git child's
@@ -70,43 +63,5 @@ var (
 		"subcommand \"add\" first, and the commit records the two-parent merge and runs the hooks")
 )
 
-// mergeConflictHeadline replaces a failed merge's generic headline when git
-// stopped on conflicts, naming the conflicted files and the two ways on. It is
-// "" for any other failure — a refusing hook, --ff-only on a diverged branch,
-// an unknown ref — which the ordinary report already describes.
-//
-// Conflicts are read from the index (`diff --diff-filter=U`) rather than parsed
-// from git's CONFLICT lines, whose wording varies by conflict kind and locale.
-func mergeConflictHeadline(repoRoot, sub string, runErr error) string {
-	if sub != "merge" || !isExitCode(runErr, 1) {
-		return ""
-	}
-	files := unmergedPaths(repoRoot)
-	if len(files) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("git merge: stopped with conflicts in %d %s — the repository is left in git's merging state "+
-		"(MERGE_HEAD) for you to resolve:\n  %s\n"+
-		"Resolve each file, stage it with subcommand \"add\" (files), then conclude the merge with subcommand \"commit\" "+
-		"(message), which records the two-parent merge commit and runs the hooks. To abandon the merge instead: "+
-		"subcommand \"merge\", args [\"--abort\"], confirm: true (destructive tier).",
-		len(files), textfmt.Plural(len(files), "file", "files"), strings.Join(files, "\n  "))
-}
-
-// unmergedPaths lists the index's unmerged paths, or nil when they cannot be
-// read — a failure to enumerate them must not hide the ordinary report.
-func unmergedPaths(repoRoot string) []string {
-	cmd := gitCommand(context.Background(), gitNoOptionalLocks, "diff", "--name-only", "--diff-filter=U")
-	cmd.Dir = repoRoot
-	out, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	var files []string
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if line != "" {
-			files = append(files, line)
-		}
-	}
-	return files
-}
+// The report of a merge that stops on conflicts is git_conflict.go's
+// conflictHeadline, which it shares with rebase.

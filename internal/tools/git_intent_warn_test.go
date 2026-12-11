@@ -489,6 +489,7 @@ func TestRepoStateVerb(t *testing.T) {
 		{"checkout", tierWrite, true}, // checkout -b
 		{"merge", tierWrite, true},    // moves HEAD and rewrites the working tree
 		{"merge", tierDestructive, true},
+		{"rebase", tierWrite, true},   // a rebase lowered to the write tier still moves HEAD
 		{"add", tierWrite, false},     // index only
 		{"restore", tierWrite, false}, // restore --staged: index only
 		{"stash", tierWrite, false},   // stash push: tree/index only

@@ -61,6 +61,12 @@ matches the decision above. `TestFullToolSet_Count` derives the expected total f
 `registerAllTools` itself (a source scan, not a hardcoded literal), so forgetting this step
 now fails that test loudly instead of silently skewing `TestLeanProfileBudget`'s ratio.
 
+**A new mode on a pinned tool spends pinned bytes; measure first.** Every parameter,
+enum value and description sentence added to a tool in `PinnedTools` (`edit_file`,
+`git`, `read_file`, …) lands in the payload every connection pays for, which
+`TestPinnedSetBudget` caps at `maxPinnedBytes`. Run `make tool-sizes` before and after,
+and fit the addition into the headroom: trim a description rather than raise the budget.
+
 ## 5. Tests
 
 Add `internal/tools/<name>_test.go`; `WriteDeps{}` is the nil-safe zero-value setup for

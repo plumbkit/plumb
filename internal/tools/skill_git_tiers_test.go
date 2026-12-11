@@ -30,12 +30,15 @@ var (
 		"status", "log", "diff", "show", "blame", "shortlog", "check-ignore",
 		"merge-tree", "check-attr", "cherry", "ls-files", "grep",
 		"add", "commit", "mv",
-		"reset", "clean", "rebase", "revert", "cherry-pick",
+		"reset", "clean", "revert", "cherry-pick",
 		"push", "fetch", "pull",
 	}
 	// Classified by inspecting their args, so they belong in the skill's
-	// argument-dependent bullets rather than any single tier row.
-	gitArgDependent = []string{"switch", "restore", "branch", "tag", "stash", "checkout", "merge", "worktree"}
+	// argument-dependent bullets rather than any single tier row. rebase is
+	// lexically destructive (classifyGit is flat for it, which
+	// TestClassifyGit_RebaseIsLexicallyDestructive pins) but refineRebase lowers
+	// its everyday forms on evidence, so its tier too depends on the call.
+	gitArgDependent = []string{"switch", "restore", "branch", "tag", "stash", "checkout", "merge", "worktree", "rebase"}
 	// Refused at every tier.
 	gitRejected = []string{"rm"}
 )

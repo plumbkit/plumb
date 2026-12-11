@@ -30,7 +30,8 @@ Plumb is built so that an agent cannot quietly exceed the access you granted:
   outside its allowed roots raise a `workspace boundary violation`; the connection is
   marked blocked. Switching projects requires an explicit, deliberate re-pin.
 - **Tiered git gating.** Git is classified safe-biased into read / write / destructive
-  / network tiers. Destructive (`reset`, `clean`, `checkout`, `rebase`, …) and network
+  / network tiers. Destructive (`reset`, `clean`, `checkout`, a `rebase` that is not
+  the evidence-checked rebase of an unshared branch, …) and network
   (`push`, `fetch`, `pull`) operations require both the tier to be enabled **and**
   `confirm: true` on the call. Protected branches are never force-pushable. `add` and
   `commit` are typed, not pass-through; a denylist blocks global flags that could

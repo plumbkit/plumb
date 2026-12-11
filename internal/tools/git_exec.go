@@ -359,10 +359,12 @@ func postProcessGit(ctx context.Context, repoRoot, sub, out string, window gitWi
 	return formatGitOutput(sub, out, false), nil
 }
 
-// isExitCode reports whether err is an *exec.ExitError with the given exit code.
-func isExitCode(err error, code int) bool {
+// exitedWithOne reports whether err is an *exec.ExitError with exit code 1:
+// git's answer for "no" from a query (unset config, detached HEAD, not an
+// ancestor) and for a merge or rebase that stopped on conflicts.
+func exitedWithOne(err error) bool {
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
-		return ee.ExitCode() == code
+		return ee.ExitCode() == 1
 	}
 	return false
 }

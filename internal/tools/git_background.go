@@ -276,6 +276,7 @@ func (r *gitChildRun) finishInBackground(op *gitBackgroundOp, done <-chan error)
 	err := <-done
 	r.afterExit()
 	if err != nil {
+		r.recordConflictStop(err)
 		op.finish(true, backgroundFailureText(r.failure(err)))
 		return
 	}
