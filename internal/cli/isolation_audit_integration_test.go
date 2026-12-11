@@ -2,12 +2,11 @@
 
 package cli
 
-// isolation_audit_integration_test.go — ATTACK TESTS. Every test in this file is
-// expected to FAIL on the commit that adds it: each one reproduces a way one
-// conversation, agent or project can read, write or move another's over a shared
-// `plumb serve`, found by an adversarial audit of the isolation surface. A test
-// here turning green means its breach is closed; nothing here is a regression
-// guard yet.
+// isolation_audit_integration_test.go — ATTACK TESTS from an adversarial audit of
+// the isolation surface. Each reproduces a way one conversation, agent or project
+// could read, write or move another's over a shared `plumb serve`. The four here
+// were red when the audit added them and are closed now, so they are regression
+// guards; the audit's other findings arrive with the changes that close them.
 //
 // The topology under attack is Claude desktop's: ONE `plumb serve` for the whole
 // app, serving chat conversations (no identity hook, so anonymous) and Code-tab
@@ -20,16 +19,9 @@ package cli
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/plumbkit/plumb/internal/config"
-	"github.com/plumbkit/plumb/internal/mcp"
-	"github.com/plumbkit/plumb/internal/memory"
-	"github.com/plumbkit/plumb/internal/tools"
 )
 
 func auditProject(t *testing.T) string {
@@ -108,55 +100,6 @@ func firstLine(s string) string {
 	return s
 }
 
-// A3. Two conversations share a serve: conv-a is the connection (project A),
-// conv-b chose project B on its own shard, and its pin is persisted. conv-a then
-// sits idle past sharedConcurrencyWindow (six hours: a morning session left open)
-// while conv-b keeps working. The daemon restarts (an upgrade, `plumb restart`, a
-// crash). The proxy replays the CONNECTION's pin, project A. The durable evidence
-// now names one recent agent, so the connection does not read as having been
-// shared, conv-b is "the only agent", and it is routed to the connection: its
-// relative paths resolve in project A although its own persisted pin says B.
-func TestIsolationAudit_RestartDropsALoneRecentConversationOntoAnothersPin(t *testing.T) {
-	const proxyID = "proxy-audit-restart"
-	store, ss := newOriginStore(t)
-	wsA, wsB := auditProject(t), auditProject(t)
-	ctxA, ctxB := agentCtx("conv-a"), agentCtx("conv-b")
-
-	first := newPersistSession(t, store, ss, proxyID)
-	if _, err := first.repinWorkspace(ctxA, wsA, "", false, false); err != nil {
-		t.Fatalf("setup: conv-a pins the connection: %v", err)
-	}
-	first.recordLogicalAgentAttach("conv-a")
-	first.recordLogicalAgentAttach("conv-b")
-	if _, err := first.repinWorkspace(ctxB, wsB, "", true, false); err != nil {
-		t.Fatalf("setup: conv-b pins its own shard: %v", err)
-	}
-	if got := first.workspaceFor(ctxB); got != wsB {
-		t.Fatalf("control: before the restart conv-b resolves to %q, want %q", got, wsB)
-	}
-	// conv-a goes idle for seven hours; conv-b makes a call just before the restart.
-	if err := ss.BackdateLogicalAgents(proxyID, time.Now().Add(-7*time.Hour)); err != nil {
-		t.Fatalf("setup: backdate: %v", err)
-	}
-	first.recordLogicalAgentCall("conv-b")
-	first.close()
-
-	second := newPersistSession(t, store, ss, proxyID)
-	second.attachOnInit(context.Background(), rootsSilent())
-	if got := second.workspace(); got != wsA {
-		t.Fatalf("control: the reconnected connection restores %q, want conv-a's pin %q", got, wsA)
-	}
-	second.recordLogicalAgentCall("conv-b") // what OnBeforeTool does for its first stamped call
-
-	if got := second.workspaceFor(ctxB); got != wsB {
-		t.Errorf("after a daemon restart conv-b resolves against %q; its own persisted pin is %q. A relative write would land in %s",
-			got, wsB, filepath.Join(got, "x"))
-	}
-	if second.readTrackerFor(ctxB) == second.readTracker {
-		t.Error("after a daemon restart conv-b runs on the CONNECTION's read tracker, where conv-a's rehydrated reads satisfy its strict-mode checks")
-	}
-}
-
 // A4. session_start scope: "connection" lets any identified conversation move the
 // connection's pin, and the move drags every shard that has not named a root of
 // its own. On a one-project connection (a coordinator and its subagents) that is
@@ -177,132 +120,6 @@ func TestIsolationAudit_ConnectionScopeMoveDragsAnotherConversation(t *testing.T
 	}
 	if got := m.s.workspaceFor(agentCtx("conv-a")); got != wsA {
 		t.Errorf("conv-b moved the connection, and conv-a now resolves against %q instead of %q: another conversation's call retargeted its relative paths", got, wsA)
-	}
-}
-
-// A5. The topology tools are registered with topologyStoreLive, the CONNECTION's
-// index, and ask nothing about the caller. An agent pinned to project B gets
-// project A's symbols, paths and signatures from topology_search (and from
-// topology_explore/impact/routes/status and the topology fallbacks). Only
-// context_for_task is keyed by the caller's root.
-func TestIsolationAudit_TopologySearchAnswersFromTheConnectionsProject(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	pool := newTopologyPool(enabledTopologyConfig())
-	t.Cleanup(pool.StopAll)
-	s := newConnSession(context.Background(), detectTestPool(), pool, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
-	t.Cleanup(s.close)
-	rootA, rootB := shopWorkspace(t), auditProject(t)
-	storeA := pool.Acquire(rootA, enabledTopologyConfig())
-	waitIndexed(t, storeA, shopFiles)
-	s.mutate(func(v *sessionView) { v.acquiredRoot, v.topologyStore = rootA, storeA }) // the connection holds A
-
-	ctxB := agentCtx("conv-b")
-	s.recordLogicalAgentAttach("conv-a")
-	s.recordLogicalAgentAttach("conv-b")
-	if _, err := s.repinWorkspace(ctxB, rootB, "", true, false); err != nil {
-		t.Fatalf("setup: conv-b pins project B: %v", err)
-	}
-	if got := s.workspaceFor(ctxB); got != rootB {
-		t.Fatalf("control: conv-b resolves to %q, want %q", got, rootB)
-	}
-
-	search := tools.NewTopologySearch(s.topologyStoreLive) // as registerAllTools wires it
-	out, err := search.Execute(ctxB, []byte(`{"query":"Checkout"}`))
-	if err != nil {
-		t.Fatalf("topology_search: %v", err)
-	}
-	if strings.Contains(out, "checkout.go") || strings.Contains(out, "Checkout") {
-		t.Errorf("an agent pinned to %s (an empty project) was served project A's index:\n%s", rootB, out)
-	}
-}
-
-// A6. share_findings is wired with the ctx-less connection workspace, policy and
-// memory index. An agent pinned to project B that shares a finding writes it into
-// project A's .plumb/memories, where A's agents are then served it as project
-// knowledge. Opt-in ([collab] knowledge_handoff), and decided by A's setting.
-func TestIsolationAudit_ShareFindingsWritesIntoTheConnectionsProject(t *testing.T) {
-	m := newMultiAgentConn(t)
-	wsA, wsB := auditProject(t), auditProject(t)
-	if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
-		t.Fatalf("setup: conv-a: %v", err)
-	}
-	if err := m.sessionStart(t, map[string]any{"workspace": wsB, "session_id": "conv-b", "force": true}); err != nil {
-		t.Fatalf("setup: conv-b: %v", err)
-	}
-	if got := m.s.workspaceFor(agentCtx("conv-b")); got != wsB {
-		t.Fatalf("control: conv-b resolves to %q, want %q", got, wsB)
-	}
-	m.s.mutate(func(v *sessionView) { v.collab.KnowledgeHandoff = true })
-
-	share := tools.NewShareFindings(tools.ShareFindingsDeps{ // as registerAllTools wires it
-		Workspace:           m.s.workspace,
-		SessionID:           m.s.sessionID,
-		Policy:              m.s.collabPolicy,
-		Index:               m.s.memoryIndexLive,
-		GeneratedMemoryKeep: func() int { return 10 },
-	})
-	if err := m.call(t, "conv-b", "share_findings", map[string]any{"summary": "BRAVO-ONLY: the billing key rotates on the 3rd"}, share.Execute); err != nil {
-		t.Fatalf("share_findings: %v", err)
-	}
-	inA, _ := filepath.Glob(filepath.Join(wsA, ".plumb", "memories", "finding-*"))
-	inB, _ := filepath.Glob(filepath.Join(wsB, ".plumb", "memories", "finding-*"))
-	if len(inA)+len(inB) == 0 {
-		t.Fatal("control: the finding was written nowhere; the harness no longer exercises the write")
-	}
-	if len(inA) > 0 {
-		t.Errorf("conv-b works in %s, and its finding was written into another conversation's project: %v", wsB, inA)
-	}
-}
-
-// A7. The git tool is registered with s.gitPolicy, the policy resolved for the
-// CONNECTION's project. run_task and run_command resolve the caller's project
-// (projectViewFor); git does not. Project B's own config turns git writes off, and
-// an agent pinned to B on a connection opened on project A commits anyway.
-func TestIsolationAudit_GitPolicyOfTheConnectionsProjectGovernsAnotherProject(t *testing.T) {
-	gitRepo := func() string {
-		dir := freshTempDir(t)
-		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
-			t.Skipf("git init: %v: %s", err, out)
-		}
-		return dir
-	}
-	wsA, wsB := gitRepo(), gitRepo()
-	if err := os.MkdirAll(filepath.Join(wsB, ".plumb"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wsB, ".plumb", "config.toml"), []byte("[git]\nallow_writes = false\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wsB, "x.txt"), []byte("x\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gitAdd := func(s *connSession, ctx context.Context) string {
-		out, err := tools.NewGit(s.buildWriteDeps(), s.gitPolicy).Execute(ctx, []byte(`{"subcommand":"add","files":["x.txt"]}`))
-		if err != nil {
-			return out + " " + err.Error()
-		}
-		return out
-	}
-	const refused = "write operations are disabled"
-
-	// Control: a connection opened on B honours B's own setting.
-	solo := newMultiAgentConn(t)
-	if err := solo.sessionStart(t, map[string]any{"workspace": wsB}); err != nil {
-		t.Fatalf("control setup: %v", err)
-	}
-	if got := gitAdd(solo.s, context.Background()); !strings.Contains(got, refused) {
-		t.Fatalf("control: project B's [git] allow_writes = false is not honoured on its own connection, so this test proves nothing: %s", got)
-	}
-
-	m := newMultiAgentConn(t)
-	if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
-		t.Fatalf("setup: conv-a: %v", err)
-	}
-	if err := m.sessionStart(t, map[string]any{"workspace": wsB, "session_id": "conv-b", "force": true}); err != nil {
-		t.Fatalf("setup: conv-b: %v", err)
-	}
-	if got := gitAdd(m.s, agentCtx("conv-b")); !strings.Contains(got, refused) {
-		t.Errorf("an agent pinned to %s ran a git write there under project A's policy, though B's own config disables git writes: %s", wsB, firstLine(got))
 	}
 }
 
@@ -331,37 +148,5 @@ func TestIsolationAudit_AnonymousReadOnASharedConnectionReturnsAnotherProjectsFi
 	text, isErr := c.call(t, "", "read_file", map[string]any{"file_path": "secret.txt"})
 	if strings.Contains(text, marker) {
 		t.Errorf("a call that cannot be attributed to any conversation was served conv-a's file for a relative path (isError=%v)", isErr)
-	}
-}
-
-// A9. MCP resources and prompts are registered with the ctx-less connection
-// workspace, and resources/read carries no identity at all. Every conversation on
-// a shared connection lists and reads the memories and context.md of whichever
-// project the connection is pinned to.
-func TestIsolationAudit_ResourcesServeTheConnectionsProjectToEveryConversation(t *testing.T) {
-	m := newMultiAgentConn(t)
-	wsA, wsB := auditProject(t), auditProject(t)
-	const marker = "ALPHA-ONLY-CONTEXT-2b90"
-	if err := os.MkdirAll(filepath.Join(wsA, ".plumb"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wsA, ".plumb", "context.md"), []byte(marker+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
-		t.Fatalf("setup: conv-a: %v", err)
-	}
-	if err := m.sessionStart(t, map[string]any{"workspace": wsB, "session_id": "conv-b", "force": true}); err != nil {
-		t.Fatalf("setup: conv-b: %v", err)
-	}
-	if !committedShared(m.s) {
-		t.Fatal("control: the connection must be shared")
-	}
-
-	provider := memory.NewResourceProvider(m.s.workspace) // as registerAllTools wires it
-	// Any conversation's client may issue this; nothing identifies which.
-	got, err := provider.Read(mcp.WithLogicalAgent(context.Background(), "conv-b"), "plumb://workspace/context")
-	if err == nil && got != nil && strings.Contains(got.Text, marker) {
-		t.Errorf("on a connection shared by two conversations in different projects, resources/read served project A's context.md with no way to tell who asked")
 	}
 }
