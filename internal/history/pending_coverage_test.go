@@ -23,6 +23,26 @@ func pauseWriterUntilCleanup(t *testing.T, s *Store) {
 	})
 }
 
+// A writer already blocked in its select when the test pauses it must still be
+// parked before pauseWriter returns. Before the hook handshook with the writer it
+// took the next item first, so the queue had one more slot than the test counted
+// and a drop the test relied on never happened (seen on macOS CI runners).
+func TestPauseWriterParksAWriterAlreadyWaiting(t *testing.T) {
+	s := openTestStore(t, Options{QueueSize: 1, OverflowCap: 1, BatchWait: time.Hour})
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond) // let the writer settle into its select
+	pauseWriterUntilCleanup(t, s)
+	p := filepath.Join(t.TempDir(), "f.txt")
+	for i := range 3 {
+		s.Enqueue(item(OpUpdate, p, []byte{byte('a' + i), '\n'}, []byte{byte('b' + i), '\n'}))
+	}
+	if s.LastDrop().IsZero() {
+		t.Fatal("the third change fitted: the paused writer took one off the queue")
+	}
+}
+
 // LastDrop is the store's own, in-memory record of its most recent drop: a reader
 // of history.db sees a drop only once a later batch has persisted it.
 func TestStoreLastDropIsTheMostRecentDropNotYetPersisted(t *testing.T) {

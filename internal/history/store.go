@@ -69,6 +69,7 @@ type Store struct {
 	syncReq chan chan struct{}
 	done    chan struct{}
 	pause   chan struct{} // test hook; nil in production
+	parked  chan struct{} // test hook: closed once the writer has parked on pause; guarded by mu
 
 	mu          sync.Mutex // guards the fields below
 	closed      bool
@@ -297,15 +298,41 @@ func (s *Store) Close(ctx context.Context) error {
 }
 
 // pauseWriter/resumeWriter are test hooks: they hold the writer before its next
-// receive so a test can fill the queue deterministically.
-func (s *Store) pauseWriter()  { s.mu.Lock(); s.pause = make(chan struct{}); s.mu.Unlock() }
+// receive so a test can fill the queue deterministically. pauseWriter returns only
+// once the writer is parked. Setting the flag alone is not enough: a writer
+// already blocked in its select would still take the next item before it saw the
+// flag, leaving the queue one slot roomier than the test counted on. So it wakes
+// that select with a sync request (an empty flush) and waits for the writer to
+// report that it has parked.
+func (s *Store) pauseWriter() {
+	parked := make(chan struct{})
+	s.mu.Lock()
+	s.pause, s.parked = make(chan struct{}), parked
+	s.mu.Unlock()
+	select {
+	case s.syncReq <- make(chan struct{}):
+	case <-parked:
+		return
+	case <-s.done:
+		return
+	}
+	select {
+	case <-parked:
+	case <-s.done:
+	}
+}
+
 func (s *Store) resumeWriter() { s.mu.Lock(); close(s.pause); s.pause = nil; s.mu.Unlock() }
 
 func (s *Store) waitIfPaused() {
 	s.mu.Lock()
-	p := s.pause
+	p, parked := s.pause, s.parked
+	s.parked = nil
 	s.mu.Unlock()
 	if p != nil {
+		if parked != nil {
+			close(parked)
+		}
 		<-p
 	}
 }
