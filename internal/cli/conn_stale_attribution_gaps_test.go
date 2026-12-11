@@ -7,6 +7,7 @@ package cli
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -226,6 +227,20 @@ func TestHistoryLastDrop(t *testing.T) {
 		rig.hs.store() // open history.db
 		if d, ok := rig.session("a").historyLastDrop(context.Background()); !ok || !d.IsZero() {
 			t.Fatalf("got (%v, %v), want (zero, true)", d, ok)
+		}
+	})
+	t.Run("a history.db that is gone cannot say", func(t *testing.T) {
+		rig := newAttribRig(t)
+		rig.hs.store() // open history.db
+		s := rig.session("a")
+		if _, ok := s.historyLastDrop(context.Background()); !ok {
+			t.Fatal("control: a present history.db answers")
+		}
+		if err := os.Remove(history.DBPath()); err != nil {
+			t.Fatal(err)
+		}
+		if d, ok := s.historyLastDrop(context.Background()); ok || !d.IsZero() {
+			t.Fatalf("got (%v, %v), want (zero, false): the file that records drops is gone", d, ok)
 		}
 	})
 	t.Run("a history.db that cannot be read cannot say", func(t *testing.T) {

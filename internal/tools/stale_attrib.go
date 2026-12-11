@@ -134,7 +134,7 @@ func resolveStart(reads *ReadTracker, path string, ev staleEvidence) staleStart 
 	e, recorded := reads.recorded(path)
 	if ev.tokenSHA != "" {
 		s := staleStart{sha: strings.ToLower(ev.tokenSHA)}
-		if recorded && strings.EqualFold(e.sha, ev.tokenSHA) {
+		if strings.EqualFold(e.sha, ev.tokenSHA) { // an unread path has sha "", which names no token
 			s.held = e.heldSince()
 		}
 		return s
@@ -195,12 +195,13 @@ func (d WriteDeps) vouchedOutside(ctx context.Context, v staleVerdict, held time
 
 // dropMayHideWrite reports whether a drop at dropped may have lost a write made
 // after the caller held its version at held. A drop that happened before the caller
-// held it lost a write the version already contains.
+// held it lost a write the version already contains. An unknown held is the zero
+// Time, which no real drop precedes, so it can never rule a drop out.
 func dropMayHideWrite(dropped, held time.Time) bool {
 	if dropped.IsZero() {
 		return false
 	}
-	return held.IsZero() || !dropped.Add(dropClockSlack).Before(held)
+	return !dropped.Add(dropClockSlack).Before(held)
 }
 
 // unchangedVerdict handles a refusal whose content equals the version the caller
