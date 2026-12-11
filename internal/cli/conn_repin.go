@@ -418,7 +418,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// different workspace can never restore the old project's reads. Re-persist
 		// the pin for the switched-to root.
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
-		_ = s.persistPin(ctx, v.proxySessionID, root, language, v.session.PersistState, origin) // logged; a live move was recorded above
+		_ = s.persistPin(ctx, v.proxySessionID, root, language, v.session.PersistState, origin, trigger) // logged; a live move was recorded above
 		// A language change keeps the pin, and who chose it. A restore reads the
 		// chooser back from the row it restored; it never decides one.
 		if root != prev {

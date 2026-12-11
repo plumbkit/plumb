@@ -22,7 +22,7 @@ func (s *connSession) promoteSameRootLocked(ctx context.Context, v *sessionView,
 	// Persist the language actually acquired, not Detect's raw value — on this
 	// branch they can differ. The row first: a live promotion it does not hold
 	// is refused.
-	if err := s.persistPin(ctx, v.proxySessionID, root, v.acquiredLanguage, v.session.PersistState, origin); err != nil && trigger == pinTriggerLive {
+	if err := s.persistPin(ctx, v.proxySessionID, root, v.acquiredLanguage, v.session.PersistState, origin, trigger); err != nil && trigger == pinTriggerLive {
 		return pinNotRecordedErr("connection", err)
 	}
 	// A live session_start naming the root verifies it (issue #318).
@@ -62,7 +62,7 @@ func (s *connSession) recordLiveMoveLocked(ctx context.Context, v *sessionView, 
 	if trigger != pinTriggerLive || origin != sessionstate.PinSourceSessionStart {
 		return nil
 	}
-	if err := s.persistPin(ctx, v.proxySessionID, root, language, v.session.PersistState, origin); err != nil {
+	if err := s.persistPin(ctx, v.proxySessionID, root, language, v.session.PersistState, origin, trigger); err != nil {
 		return pinNotRecordedErr("connection", err)
 	}
 	return nil

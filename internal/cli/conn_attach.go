@@ -96,7 +96,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		// persistence is off or this is not a serve-proxy connection.
 		s.rehydrateReads(v.proxySessionID, folder, v.session.PersistState)
 		v.pinUnverifiedReplay = unverifiedClaim(ctx)
-		_ = s.persistPin(ctx, v.proxySessionID, folder, language, v.session.PersistState, origin) // logged
+		_ = s.persistPin(ctx, v.proxySessionID, folder, language, v.session.PersistState, origin, trigger) // logged
 		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, folder)
 		s.startTopologyIndexer(v, folder)
@@ -150,7 +150,7 @@ func (s *connSession) attachSynthetic(ctx context.Context, root string, origin s
 		recordPinProvenance(v, origin, trigger, "", false)
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
 		v.pinUnverifiedReplay = unverifiedClaim(ctx)
-		_ = s.persistPin(ctx, v.proxySessionID, root, LanguageNone, v.session.PersistState, origin) // logged
+		_ = s.persistPin(ctx, v.proxySessionID, root, LanguageNone, v.session.PersistState, origin, trigger) // logged
 		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)

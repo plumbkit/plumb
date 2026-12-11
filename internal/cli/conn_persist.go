@@ -337,12 +337,13 @@ func (s *connSession) rehydrateReads(proxyID, root string, persistState bool) {
 //
 // The origin is stored, not just used as a gate: on reconnect only a
 // session_start-origin pin outranks the client's roots. So is an unverified
-// claim (unverifiedClaim), so a restore cannot launder one into a declaration.
-func (s *connSession) persistPin(ctx context.Context, proxyID, root, language string, persistState bool, origin sessionstate.PinSource) error {
+// claim (unverifiedClaim), so a restore cannot launder one into a declaration,
+// and so, on a move, is who chose the pin (pinChooserFor), in the same write.
+func (s *connSession) persistPin(ctx context.Context, proxyID, root, language string, persistState bool, origin sessionstate.PinSource, trigger pinTrigger) error {
 	if origin == sessionstate.PinSourceUnknown || s.sessionState == nil || !persistState || proxyID == "" || root == "" {
 		return nil
 	}
-	pin := sessionstate.PinRow{Workspace: root, Language: language, Source: origin, Unverified: unverifiedClaim(ctx)}
+	pin := sessionstate.PinRow{Workspace: root, Language: language, Source: origin, Unverified: unverifiedClaim(ctx), ChosenBy: pinChooserFor(ctx, origin, trigger)}
 	if err := s.sessionState.UpsertConnectionPin(proxyID, pin); err != nil {
 		s.log().Warn("daemon: persist pin failed", "root", root, "err", err)
 		return err

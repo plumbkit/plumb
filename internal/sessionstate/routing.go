@@ -29,7 +29,8 @@ type PinRow struct {
 	Source    PinSource
 	// ChosenBy is who set the connection's pin (the conversation, or
 	// PinChooserAnonymous), "" when nobody chose it; see SetPinChooser. Only the
-	// connection-level row carries one. Read here, written by SetPinChooser.
+	// connection-level row carries one. A move writes it with the pin, in the
+	// same statement, so no reader sees a moved pin without its chooser.
 	ChosenBy string
 	// Unverified marks a pin that arrived over the serve proxy's unauthenticated
 	// initialize _meta channel (issue #318). It keeps the pin's rank, and
@@ -159,12 +160,19 @@ UNION ALL SELECT proxy_session_id, MAX(updated_at) FROM pinned_workspace GROUP B
 UNION ALL SELECT proxy_session_id, MAX(updated_at) FROM logical_agent GROUP BY proxy_session_id
 UNION ALL SELECT proxy_session_id, MAX(updated_at) FROM declared_linkage GROUP BY proxy_session_id`
 
-// UpsertConnectionPin records the connection-level pin and whether it arrived
-// unverified. nil-safe; a no-op without a proxy session ID or
-// workspace.
+// UpsertConnectionPin records the connection-level pin, whether it arrived
+// unverified and, when it moves, who chose it, all in one statement. A
+// session_start pin whose chooser the caller cannot name (a replay restored with
+// no row, or a move recorded without one) is recorded as the anonymous chooser's:
+// a deliberate pin is somebody's, and a conversation that cannot show it was
+// theirs must not adopt it as the pin nobody chose. nil-safe; a no-op without a
+// proxy session ID or workspace.
 func (s *Store) UpsertConnectionPin(proxySessionID string, pin PinRow) error {
 	if s == nil || proxySessionID == "" || pin.Workspace == "" {
 		return nil
+	}
+	if pin.Source == PinSourceSessionStart && pin.ChosenBy == "" {
+		pin.ChosenBy = PinChooserAnonymous
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,17 +304,19 @@ type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
-// upsertPinRow writes one pin row. Who chose the pin survives only while the
-// root does not move: a chooser is a fact about one pin (see SetPinChooser).
+// upsertPinRow writes one pin row. Who chose the pin is a fact about one root:
+// a write to the same root keeps the chooser recorded for it (SetPinChooser is
+// how it changes), and a move records the pin's own ChosenBy in the same
+// statement as the move.
 func upsertPinRow(db execer, proxySessionID, logicalAgentID string, pin PinRow) error {
 	_, err := db.Exec(
-		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, unverified, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, unverified, chosen_by, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE '' END,
+		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE excluded.chosen_by END,
 		               workspace=excluded.workspace, language=excluded.language, source=excluded.source,
 		               unverified=excluded.unverified, updated_at=excluded.updated_at`,
-		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), time.Now().UnixMilli(),
+		proxySessionID, logicalAgentID, pin.Workspace, pin.Language, string(pin.Source), boolInt(pin.Unverified), pin.ChosenBy, time.Now().UnixMilli(),
 	)
 	return err
 }

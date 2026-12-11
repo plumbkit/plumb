@@ -194,3 +194,68 @@ func TestAnIdentityAnOlderBinaryRecordedIsCountedAfterARestart(t *testing.T) {
 		t.Errorf("an anonymous call on a connection two conversations used = %+v, want refused and resolving nowhere", c)
 	}
 }
+
+// The connection's pin and who chose it are written in one statement. Here the
+// row of an anonymous move is written the way a move without its chooser would
+// be, and the daemon stops: the moved pin is not one nobody chose, so the one
+// conversation on the connection does not adopt it.
+func TestAMovedPinWithoutItsChooserIsNotAdoptedAfterARestart(t *testing.T) {
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 2)
+	first := newPersistSession(t, store, ss, edgeProxy)
+	if _, err := first.repinWorkspace(context.Background(), ws[0], "", false, false); err != nil { // an anonymous caller chooses
+		t.Fatal(err)
+	}
+	first.recordLogicalAgentCall("conv-a")
+	if got := first.workspaceFor(ctxOf("conv-a")); got != "" {
+		t.Fatalf("precondition: live conv-a resolves %q on an anonymously chosen pin, want nothing", got)
+	}
+	if err := ss.UpsertConnectionPin(edgeProxy, sessionstate.PinRow{Workspace: ws[1], Source: sessionstate.PinSourceSessionStart}); err != nil {
+		t.Fatal(err)
+	}
+	first.close()
+	got := observeRouting(restartOn(t, first, ss, ""), []string{"conv-a"})
+	if got.calls["conv-a"].ws == ws[1] {
+		t.Errorf("conv-a resolves against %s, which an anonymous caller chose: %+v", ws[1], got)
+	}
+}
+
+// A live anonymous move records its chooser with the pin: there is no write in
+// between for a stop to fall into.
+func TestALiveMoveRecordsItsChooserWithThePin(t *testing.T) {
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 2)
+	s := newPersistSession(t, store, ss, edgeProxy)
+	if _, err := s.repinWorkspace(ctxOf("conv-a"), ws[0], "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	s.mutate(func(v *sessionView) {
+		if err := s.recordLiveMoveLocked(context.Background(), v, ws[1], "", sessionstate.PinSourceSessionStart, pinTriggerLive); err != nil {
+			t.Fatal(err)
+		}
+	})
+	st, err := ss.LoadRoutingState(edgeProxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := st.ConnectionPin; p == nil || p.Workspace != ws[1] || p.ChosenBy != sessionstate.PinChooserAnonymous {
+		t.Errorf("the move's row = %+v, want %s chosen by %q in the same write", p, ws[1], sessionstate.PinChooserAnonymous)
+	}
+}
+
+// A serve whose rows were reclaimed comes back with its replay and nothing else.
+// The replay says the pin was chosen, not by whom, so it is no conversation's,
+// and conv-b, calling first, does not take conv-a's project.
+func TestAReclaimedServesReplayIsNoConversationsPin(t *testing.T) {
+	first, ss, ws := twoConversations(t)
+	if err := ss.BackdateSession(edgeProxy, time.Now().Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.Prune(time.Now().Add(-24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	got := observeRouting(restartOn(t, first, ss, ws[0]), []string{"conv-b", "conv-a"})
+	if got.calls["conv-b"].ws == ws[0] {
+		t.Errorf("conv-b resolves against %s, conv-a's project, on the strength of the serve's replay alone: %+v", ws[0], got)
+	}
+}
