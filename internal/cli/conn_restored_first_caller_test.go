@@ -15,10 +15,10 @@ package cli
 // stamped agent also has a per-agent row (an explicit session_start that landed
 // on the connection is attributed to its caller, issue #468), so "this agent has
 // a row" cannot on its own mean "give it a shard": that would take a
-// single-agent connection's session_start off the connection for good, and the
-// connection pin, the language server and the session record would stop
-// following it. Only durable evidence that the connection WAS shared (two
-// identities declared together) routes an agent to its restored shard.
+// single-agent connection's session_start off the connection for good. The
+// identities the connection had committed come back from the rows
+// (restoreRoutingState), so a connection that WAS shared is shared again, and one
+// that was not is not, however old the rows are.
 
 import (
 	"context"
@@ -103,21 +103,17 @@ func TestFirstCallerAfterARestartRunsOnItsOwnRestoredShard(t *testing.T) {
 	}
 }
 
-// TestRestoredRoutingDoesNotRearmTheAnonymousWriteGate: this is routing only.
-// Re-arming the gate from durable evidence locked out a client with no per-call
-// identity channel (see seedLogicalAgentsFromState), so the connection must still
-// admit an anonymous write after the restart.
-func TestRestoredRoutingDoesNotRearmTheAnonymousWriteGate(t *testing.T) {
+// TestRestoredRoutingRearmsTheAnonymousWriteGate: the live connection had two
+// identities, so it refused an unattributable write, and a restart must not relax
+// a gate the live connection held. The identities come back from the rows before
+// any call arrives.
+func TestRestoredRoutingRearmsTheAnonymousWriteGate(t *testing.T) {
 	second, _, _, _, _ := restartedSharedConn(t, "proxy-first-caller-gate")
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
-	second.recordLogicalAgentCall("sub")
-
-	_ = second.workspaceFor(ctxSub) // route the first caller to its restored shard
-	if err := second.refuseSharedStateChange(context.Background(), "write_file", ""); err != nil {
-		t.Errorf("restoring a shard re-armed the anonymous-write gate: %v", err)
+	if err := second.refuseSharedStateChange(context.Background(), "write_file", ""); err == nil {
+		t.Error("the restart relaxed the anonymous-write gate the live connection had armed")
 	}
-	if second.logicalAgents.sharedWith("") {
-		t.Error("restoring a shard marked the connection shared; the observed-identity set must stay what the live calls made it")
+	if !second.logicalAgents.sharedWith("") {
+		t.Error("the restarted connection does not read as shared; both identities were committed before the restart")
 	}
 }
 
@@ -157,11 +153,12 @@ func TestALoneStampedAgentAfterARestartStaysOnTheConnection(t *testing.T) {
 	}
 }
 
-// TestHistoricalDeclarationsDoNotRouteToARestoredShard: two identities declared
-// long ago are not evidence of a shared connection now. Without the window a user
-// who opens conversation after conversation over one long-lived serve would be
-// routed onto a shard for every one of them.
-func TestHistoricalDeclarationsDoNotRouteToARestoredShard(t *testing.T) {
+// TestAgedDeclarationsStillRouteToTheRestoredShard: a row's age decides nothing.
+// Routing used to count only identities declared in the last six hours, so a
+// subagent whose coordinator had been parked longer than that came back onto
+// the connection's pin and read tracker. The rows say the connection was shared,
+// so it is.
+func TestAgedDeclarationsStillRouteToTheRestoredShard(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
@@ -182,8 +179,11 @@ func TestHistoricalDeclarationsDoNotRouteToARestoredShard(t *testing.T) {
 	second.attachWorkspace(context.Background(), "file://"+parent)
 	second.recordLogicalAgentCall("coordinator/sub")
 
-	if sh := second.shardFor(ctxSub); sh != nil {
-		t.Error("declarations a month old routed a lone caller onto a shard; only recent, concurrent ones are evidence")
+	if sh := second.shardFor(ctxSub); sh == nil {
+		t.Fatal("month-old rows routed the subagent onto the connection; the rows say the connection was shared")
+	}
+	if got := second.workspaceFor(ctxSub); got != worktree {
+		t.Errorf("the subagent resolves to %q, want its own restored pin %q", got, worktree)
 	}
 }
 

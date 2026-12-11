@@ -32,11 +32,25 @@ type pendingDeclaration struct {
 }
 
 // markDeclarationRefused records that agentID's explicit declaration of
-// requested was refused while its shard still sat on sittingOn.
+// requested was refused while its shard still sat on sittingOn, in memory and in
+// its row, so the refusal survives a daemon restart (restoreRoutingState). The
+// marker only tightens, so memory keeps it whether or not the row lands.
 func (s *connSession) markDeclarationRefused(agentID, requested, sittingOn string) {
 	if agentID == "" || requested == "" {
 		return
 	}
+	s.cacheDeclarationRefused(agentID, requested, sittingOn)
+	if v := s.view(); s.namePersistEnabled(v) {
+		r := sessionstate.DeclarationRefusal{Requested: requested, SittingOn: sittingOn}
+		if err := s.sessionState.RecordDeclarationRefusal(v.proxySessionID, agentID, r); err != nil {
+			s.log().Warn("daemon: recording a refused declaration failed", "agent", logicalAgentLabel(agentID), "err", err)
+		}
+	}
+}
+
+// cacheDeclarationRefused sets agentID's marker in memory only: the restore of a
+// row, or markDeclarationRefused's own half.
+func (s *connSession) cacheDeclarationRefused(agentID, requested, sittingOn string) {
 	s.pendingDeclMu.Lock()
 	defer s.pendingDeclMu.Unlock()
 	if s.pendingDecl == nil {
@@ -50,9 +64,19 @@ func (s *connSession) markDeclarationRefused(agentID, requested, sittingOn strin
 // either scope), or its shard is re-seeded onto the very root it asked for. A
 // marker that outlived its cause would refuse calls that are safe again, so
 // every settling path clears it rather than leaving it to expire.
+//
+// The row goes first. If it cannot be deleted the marker stays in memory too:
+// the agent keeps being refused with the remedy, rather than being admitted now
+// and refused again after the next restart by a row nobody cleared.
 func (s *connSession) clearDeclarationRefused(agentID string) {
-	if agentID == "" {
+	if _, ok := s.pendingDeclarationFor(agentID); !ok {
 		return
+	}
+	if v := s.view(); s.namePersistEnabled(v) {
+		if err := s.sessionState.ClearDeclarationRefusal(v.proxySessionID, agentID); err != nil {
+			s.log().Warn("daemon: clearing a refused declaration failed; keeping it", "agent", logicalAgentLabel(agentID), "err", err)
+			return
+		}
 	}
 	s.pendingDeclMu.Lock()
 	defer s.pendingDeclMu.Unlock()
@@ -101,18 +125,21 @@ func correctsSeededRoot(selfPinned bool, prev, root string) bool {
 // itself stand, and only the ownership facts are upgraded — the shard stops
 // following the connection, and the guard above starts protecting it.
 //
-// Persisted as well as set, because a shard is otherwise only written down when
-// repinAgent MOVES it: a choice held in memory alone would evaporate on the next
-// daemon restart, when the shard re-seeds from the connection and the agent is
-// back where it started.
+// Persisted before it is set, because a shard is otherwise only written down
+// when repinAgent MOVES it: a choice held in memory alone would evaporate on the
+// next daemon restart, when the shard re-seeds and the agent is back where it
+// started. A write that fails is returned, and the shard is left as it was.
 //
 // Only an explicit session_start confirms: no other origin reaches repinAgent
 // with an identified caller today, and gating it here keeps that true if one
 // ever does. Called with sh.mu held, so the persist runs in the documented lock
 // order (sh.mu outside, s.mu innermost) exactly as the move path's does.
-func (s *connSession) confirmShardPin(sh *agentShard, root, language string, origin sessionstate.PinSource) {
+func (s *connSession) confirmShardPin(sh *agentShard, root, language string, origin sessionstate.PinSource) error {
 	if origin != sessionstate.PinSourceSessionStart || sh.selfPinned {
-		return
+		return nil
+	}
+	if err := s.persistChosenPinForAgent(sh.id, root, language, origin); err != nil {
+		return err
 	}
 	sh.selfPinned = true
 	sh.pinOrigin = origin
@@ -120,5 +147,5 @@ func (s *connSession) confirmShardPin(sh *agentShard, root, language string, ori
 	// same-root promotion rebuilds its own policy.
 	sh.prov = confirmedProvenance(sh.prov, origin)
 	sh.policy = s.buildAgentPolicy(root, language, sh.prov)
-	s.persistPinForAgent(sh, root, language, origin)
+	return nil
 }

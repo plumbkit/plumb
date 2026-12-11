@@ -17,22 +17,16 @@ package cli
 // that row names is no longer where the shard sits.
 
 import (
+	"time"
+
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// persistPinForAgent records the logical agent's pin under (proxy session,
-// agent), so a shared connection's per-agent workspace survives a daemon restart.
-// Mirrors persistPin, scoped to the agent.
-func (s *connSession) persistPinForAgent(sh *agentShard, root, language string, origin sessionstate.PinSource) {
-	s.persistPinForAgentID(sh.id, root, language, origin)
-}
-
-// persistPinForAgentID is persistPinForAgent keyed on the id alone, for the
-// caller that has an identity but no shard yet: an agent whose explicit
-// session_start was routed to the CONNECTION because it is the only identity
-// the connection has seen. Attributing that pin is what lets the shard built
-// later — once a peer declares itself and the connection turns shared — restore
-// the workspace the agent actually chose.
+// persistPinForAgentID records a pin under (proxy session, agent) that the agent
+// did not choose itself: a kept row (conn_repin_scope_keep.go), restored like a
+// chosen one but never marked chosen. A chosen root is written with its mark by
+// persistChosenPinForAgent (conn_routing_state.go).
 func (s *connSession) persistPinForAgentID(id, root, language string, origin sessionstate.PinSource) {
 	if id == "" || origin == sessionstate.PinSourceUnknown {
 		return
@@ -42,7 +36,7 @@ func (s *connSession) persistPinForAgentID(id, root, language string, origin ses
 		return
 	}
 	if err := s.sessionState.UpsertPinForAgent(v.proxySessionID, id, root, language, origin); err != nil {
-		s.log().Debug("daemon: persist agent pin failed", "err", err)
+		s.log().Warn("daemon: persist agent pin failed", "agent", logicalAgentLabel(id), "err", err)
 	}
 }
 
@@ -91,4 +85,37 @@ func (s *connSession) loadPinForAgent(id string) (root, language string, origin 
 		return "", "", sessionstate.PinSourceUnknown, false
 	}
 	return root, language, origin, true
+}
+
+// moveAgentShardLocked is repinAgent's move: the agent's choice is written to
+// its row first, and only then applied to the shard. It reports whether the
+// root moved (a same-root language switch does not). A failed write refuses the
+// move with the shard untouched. Caller holds sh.mu.
+func (s *connSession) moveAgentShardLocked(sh *agentShard, prev, root, language string, origin sessionstate.PinSource) (moved bool, err error) {
+	if err := s.persistChosenPinForAgent(sh.id, root, language, origin); err != nil { // the row first
+		return false, err
+	}
+	// The agent has CHOSEN this root (even back to the seeded one, via a
+	// deliberate re-pin): from here the shard no longer follows the connection.
+	sh.selfPinned = true
+	sh.root = root
+	sh.language = language
+	sh.pinOrigin = origin
+	// Not Forced, though force may have been passed: what a force overrides here is
+	// this agent's OWN earlier pin, and Forced is the claim that someone else's
+	// was displaced — it makes a refusal tell the caller another agent took its
+	// pin, which an agent that moved itself did not suffer.
+	sh.prov = tools.PinProvenance{Source: pinViaLabel(origin, pinTriggerLive), At: time.Now(), Previous: prev}
+	sh.policy = s.buildAgentPolicy(root, language, sh.prov)
+	// Read/write/undo state is workspace-relative, so only a MOVE invalidates
+	// it. A same-root language switch changes no file — and it is reachable
+	// without an override at all, since repinWorkspaceFrom passes Detect's
+	// language, so a bare re-orienting session_start after `plumb enable-lsp`
+	// used to wipe an agent's dirty-guard writes and undo history.
+	// The connection path keeps them under the same rule.
+	if root == prev {
+		return false, nil
+	}
+	tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
+	return true, nil
 }

@@ -37,12 +37,11 @@ package cli
 //     a client that does not multiplex conversations, which adopts it
 //     (adoptsUnchosenPin): the Claude Code CLI, whose roots are its project. On a
 //     client that does, it belongs to none;
-//   - after a daemon restart on a connection that was shared, a pin nobody chose is
-//     no one's to adopt by calling first: it belongs to the ORIGIN, decided from the
-//     durable evidence, the identities recently declared under this proxy session.
-//     When they all answer to one conversation, the pin was that conversation's;
-//     when they do not, it is no one's, and only the linkage and each agent's own
-//     persisted pin say where an agent works.
+//   - after a daemon restart all of this is read back from the rows: the chooser
+//     from the pin's row, and the identities seen from the logical-agent rows
+//     (restoreRoutingState), so a pin nobody chose on a connection that was shared
+//     is no one's to adopt by calling first, however long ago each identity last
+//     called.
 
 import (
 	"context"
@@ -53,34 +52,6 @@ import (
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
-
-// decideOriginFromEvidence decides the origin from identities recovered from
-// durable state: their conversation when they all answer to one, and none
-// otherwise. It is a cache of those rows, recomputed on every re-attach.
-func (l *logicalAgentState) decideOriginFromEvidence(ids []string) {
-	origin := ""
-	for _, id := range ids {
-		linkage := linkageIDOf(id)
-		if linkage == "" {
-			continue
-		}
-		if origin != "" && linkage != origin {
-			origin = ""
-			break
-		}
-		origin = linkage
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.origin = origin
-}
-
-// isOrigin reports whether linkage is the origin the durable evidence decided.
-func (l *logicalAgentState) isOrigin(linkage string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return linkage != "" && l.origin == linkage
-}
 
 // isConnectionsConversation reports whether agent id belongs to the conversation
 // the connection's pin belongs to. See the file comment.
@@ -97,9 +68,6 @@ func (s *connSession) isConnectionsConversation(id string) bool {
 	}
 	if linkage == s.externalID() {
 		return true
-	}
-	if s.logicalAgents.priorShared.Load() {
-		return s.logicalAgents.isOrigin(linkage)
 	}
 	return s.adoptsUnchosenPin(linkage)
 }

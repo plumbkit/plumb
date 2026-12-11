@@ -5,7 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 // openV1 hand-builds a database in the v1 shape — pinned_workspace without the
@@ -316,12 +315,12 @@ func TestMigrateV1ToV8_LogicalAgentRecordExistsAndWorks(t *testing.T) {
 	if err := s.UpsertPinForAgent("legacy", "coordinator", "/tmp/legacy-root", "go", PinSourceSessionStart); err != nil {
 		t.Fatalf("upsert pin on a migrated database: %v", err)
 	}
-	ids, err := s.LogicalAgentIDsFor("legacy", time.Now().Add(-time.Hour))
+	st, err := s.LoadRoutingState("legacy")
 	if err != nil {
-		t.Fatalf("list agents: %v", err)
+		t.Fatalf("load routing state: %v", err)
 	}
-	if len(ids) != 2 {
-		t.Errorf("LogicalAgentIDsFor = %v (%d), want both sources unioned", ids, len(ids))
+	if !st.Agents["subagent"].Committed || st.Agents["coordinator"].Pin == nil {
+		t.Errorf("agents = %+v, want the observed subagent and the pinned coordinator", st.Agents)
 	}
 }
 

@@ -281,38 +281,3 @@ func TestUnpinnedRefusalIsOnlyForADetachedShard(t *testing.T) {
 		t.Errorf("an anonymous call got the per-agent refusal: %v", err)
 	}
 }
-
-// TestOriginRules pins how the origin is decided: from durable evidence only.
-// Which identity this process happened to see first decides nothing (it used to;
-// a pin's owner is now its chooser, conn_pin_chooser.go).
-func TestOriginRules(t *testing.T) {
-	var l logicalAgentState
-	l.record("conv-a/sub1")
-	l.record("conv-b")
-	if l.isOrigin("conv-a") || l.isOrigin("conv-b") || l.isOrigin("") {
-		t.Errorf("first-seen decided an origin: origin=%q", l.origin)
-	}
-
-	var none logicalAgentState
-	if none.isOrigin("") || none.isOrigin("conv-a") {
-		t.Error("a connection that has seen no identity has an origin")
-	}
-
-	var one logicalAgentState
-	one.record("conv-x")
-	one.decideOriginFromEvidence([]string{"conv-a", "conv-a/sub1", ""})
-	if !one.isOrigin("conv-a") || one.isOrigin("conv-x") || one.isOrigin("conv-a/sub1") {
-		t.Errorf("evidence of one conversation must decide the origin: origin=%q", one.origin)
-	}
-	one.record("conv-y")
-	if !one.isOrigin("conv-a") {
-		t.Error("a later identity replaced a decided origin")
-	}
-
-	var two logicalAgentState
-	two.decideOriginFromEvidence([]string{"conv-a", "conv-b/sub1"})
-	two.record("conv-a")
-	if two.isOrigin("conv-a") || two.isOrigin("conv-b") || two.isOrigin("") {
-		t.Errorf("evidence of two conversations must leave no origin, even for first-seen: origin=%q", two.origin)
-	}
-}

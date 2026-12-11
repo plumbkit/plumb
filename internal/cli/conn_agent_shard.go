@@ -107,15 +107,10 @@ func (s *connSession) shardFor(ctx context.Context) *agentShard {
 	// sharedWith counts the CALLER, not just the identities already committed: an
 	// agent declaring one the connection has not recorded yet is still a second
 	// agent, and must be routed to its own shard without that routing being
-	// written down. See sharedWith for why the commitment waits for success.
-	//
-	// restoresShardFor is the other way in: after a restart the identities seen
-	// start empty, so the first stamped caller reads as the only agent, yet durable
-	// evidence says the connection was shared (#523). Any stamped agent is routed
-	// to its shard then, whether or not it holds a pin row: a subagent anchored to
-	// its parent's root has none. Routing only; nothing that gates a call consults it.
-	// routesToOwnShard is the third: the connection's pin is not this agent's.
-	if !s.logicalAgents.sharedWith(id) && !s.restoresShardFor(id) && !s.routesToOwnShard(id) {
+	// written down. See sharedWith for why the commitment waits for success; seen is
+	// rebuilt from the rows on a restart (#523). routesToOwnShard is the other way
+	// in: the connection's pin is not this agent's.
+	if !s.logicalAgents.sharedWith(id) && !s.routesToOwnShard(id) {
 		return nil
 	}
 	if id == "" {
@@ -189,11 +184,13 @@ func (s *connSession) seedShardRootLocked(sh *agentShard) {
 	// to a worktree into whichever checkout the connection held — another
 	// agent's — the exact misroute the declaration gate exists to prevent.
 	s.seedFromParentLocked(sh)
-	// Restore a pin this agent persisted before the restart: it takes
-	// precedence over any seed. A pin that no longer verifies is ignored, so the
-	// shard keeps its seed rather than resurrecting a deleted or widened one.
+	// Restore a pin this agent persisted before the restart: it takes precedence
+	// over any seed. A pin that no longer verifies — it no longer resolves to
+	// itself, or it is a home directory no session_start of this agent's named —
+	// is not resurrected, and an agent that chose it is refused instead
+	// (refuseLostChoiceLocked, last).
 	if root, language, origin, ok := s.loadPinForAgent(sh.id); ok {
-		if resolved, _, intact := s.restoreRootIntact(root); intact {
+		if resolved, _, intact := s.restoreRootIntact(root); intact && undeclaredWideRootErr(resolved, origin) == nil {
 			sh.root = resolved
 			sh.language = language
 			sh.pinOrigin = origin
@@ -205,6 +202,7 @@ func (s *connSession) seedShardRootLocked(sh *agentShard) {
 			sh.restored = true
 		}
 	}
+	s.refuseLostChoiceLocked(sh)
 }
 
 // firstCallRoot is the root agent id resolves against: its shard's, when it has
@@ -460,7 +458,9 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 		// connection, so a later connection move — a roots notification, or an
 		// anonymous forced re-pin — dragged it off a workspace it had
 		// explicitly named, with no call of its own in between (issue #468).
-		s.confirmShardPin(sh, root, language, origin)
+		if err := s.confirmShardPin(sh, root, language, origin); err != nil {
+			return prev, false, err
+		}
 		syncRoot, syncLang = root, language
 		// Also on the confirm branch, not just on a move. A shard restored after
 		// a daemon restart already holds a root that may differ from the
@@ -472,31 +472,11 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 		// already selfPinned, which a restored-and-reconfirming one is.
 		return prev, false, nil
 	}
-	changed = true
-	// The agent has CHOSEN this root (even back to the seeded one, via a
-	// deliberate re-pin): from here the shard no longer follows the connection.
-	sh.selfPinned = true
-	sh.root = root
-	sh.language = language
-	sh.pinOrigin = origin
-	// Not Forced, though force may have been passed: what a force overrides here is
-	// this agent's OWN earlier pin, and Forced is the claim that someone else's
-	// was displaced — it makes a refusal tell the caller another agent took its
-	// pin, which an agent that moved itself did not suffer.
-	sh.prov = tools.PinProvenance{Source: pinViaLabel(origin, pinTriggerLive), At: time.Now(), Previous: prev}
-	sh.policy = s.buildAgentPolicy(root, language, sh.prov)
-	// Read/write/undo state is workspace-relative, so only a MOVE invalidates
-	// it. A same-root language switch changes no file — and it is reachable
-	// without an override at all, since repinWorkspaceFrom passes Detect's
-	// language, so a bare re-orienting session_start after `plumb enable-lsp`
-	// used to wipe an agent's dirty-guard writes and undo history.
-	// The connection path keeps them under the same rule.
-	if root != prev {
-		moved = true
-		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
+	if moved, refused = s.moveAgentShardLocked(sh, prev, root, language, origin); refused != nil {
+		return prev, false, refused
 	}
+	changed = true
 	s.rehydrateReadsForAgent(sh, root)
-	s.persistPinForAgent(sh, root, language, origin)
 	syncRoot, syncLang = root, language
 	return prev, changed, nil
 }

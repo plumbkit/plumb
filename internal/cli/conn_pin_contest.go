@@ -130,6 +130,14 @@ func (p *pinContestState) share(by string) {
 	}
 }
 
+// restoreContested sets the latch from the connection's row after a restart,
+// without the announcement record makes: it was made when the latch fired.
+func (p *pinContestState) restoreContested() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.contested = true
+}
+
 // contested reports the latched signal.
 func (p *pinContestState) isContested() bool {
 	p.mu.Lock()
@@ -233,7 +241,11 @@ func (s *connSession) recordForcedDisplacement(v *sessionView, prev, root, by st
 	if v.pinOrigin != sessionstate.PinSourceSessionStart {
 		return false
 	}
-	return s.pinContest.record(prev, root, by, time.Now())
+	just := s.pinContest.record(prev, root, by, time.Now())
+	if just {
+		s.persistContested(v)
+	}
+	return just
 }
 
 // claimConnectionPin records who set the connection's pin after it moved to a

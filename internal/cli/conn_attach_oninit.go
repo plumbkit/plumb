@@ -33,76 +33,54 @@ import (
 // row carries no origin and is treated the same way, so upgrading an existing
 // database changes nothing until the next deliberate re-pin.
 func (s *connSession) attachOnInit(ctx context.Context, request mcp.RequestFn) {
-	pinRoot, pinSource, pinOK := s.loadPin()
+	pin, pinOK := s.loadConnectionPinRow()
 
-	// Rung 1: the proxy replayed the caller's session_start workspace. This is the
-	// live call's own authority, re-delivered — and unlike the persisted pin it
-	// needs no database, so it holds even with [session] persist_state off or the
-	// pin row pruned.
+	// Rung 1: the persisted session_start pin. The connection's rows are the
+	// record a restart routes from, so the row outranks the serve's replayed pin
+	// below: the daemon wrote it on an accepted call, where the replay is a claim
+	// any MCP client can make. A row recorded FROM such a claim stays one
+	// (unverifiedClaim), so restoring it grants no more than the claim did.
+	if pinOK && pin.Source == sessionstate.PinSourceSessionStart {
+		rctx := ctx
+		if pin.Unverified {
+			rctx = withUnverifiedClaim(ctx)
+		}
+		s.attachReplayedPin(rctx, pin.Workspace, pin.Source)
+	}
+
+	// Rung 1b: the proxy replayed the caller's session_start workspace, used only
+	// when the database holds no pin for this connection at all: [session]
+	// persist_state off, or a serve whose rows retention reclaimed after it had
+	// been gone for the whole TTL.
 	//
 	// It arrives in the initialize `_meta` of whatever process spoke to the
 	// daemon, and the daemon CANNOT tell a `plumb serve` proxy replaying an
 	// accepted session_start from any other MCP client that simply set the key
-	// (issue #318). The rung therefore keeps its RANK — it still outranks client
-	// roots, which is the whole point of the restart fix — but it does not get
-	// the one power genuinely unique to a declaration: #306's exemption letting
-	// session_start pin the home directory, or a directory CONTAINING one, and so
-	// admit every credential under it to the boundary. Asking the containment
-	// guard with an unprivileged origin is how that exemption is withheld; the
-	// origin recorded for an accepted pin is unchanged, so stickiness, rank and
-	// what gets persisted all behave exactly as before.
+	// (issue #318). The rung therefore keeps its RANK over client roots, which is
+	// the whole point of the restart fix, but not the one power genuinely unique
+	// to a declaration: #306's exemption letting session_start pin the home
+	// directory, or a directory CONTAINING one, and so admit every credential
+	// under it to the boundary. Asking the containment guard with an unprivileged
+	// origin is how that exemption is withheld at attach, and attaching it as an
+	// unverified claim withholds it from every policy rebuild too, and from the
+	// row it is recorded in.
 	//
-	// A caller who really did declare a wide root keeps it WHEN THE DATABASE
-	// STILL HAS THE ROW: rung 1b restores it below from a stored origin, which is
-	// at least a fact some daemon recorded on an accepted call rather than one a
-	// client asserted in this handshake.
-	//
-	// Be honest about when that safety net is absent — it is not only
-	// [session] persist_state = off. The reaper's TTL sweep deletes pin rows
-	// older than [session] persist_state_ttl_minutes (default 1440) of any
-	// session not connected at that pass, so a serve that stayed away that long
-	// loses the row too. (The sweep no longer runs at daemon start, before
-	// surviving serves reconnect — issue #525.) In that case every lower rung
-	// refuses the wide root as well (roots and the workspace pre-pin are weaker
-	// origins), so the caller must declare the workspace again. Never WIDER —
-	// and, with serve now starting unattached unless --workspace/PLUMB_WORKSPACE
-	// is given, the only rung left below the pre-pin is first-tool-call path
-	// seeding, which needs an ABSOLUTE tool path: a relative path is refused and
-	// the connection stays unattached until session_start pins it. It is pinned by
-	// TestOnInit_UndeclaredFallbackLeavesWideRootUnattached (no hint set) and by
-	// the workspace-hint tests beside it.
+	// Where the row was reclaimed, every lower rung refuses a wide root as well
+	// (roots and the workspace pre-pin are weaker origins), so the caller must
+	// declare the workspace again. Never WIDER, and with serve starting unattached
+	// unless --workspace/PLUMB_WORKSPACE is given, the only rung left below the
+	// pre-pin is first-tool-call path seeding, which needs an ABSOLUTE tool path.
+	// It is pinned by TestOnInit_UndeclaredFallbackLeavesWideRootUnattached (no
+	// hint set) and by the workspace-hint tests beside it.
 	var refusedReplay string
-	if replayed := s.view().replayedPin; replayed != "" {
+	if replayed := s.view().replayedPin; replayed != "" && !pinOK && s.workspace() == "" {
 		if err := undeclaredWideRootErr(replayed, sessionstate.PinSourceUnknown); err != nil {
-			// Info, not Warn, HERE: on a legitimately declared wide root with the
-			// row present this fires on every restart and rung 1b then restores the
-			// same directory, so a scary "refused" would cry wolf at an operator
-			// watching a working session. The claim is judged once the ladder has
-			// finished, below, where the two cases CAN be told apart.
 			refusedReplay = replayed
-			s.log().Info("daemon: replayed _meta pin not honoured over the unauthenticated proxy channel; trying the persisted pin (issue #318)",
+			s.log().Info("daemon: replayed _meta pin not honoured over the unauthenticated proxy channel (issue #318)",
 				"root", replayed, "reason", err)
 		} else {
-			s.attachReplayedPin(ctx, replayed, sessionstate.PinSourceSessionStart)
-			if s.workspace() != "" {
-				// Mark the accepted pin as an unauthenticated claim so the LIVE
-				// containment re-check withholds the exemption too. Without this the
-				// channel loses the exemption at attach and keeps it on every policy
-				// rebuild — and the rebuild is the half that catches the root being
-				// swapped for a symlink to a home container AFTER a clean attach,
-				// which is the attack this channel's holder is best placed to run.
-				// The policy is rebuilt here so the view never carries a policy that
-				// predates its own mark.
-				s.mutate(func(v *sessionView) {
-					v.pinUnverifiedReplay = true
-					v.policy = s.buildPathPolicy(v)
-				})
-			}
+			s.attachReplayedPin(withUnverifiedClaim(ctx), replayed, sessionstate.PinSourceSessionStart)
 		}
-	}
-	// Rung 1b: the same fact from the database, for a proxy that predates the key.
-	if s.workspace() == "" && pinOK && pinSource == sessionstate.PinSourceSessionStart {
-		s.attachReplayedPin(ctx, pinRoot, pinSource)
 	}
 	if s.workspace() == "" {
 		// Only ask the client for roots when nothing stronger has pinned us —
@@ -112,7 +90,7 @@ func (s *connSession) attachOnInit(ctx context.Context, request mcp.RequestFn) {
 	if s.workspace() == "" && pinOK {
 		// A roots-origin or legacy pin: the rung that keeps a roots-less client
 		// (e.g. Claude Desktop) from coming back unpinned after a restart.
-		s.attachReplayedPin(ctx, pinRoot, pinSource)
+		s.attachReplayedPin(ctx, pin.Workspace, pin.Source)
 	}
 	if s.workspace() == "" {
 		// Last resort: the explicit serve workspace pre-pin
@@ -123,6 +101,24 @@ func (s *connSession) attachOnInit(ctx context.Context, request mcp.RequestFn) {
 		s.attachFromHint(ctx)
 	}
 	s.reportUnbackedReplay(refusedReplay)
+}
+
+// loadConnectionPinRow returns the connection-level pin row recorded under this
+// proxy session, with who chose it and whether it was an unverified claim.
+// Gated like persistPin; a store that cannot be read reports none.
+func (s *connSession) loadConnectionPinRow() (sessionstate.PinRow, bool) {
+	v := s.view()
+	if !s.namePersistEnabled(v) {
+		return sessionstate.PinRow{}, false
+	}
+	st, err := s.sessionState.LoadRoutingState(v.proxySessionID)
+	if err != nil || st.ConnectionPin == nil || st.ConnectionPin.Workspace == "" {
+		if err != nil {
+			s.log().Debug("daemon: load pin failed", "err", err)
+		}
+		return sessionstate.PinRow{}, false
+	}
+	return *st.ConnectionPin, true
 }
 
 // reportUnbackedReplay surfaces a refused wide replayed pin that nothing else

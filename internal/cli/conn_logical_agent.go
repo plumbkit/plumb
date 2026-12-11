@@ -19,7 +19,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
@@ -47,22 +46,18 @@ type logicalAgentState struct {
 	// root, and a relative write would land in whatever workspace the connection
 	// holds. Keyed on the linkage so a hook-stamped subagent `<conv>/<agent>`,
 	// which usually never calls session_start itself, rides its parent's
-	// declaration. Like seen, it only grows. The value is when this process
-	// last refreshed the durable row (zero: never, e.g. restored after a
-	// restart); see refreshDue.
-	declared map[string]time.Time
-	// priorShared records durable evidence that this connection was shared before
-	// it re-attached (see noteConnectionWasShared). It decides ROUTING only: it never
-	// enters seen, so it cannot arm the anonymous-write gate.
-	priorShared atomic.Bool
+	// declaration. Like seen, it only grows, and it caches the declared_linkage
+	// rows (restoreRoutingState).
+	declared map[string]struct{}
+	// choseRoot caches logical_agent.chose_root: the agents that chose a root of
+	// their own, so a shard whose chosen root no row restores is refused rather
+	// than seeded with someone else's (refuseLostChoiceLocked).
+	choseRoot map[string]struct{}
 	// multiplexed is set when this connection's serve forced the
 	// shared-connection rules on (`plumb serve --multiplexed`, PLUMB_MULTIPLEXED),
 	// whatever its client is called; see multiplexesConversations. Never cleared.
+	// Also set when the connection's rows cannot be read (restoreRoutingState).
 	multiplexed atomic.Bool
-	// origin caches the conversation the durable evidence says a restarted
-	// shared connection belonged to (decideOriginFromEvidence); see
-	// conn_agent_shard_unpinned.go.
-	origin string
 }
 
 // record commits an identity and reports the connection's shared STATE and,
@@ -488,12 +483,13 @@ func (s *connSession) stampChannelState(ctx context.Context) tools.StampChannelS
 }
 
 // persistLogicalAgent writes an observed identity to the durable per-connection
-// record that seedLogicalAgentsFromState reads back after a restart.
+// record that restoreRoutingState reads back after a restart. It runs on every
+// identified call, so a write that fails is retried by the agent's next call.
 //
-// Silent on failure: the record is an optimisation of the fail-closed ceiling's
-// recovery, and a connection that cannot write it behaves exactly as it did
-// before the record existed — the live in-memory set still arms the gate for
-// this connection's life.
+// The identity is committed in memory whether or not the write lands. An
+// identity only ever tightens routing (it arms the anonymous-write gate and
+// gives the agent a shard of its own), so dropping it to match a missing row
+// would loosen the live connection; the failure is logged instead.
 func (s *connSession) persistLogicalAgent(id string) {
 	if id == "" || s.sessionState == nil {
 		return
@@ -503,6 +499,6 @@ func (s *connSession) persistLogicalAgent(id string) {
 		return
 	}
 	if err := s.sessionState.RecordLogicalAgent(v.proxySessionID, id); err != nil {
-		s.log().Debug("daemon: recording the logical-agent declaration failed", "agent", id, "err", err)
+		s.log().Warn("daemon: recording the logical-agent identity failed", "agent", logicalAgentLabel(id), "err", err)
 	}
 }

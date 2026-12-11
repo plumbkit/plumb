@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -240,14 +239,14 @@ func TestUndeclaredRefusalNamesTheConversationForASubagent(t *testing.T) {
 	}
 }
 
-// Review of #535, item 3: a declared_linkage row is written by session_start,
-// and the idle reaper reclaims it once it is older than the TTL if its serve is
-// not connected at that pass (one between connections, say; nothing is pruned at
-// daemon start since #525). So a conversation that keeps working must keep its
-// row young. An admitted state-changing call from a declared linkage refreshes
-// it; a read does not; an undeclared linkage never gains a row (update, never
-// insert). The Prune below, with no live sessions, is such a pass.
-func TestAdmittedWritesKeepADeclarationYoung(t *testing.T) {
+// A serve's declarations live as long as the serve does. They used to be kept
+// young by refreshing the row on admitted writes, because retention reclaimed any
+// row older than the TTL whose serve was not connected at that pass; a
+// conversation that declared once and then only read lost its declaration while
+// its serve was between connections. Retention keys on the serve now: a
+// reconnecting serve is stamped as seen, so however old its rows are, a pass
+// within the TTL of that stamp reclaims none of them.
+func TestAReconnectedServeKeepsItsDeclarationsHoweverOld(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-513-refresh"
 
@@ -255,18 +254,11 @@ func TestAdmittedWritesKeepADeclarationYoung(t *testing.T) {
 	before.linkExternalID(context.Background(), "conv-a")
 	before.declareLogicalAgent("conv-b")
 	before.close()
-	if err := ss.BackdateLogicalAgents(proxyID, time.Now().Add(-48*time.Hour)); err != nil {
+	if err := ss.BackdateSession(proxyID, time.Now().Add(-48*time.Hour)); err != nil {
 		t.Fatalf("backdate: %v", err)
 	}
 
-	after := newPersistSession(t, store, ss, proxyID)
-	for _, id := range []string{"conv-a", "conv-b", "made-up"} {
-		after.recordLogicalAgentCall(id)
-	}
-	after.onBeforeTool(idCtx("conv-a/sub"), "write_file", json.RawMessage(`{}`))
-	after.onBeforeTool(idCtx("conv-b"), "read_file", json.RawMessage(`{}`))
-	after.onBeforeTool(idCtx("made-up"), "write_file", json.RawMessage(`{}`))
-
+	_ = newPersistSession(t, store, ss, proxyID) // the serve reconnects
 	if err := ss.Prune(time.Now().Add(-24 * time.Hour)); err != nil {
 		t.Fatalf("prune: %v", err)
 	}
@@ -274,8 +266,8 @@ func TestAdmittedWritesKeepADeclarationYoung(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeclaredLinkagesFor: %v", err)
 	}
-	if len(got) != 1 || got[0] != "conv-a" {
-		t.Errorf("declarations after prune = %v, want only conv-a (refreshed by its subagent's write); conv-b only read, made-up never declared", got)
+	if !slices.Contains(got, "conv-a") || !slices.Contains(got, "conv-b") {
+		t.Errorf("declarations after prune = %v, want conv-a and conv-b: the serve reconnected within the TTL", got)
 	}
 }
 
