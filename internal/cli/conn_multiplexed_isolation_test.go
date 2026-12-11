@@ -13,10 +13,14 @@ package cli
 //     oriented on, read and wrote a pin a conversation chose.
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
 // desktopIdentityConn is a connection whose client is Claude desktop's connector, the
@@ -299,5 +303,92 @@ func TestFirstStampedSessionStartDecidesItsShardBeforeItLinks(t *testing.T) {
 				t.Errorf("desktop=%v: conv-a's shard seeded with the connection's reads = %v", desktop, seeded)
 			}
 		})
+	}
+}
+
+// TestMultiplexedUnchosenPinIsNoConversations: on a client that multiplexes
+// conversations, a pin nobody chose (the client's roots, a restore with no
+// chooser) belongs to no conversation, the one the connection is linked to
+// included. Control: on a one-conversation client the linked conversation owns
+// it, as it always has.
+func TestMultiplexedUnchosenPinIsNoConversations(t *testing.T) {
+	for _, multiplexed := range []bool{false, true} {
+		s := newUnpersistedConn(t)
+		if multiplexed {
+			s.onMultiplexedHint("true")
+		}
+		root := gitRoots(t, 1)[0]
+		if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
+			t.Fatal(err)
+		}
+		chooseAs(s, "") // nobody chose it
+		session.SetExternalID(s.sessionID(), "conv-a")
+		s.recordLogicalAgentCall("conv-a")
+		got := s.workspaceFor(ctxOf("conv-a"))
+		if multiplexed && got != "" {
+			t.Errorf("multiplexed: the linked conversation took a pin nobody chose: %q", got)
+		}
+		if !multiplexed && got != root {
+			t.Errorf("control: on a one-conversation client the linked conversation resolves to %q, want %q", got, root)
+		}
+		if routed := s.shardFor(ctxOf("conv-a")) != nil; routed != multiplexed {
+			t.Errorf("multiplexed=%v: conv-a routed to a shard of its own = %v", multiplexed, routed)
+		}
+	}
+}
+
+// TestHandoverPassesOnOnlyThePinTheOldConversationChose: a handover of the whole
+// connection passes the pin on only when the conversation handing over chose it.
+// A pin a chat chose (anonymous) stays no one's, and one another conversation
+// chose stays that one's. The case where it is passed on is
+// TestLinkedConversationKeepsTheConnectionPin.
+func TestHandoverPassesOnOnlyThePinTheOldConversationChose(t *testing.T) {
+	for _, chooser := range []string{sessionstate.PinChooserAnonymous, "conv-z"} {
+		s := newUnpersistedConn(t)
+		root := gitRoots(t, 1)[0]
+		if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
+			t.Fatal(err)
+		}
+		chooseAs(s, chooser)
+		session.SetExternalID(s.sessionID(), "conv-a")
+		s.relinkTo("conv-x")
+		if got := s.view().pinChooser; got != chooser {
+			t.Errorf("chooser %q: the relink from conv-a to conv-x left the chooser at %q", chooser, got)
+		}
+		if s.isConnectionsConversation("conv-x") {
+			t.Errorf("chooser %q: conv-x was handed a pin conv-a did not choose", chooser)
+		}
+	}
+}
+
+// TestMultiplexedConnectionReadsSeedOnlyThePinsConversation: on a multiplexing
+// client the connection's reads (an unstamped call there is another
+// conversation, a chat) seed a shard created on the connection's root only for
+// the conversation the pin is. The path that reaches this is a restart (an
+// agent's own pin row restoring at the connection's root), so the predicate is
+// checked directly, with the one-conversation control.
+func TestMultiplexedConnectionReadsSeedOnlyThePinsConversation(t *testing.T) {
+	for _, tc := range []struct {
+		multiplexed bool
+		chooser     string
+		want        bool
+	}{
+		{true, sessionstate.PinChooserAnonymous, false},
+		{true, "conv", true},
+		{false, sessionstate.PinChooserAnonymous, true},
+	} {
+		s := newUnpersistedConn(t)
+		if tc.multiplexed {
+			s.onMultiplexedHint("true")
+		}
+		root := gitRoots(t, 1)[0]
+		if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
+			t.Fatal(err)
+		}
+		chooseAs(s, tc.chooser)
+		session.SetExternalID(s.sessionID(), "conv")
+		if got := s.seedsConnectionReads("conv", root, root); got != tc.want {
+			t.Errorf("multiplexed=%v chooser=%q: seedsConnectionReads = %v, want %v", tc.multiplexed, tc.chooser, got, tc.want)
+		}
 	}
 }
