@@ -55,7 +55,7 @@ func TestTightenOnlyRemovesBits(t *testing.T) {
 	if err := os.Chmod(name, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	tighten(name, FilePerm)
+	tighten(name, FilePerm, false)
 	if got := modeOf(t, name); got != 0o400 {
 		t.Errorf("a 0444 file is %04o after tighten, want 0400 (group/other read removed, nothing added)", got)
 	}
@@ -93,7 +93,7 @@ func TestTightenDoesNotChmodAFileSwappedForASymlink(t *testing.T) {
 	}
 	t.Cleanup(func() { beforeChmod = nil })
 
-	tighten(name, FilePerm)
+	tighten(name, FilePerm, false)
 
 	if !swapped {
 		t.Fatal("control: the race seam never ran, so the swap was not exercised")
@@ -134,8 +134,8 @@ func TestTightenedModeChangesOnlyTheCallersOwnUnsharedFiles(t *testing.T) {
 		{"own world-readable dir", fakeInfo{mode: fs.ModeDir | 0o755, uid: me}, 0o700, true},
 		{"another user's file", fakeInfo{mode: 0o644, uid: me + 1}, 0, false},
 		{"already private", fakeInfo{mode: 0o600, uid: me}, 0, false},
-		{"group-writable file", fakeInfo{mode: 0o664, uid: me}, 0, false},
-		{"setgid dir", fakeInfo{mode: fs.ModeDir | fs.ModeSetgid | 0o755, uid: me}, 0, false},
+		{"group-writable file keeps its group bits", fakeInfo{mode: 0o664, uid: me}, 0o660, true},
+		{"setgid dir keeps its group bits and setgid", fakeInfo{mode: fs.ModeDir | fs.ModeSetgid | 0o755, uid: me}, fs.ModeSetgid | 0o750, true},
 		{"world-writable file", fakeInfo{mode: 0o666, uid: me}, 0o600, true},
 		{"sticky world-writable dir", fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o777, uid: me}, 0o700, true},
 		{"sticky group-writable dir", fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o775, uid: me}, 0o700, true},
@@ -147,14 +147,24 @@ func TestTightenedModeChangesOnlyTheCallersOwnUnsharedFiles(t *testing.T) {
 		if c.info.IsDir() {
 			perm = DirPerm
 		}
-		got, change := tightenedMode(c.info, me, perm)
+		got, change := tightenedMode(c.info, me, perm, false)
 		if change != c.change || got != c.want {
 			t.Errorf("%s: tightenedMode = (%04o, %v), want (%04o, %v)", c.name, got, change, c.want, c.change)
 		}
 	}
 	// A Sys() that is not a Stat_t proves no owner.
-	if _, change := tightenedMode(plainInfo{fakeInfo{mode: 0o644, uid: me}}, me, FilePerm); change {
+	if _, change := tightenedMode(plainInfo{fakeInfo{mode: 0o644, uid: me}}, me, FilePerm, false); change {
 		t.Error("a file whose owner cannot be read was changed")
+	}
+	// On the shared path a file keeps its group bits and loses the others'.
+	if got, change := tightenedMode(fakeInfo{mode: 0o644, uid: me}, me, FilePerm, true); !change || got != 0o640 {
+		t.Errorf("shared path: tightenedMode(0644) = (%04o, %v), want (0640, true)", got, change)
+	}
+	if _, change := tightenedMode(fakeInfo{mode: 0o640, uid: me}, me, FilePerm, true); change {
+		t.Error("shared path: a file with no bits for other users was changed")
+	}
+	if _, change := tightenedMode(fakeInfo{mode: 0o644, uid: me + 1}, me, FilePerm, true); change {
+		t.Error("shared path: another user's file was changed")
 	}
 }
 
@@ -162,10 +172,10 @@ type plainInfo struct{ fakeInfo }
 
 func (plainInfo) Sys() any { return nil }
 
-// A group-shared data directory: other users are meant to open the databases
-// in it, so neither the directory nor an existing database is made private,
-// and why is logged once.
-func TestOpenLeavesAGroupSharedLocationAlone(t *testing.T) {
+// A group-shared data directory: the group is meant to open the databases in
+// it, so the directory and an existing database keep their group access and
+// lose only the others', and why is logged once.
+func TestOpenKeepsOnlyGroupAccessInAGroupSharedLocation(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
@@ -188,11 +198,11 @@ func TestOpenLeavesAGroupSharedLocationAlone(t *testing.T) {
 	}
 	makePrivate(path, true)
 	makePrivate(path, true)
-	if got := modeOf(t, dir); got != 0o775 {
-		t.Errorf("a group-writable data directory was changed to %04o", got)
+	if got := modeOf(t, dir); got != 0o770 {
+		t.Errorf("a group-writable data directory is %04o, want 0770 (group kept, others removed)", got)
 	}
-	if got := modeOf(t, path); got != 0o664 {
-		t.Errorf("a database in a group-shared directory was changed to %04o", got)
+	if got := modeOf(t, path); got != 0o660 {
+		t.Errorf("a database in a group-shared directory is %04o, want 0660 (group kept, others removed)", got)
 	}
 	if n := strings.Count(buf.String(), "group-shared"); n != 1 {
 		t.Errorf("the group-shared location was logged %d times, want once: %q", n, buf.String())
@@ -220,8 +230,8 @@ func TestOpenLeavesAGroupSharedLocationAlone(t *testing.T) {
 }
 
 // A group-writable database file in a private directory is shared on purpose
-// too: it is left alone, and the database is still opened.
-func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
+// too: it and its sidecars keep their group access and lose only the others'.
+func TestMakePrivateKeepsAGroupWritableDatabasesGroupAccess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.db")
 	if err := os.WriteFile(path, nil, 0o664); err != nil {
 		t.Fatal(err)
@@ -229,8 +239,8 @@ func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
 	if err := os.Chmod(path, 0o664); err != nil {
 		t.Fatal(err)
 	}
-	// Its sidecar is part of the shared database: narrowing it alone would lock
-	// the group out of the write-ahead log.
+	// Its sidecar is part of the shared database: narrowing it to the owner
+	// would lock the group out of the write-ahead log.
 	if err := os.WriteFile(path+"-wal", nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -238,11 +248,11 @@ func TestMakePrivateLeavesAGroupWritableDatabaseAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	makePrivate(path, false)
-	if got := modeOf(t, path); got != 0o664 {
-		t.Errorf("a group-writable database was changed to %04o", got)
+	if got := modeOf(t, path); got != 0o660 {
+		t.Errorf("a group-writable database is %04o, want 0660", got)
 	}
-	if got := modeOf(t, path+"-wal"); got != 0o644 {
-		t.Errorf("the -wal of a group-writable database was changed to %04o", got)
+	if got := modeOf(t, path+"-wal"); got != 0o640 {
+		t.Errorf("the -wal of a group-writable database is %04o, want 0640 (its group bits kept)", got)
 	}
 }
 
@@ -295,5 +305,46 @@ func TestMakePrivateInAGroupSharedDirectoryCreatesAGroupFile(t *testing.T) {
 	makePrivate(existing, true)
 	if got := modeOf(t, existing); got != 0o640 {
 		t.Errorf("control: an existing database in a group-shared directory was changed to %04o", got)
+	}
+}
+
+// Group sharing justifies keeping a database's GROUP access, never access for
+// every user: on the shared path an existing database and its sidecars lose
+// their "other" bits and keep their group bits.
+func TestMakePrivateClearsOtherBitsOnTheSharedPath(t *testing.T) {
+	writeMode := func(t *testing.T, name string, mode fs.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(name, nil, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(name, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A world-readable database and its sidecars in a group-shared directory.
+	dir := filepath.Join(t.TempDir(), "shared")
+	if err := os.Mkdir(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		writeMode(t, name, 0o644)
+	}
+	makePrivate(path, false)
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if got := modeOf(t, name); got != 0o640 {
+			t.Errorf("%s in a group-shared directory is %04o, want 0640 (group kept, others removed)", filepath.Base(name), got)
+		}
+	}
+
+	// A group-writable database in an unshared directory.
+	gw := filepath.Join(t.TempDir(), "state.db")
+	writeMode(t, gw, 0o664)
+	makePrivate(gw, false)
+	if got := modeOf(t, gw); got != 0o660 {
+		t.Errorf("a group-writable database is %04o, want 0660 (group kept, others removed)", got)
 	}
 }

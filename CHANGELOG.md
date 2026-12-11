@@ -204,6 +204,12 @@
   world-writable nor sticky) an existing database is left as it is and a new
   one is created `0660`, with one Info log line, so other users of a shared
   install are not locked out. A world-writable directory such as `/tmp` is
+  In a group-shared location (a group-writable or setgid directory that is
+  neither world-writable nor sticky, or a group-writable database) a new
+  database is created `0660`, and an existing one and its directory keep
+  their group access but lose access for other users (`0644` becomes `0640`,
+  `0664` becomes `0660`), with one Info log line, so the group sharing an
+  install is not locked out. A world-writable directory such as `/tmp` is
   not group-shared: a database there is still private. The umask never
   decides the mode of a database plumb creates.
 

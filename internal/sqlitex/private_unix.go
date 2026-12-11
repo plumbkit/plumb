@@ -25,29 +25,30 @@ import (
 // a symlink to chmod, and never fails the open. A file it cannot create or
 // tighten is left for SQLite to open or refuse exactly as before.
 //
-// A deliberately group-shared directory (see sharedMode) is treated as such:
-// a NEW database is created for the group with SharedFilePerm, and an EXISTING
-// database or sidecar is left as it is, since other users are meant to open it
-// and making it private would lock them out. That is logged once, at Info. An
-// existing group-writable database is left alone in any directory. Either way
-// a file plumb creates gets an explicit mode: the umask never decides it.
+// A deliberately group-shared location (see sharedMode) is treated as such: a
+// group-shared directory, or an existing group-writable database in any
+// directory. There a NEW database is created for the group with SharedFilePerm,
+// and the directory, the database and its sidecars KEEP their group bits, since
+// the group is meant to open them, but lose their bits for other users: group
+// sharing justifies group access, never access for every user. That is logged
+// once, at Info. Either way a file plumb creates gets an explicit mode: the umask
+// never decides it.
 func makePrivate(path string, privateDir bool) {
 	dir := filepath.Dir(path)
-	if groupShared(dir) {
+	shared := groupShared(dir) || groupShared(path)
+	if shared {
 		logSharedOnce(dir)
-		createWithMode(path, SharedFilePerm)
-		return
-	}
-	if groupShared(path) {
-		logSharedOnce(dir)
-		return
 	}
 	if privateDir {
-		tighten(dir, DirPerm)
+		tighten(dir, DirPerm, shared)
 	}
-	createWithMode(path, FilePerm)
+	create := FilePerm
+	if shared {
+		create = SharedFilePerm
+	}
+	createWithMode(path, create)
 	for _, name := range []string{path, path + "-wal", path + "-shm"} {
-		tighten(name, FilePerm)
+		tighten(name, FilePerm, shared)
 	}
 }
 
@@ -66,8 +67,9 @@ func createWithMode(path string, mode fs.FileMode) {
 }
 
 // tighten clears the permission bits of name that perm does not grant, when
-// name is a regular file or directory owned by the current user and not
-// group-shared.
+// name is a regular file or directory owned by the current user. With
+// keepGroup, or for a name that is itself group-shared, its group bits are kept
+// (see tightenedMode).
 //
 // It opens name with O_NOFOLLOW and decides and changes the mode on that
 // descriptor alone. A check by path followed by a chmod by path is a race: a
@@ -75,7 +77,7 @@ func createWithMode(path string, mode fs.FileMode) {
 // file for a symlink in between and have the chmod land on the link's target,
 // a file of the victim's. O_NONBLOCK keeps a FIFO planted at name from
 // blocking the open.
-func tighten(name string, perm fs.FileMode) {
+func tighten(name string, perm fs.FileMode, keepGroup bool) {
 	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return // a symlink (ELOOP), absent, or unreadable: leave it as it is
@@ -85,7 +87,7 @@ func tighten(name string, perm fs.FileMode) {
 	if err != nil {
 		return
 	}
-	mode, change := tightenedMode(info, os.Getuid(), perm)
+	mode, change := tightenedMode(info, os.Getuid(), perm, keepGroup)
 	if !change {
 		return
 	}
@@ -97,21 +99,26 @@ func tighten(name string, perm fs.FileMode) {
 
 // tightenedMode decides tighten's change for a file described by info, as seen
 // by the user uid: the mode to set, and whether to set it at all. Only a
-// regular file or a directory uid owns, that is not group-shared and that
-// grants a bit perm does not, is changed; and only by removing bits.
-func tightenedMode(info fs.FileInfo, uid int, perm fs.FileMode) (fs.FileMode, bool) {
+// regular file or a directory uid owns that grants a bit perm does not is
+// changed, and only by removing bits. On the shared path (keepGroup, or a file
+// that is itself group-shared) the file's own group bits are added to perm, so
+// only the bits for other users go, and a setgid bit is kept.
+func tightenedMode(info fs.FileInfo, uid int, perm fs.FileMode, keepGroup bool) (fs.FileMode, bool) {
 	m := info.Mode()
 	if !m.IsRegular() && !m.IsDir() {
 		return 0, false
 	}
-	if !ownedBy(info, uid) || sharedMode(m) {
+	if !ownedBy(info, uid) {
 		return 0, false
 	}
 	cur := m.Perm()
+	if keepGroup || sharedMode(m) {
+		perm |= cur & 0o070
+	}
 	if cur&^perm == 0 {
 		return 0, false
 	}
-	return cur & perm, true
+	return cur&perm | m&fs.ModeSetgid, true
 }
 
 // ownedBy reports whether info describes a file uid owns.
@@ -143,7 +150,7 @@ var sharedLogged sync.Once
 // logSharedOnce says, once per process, why a database was left as it is.
 func logSharedOnce(dir string) {
 	sharedLogged.Do(func() {
-		slog.Info("sqlitex: database location is group-shared (group-writable or setgid); leaving its permissions as they are",
+		slog.Info("sqlitex: database location is group-shared (group-writable or setgid); keeping its group access and removing access for other users",
 			"dir", dir)
 	})
 }
