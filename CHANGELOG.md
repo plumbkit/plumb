@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.31.0 (unreleased)
+## 0.40.0 (2026-12-12)
+
+A security release. On a `plumb serve` shared by several conversations (Claude
+desktop runs one for every chat and Code-tab session), each conversation now
+works only in the project it chose, and every tool answers from it.
+[`docs/isolation.md`](docs/isolation.md) states what is kept apart, and what is
+not, with the test that enforces each guarantee.
+
+**After upgrading, quit and restart every MCP client that runs plumb** (Claude
+desktop, Claude Code, Codex and the rest). Restarting the daemon is not enough:
+a running `plumb serve` keeps the binary it started with, and an old serve does
+not carry the identity and routing the fixes below depend on.
 
 ### Security
 
@@ -609,7 +620,7 @@
   persisted drop, so a report can say what the history can vouch for.
 - **`lsp_query` reaches the four hidden navigation tools from one listed
   schema.** `get_definition`, `explain_symbol`, `call_hierarchy` and
-  `type_hierarchy` stopped being listed in 0.31.0, which left clients that
+  `type_hierarchy` stopped being listed in 0.40.0, which left clients that
   build their tool set only from `tools/list` (Claude Code, Kimi Code) unable to
   call them, including `call_hierarchy`, the only cross-file caller answer for
   languages the topology call graph does not resolve. `lsp_query {op:
@@ -1035,6 +1046,10 @@
   whenever a server did return symbols. No tool description or schema changed.
   Guarded by `TestDiagnostics_CleanVerdict*`, `TestHasChecker*` and
   `TestFileOutline_UncoveredLanguageNeverSaysSourceLSP`.
+
+### Documentation
+
+- **[`docs/isolation.md`](docs/isolation.md) states the isolation model as of this release.** It lists what keeps one project, conversation and subagent apart on a shared `plumb serve`, each guarantee with the test that enforces it, what is closed in this release, and the gaps that remain (conversations that carry no identity are one caller, a typed identity is accepted, and a few write guards are accident guards, not a boundary). It also says what to restart after upgrading. It is linked from the documentation index and the README.
 
 ## 0.30.1 (2026-12-07)
 

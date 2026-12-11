@@ -52,7 +52,7 @@ between September and December 2026. The themes, in rough order:
   skills and hooks.
 - **Security hardening** (0.30): the `.git` write refusal and `safe.bareRepository` for
   git children; inherited and narrowed git tiers for worktrees.
-- **Measuring the agent's own use** (0.31, unreleased): `plumb trace`, call-phase
+- **Measuring the agent's own use** (0.40): `plumb trace`, call-phase
   timings, subsystem counts in `plumb stats`, the opt-in lane guard, and trimming the
   default tool list.
 
