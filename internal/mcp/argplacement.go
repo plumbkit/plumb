@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -103,7 +104,16 @@ func minimalNestedExample(arrKey string, child *shape, key string) string {
 // own tool logic rejects outright ("old_string must not be empty" when
 // start_line is also unset). Pairing the two whenever both are declared keeps
 // the example a shape the tool actually accepts.
+//
+// The pair is left out for a key that cannot sit beside it (soloItemKeys).
 func nestedExampleFields(child *shape, key string) []string {
+	if solo, ok := soloItemKeys[key]; ok && child.declaresAll(solo) {
+		fields := slices.Clone(solo)
+		for _, f := range child.required {
+			fields = ensureField(fields, f)
+		}
+		return fields
+	}
 	var fields []string
 	if _, hasOld := child.props["old_string"]; hasOld {
 		if _, hasNew := child.props["new_string"]; hasNew {
@@ -114,6 +124,24 @@ func nestedExampleFields(child *shape, key string) []string {
 		fields = ensureField(fields, f)
 	}
 	return ensureField(fields, key)
+}
+
+// soloItemKeys are array-item keys the tool refuses beside old_string, mapped
+// to the minimal item they make: edit_file's conflict mode, where {take}
+// resolves every hunk and {conflict, take} one.
+var soloItemKeys = map[string][]string{
+	"take":     {"take"},
+	"conflict": {"conflict", "take"},
+}
+
+// declaresAll reports whether sh declares every one of keys.
+func (sh *shape) declaresAll(keys []string) bool {
+	for _, k := range keys {
+		if _, ok := sh.props[k]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // ensureField appends f to fields unless it is already present.

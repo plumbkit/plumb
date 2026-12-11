@@ -970,11 +970,14 @@ takes the file's line endings and, like a range edit, gains a final one, and a
 hunk that ended the file without a newline still does. A batch is all conflict
 edits or none, is never `apply_partial`, and refuses markers that nest, never
 close, or stray outside a hunk, naming the line (a lone `=======` outside a
-hunk is text: it is a Markdown heading underline). A path git lists as
+hunk is text: it is a Markdown heading underline). Only git's default
+7-character markers count; a longer run is text. A path git lists as
 unmerged is exempt from the `dirty_ok` guard for a conflict batch; text edits
-to it are not. The reply names each hunk's kept side with its label (in a
-rebase, `ours` is the upstream) and what is left; nothing is staged.
-`new_string` is required in every other `edits` entry.
+to it are not. The reply names each hunk's kept side with its label, adds,
+while a rebase is in progress, that `ours` is the upstream and `theirs` the
+commit being replayed, and lists the hunks left with their numbers and line
+ranges as they now are; nothing is staged. `new_string` is required in every
+other `edits` entry; `"new_string": null` counts as missing.
 
 **Anchor-bounded mode (alternative to `edits`).** Instead of an exact
 `old_string`, supply `start_anchor` + `end_anchor` (two unique substrings) and a

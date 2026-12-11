@@ -124,7 +124,9 @@ func conflictEditOfUnmergedPath(ctx context.Context, a editFileArgs, path string
 	if !conflictBatch(a.Edits) {
 		return false
 	}
-	cmd := gitCommand(ctx, gitNoOptionalLocks, "ls-files", "--unmerged", "--", filepath.Base(path))
+	// --literal-pathspecs: a file named ?.txt is that file, not a pattern that
+	// also matches an unmerged q.txt beside it.
+	cmd := gitCommand(ctx, "--literal-pathspecs", gitNoOptionalLocks, "ls-files", "--unmerged", "--", filepath.Base(path))
 	cmd.Dir = filepath.Dir(path)
 	out, err := cmd.Output()
 	return err == nil && len(bytes.TrimSpace(out)) > 0
@@ -138,7 +140,8 @@ func resolveConflictEdits(content string, edits []strEdit) (string, []string, er
 		return "", nil, &editLogicErr{fmt.Errorf("edit_file: %w; resolve that region with a line-range edit instead", err)}
 	}
 	if len(hunks) == 0 {
-		return "", nil, &editLogicErr{errors.New("edit_file: the file has no conflict markers, so there is no hunk to resolve")}
+		return "", nil, &editLogicErr{errors.New("edit_file: the file has no conflict markers, so there is no hunk to resolve " +
+			"(only git's default 7-character markers, <<<<<<< ======= >>>>>>>, are recognised)")}
 	}
 	picks := make([]*strEdit, len(hunks))
 	for i := range edits {
@@ -161,8 +164,23 @@ func resolveConflictEdits(content string, edits []strEdit) (string, []string, er
 			content = content[:h.startByte] + hunkReplacement(h, *e, content) + content[h.endByte:]
 		}
 	}
-	return content, conflictNotes(hunks, picks), nil
+	// The hunks left are renumbered from 1 in the result; parsing it again
+	// gives their numbers and line ranges as the next call will see them.
+	left, _ := parseConflictHunks([]byte(content))
+	return content, conflictNotes(hunks, picks, left), nil
 }
+
+// rebaseInProgressAt reports whether the repository holding path is in the
+// middle of a rebase, where git's "ours" is the upstream being rebased onto.
+func rebaseInProgressAt(ctx context.Context, path string) bool {
+	dir := filepath.Dir(path)
+	f, err := gitRebaseState(gitRunnerIn(ctx, dir), dir)
+	return err == nil && f.inProgress
+}
+
+// rebaseSidesNote is the conflict reply's reminder of which side is which while
+// a rebase is in progress.
+const rebaseSidesNote = "a rebase is in progress, so ours is the upstream being rebased onto and theirs is your commit being replayed"
 
 // hunkReplacement is the text hunk h becomes under edit e. new_string takes the
 // file's line endings and gains a final one, so the line after the hunk stays
@@ -197,10 +215,10 @@ func lineEndingOf(content string) string {
 	return "\n"
 }
 
-// conflictNotes says, per hunk resolved, which side was kept under which label
-// (in a rebase git's "ours" is the upstream being rebased onto), then what is
-// left to do.
-func conflictNotes(hunks []conflictHunk, picks []*strEdit) []string {
+// conflictNotes says, per hunk resolved, which side was kept under which label,
+// then what is left to do: the hunks still in the file (left, as numbered in
+// the result), or staging and continuing once none are.
+func conflictNotes(hunks []conflictHunk, picks []*strEdit, left []conflictHunk) []string {
 	var notes []string
 	resolved := 0
 	for j, e := range picks {
@@ -211,10 +229,12 @@ func conflictNotes(hunks []conflictHunk, picks []*strEdit) []string {
 		h := hunks[j]
 		notes = append(notes, fmt.Sprintf("conflict %d (lines %d-%d): %s", j+1, h.startLine, h.endLine, keptSide(h, *e)))
 	}
-	if left := len(hunks) - resolved; left > 0 {
-		notes = append(notes, fmt.Sprintf("%d conflict %s left; re-read the file first, since the remaining hunks are renumbered from 1",
-			left, textfmt.Plural(left, "hunk", "hunks")))
-		return notes
+	if len(left) > 0 {
+		return append(notes, "conflicts left, renumbered from 1: "+conflictHunkRanges(left))
+	}
+	if n := len(hunks) - resolved; n > 0 {
+		return append(notes, fmt.Sprintf("%d conflict %s left; re-read the file first, since the remaining hunks are renumbered from 1",
+			n, textfmt.Plural(n, "hunk", "hunks")))
 	}
 	return append(notes, "no conflict markers left: stage the file with git subcommand \"add\" (files), "+
 		"then continue the merge (commit) or rebase (rebase --continue)")

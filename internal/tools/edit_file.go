@@ -181,7 +181,9 @@ type strEdit struct {
 	hasNew bool
 }
 
-// UnmarshalJSON decodes an edit and notes whether new_string was present.
+// UnmarshalJSON decodes an edit and notes whether new_string was present. A
+// JSON null counts as absent. A type error names the field as edits[].<key>:
+// the decoder adds no path to an error a custom unmarshaller returns.
 func (e *strEdit) UnmarshalJSON(b []byte) error {
 	type plain strEdit
 	var shadow struct {
@@ -189,6 +191,9 @@ func (e *strEdit) UnmarshalJSON(b []byte) error {
 		NewStr *string `json:"new_string"`
 	}
 	if err := json.Unmarshal(b, &shadow); err != nil {
+		if te, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+			te.Struct, te.Field = "editFileArgs", "edits[]."+te.Field
+		}
 		return err
 	}
 	*e = strEdit(shadow.plain)

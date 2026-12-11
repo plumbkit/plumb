@@ -469,6 +469,40 @@ func TestToolsCall_RealSchema_PlacementHintExampleRoundTrips(t *testing.T) {
 	}
 }
 
+// TestToolsCall_RealSchema_ConflictKeyPlacementExample: a stray top-level take
+// or conflict gets an example in conflict form. The str_replace pair the hint
+// adds for other keys is a shape edit_file refuses beside take.
+func TestToolsCall_RealSchema_ConflictKeyPlacementExample(t *testing.T) {
+	s := realToolServer()
+	values := map[string]string{"take": `"theirs"`, "conflict": "1"}
+	for _, key := range []string{"take", "conflict"} {
+		t.Run(key, func(t *testing.T) {
+			f := filepath.Join(t.TempDir(), "c.txt")
+			if err := os.WriteFile(f, []byte("<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			rejected := callTool(t, s, "edit_file", fmt.Sprintf(
+				`{"file_path":%q,"edits":[{"take":"ours"}],%q:%s}`, f, key, values[key]))
+			if !strings.Contains(rejected, fmt.Sprintf("%q belongs inside each edits[] item", key)) {
+				t.Fatalf("expected the placement hint, got: %s", rejected)
+			}
+			matches := exampleFieldRe.FindAllStringSubmatch(rejected, -1)
+			parts := make([]string, 0, len(matches))
+			for _, m := range matches {
+				v, ok := values[m[1]]
+				if !ok {
+					t.Fatalf("example names %q, which a conflict edit cannot carry: %s", m[1], rejected)
+				}
+				parts = append(parts, fmt.Sprintf("%q: %s", m[1], v))
+			}
+			out := callTool(t, s, "edit_file", fmt.Sprintf(`{"file_path":%q,"edits":[{%s}]}`, f, strings.Join(parts, ", ")))
+			if !strings.Contains(out, `kept theirs ("b")`) {
+				t.Fatalf("the example's own shape did not resolve the hunk: %s", out)
+			}
+		})
+	}
+}
+
 // TestToolsCall_RealSchema_MinedAliases pins the aliases added from the stats
 // DB against the REAL schemas, in the direction that matters: the call must no
 // longer be rejected as an unknown parameter.

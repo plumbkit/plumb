@@ -150,7 +150,11 @@ func (t *EditFile) applyStrEdit(ctx context.Context, content string, edit strEdi
 // edits, applied in order.
 func (t *EditFile) applyEdits(ctx context.Context, content string, edits []strEdit, path string, preReadMtime time.Time) (string, []string, error) {
 	if conflictBatch(edits) {
-		return resolveConflictEdits(content, edits)
+		updated, notes, err := resolveConflictEdits(content, edits)
+		if err == nil && rebaseInProgressAt(ctx, path) {
+			notes = append(notes, rebaseSidesNote)
+		}
+		return updated, notes, err
 	}
 	var notes []string
 	for i, edit := range edits {

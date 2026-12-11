@@ -609,11 +609,15 @@ not carry the identity and routing the fixes below depend on.
   bottom-up against the file as read, keeps the file's line endings, drops a
   diff3 base, and refuses nested, unterminated or stray markers by line. A
   path git lists as unmerged needs no `dirty_ok` for a conflict batch, and the
-  reply names the label of each side kept and what is left to stage. A
+  reply names the label of each side kept (and, mid-rebase, that `ours` is the
+  upstream), the hunks left with their new line ranges, or what to stage. A
   whole-file `read_file` of a conflicted file adds a `# conflicts:` header line
-  numbering the hunks. `new_string` is still required of every other edit; a
-  flat `{file_path, take}` call is wrapped into `edits` like the text-edit
-  shorthand.
+  numbering the hunks. Only git's default 7-character markers are recognised.
+  `new_string` is still required of every other edit, and a JSON `null` now
+  counts as missing: a text edit with `"new_string": null`, or a
+  string-encoded `edits` item that leaves `new_string` out, is refused where
+  it used to delete the matched text. A flat `{file_path, take}` call is
+  wrapped into `edits` like the text-edit shorthand.
 - **Rebasing your own branch runs at the write tier.** `git` lowers
   `rebase <upstream>` and `rebase --onto <newbase> <upstream>` from destructive
   to write when HEAD is on a branch that `[git] protected_branches` does not
