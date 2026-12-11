@@ -35,9 +35,10 @@ var ctxlessWriteSettings = []string{
 // is not the caller-scoped resolver.
 func miswiredWriteSettings(s *connSession, registered map[string]any) []string {
 	want := map[string]uintptr{
-		"SettingsFor": reflect.ValueOf(s.writeSettingsFor).Pointer(),
-		"showDiff":    reflect.ValueOf(s.showWriteDiffFor).Pointer(),
-		"histOn":      reflect.ValueOf(s.historyEnabledFor).Pointer(),
+		"SettingsFor":      reflect.ValueOf(s.writeSettingsFor).Pointer(),
+		"LandingGuardsFor": reflect.ValueOf(s.landingGuardsFor).Pointer(),
+		"showDiff":         reflect.ValueOf(s.showWriteDiffFor).Pointer(),
+		"histOn":           reflect.ValueOf(s.historyEnabledFor).Pointer(),
 	}
 	found := map[string]bool{}
 	for name, tool := range registered {
@@ -56,9 +57,12 @@ func miswiredWriteSettings(s *connSession, registered map[string]any) []string {
 				found[name+"."+f.Name] = true
 			}
 		}, zeroDeps: func(v reflect.Value) {
-			// A WriteDeps that carries anything at all must carry SettingsFor.
-			if !v.IsZero() && v.FieldByName("SettingsFor").IsNil() {
-				found[name+".SettingsFor(unset)"] = true
+			// A WriteDeps that carries anything at all must carry SettingsFor and
+			// LandingGuardsFor.
+			for _, f := range []string{"SettingsFor", "LandingGuardsFor"} {
+				if !v.IsZero() && v.FieldByName(f).IsNil() {
+					found[name+"."+f+"(unset)"] = true
+				}
 			}
 		}}
 		w.walk(reflect.ValueOf(tool), 0)
@@ -159,6 +163,7 @@ func TestWriteSettingsAreCallerScoped_DetectsConnectionSettings(t *testing.T) {
 	s, srv := buildTestConnSession(t)
 	old := s.buildWriteDeps()
 	old.SettingsFor = nil
+	old.LandingGuardsFor = nil
 	old.Strict = s.isStrict
 	old.BlockDirtyFn = func() bool { return s.view().edits.BlockDirtyWrites }
 	srv.Register(tools.NewWriteFile(old))
@@ -168,6 +173,7 @@ func TestWriteSettingsAreCallerScoped_DetectsConnectionSettings(t *testing.T) {
 		v := s.view()
 		return writeSettingsFrom(v.edits, v.history)
 	}
+	closure.LandingGuardsFor = func(context.Context, string) (bool, bool) { return s.view().edits.Strict, false }
 	srv.Register(tools.NewEditFile(closure))
 	srv.Register(tools.NewReplaceSymbolBody(s.sessionProxy, 0).
 		WithShowWriteDiff(func(context.Context) bool { return s.view().edits.ShowWriteDiff }).WithWriteDeps(s.buildWriteDeps()))
@@ -175,8 +181,8 @@ func TestWriteSettingsAreCallerScoped_DetectsConnectionSettings(t *testing.T) {
 	all := registeredToolValues(t, srv.ToolNames(), func(n string) (any, bool) { return srv.Lookup(n) })
 	got := fmt.Sprint(miswiredWriteSettings(s, all))
 	for _, want := range []string{
-		"write_file.Strict", "write_file.BlockDirtyFn", "write_file.SettingsFor(unset)",
-		"edit_file.SettingsFor", "replace_symbol_body.showDiff",
+		"write_file.Strict", "write_file.BlockDirtyFn", "write_file.SettingsFor(unset)", "write_file.LandingGuardsFor(unset)",
+		"edit_file.SettingsFor", "edit_file.LandingGuardsFor", "replace_symbol_body.showDiff",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the guard did not report %s for a deliberately connection-wired write tool; it reported %s", want, got)

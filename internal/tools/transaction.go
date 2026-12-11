@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -302,12 +303,13 @@ func (t *TransactionApply) txCanonicalPaths(ctx context.Context, ops []txOperati
 }
 
 // txDirtyCheck batches paths by directory and refuses if any are dirty and not
-// written by plumb this session. It is a no-op when dirty_ok is set or the
-// dirty-guard is disabled ([edits].block_dirty_writes = false).
+// written by plumb this session. It is a no-op when dirty_ok is set; a path is
+// checked only where the dirty guard holds for it (blockDirtyAt).
 func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk bool) error {
-	if dirtyOk || !deps.blockDirty(ctx) {
+	if dirtyOk {
 		return nil
 	}
+	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return !deps.blockDirtyAt(ctx, p) })
 	type dirBatch struct {
 		bases []string
 		fulls []string

@@ -47,6 +47,32 @@ func (d WriteDeps) strict(ctx context.Context) bool {
 	return strictEnabled(d.Strict)
 }
 
+// strictAt is strict mode for a write that lands on path: the caller's
+// project's or the landing project's, whichever is stricter.
+func (d WriteDeps) strictAt(ctx context.Context, path string) bool {
+	if d.strict(ctx) {
+		return true
+	}
+	if d.LandingGuardsFor == nil {
+		return false
+	}
+	s, _ := d.LandingGuardsFor(ctx, path)
+	return s
+}
+
+// blockDirtyAt is the dirty guard for a write that lands on path, on the same
+// stricter-of rule.
+func (d WriteDeps) blockDirtyAt(ctx context.Context, path string) bool {
+	if d.blockDirty(ctx) {
+		return true
+	}
+	if d.LandingGuardsFor == nil {
+		return false
+	}
+	_, b := d.LandingGuardsFor(ctx, path)
+	return b
+}
+
 // blockDirty reports whether the dirty-guard is enabled for this call. With
 // nothing wired it defaults to true, so a bare WriteDeps{} keeps the safe
 // default; the daemon wires the resolved [edits].block_dirty_writes.

@@ -142,7 +142,7 @@ func NewEditFile(deps WriteDeps) *EditFile { return &EditFile{deps: deps} }
 // isStrict reports whether strict mode applies to this call. Prefers the
 // configured StrictModeFn (per-workspace + env merged by daemon); falls
 // back to env-only check when no closure is wired.
-func (t *EditFile) isStrict(ctx context.Context) bool { return t.deps.strict(ctx) }
+func (t *EditFile) isStrict(ctx context.Context, path string) bool { return t.deps.strictAt(ctx, path) }
 
 func (*EditFile) Name() string                 { return "edit_file" }
 func (*EditFile) InputSchema() json.RawMessage { return editFileSchema }
@@ -367,7 +367,7 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 		return dirtyWrite(&editLogicErr{fmt.Errorf("edit_file: %q has uncommitted changes; "+
 			"review and commit first, or pass dirty_ok: true to proceed", path)})
 	}
-	if err := checkExpectedVersion(path, a, t.isStrict(ctx), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
+	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
 		return err
 	}
 	return t.checkStrictRead(ctx, path)
@@ -423,7 +423,7 @@ func allAnchorBased(edits []strEdit) bool {
 // session and not changed since. A no-op when strict mode is off. The failure is
 // wrapped as an edit-logic error so the retry loop never re-attempts it.
 func (t *EditFile) checkStrictRead(ctx context.Context, path string) error {
-	if !t.isStrict(ctx) {
+	if !t.isStrict(ctx, path) {
 		return nil
 	}
 	if err := requireStrictRead(t.deps.reads(ctx), "edit_file", path, t.deps.staleAttrib(ctx)); err != nil {

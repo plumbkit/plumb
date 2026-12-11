@@ -198,7 +198,7 @@ func semanticWritePreflight(ctx context.Context, deps *WriteDeps, toolName, path
 // not the WHAT. rename_symbol is the deliberate exemption — see preflightTargets
 // in rename_symbol.go. A dry run authors nothing and is never gated.
 func semanticStrictGate(ctx context.Context, deps *WriteDeps, toolName, path string) error {
-	if deps == nil || !deps.strict(ctx) {
+	if deps == nil || !deps.strictAt(ctx, path) {
 		return nil
 	}
 	return requireStrictRead(deps.reads(ctx), toolName, path, deps.staleAttrib(ctx))

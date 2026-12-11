@@ -207,6 +207,12 @@ type WriteDeps struct {
 	// to another project writes under that project's [edits] and [history],
 	// never the connection's. See write_settings.go.
 	SettingsFor WriteSettingsFn
+	// LandingGuardsFor, when set, reports the strict mode and dirty guard of
+	// the project a write to path LANDS in. Both keys can only tighten, so a
+	// write is held to the stricter of the caller's and the landing project's
+	// (strictAt, blockDirtyAt): writing into a nested project, or another root,
+	// that sets strict = true is strict whoever's project the caller works in.
+	LandingGuardsFor func(ctx context.Context, path string) (strict, blockDirty bool)
 	// Owed is the per-session ledger of writes whose post-write diagnostics
 	// were never confirmed, so a later confirmed pass on the same
 	// file names the errors they left behind. nil disables it.

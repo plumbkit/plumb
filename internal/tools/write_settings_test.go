@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,5 +81,33 @@ func TestWriteSettings_UnwiredFallsBackToTheFns(t *testing.T) {
 	}
 	if !(WriteDeps{}).blockDirty(ctx) {
 		t.Error("a bare WriteDeps{} must keep the dirty guard on")
+	}
+}
+
+// A write is held to the stricter of the caller's settings and those of the
+// project it lands in, in both directions.
+func TestWriteGuardsAreTheStricterOfCallerAndLandingProject(t *testing.T) {
+	landing := func(_ context.Context, path string) (bool, bool) {
+		strict := strings.HasPrefix(path, "/c/")
+		return strict, strict
+	}
+	lax := WriteDeps{SettingsFor: func(context.Context) WriteSettings { return WriteSettings{} }, LandingGuardsFor: landing}
+	ctx := context.Background()
+	if !lax.strictAt(ctx, "/c/y.txt") || !lax.blockDirtyAt(ctx, "/c/y.txt") {
+		t.Error("a lax caller writing into a strict project escaped that project's strict mode or dirty guard")
+	}
+	if lax.strictAt(ctx, "/b/x.txt") || lax.blockDirtyAt(ctx, "/b/x.txt") {
+		t.Error("control: a lax caller writing into a lax project was held to a guard neither sets")
+	}
+	strict := WriteDeps{
+		SettingsFor:      func(context.Context) WriteSettings { return WriteSettings{Strict: true, BlockDirty: true} },
+		LandingGuardsFor: landing,
+	}
+	if !strict.strictAt(ctx, "/b/x.txt") || !strict.blockDirtyAt(ctx, "/b/x.txt") {
+		t.Error("a strict caller writing into a lax project lost its own strict mode or dirty guard")
+	}
+	unwired := WriteDeps{SettingsFor: func(context.Context) WriteSettings { return WriteSettings{} }}
+	if unwired.strictAt(ctx, "/c/y.txt") || unwired.blockDirtyAt(ctx, "/c/y.txt") {
+		t.Error("with no landing resolver the caller's settings were not the whole answer")
 	}
 }

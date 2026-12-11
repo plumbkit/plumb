@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 
 	"github.com/plumbkit/plumb/internal/config"
@@ -39,6 +40,25 @@ func (s *connSession) writeSettingsFor(ctx context.Context) tools.WriteSettings 
 	}
 	e, h := s.projectWriteConfig(ctx, base, ws)
 	return writeSettingsFrom(e, h)
+}
+
+// landingGuardsFor is the strict mode and dirty guard of the project a write to
+// path lands in: the closest directory at or above it with a .plumb/config.toml
+// (config.ProjectOf). The write tools hold a write to the STRICTER of these and
+// the caller's own (both keys only tighten), so a nested project, or another
+// root, that sets strict = true is strict for every writer. A path in no
+// configured project lands under the global settings, which no project can be
+// laxer than, so it adds nothing.
+func (s *connSession) landingGuardsFor(ctx context.Context, path string) (strict, blockDirty bool) {
+	root := config.ProjectOf(filepath.Dir(path))
+	if root == "" || s.store == nil {
+		return false, false
+	}
+	if v := s.view(); onConfigRoot(&v, root) {
+		return v.edits.Strict, v.edits.BlockDirtyWrites
+	}
+	e, _ := s.projectWriteConfig(ctx, s.store.Current(), root)
+	return e.Strict, e.BlockDirtyWrites
 }
 
 // projectWriteConfig is root's [edits] and [history], or the global ones when its

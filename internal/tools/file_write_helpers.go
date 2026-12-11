@@ -551,7 +551,7 @@ func pathIsDirtyIgnoringUntracked(ctx context.Context, path string) bool {
 // work, so re-editing it is never blocked; pre-existing uncommitted work still
 // is. The caller gates on dirty_ok, which overrides this entirely.
 func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirty(ctx) {
+	if !d.blockDirtyAt(ctx, path) {
 		return false
 	}
 	if d.writes(ctx).Wrote(path) {
@@ -565,7 +565,7 @@ func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
 // dirtyBlocksWrite: untracked sources don't count, and a source plumb wrote
 // this session is never blocked. It, too, is a no-op when the guard is disabled.
 func dirtyBlocksMove(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirty(ctx) {
+	if !d.blockDirtyAt(ctx, path) {
 		return false
 	}
 	if d.writes(ctx).Wrote(path) {
