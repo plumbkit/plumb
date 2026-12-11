@@ -368,3 +368,18 @@ func TestRoutingState_AChooserCountsOnlyForTheRootItWasRecordedFor(t *testing.T)
 		}
 	}
 }
+
+// A move writes its chooser with the pin and binds it to the new root; a write
+// to the same root keeps the chooser it has.
+func TestRoutingState_AMoveRecordsItsChooserForTheNewRoot(t *testing.T) {
+	s := newTestStore(t)
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/a", Source: PinSourceSessionStart, ChosenBy: "conv-a"}))
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/b", Source: PinSourceSessionStart, ChosenBy: "conv-b"}))
+	if p := mustLoad(t, s, "P").ConnectionPin; p.Workspace != "/ws/b" || p.ChosenBy != "conv-b" {
+		t.Errorf("moved pin = %+v, want /ws/b chosen by conv-b", p)
+	}
+	must(t, s.UpsertConnectionPin("P", PinRow{Workspace: "/ws/b", Source: PinSourceSessionStart, ChosenBy: "conv-c"}))
+	if p := mustLoad(t, s, "P").ConnectionPin; p.ChosenBy != "conv-b" {
+		t.Errorf("a same-root write changed the chooser to %q, want conv-b kept", p.ChosenBy)
+	}
+}

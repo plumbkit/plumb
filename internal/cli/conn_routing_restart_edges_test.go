@@ -220,26 +220,37 @@ func TestAMovedPinWithoutItsChooserIsNotAdoptedAfterARestart(t *testing.T) {
 	}
 }
 
-// A live anonymous move records its chooser with the pin: there is no write in
-// between for a stop to fall into.
+// A live move records its chooser with the pin: there is no write in between
+// for a stop to fall into.
 func TestALiveMoveRecordsItsChooserWithThePin(t *testing.T) {
-	store, ss := newOriginStore(t)
-	ws := gitRoots(t, 2)
-	s := newPersistSession(t, store, ss, edgeProxy)
-	if _, err := s.repinWorkspace(ctxOf("conv-a"), ws[0], "", false, false); err != nil {
-		t.Fatal(err)
-	}
-	s.mutate(func(v *sessionView) {
-		if err := s.recordLiveMoveLocked(context.Background(), v, ws[1], "", sessionstate.PinSourceSessionStart, pinTriggerLive); err != nil {
-			t.Fatal(err)
-		}
-	})
-	st, err := ss.LoadRoutingState(edgeProxy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := st.ConnectionPin; p == nil || p.Workspace != ws[1] || p.ChosenBy != sessionstate.PinChooserAnonymous {
-		t.Errorf("the move's row = %+v, want %s chosen by %q in the same write", p, ws[1], sessionstate.PinChooserAnonymous)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"by a conversation", ctxOf("conv-b"), "conv-b"},
+		{"by an anonymous caller", context.Background(), sessionstate.PinChooserAnonymous},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, ss := newOriginStore(t)
+			ws := gitRoots(t, 2)
+			s := newPersistSession(t, store, ss, edgeProxy)
+			if _, err := s.repinWorkspace(ctxOf("conv-a"), ws[0], "", false, false); err != nil {
+				t.Fatal(err)
+			}
+			s.mutate(func(v *sessionView) {
+				if err := s.recordLiveMoveLocked(tc.ctx, v, ws[1], "", sessionstate.PinSourceSessionStart, pinTriggerLive); err != nil {
+					t.Fatal(err)
+				}
+			})
+			st, err := ss.LoadRoutingState(edgeProxy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := st.ConnectionPin; p == nil || p.Workspace != ws[1] || p.ChosenBy != tc.want {
+				t.Errorf("the move's row = %+v, want %s chosen by %q in the same write", p, ws[1], tc.want)
+			}
+		})
 	}
 }
 
