@@ -1,0 +1,175 @@
+package cli
+
+// conn_routing_restart_edges_test.go — restarts the matrix in
+// conn_routing_restart_test.go does not reach: a state database that is out of
+// reach, rows an older binary wrote, a serve whose rows were reclaimed, a
+// relaunched serve, and restarts in a row. Most came from the independent review
+// of the change that made routing durable.
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/sessionstate"
+)
+
+const edgeProxy = "proxy-routing-edges"
+
+// restartOn brings back the connection of s0's proxy session on ss (nil: the
+// daemon could not open its state database), with replay as the pin the serve
+// replays in its initialize _meta.
+func restartOn(t *testing.T, s0 *connSession, ss *sessionstate.Store, replay string) *connSession {
+	t.Helper()
+	s := newConnSession(context.Background(), detectTestPool(), nil, s0.store, nil, ss, newSharedBudgets())
+	t.Cleanup(s.close)
+	s.onProxySession(edgeProxy)
+	if replay != "" {
+		s.mutate(func(v *sessionView) { v.replayedPin = replay })
+	}
+	s.attachOnInit(context.Background(), rootsSilent())
+	return s
+}
+
+// twoConversations leaves the rows of a connection conv-a pinned and conv-b
+// shared, having chosen a project of its own.
+func twoConversations(t *testing.T) (*connSession, *sessionstate.Store, []string) {
+	t.Helper()
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 2)
+	first := newPersistSession(t, store, ss, edgeProxy)
+	pinConnAs(t, first, "conv-a", ws[0])
+	first.recordLogicalAgentAttach("conv-b")
+	if _, err := first.repinWorkspace(ctxOf("conv-b"), ws[1], "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	first.close()
+	return first, ss, ws
+}
+
+// A daemon that could not open its state database runs with none. Persistence is
+// still configured, so the serve's replay is all that comes back, with nothing to
+// say who chose it: the connection is under the shared-connection rules, and
+// conv-b, calling first, does not take conv-a's project.
+func TestAStateDatabaseThatCannotOpenAppliesTheSharedRules(t *testing.T) {
+	first, _, ws := twoConversations(t)
+	second := restartOn(t, first, nil, ws[0])
+	got := observeRouting(second, []string{"conv-b", "conv-a"})
+	if got.calls["conv-b"].ws == ws[0] {
+		t.Errorf("with no state database conv-b resolves against %s, conv-a's project: %+v", ws[0], got)
+	}
+}
+
+// The control: the database opened but cannot be read.
+func TestAStateDatabaseThatCannotBeReadAppliesTheSharedRules(t *testing.T) {
+	first, ss, ws := twoConversations(t)
+	ss.Close()
+	second := restartOn(t, first, ss, ws[0])
+	got := observeRouting(second, []string{"conv-b", "conv-a"})
+	for _, id := range []string{"conv-b", "conv-a"} {
+		if c := got.calls[id]; c.ws != "" {
+			t.Errorf("%s resolves %q with an unreadable store", id, c.ws)
+		}
+	}
+}
+
+// A serve whose rows were reclaimed comes back on a multiplexing client: the
+// replay is no conversation's.
+func TestAReclaimedServeOnAMultiplexedClientRoutesNoConversationToTheReplay(t *testing.T) {
+	first, ss, ws := twoConversations(t)
+	if err := ss.BackdateSession(edgeProxy, time.Now().Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.Prune(time.Now().Add(-24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	s := newConnSession(context.Background(), detectTestPool(), nil, first.store, nil, ss, newSharedBudgets())
+	t.Cleanup(s.close)
+	s.onMultiplexedHint("true")
+	s.onProxySession(edgeProxy)
+	s.mutate(func(v *sessionView) { v.replayedPin = ws[0] })
+	s.attachOnInit(context.Background(), rootsSilent())
+	got := observeRouting(s, []string{"conv-b", "conv-a"})
+	for _, id := range []string{"conv-b", "conv-a"} {
+		if c := got.calls[id]; c.ws != "" {
+			t.Errorf("%s resolves %q", id, c.ws)
+		}
+	}
+}
+
+// A relaunched serve has a new proxy session, and inherits nothing.
+func TestARelaunchedServeInheritsNoRouting(t *testing.T) {
+	first, ss, _ := twoConversations(t)
+	second := newPersistSession(t, first.store, ss, "proxy-routing-relaunched")
+	second.attachOnInit(context.Background(), rootsSilent())
+	got := observeRouting(second, []string{"conv-b", "conv-a", ""})
+	for id, c := range got.calls {
+		if c.ws != "" {
+			t.Errorf("%q resolves %q on a relaunched serve", id, c.ws)
+		}
+	}
+	if got.conn != "" {
+		t.Errorf("relaunched serve attached %q", got.conn)
+	}
+}
+
+// Restarts in a row, the middle one before any call, route as one does.
+func TestRoutingSurvivesRestartsInARow(t *testing.T) {
+	for _, f := range routingFacts() {
+		if f.replay != nil {
+			continue
+		}
+		t.Run(f.name, func(t *testing.T) {
+			store, ss := newOriginStore(t)
+			ws := gitRoots(t, 3)
+			first := newPersistSession(t, store, ss, matrixProxy)
+			f.setup(t, first, ws)
+			before := observeRouting(first, f.callers)
+			first.close()
+			second := newPersistSession(t, store, ss, matrixProxy)
+			second.attachOnInit(context.Background(), rootsSilent())
+			second.close()
+			third := newPersistSession(t, store, ss, matrixProxy)
+			third.attachOnInit(context.Background(), rootsSilent())
+			mid := observeRouting(third, f.callers)
+			third.close()
+			fourth := newPersistSession(t, store, ss, matrixProxy)
+			fourth.attachOnInit(context.Background(), rootsSilent())
+			after := observeRouting(fourth, f.callers)
+			if !reflect.DeepEqual(before, mid) || !reflect.DeepEqual(before, after) {
+				t.Errorf("routing drifted:\n before %+v\n    mid %+v\n  after %+v", before, mid, after)
+			}
+		})
+	}
+}
+
+// Single-conversation clients come back as they were.
+func TestSingleConversationClientsComeBackAsTheyWere(t *testing.T) {
+	t.Run("hooked CLI on its roots", func(t *testing.T) {
+		store, ss := newOriginStore(t)
+		ws := gitRoots(t, 1)
+		first := newPersistSession(t, store, ss, edgeProxy)
+		first.attachWorkspace(context.Background(), "file://"+ws[0])
+		before := observeRouting(first, []string{"conv-a", "conv-a/sub"})
+		first.close()
+		after := observeRouting(restartOn(t, first, ss, ""), []string{"conv-a", "conv-a/sub"})
+		if !reflect.DeepEqual(before.calls, after.calls) || before.conn != after.conn || after.calls["conv-a"].ws != ws[0] || after.calls["conv-a"].writeRefused {
+			t.Errorf("before %+v\n after %+v", before, after)
+		}
+	})
+	t.Run("anonymous client with an explicit pin", func(t *testing.T) {
+		store, ss := newOriginStore(t)
+		ws := gitRoots(t, 1)
+		first := newPersistSession(t, store, ss, edgeProxy)
+		if _, err := first.repinWorkspace(context.Background(), ws[0], "", false, false); err != nil {
+			t.Fatal(err)
+		}
+		before := observeRouting(first, []string{""})
+		first.close()
+		after := observeRouting(restartOn(t, first, ss, ws[0]), []string{""})
+		if !reflect.DeepEqual(before, after) || after.calls[""].ws != ws[0] || after.calls[""].writeRefused {
+			t.Errorf("before %+v\n after %+v", before, after)
+		}
+	})
+}

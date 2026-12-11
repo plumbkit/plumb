@@ -37,10 +37,21 @@ import (
 // A store that cannot be read leaves the connection under the shared-connection
 // rules (multiplexesConversations) rather than under rules guessed without its
 // rows: an agent then works only on a workspace it names itself, and nothing it
-// does lands in another conversation's project. It also marks the serve as
-// connected, which is what retention keys on.
+// does lands in another conversation's project. A store that could not even be
+// opened at daemon start (the daemon then runs with none) is the same case, and
+// the commoner one: persistence is configured, a serve presents its proxy
+// session, and the rows that say how it routed are out of reach. It also marks
+// the serve as connected, which is what retention keys on.
 func (s *connSession) restoreRoutingState(proxySessionID string) {
-	if !s.namePersistEnabled(s.view()) || proxySessionID == "" {
+	if proxySessionID == "" || !s.view().session.PersistState {
+		return
+	}
+	if s.sessionState == nil {
+		s.log().Warn("daemon: the session state database is not open, so this connection's routing cannot be restored; applying the shared-connection rules, so every agent must name its own workspace")
+		s.logicalAgents.multiplexed.Store(true)
+		return
+	}
+	if !s.namePersistEnabled(s.view()) {
 		return
 	}
 	s.markServeSeen(proxySessionID)
