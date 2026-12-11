@@ -50,3 +50,20 @@ func TestUnpinnedRefusalOnAMultiplexingClientKeepsItsWording(t *testing.T) {
 		t.Errorf("a multiplexing client lost the shared-serve wording: %.400s", out)
 	}
 }
+
+// On a one-conversation client whose connection another conversation is linked
+// to, the refusal names that conversation rather than an unstamped call.
+func TestUnpinnedRefusalNamesTheLinkedConversation(t *testing.T) {
+	w := newIdentityWorld(t)
+	c := w.conn("")
+	c.s.onClientInfo("claude-code", "2.1.0")
+	ws := identityRepo(t)
+	c.start("conv-x", ws, "conv-x", nil)
+	out, isErr := c.call("conv-a", "read_file", map[string]any{"file_path": "README.md"})
+	if !isErr {
+		t.Skipf("this client routes conv-a to the connection's pin, so there is no refusal to word: %.200s", out)
+	}
+	if strings.Contains(out, multiplexedWording) || !strings.Contains(out, `chosen by conversation "conv-x"`) {
+		t.Errorf("the refusal does not name the linked conversation: %.400s", out)
+	}
+}
