@@ -52,9 +52,8 @@
   conversation with it.** It used to drag every agent that had not chosen a
   root, including another conversation's, whose relative paths then resolved
   in the mover's project. An agent of another conversation is now kept where
-  it works, and its root is written as its own pin row (origin `kept`, or
-  `session_start` when it named that root), so a restarted daemon restores it
-  there. The report's follower count changes accordingly.
+  it works, and its root is written as its own pin row (origin `kept`, not
+  sticky), so a restarted daemon restores it there. The report's follower count changes accordingly.
 - **A call with no identity on a shared connection resolves against no
   workspace.** Its writes were already refused; its reads were still answered
   from the connection's pin, which is one conversation's project, so an

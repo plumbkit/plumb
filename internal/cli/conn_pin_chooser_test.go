@@ -159,9 +159,61 @@ func TestConnectionScopeMoveKeepsOtherConversations(t *testing.T) {
 	if got := s.workspaceFor(ctxOf("conv-b/sub")); got != wsB {
 		t.Errorf("the mover's own subagent resolves to %q, want %q", got, wsB)
 	}
+	// conv-a named wsA, so its own row (written when it pinned) says so.
 	root, _, origin, ok, err := ss.LoadPinForAgent(proxy, "conv-a")
 	if err != nil || !ok || root != wsA || origin != sessionstate.PinSourceSessionStart {
-		t.Errorf("conv-a's kept pin row = (%q, %q, %v, %v), want (%q, session_start)", root, origin, ok, err, wsA)
+		t.Errorf("conv-a's pin row = (%q, %q, %v, %v), want (%q, session_start)", root, origin, ok, err, wsA)
+	}
+}
+
+// TestKeptAgentReportsItsOwnRoot: a kept agent no longer follows the connection,
+// so when it later moves the connection itself, session_start reports the root it
+// still resolves against, not the connection's new one. Its root came from the
+// client's roots, so only the keep makes it stop following.
+func TestKeptAgentReportsItsOwnRoot(t *testing.T) {
+	r := gitRoots(t, 3)
+	s := newUnpersistedConn(t)
+	s.attachWorkspace(context.Background(), "file://"+r[0])
+	s.recordLogicalAgentCall("conv-a")
+	s.recordLogicalAgentCall("conv-b")
+	if got := s.workspaceFor(ctxOf("conv-a")); got != r[0] {
+		t.Fatalf("precondition: conv-a resolves to %q, want %q", got, r[0])
+	}
+	if _, err := s.repinWorkspace(ctxOf("conv-b"), r[1], "", true, true); err != nil {
+		t.Fatalf("conv-b's connection-scoped move: %v", err)
+	}
+	rep, err := s.repinWorkspace(ctxOf("conv-a"), r[2], "", true, true)
+	if err != nil {
+		t.Fatalf("conv-a's connection-scoped move: %v", err)
+	}
+	if got := s.workspaceFor(ctxOf("conv-a")); got != r[0] || rep.Effective != got {
+		t.Errorf("conv-a resolves to %q and is told %q, want both its kept root %q", got, rep.Effective, r[0])
+	}
+}
+
+// TestADetachedShardDoesNotFollowAnAnonymousFirstPin: on a multiplexing client a
+// conversation's shard sits at no workspace, and the connection's first pin, set
+// by a caller with no identity, must not take it along. Control: the shard's own
+// first session_start lands.
+func TestADetachedShardDoesNotFollowAnAnonymousFirstPin(t *testing.T) {
+	r := gitRoots(t, 2)
+	s := newUnpersistedConn(t)
+	s.onClientInfo(localAgentModeClientPrefix+"plumb", "1")
+	s.recordLogicalAgentCall("conv-b")
+	if got := s.workspaceFor(ctxOf("conv-b")); got != "" {
+		t.Fatalf("precondition: conv-b resolves to %q on an unpinned connection", got)
+	}
+	if _, err := s.repinWorkspace(context.Background(), r[0], "", false, false); err != nil {
+		t.Fatalf("anonymous first pin: %v", err)
+	}
+	if got := s.workspaceFor(ctxOf("conv-b")); got != "" {
+		t.Errorf("an anonymous first pin took conv-b to %q", got)
+	}
+	if _, err := s.repinWorkspace(ctxOf("conv-b"), r[1], "", false, false); err != nil {
+		t.Errorf("control: conv-b's own first pin: %v", err)
+	}
+	if got := s.workspaceFor(ctxOf("conv-b")); got != r[1] {
+		t.Errorf("control: conv-b resolves to %q, want %q", got, r[1])
 	}
 }
 

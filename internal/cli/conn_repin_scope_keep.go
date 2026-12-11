@@ -11,7 +11,7 @@ package cli
 //
 // Now a shard of ANOTHER conversation that would have followed is KEPT where it
 // is: it stops following the connection (restored), and its root is persisted as
-// the agent's own row with origin sessionstate.PinSourceKept, so a restarted
+// the agent's own row with origin sessionstate.PinSourceKept (not sticky), so a restarted
 // daemon restores it there instead of seeding it from the moved pin. An agent of
 // another conversation that has made calls but has no shard yet (it ran on the
 // connection while it was the only identity) is given one first, at the root it
@@ -64,11 +64,10 @@ func (s *connSession) keepShardLocked(sh *agentShard) {
 		return
 	}
 	sh.restored = true
-	origin := sessionstate.PinSourceKept
-	if sh.pinOrigin == sessionstate.PinSourceSessionStart {
-		origin = sh.pinOrigin // a root someone named stays as sticky as it was
-	}
-	s.persistPinForAgentID(sh.id, sh.root, sh.language, origin)
+	// Kept, not the shard's inherited origin: an agent that named its root has a
+	// row of its own already and is never here (restored or selfPinned), so this
+	// root is one it was only standing in, which must not restore sticky (#527).
+	s.persistPinForAgentID(sh.id, sh.root, sh.language, sessionstate.PinSourceKept)
 }
 
 // rejoinsMoverLocked reports whether sh is an agent of the mover's conversation
