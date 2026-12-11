@@ -816,6 +816,8 @@ Authorisation is the record and nothing else. A plumb session ID or a session na
 
 With `persist_state` off there is no durable continuity at all, and plumb says so rather than implying otherwise: the reconnect note reports that this connection has no durable identity, and its name and ID are new. Nothing is written, and — equally — nothing is enforced: name reservations are ignored, because with the feature off no session could ever reclaim one, and an opt-out that kept the cost while removing the benefit would be worse than not having the feature.
 
+With `persist_state` off a shared connection's routing does not survive a daemon restart either: nothing records which conversation chose the pin or which conversations were using the connection. The serve still replays the pin, and on a client that is not under the shared-connection rules the first conversation to call afterwards is the only one the connection has seen, so it adopts that pin, whoever chose it. **A client that runs several conversations over one serve must keep `persist_state` on, or run `plumb serve --multiplexed`** (below); Claude desktop is recognised by name and gets the rules either way. The same holds, with persistence on, for a serve that stayed away longer than `persist_state_ttl_minutes`, except that a replay with no row behind it is then recorded as nobody's conversation, so no conversation adopts it and each must name its workspace again. A daemon that cannot open `session_state.db` at all applies the shared-connection rules to every serve that reconnects, since it cannot tell which connections were shared.
+
 The reservation half reads the **global** setting only. `persist_state` is a preference-class key, so a project's `.plumb/config.toml` may set it untrusted — acceptable while it governs how sticky a connection's own state is, and not once it also governs a guard that protects OTHER sessions' names. A repository could otherwise ship three lines of config that let the session attached to it take a name reserved for someone else, and receive the mail addressed to that name. A project setting still applies to everything else `persist_state` covers.
 
 ### Shared-connection rules (`plumb serve --multiplexed`)
@@ -848,6 +850,10 @@ in the `initialize` handshake (`_meta` key `dev.plumbkit/multiplexed`), so it
 applies per connection and survives a reconnect. It only tightens isolation:
 nothing in it can relax a rule, so a client that sends the key itself gains
 nothing. The default (off) leaves recognition by name exactly as before.
+
+After a daemon restart the rules are restored from `session_state.db` only
+with `persist_state` on. Without it, an unrecognised client that multiplexes
+needs this setting: see the `persist_state` note above.
 
 ## `[memory]` — per-workspace memory engine
 

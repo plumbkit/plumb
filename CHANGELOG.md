@@ -149,13 +149,22 @@
   whether an agent chose its root, the identities committed, declarations
   made and refused, a contested pin, and whether a pin arrived only as an
   unverified replay) is now written to `session_state.db` when it changes
-  (schema v14), and a reconnecting connection is rebuilt from those rows
-  alone, before any call is served. The row outranks the serve's replayed pin,
-  which is used only when no row exists. A live re-pin whose row cannot be
+  (schema v14), and a reconnecting connection's routing is rebuilt from those
+  rows before any call is served. What is deliberately not stored: the
+  multiplexing setting (the serve sends it again on every handshake) and the
+  window of recent forced moves that detects a contest, with who first held
+  the pin; only the latched verdict is stored. A database that cannot be
+  opened or read applies the shared-connection rules. The row outranks the
+  serve's replayed pin, which is used only when no row exists. A live re-pin whose row cannot be
   written is refused (`reason: pin_not_recorded`), never applied in memory
   only. An agent whose chosen root cannot be restored is refused as unpinned,
   never put on the connection's pin, and a restored agent pin naming a home
   directory needs that agent's own `session_start`, as the connection's does.
+  Who chose the connection's pin is written in the same statement as the pin
+  and is bound to that root, so a chooser an older binary left behind is not
+  read as the new root's, and a replay restored with no row behind it is no
+  conversation's. With `persist_state` off, a client that runs several
+  conversations over one serve needs `--multiplexed`.
   Retention now keys on the serve: a connected serve's rows are never
   pruned, and a serve gone for `persist_state_ttl_minutes` is reclaimed whole.
 
