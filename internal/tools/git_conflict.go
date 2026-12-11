@@ -123,11 +123,3 @@ func unmergedPaths(repoRoot string) []string {
 	}
 	return files
 }
-
-// stoppedOnConflict reports whether a git child's failure is a stop on
-// conflicts: exit 1 with unmerged paths in the index. Such a stop has still
-// moved HEAD (a rebase leaves it detached partway), so the caller records the
-// move as a successful run would.
-func stoppedOnConflict(repoRoot string, runErr error) bool {
-	return exitedWithOne(runErr) && len(unmergedPaths(repoRoot)) > 0
-}

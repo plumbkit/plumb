@@ -27,9 +27,23 @@ import (
 //     other than this branch's own published copy. Rebasing a branch you have
 //     pushed for review is a write; the force-push that publishes it stays at
 //     the network tier, with its own protected-branch guard.
-//   - resuming one: `--continue` when a rebase is in progress and the index has
-//     no unmerged paths, and `--abort` when a rebase is in progress, which puts
-//     the branch back where it started.
+//   - resuming one: `--continue` when a rebase is in progress, the index has no
+//     unmerged paths and the rebase was not started with --update-refs, and
+//     `--abort` when a rebase is in progress, which puts the branch back where
+//     it started.
+//
+// The repository's config can widen a plain `rebase <upstream>`: rebase.updateRefs
+// moves every other branch that points into the replayed range (a protected one
+// included), rebase.autoStash stashes the caller's uncommitted edits and
+// reapplies them after, beyond the reach of the undo the result names, and
+// rebase.rebaseMerges replays merges as merges. A lowered start therefore runs
+// with all three forced off (rebaseConfigPins), so it does exactly what the
+// evidence was read for. `-c` reaches every git plumb supports, and a git too
+// old to know a key ignores it.
+//
+// The branch is read as a full ref (refs/heads/<name>), never `--short`: a tag
+// named like the branch makes `symbolic-ref --short` print heads/<name>, which
+// would slip past the protected list.
 //
 // Everything else stays destructive: `--skip` drops a commit, `--quit` leaves
 // HEAD mid-rebase, and every other option (`-i`, `--exec`, `--root`,
@@ -139,9 +153,8 @@ type rebaseStartFacts struct {
 // over the call's context and repository, so a probe is never reused across
 // calls.
 type rebaseProbe struct {
-	// state reports whether a rebase is in progress and whether the index has
-	// unmerged paths.
-	state func() (inProgress, unmerged bool, err error)
+	// state reports what a rebase in progress would do on --continue/--abort.
+	state func() (rebaseStateFacts, error)
 	// start gathers the facts for rebasing HEAD onto upstream.
 	start func(upstream string) (rebaseStartFacts, error)
 }
@@ -181,16 +194,25 @@ func refineRebase(args []string, tier gitTier, probe *rebaseProbe, policy GitPol
 	return tierWrite, ""
 }
 
+// rebaseStateFacts is what lowering --continue or --abort needs to know.
+type rebaseStateFacts struct {
+	inProgress  bool // git's rebase-merge or rebase-apply state directory exists
+	unmerged    bool // the index has unmerged paths
+	updatesRefs bool // the rebase was started with --update-refs and has refs to move
+}
+
 // refineRebaseState decides --continue and --abort.
 func refineRebaseState(state rebaseState, tier gitTier, probe *rebaseProbe) (gitTier, string) {
-	inProgress, unmerged, err := probe.state()
+	f, err := probe.state()
 	switch {
 	case err != nil:
 		return tier, fmt.Sprintf("git could not report the rebase state (%v)", err)
-	case !inProgress:
+	case !f.inProgress:
 		return tier, "no rebase is in progress"
-	case state == rebaseContinue && unmerged:
+	case state == rebaseContinue && f.unmerged:
 		return tier, "the index still has unmerged paths: resolve them and stage them with subcommand \"add\" first"
+	case state == rebaseContinue && f.updatesRefs:
+		return tier, "the rebase in progress was started with --update-refs, so finishing it would move other branches"
 	}
 	return tierWrite, ""
 }
@@ -203,63 +225,76 @@ func (t *Git) rebaseProbeIn(ctx context.Context, a gitToolArgs) *rebaseProbe {
 		return nil
 	}
 	return &rebaseProbe{
-		state: func() (bool, bool, error) { return gitRebaseState(run, root) },
+		state: func() (rebaseStateFacts, error) { return gitRebaseState(run, root) },
 		start: func(upstream string) (rebaseStartFacts, error) { return gitRebaseStart(run, upstream) },
 	}
 }
 
-// gitRebaseState reports whether a rebase is in progress (git's rebase-merge or
-// rebase-apply state directory exists) and whether the index has unmerged
-// paths.
-func gitRebaseState(run gitProbeRun, root string) (inProgress, unmerged bool, err error) {
+// gitRebaseState reads rebaseStateFacts from the repository.
+func gitRebaseState(run gitProbeRun, root string) (rebaseStateFacts, error) {
+	var f rebaseStateFacts
 	for _, dir := range []string{"rebase-merge", "rebase-apply"} {
-		on, err := gitStateDirExists(run, root, dir)
+		info, err := gitStatePath(run, root, dir)
 		if err != nil {
-			return false, false, err
+			return f, err
 		}
-		inProgress = inProgress || on
+		f.inProgress = f.inProgress || info != nil
 	}
+	// The merge backend lists the refs --update-refs will move here.
+	info, err := gitStatePath(run, root, "rebase-merge/update-refs")
+	if err != nil {
+		return f, err
+	}
+	f.updatesRefs = info != nil && info.Size() > 0
 	out, err := run("ls-files", "--unmerged")
 	if err != nil {
-		return false, false, err
+		return f, err
 	}
-	return inProgress, strings.TrimSpace(string(out)) != "", nil
+	f.unmerged = strings.TrimSpace(string(out)) != ""
+	return f, nil
 }
 
-// gitStateDirExists reports whether the git directory holds name.
-// `rev-parse --git-path` resolves it for a linked worktree too, relative to
-// root.
-func gitStateDirExists(run gitProbeRun, root, name string) (bool, error) {
+// gitStatePath stats name in the git directory, or returns nil when it does not
+// exist. `rev-parse --git-path` resolves it for a linked worktree too,
+// relative to root.
+func gitStatePath(run gitProbeRun, root, name string) (fs.FileInfo, error) {
 	out, err := run("rev-parse", "--git-path", name)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	p := strings.TrimSpace(string(out))
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(root, p)
 	}
-	_, err = os.Stat(p)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return false, nil
-	default:
-		return false, err
+	info, err := os.Stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
+	return info, err
+}
+
+// checkedOutBranch returns the branch HEAD is on, read as a full ref so a tag
+// of the same name cannot change the answer. ok is false when HEAD is detached.
+func checkedOutBranch(run gitProbeRun) (branch string, ok bool, err error) {
+	out, err := run("symbolic-ref", "--quiet", "HEAD")
+	if exitedWithOne(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	branch, ok = strings.CutPrefix(strings.TrimSpace(string(out)), branchRefPrefix)
+	return branch, ok && branch != "", nil
 }
 
 // gitRebaseStart gathers rebaseStartFacts for rebasing HEAD onto upstream.
 func gitRebaseStart(run gitProbeRun, upstream string) (rebaseStartFacts, error) {
 	var f rebaseStartFacts
-	out, err := run("symbolic-ref", "--quiet", "--short", "HEAD")
-	if exitedWithOne(err) {
-		return f, nil // detached
+	branch, onBranch, err := checkedOutBranch(run)
+	if err != nil || !onBranch {
+		return f, err // detached: f.branch stays ""
 	}
-	if err != nil {
-		return f, err
-	}
-	f.branch = strings.TrimSpace(string(out))
+	f.branch = branch
 	if f.reflog, err = gitLogsRefUpdates(run); err != nil {
 		return f, err
 	}
@@ -341,6 +376,26 @@ func replayedOnOtherRemote(run gitProbeRun, upstream string, own []gitOwnRemoteR
 	return strings.TrimSpace(string(all)) != strings.TrimSpace(string(rest)), nil
 }
 
+// rebaseConfigPins turn off the config that would make a plain rebase do more
+// than replay the branch's commits (see the file comment).
+var rebaseConfigPins = []string{
+	"-c", "rebase.updateRefs=false",
+	"-c", "rebase.autoStash=false",
+	"-c", "rebase.rebaseMerges=false",
+}
+
+// pinRebaseConfig prefixes argv with rebaseConfigPins when the call is a
+// rebase start lowered to the write tier, and returns argv unchanged otherwise.
+func pinRebaseConfig(a gitToolArgs, tier gitTier, argv []string) []string {
+	if a.Subcommand != "rebase" || tier != tierWrite {
+		return argv
+	}
+	if _, ok := rebaseStartForm(a.Args); !ok {
+		return argv
+	}
+	return append(slices.Clone(rebaseConfigPins), argv...)
+}
+
 // withTierReason adds to a tier refusal why a rebase stayed destructive, so the
 // caller learns which disqualifier to fix rather than only that confirm or
 // allow_destructive is missing. The classification of err is kept.
@@ -377,13 +432,13 @@ func rebaseOutcomeNote(ctx context.Context, repo string, args []string, old stri
 		return ""
 	}
 	run := gitRunnerIn(ctx, repo)
-	if inProgress, _, err := gitRebaseState(run, repo); err != nil || inProgress {
+	if f, err := gitRebaseState(run, repo); err != nil || f.inProgress {
 		return "" // stopped again, or still running in the background
 	}
 	if isState || old == "" {
 		old = probeLine(run, "rev-parse", "--verify", "-q", "ORIG_HEAD")
 	}
-	branch := probeLine(run, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, _, _ := checkedOutBranch(run)
 	head := probeLine(run, "rev-parse", "--verify", "-q", "HEAD")
 	if branch == "" || old == "" || head == "" || old == head {
 		return ""

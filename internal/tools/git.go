@@ -281,6 +281,7 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	if err != nil {
 		return "", err
 	}
+	argv = pinRebaseConfig(a, tier, argv) // git_rebase.go
 	// `git add -A -- <files>` hard-fails the WHOLE command the instant ANY
 	// listed pathspec is unmatched (see resolveAddArgv), so a typo'd path must
 	// be filtered out before staging, not merely warned about after the fact.

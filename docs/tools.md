@@ -1522,22 +1522,31 @@ them.
   evidence read from the repository just before the call. `rebase <upstream>`
   and `rebase --onto <newbase> <upstream>`, with no other option and neither
   revision dash-leading, `^`-negated or a range, are a write when HEAD is on a
-  branch that `[git] protected_branches` does not name, `core.logAllRefUpdates`
+  branch that `[git] protected_branches` does not name (read as the full ref,
+  so a tag of the same name changes nothing), `core.logAllRefUpdates`
   is not false, and no commit in `<upstream>..HEAD` is reachable from a remote
   branch other than the branch's own published copy (its upstream or push
   destination, when that is the same-named branch on its remote). Rebasing your
   own pushed PR branch is therefore a write; publishing it is still a force
-  push at the network tier. `--continue` is a write while a rebase is in
-  progress and the index has no unmerged paths, and `--abort` while one is in
-  progress. `--skip`, `--quit`, `-i`, `--exec`, `--root`, `--autosquash`, a
-  strategy, `--update-refs`, `--rebase-merges`, `--autostash`, `--no-verify`, a
-  second positional and anything else stay **destructive**, and the refusal ends
+  push at the network tier. A lowered start runs with `rebase.updateRefs`,
+  `rebase.autoStash` and `rebase.rebaseMerges` forced off, so the repository's
+  config cannot make it move another branch, stash uncommitted edits, or keep
+  merges: on a dirty tree git refuses it. `--continue` is a write while a
+  rebase is in progress, the index has no unmerged paths and the rebase was not
+  started with `--update-refs`, and `--abort` while one is in progress.
+  `--abort` puts the branch back and discards every uncommitted change to a
+  tracked file in the worktree, not only conflict resolutions. `--skip`,
+  `--quit`, `-i`, `--exec`, `--root`, `--autosquash`, a strategy,
+  `--update-refs`, `--rebase-merges`, `--autostash`, `--no-verify`, a second
+  positional and anything else stay **destructive**, and the refusal ends
   with `(this rebase stays destructive: …)` naming the disqualifier. A finished
   rebase adds `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard
   <old-sha>`, plus the `push --force-with-lease <remote> <branch>` that updates
   a published copy the new history no longer contains. A rebase that stops on
-  conflicts lists each file's hunks and line ranges, says that the `<<<<<<<`
-  side is the upstream and the `>>>>>>>` side the commit being replayed, and is
+  conflicts lists each file's hunks and line ranges, and says that the
+  `<<<<<<<` side is the upstream and the `>>>>>>>` side the commit being
+  replayed. Any call that fails after moving HEAD (a rebase stopped on
+  conflicts, or on an untracked file the next commit would overwrite) is
   recorded as a HEAD move, so a peer session's next write is refused until it
   re-checks, as after any other move.
 

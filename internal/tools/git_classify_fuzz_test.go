@@ -215,7 +215,7 @@ func FuzzRefineRebaseNeverLowersDenylisted(f *testing.F) {
 	f.Add([]byte(nil), "--ont=main\x00--exe=make\x00up")
 	f.Add([]byte(nil), "-qi\x00up")
 	probe := &rebaseProbe{
-		state: func() (bool, bool, error) { return true, false, nil },
+		state: func() (rebaseStateFacts, error) { return rebaseStateFacts{inProgress: true}, nil },
 		start: func(string) (rebaseStartFacts, error) { return rebaseStartFacts{branch: "feat", reflog: true}, nil },
 	}
 	f.Fuzz(func(t *testing.T, sel []byte, raw string) {

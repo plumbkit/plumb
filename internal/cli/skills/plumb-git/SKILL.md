@@ -70,13 +70,13 @@ Fetch (network tier), then rebase onto the fresh base, pinning the HEAD you chec
     git(subcommand="fetch", args=["origin"], confirm=true)
     git(subcommand="rebase", args=["origin/main"], expected_head="<sha from log -1>")
 
-A finished rebase ends with `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard <old-sha>`. If it stops on conflicts, the report lists each file with its hunk count and line ranges; in a rebase the `<<<<<<<` side is the upstream and the `>>>>>>>` side is your commit. Resolve the hunks (plumb-refactor, "Resolving conflict hunks"), stage, and continue — or abort to get the old tip back:
+A finished rebase ends with `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard <old-sha>`. If it stops on conflicts, the report lists each file with its hunk count and line ranges; in a rebase the `<<<<<<<` side is the upstream and the `>>>>>>>` side is your commit. Resolve the hunks (plumb-refactor, "Resolving conflict hunks"), stage, and continue — or abort to get the old tip back. `--abort` discards every uncommitted change to a tracked file in the worktree, not only your conflict resolutions; commit or copy anything you want to keep first:
 
     git(subcommand="add", files=["internal/tools/git.go"])
     git(subcommand="rebase", args=["--continue"])
     git(subcommand="rebase", args=["--abort"])
 
-A rebase moves HEAD, so a peer session's next write is refused until it re-checks (the guard below), and so is yours after a peer rebases. When the note says the branch's published copy no longer contains its history, publish with a lease, naming the branch (a force push with no explicit branch is refused when any branch is protected):
+Commit or stash before you rebase: the write-tier rebase runs with `rebase.autoStash`, `rebase.updateRefs` and `rebase.rebaseMerges` forced off, so on a dirty tree git refuses it, and it never moves a branch other than yours. A rebase moves HEAD, so a peer session's next write is refused until it re-checks (the guard below), and so is yours after a peer rebases. When the note says the branch's published copy no longer contains its history, publish with a lease, naming the branch (a force push with no explicit branch is refused when any branch is protected):
 
     git(subcommand="push", args=["--force-with-lease", "origin", "feature"], confirm=true)
 

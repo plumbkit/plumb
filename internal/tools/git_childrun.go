@@ -75,7 +75,7 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 			out, perr := postProcessGit(r.ctx, r.repoRoot, r.sub, r.stdout.String(), r.window)
 			return out, nil, perr
 		}
-		r.recordConflictStop(err)
+		r.recordFailedRun()
 		return "", nil, r.failure(err)
 	}
 	r.guard.postExec(r.execCtx)
@@ -83,15 +83,15 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 	return r.warning + processed, nil, err
 }
 
-// recordConflictStop records the ref state a child left behind when it failed
-// by stopping on conflicts. A rebase that stops has moved HEAD partway (detached,
-// with some commits replayed), so without this record a peer's next write would
-// run against the moved HEAD with no warning, exactly as if no plumb session
-// had moved it. Any other failure moved nothing worth attributing.
-func (r *gitChildRun) recordConflictStop(err error) {
-	if r.guard != nil && stoppedOnConflict(r.repoRoot, err) {
-		r.guard.postExec(r.execCtx)
-	}
+// recordFailedRun records the ref state a child left behind when it failed. A
+// failure can still have moved HEAD: a rebase that stops, on conflicts or on an
+// untracked file the next pick would overwrite, is detached partway with some
+// commits replayed. Without this record a peer's next write would run against
+// the moved HEAD with no warning. postExec makes this session the mover only
+// when HEAD or the branch actually changed, so a failure that moved nothing
+// claims nothing.
+func (r *gitChildRun) recordFailedRun() {
+	r.guard.postExec(r.execCtx)
 }
 
 // output is the child's report: stdout, or stderr when stdout is empty

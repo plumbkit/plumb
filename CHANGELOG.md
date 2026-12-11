@@ -574,18 +574,26 @@ not carry the identity and routing the fixes below depend on.
   name, `core.logAllRefUpdates` keeps the old tip in the reflog, and no commit
   being replayed is on a remote branch other than the branch's own published
   copy, so rebasing a pushed PR branch needs only `allow_writes`; the
-  force-push that publishes it stays at the network tier. `--continue` is a
-  write while a rebase is in progress with no unmerged paths, and `--abort`
-  while one is in progress. Every other form (`-i`, `--exec`, `--skip`,
-  `--quit`, a strategy, `--update-refs`, a second positional, …) stays
-  destructive, and the refusal now names what disqualified it. A finished
-  rebase reports the old tip with the `reset --hard` that undoes it, and the
-  `push --force-with-lease <remote> <branch>` that updates a published copy.
+  force-push that publishes it stays at the network tier. The branch is read
+  as a full ref, so a tag named `main` cannot disguise a protected branch, and
+  a lowered rebase runs with `rebase.updateRefs`, `rebase.autoStash` and
+  `rebase.rebaseMerges` forced off, so repository config cannot make it move
+  another branch or stash uncommitted edits. `--continue` is a write while a
+  rebase is in progress with no unmerged paths and no `--update-refs` work
+  left, and `--abort` while one is in progress (it discards uncommitted edits
+  to tracked files, not only conflict resolutions). Every other form (`-i`,
+  `--exec`, `--skip`, `--quit`, a strategy, `--update-refs`, a second
+  positional, …) stays destructive, and the refusal now names what
+  disqualified it. A finished rebase reports the old tip with the
+  `reset --hard` that undoes it, and the `push --force-with-lease <remote>
+  <branch>` that updates a published copy.
   A merge or rebase that stops on conflicts lists each file's hunk count and
   line ranges, and for a rebase says that `<<<<<<<` is the upstream side. A
-  conflict stop is now recorded as a HEAD move, so a peer session's next write
-  is refused until it re-checks; before, only a successful git child was
+  git call that fails after moving HEAD (a rebase stopped on conflicts or on an
+  untracked file) is now recorded as a HEAD move, so a peer session's next
+  write is refused until it re-checks; before, only a successful git child was
   recorded and the peer wrote on against the moved HEAD with no warning. The
+  force-push guard reads a `heads/main` refspec as `main`, as git does. The
   plumb-git skill gains "Keeping a branch current" and plumb-refactor
   "Resolving conflict hunks".
 - **A guard keeps the size caps and their notices in step.** Every `max…`

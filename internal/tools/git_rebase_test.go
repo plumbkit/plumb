@@ -19,7 +19,9 @@ var goodRebaseFacts = rebaseStartFacts{branch: "feat", reflog: true}
 // stubRebase is a rebaseProbe with fixed answers.
 func stubRebase(f rebaseStartFacts, startErr error, inProgress, unmerged bool, stateErr error) *rebaseProbe {
 	return &rebaseProbe{
-		state: func() (bool, bool, error) { return inProgress, unmerged, stateErr },
+		state: func() (rebaseStateFacts, error) {
+			return rebaseStateFacts{inProgress: inProgress, unmerged: unmerged}, stateErr
+		},
 		start: func(string) (rebaseStartFacts, error) { return f, startErr },
 	}
 }
@@ -157,6 +159,15 @@ func TestRefineRebase_StateForms(t *testing.T) {
 		if got, why := refineRebase(c.args, tierDestructive, probe, GitPolicy{}); got != c.want {
 			t.Errorf("%s: tier %s (%s), want %s", c.name, gitTierNames[got], why, gitTierNames[c.want])
 		}
+	}
+	updating := &rebaseProbe{state: func() (rebaseStateFacts, error) {
+		return rebaseStateFacts{inProgress: true, updatesRefs: true}, nil
+	}}
+	if got, _ := refineRebase([]string{"--continue"}, tierDestructive, updating, GitPolicy{}); got != tierDestructive {
+		t.Errorf("--continue of an --update-refs rebase: tier %s, want destructive", gitTierNames[got])
+	}
+	if got, _ := refineRebase([]string{"--abort"}, tierDestructive, updating, GitPolicy{}); got != tierWrite {
+		t.Errorf("--abort of an --update-refs rebase: tier %s, want write (abort moves no other branch)", gitTierNames[got])
 	}
 	if got, _ := refineRebase([]string{"--continue"}, tierDestructive, nil, GitPolicy{}); got != tierDestructive {
 		t.Errorf("--continue with no probe: tier %s, want destructive", gitTierNames[got])
