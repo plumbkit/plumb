@@ -46,8 +46,11 @@ const (
 // it was RECORDED, so every wording plumb has used for these refusals stays
 // listed: an old row must keep classifying after the wording moves.
 var (
-	unreadRefusal = regexp.MustCompile(`has not been read|never read|not been read in this`)
-	staleRefusal  = regexp.MustCompile(`modified since you read|content has changed since you read|changed on disk since you read|changed since you read`)
+	// "has not been read in this daemon session" is the strict-mode wording; "never
+	// read" an older one. "changed since you read" also matches "content has changed
+	// since you read" (the sha wording) and strict mode's "has changed since you read".
+	unreadRefusal = regexp.MustCompile(`has not been read|never read`)
+	staleRefusal  = regexp.MustCompile(`modified since you read|changed on disk since you read|changed since you read`)
 	refusalPath   = regexp.MustCompile(`"(/[^"]+)"`)
 	refusalSHA    = regexp.MustCompile(`current\s+sha256:\s*([0-9a-f]{64})`)
 	// recordedCause is the stable line the guards add since attribution shipped
