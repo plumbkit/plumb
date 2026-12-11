@@ -8,6 +8,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -172,4 +173,24 @@ func TestSingleConversationClientsComeBackAsTheyWere(t *testing.T) {
 			t.Errorf("before %+v\n after %+v", before, after)
 		}
 	})
+}
+
+// An identity an older binary recorded on this database has no committed flag
+// (the migration that sets it does not run again). It is still an identity the
+// connection saw: a connection two conversations used comes back shared.
+func TestAnIdentityAnOlderBinaryRecordedIsCountedAfterARestart(t *testing.T) {
+	store, ss := newOriginStore(t)
+	ws := gitRoots(t, 1)
+	first := newPersistSession(t, store, ss, edgeProxy)
+	pinConnAs(t, first, "conv-a", ws[0])
+	first.close()
+	deleteRows(t, fmt.Sprintf(`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at) VALUES ('%s','conv-b',%d)`, edgeProxy, time.Now().UnixMilli()))
+	second := restartOn(t, first, ss, "")
+	if n := second.logicalAgents.count(); n != 2 {
+		t.Errorf("identities restored = %d, want 2 (conv-a and conv-b)", n)
+	}
+	got := observeRouting(second, []string{""})
+	if c := got.calls[""]; !c.writeRefused || c.ws != "" {
+		t.Errorf("an anonymous call on a connection two conversations used = %+v, want refused and resolving nowhere", c)
+	}
 }

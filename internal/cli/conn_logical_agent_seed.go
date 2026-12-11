@@ -80,8 +80,8 @@ func (s *connSession) restoreRoutingState(proxySessionID string) {
 	}
 }
 
-// restoreRows caches the identity facts of st: every agent with a committed
-// identity or a pin row of its own is seen, every declared linkage is declared,
+// restoreRows caches the identity facts of st: every agent the rows record is
+// seen, every declared linkage is declared,
 // and every agent that chose its own root is remembered as having chosen.
 //
 // It only ADDS, preserving the documented monotonicity of seen and declared:
@@ -96,9 +96,11 @@ func (l *logicalAgentState) restoreRows(st sessionstate.RoutingState) {
 		if strings.TrimSpace(id) == "" {
 			continue
 		}
-		if a.Committed || a.Pin != nil {
-			l.seenLocked(id)
-		}
+		// Every agent the rows know of is an identity this connection saw, the
+		// committed flag or not: an older binary writing to this database records
+		// an identity without it, and under-counting would route one agent onto
+		// another's pin where over-counting only isolates.
+		l.seenLocked(id)
 		if a.ChoseRoot {
 			l.noteChoseRootLocked(id)
 		}

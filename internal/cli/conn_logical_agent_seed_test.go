@@ -153,12 +153,18 @@ func TestRestoreRowsCannotUnseeOrInventAnIdentity(t *testing.T) {
 	one.restoreRows(sessionstate.RoutingState{Agents: map[string]sessionstate.AgentRouting{
 		"":   {Committed: true},
 		"  ": {Committed: true},
-		"r":  {}, // a roster-only row: no identity was committed, and it has no pin
 	}})
 	if got := one.count(); got != 1 {
-		t.Errorf("blank or uncommitted rows were restored as identities: %d, want 1", got)
+		t.Errorf("blank rows were restored as identities: %d, want 1", got)
 	}
 	if one.refuse("") {
 		t.Error("restoring nothing real armed the gate")
+	}
+
+	// A row without the committed flag (an older binary wrote it, or it carries
+	// only a roster name) is still an agent the connection saw.
+	one.restoreRows(sessionstate.RoutingState{Agents: map[string]sessionstate.AgentRouting{"r": {}}})
+	if got := one.count(); got != 2 {
+		t.Errorf("a recorded agent without the committed flag was not restored: %d identities, want 2", got)
 	}
 }
