@@ -76,6 +76,11 @@ func TestForcedMultiplexingAppliesTheDesktopRules(t *testing.T) {
 		wsA, wsB := identityRepo(t), identityRepo(t)
 		seedSecret(t, wsA, "ALPHA")
 		c.start("conv-a", wsA, "conv-a", map[string]any{"scope": "connection"})
+		// Under the desktop rules every stamped agent has a shard of its own from
+		// its first call, the one whose pin the connection's is included.
+		if own := c.s.shardFor(ctxOf("conv-a")) != nil; own != tc.wantM {
+			t.Errorf("hint %q: conv-a, alone on the pin it chose, has a shard of its own = %v", tc.hint, own)
+		}
 		w.registry.clears.mark("conv-b2")
 		out, _ := c.call("conv-b2", "read_file", map[string]any{"file_path": "secret.txt"})
 		if leaked := strings.Contains(out, "ALPHA"); leaked == tc.wantM {
