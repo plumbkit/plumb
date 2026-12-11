@@ -27,7 +27,7 @@ package cli
 // its conversation's project. While every identity seen answers to one
 // conversation, that conversation adopts it, and the adoption is persisted, so it
 // does not hang on who calls first after a restart. A client known to multiplex
-// (clientStripsUndeclaredArgs: Claude desktop) never adopts: its roots belong to
+// (multiplexesConversations: Claude desktop) never adopts: its roots belong to
 // no one conversation, so every conversation on it names its own workspace.
 
 import (
@@ -104,7 +104,7 @@ func (s *connSession) notePinChooserOnAttachLocked(ctx context.Context, v *sessi
 // the connection was shared before a restart, and every identity seen, linkage's
 // included, answers to that one conversation. See the file comment.
 func (s *connSession) adoptsUnchosenPin(linkage string) bool {
-	if linkage == "" || s.clientStripsUndeclaredArgs() || s.logicalAgents.priorShared.Load() {
+	if linkage == "" || s.multiplexesConversations() || s.logicalAgents.priorShared.Load() {
 		return false
 	}
 	return s.logicalAgents.oneConversation(linkage)
@@ -126,6 +126,22 @@ func (s *connSession) adoptUnchosenPin() {
 			return
 		}
 		s.setPinChooserLocked(v, linkage)
+	})
+}
+
+// handOverPinChooser passes the connection's pin from conversation from to
+// conversation to when the whole connection is handed over (a /clear, or an
+// unstamped session_start relinking it): the pin was from's, and the connection
+// now answers to to. A pin from did not choose stays whoever's it was; an
+// anonymous one stays no one's. Persisted with the pin. Not with any lock held.
+func (s *connSession) handOverPinChooser(from, to string) {
+	if !chosenByAConversation(from) || from == to || s.view().pinChooser != from {
+		return
+	}
+	s.mutate(func(v *sessionView) {
+		if v.pinChooser == from {
+			s.setPinChooserLocked(v, to)
+		}
 	})
 }
 

@@ -25,6 +25,7 @@ var (
 	serveFlagWorkspace   string
 	serveFlagNamespace   string
 	serveFlagAttachOnly  bool
+	serveFlagMultiplexed bool
 )
 
 var serveCmd = &cobra.Command{
@@ -43,6 +44,8 @@ func init() {
 		"dial the running daemon and never start one; fail if none is running (for scripts and harnesses)")
 	serveCmd.Flags().StringVar(&serveFlagNamespace, "namespace", "",
 		"join the namespace this token names (also PLUMB_NAMESPACE): an isolated slice of the daemon for an end-to-end run; see `plumb namespace create`. A refused token ends the serve — it never falls back to the default namespace.")
+	serveCmd.Flags().BoolVar(&serveFlagMultiplexed, "multiplexed", false,
+		"apply the shared-connection rules from the first call (also PLUMB_MULTIPLEXED=1): for a client that runs several conversations over one serve and is not recognised by name. Only tightens isolation; requires the resilient proxy.")
 	serveCmd.Flags().StringVar(&serveFlagWorkspace, "workspace", "",
 		"pre-pin this connection's workspace to a path (also PLUMB_WORKSPACE) for clients that report no roots. Without it serve starts unattached and session_start pins the workspace; never overrides an explicit session_start pin.")
 }
@@ -87,6 +90,9 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		if workspace != "" {
 			slog.Warn("serve: --workspace is ignored with the legacy byte-pump proxy; it requires the resilient proxy (the default)")
 		}
+		if serveMultiplexed(serveFlagMultiplexed, os.Getenv) {
+			slog.Warn("serve: --multiplexed is ignored with the legacy byte-pump proxy; it requires the resilient proxy (the default)")
+		}
 		return proxyStdio(ctx, conn)
 	}
 
@@ -99,6 +105,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 
 	deps := serveProxyDeps(socketPath, serveFlagAttachOnly, allowDirs, workspace, conn)
 	deps.namespaceToken = namespace
+	deps.multiplexed = serveMultiplexed(serveFlagMultiplexed, os.Getenv)
 	p := newReconnectingProxy(deps)
 	return p.run(ctx)
 }

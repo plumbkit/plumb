@@ -139,6 +139,7 @@ func (s *Server) fireInitParamHooks(ctx context.Context, params json.RawMessage)
 	fireStringHook(ctx, s.OnProxyVersion, func() string { return proxyVersionFromParams(params) })
 	fireStringHook(ctx, s.OnWorkspaceHint, func() string { return workspaceHintFromParams(params) })
 	fireStringHook(ctx, s.OnPinnedWorkspace, func() string { return pinnedWorkspaceFromParams(params) })
+	fireStringHook(ctx, s.OnMultiplexed, func() string { return stringFromMeta(params, MetaMultiplexedKey) })
 	fireStringHook(ctx, s.OnSessionID, func() string { return stringFromMeta(params, MetaSessionIDKey) })
 }
 

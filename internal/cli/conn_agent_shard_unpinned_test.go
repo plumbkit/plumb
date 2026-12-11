@@ -55,6 +55,14 @@ func pinConnAs(t *testing.T, s *connSession, id, root string) {
 	}
 }
 
+// chooseAs records conv as the conversation that chose the connection's current
+// pin, as its own session_start, or the restore of its pin row, does. A test that
+// pins with no identity and links afterwards needs it: an anonymous pin is no
+// conversation's, the one later linked included.
+func chooseAs(s *connSession, conv string) {
+	s.mutate(func(v *sessionView) { s.setPinChooserLocked(v, conv) })
+}
+
 // TestNewConversationStartsUnpinnedAndItsFirstPinLands is the defect, at the
 // daemon API: conv-b resolves against nothing, its path-bearing calls are refused
 // by name, its first session_start lands without force, and conv-a is untouched.
@@ -141,7 +149,9 @@ func TestLinkedConversationKeepsTheConnectionPin(t *testing.T) {
 	s := newUnpersistedConn(t)
 	wsA := gitRoots(t, 1)[0]
 	pinConnAs(t, s, "conv-old", wsA)
-	session.SetExternalID(s.sessionID(), "conv-new")
+	session.SetExternalID(s.sessionID(), "conv-old")
+	// The handover a /clear or an unstamped relink does: the pin goes with it.
+	s.relinkTo("conv-new")
 	s.recordLogicalAgentCall("conv-new")
 	s.recordLogicalAgentCall("conv-other")
 	if got := s.workspaceFor(ctxOf("conv-new")); got != wsA {

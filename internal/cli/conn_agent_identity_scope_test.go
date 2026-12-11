@@ -169,6 +169,7 @@ func TestANonOwnersRosterRowFollowsItsRoot(t *testing.T) {
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
+	chooseAs(s, "conv") // conv's own session_start chose the pin
 	s.recordLogicalAgentCall("conv")
 	s.recordLogicalAgentCall("conv/agent-1")
 	sub := stampedCtx("conv/agent-1")

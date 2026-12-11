@@ -63,6 +63,11 @@ type proxyDeps struct {
 	// initialize it sends, the first and each replay. Empty: the default namespace.
 	namespaceToken string
 
+	// multiplexed forces the shared-connection rules on for this serve's
+	// connections (--multiplexed / PLUMB_MULTIPLEXED), folded into every
+	// initialize it sends. False: the daemon decides from the client's name.
+	multiplexed bool
+
 	// allowDirs are extra read-write roots (--allow-dir / PLUMB_ALLOWED_DIRS)
 	// folded into the captured initialize frame's _meta, so they reach the daemon
 	// per-connection and ride every handshake replay. Empty ⇒ frame untouched.
@@ -370,7 +375,7 @@ func (p *reconnectingProxy) captureHandshake(frame []byte) []byte {
 		// Version is this PROXY's, not the daemon's (see mcp.MetaProxyVersionKey).
 		// The consumer announcement is what entitles this proxy to be disclosed a resume
 		// credential, and it is only honest because writeClient strips the key.
-		frame = injectInitMeta(frame, withNamespace(withResumeConsumer(buildInitMeta(p.deps.allowDirs, p.deps.proxySessionID, p.deps.workspace, declaredProxyVersion(Version, Provenance()))), p.deps.namespaceToken))
+		frame = injectInitMeta(frame, withMultiplexed(withNamespace(withResumeConsumer(buildInitMeta(p.deps.allowDirs, p.deps.proxySessionID, p.deps.workspace, declaredProxyVersion(Version, Provenance()))), p.deps.namespaceToken), p.deps.multiplexed))
 		p.hsMu.Lock()
 		p.initializeFrame = cloneBytes(frame)
 		p.initializeID = idKey(e.ID)

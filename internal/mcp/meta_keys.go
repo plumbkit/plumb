@@ -117,6 +117,14 @@ const MetaDaemonInstanceKey = "dev.plumbkit/daemon-instance"
 // Reverse-DNS namespaced per the MCP `_meta` convention.
 const MetaWorkspaceKey = "dev.plumbkit/workspace"
 
+// MetaMultiplexedKey is the MCP initialize-params `_meta` key under which
+// `plumb serve --multiplexed` (PLUMB_MULTIPLEXED) tells the daemon that its
+// client runs several conversations over the one serve, so the shared-connection
+// rules hold from the first call whatever the client calls itself. The value is
+// the string "true"; anything else is ignored. It can only tighten isolation, so
+// a client that sets it itself gains nothing. Identical across handshake replays.
+const MetaMultiplexedKey = "dev.plumbkit/multiplexed"
+
 // MetaPinnedWorkspaceKey is the MCP initialize-params `_meta` key under which
 // `plumb serve` replays the workspace the caller last chose with an explicit
 // `session_start(workspace=…)` call.

@@ -113,8 +113,13 @@ func (s *connSession) linkExternalID(ctx context.Context, externalID string) too
 //
 // A connection linked to nothing has no one to take it from, and the call that
 // names the conversation it is already linked to has nothing to move.
+//
+// An unstamped call takes the linkage (the hook failed open, or a /clear the hook
+// did not announce), except on a client that multiplexes conversations: there it
+// can come from any of them, and taking the linkage takes the linked one's name
+// and mail.
 func (s *connSession) keepsLinkageFor(ctx context.Context, linkage string) bool {
-	if linkage == "" || mcp.LogicalAgentFromCtx(ctx) == "" {
+	if linkage == "" || (mcp.LogicalAgentFromCtx(ctx) == "" && !s.multiplexesConversations()) {
 		return false
 	}
 	cur := s.externalID()
@@ -130,15 +135,19 @@ func (s *connSession) keepsLinkageFor(ctx context.Context, linkage string) bool 
 // session_start that tells its owner.
 func (s *connSession) relinkTo(externalID string) {
 	linkage := linkageIDOf(externalID)
-	alreadyLinked := linkage != "" && s.externalID() == linkage
+	prev := s.externalID()
+	alreadyLinked := linkage != "" && prev == linkage
 	session.SetExternalID(s.sessionID(), linkage)
+	// A relink from another conversation hands the whole connection over, pin
+	// included; a first link hands over nothing (conn_agent_shard_unpinned.go).
+	s.handOverPinChooser(prev, linkage)
 	// The linkage may arrive AFTER the shard it belongs to. session_start's
 	// Execute re-pins (creating the caller's shard, which seedsConnectionReads
 	// then judges against an external id this call has not written yet) before it
 	// resolves linkage, so a first session_start carrying a workspace argument
 	// would otherwise cache an unseeded shard and never revisit it. Seed it here
 	// instead of widening the rule.
-	if !alreadyLinked {
+	if !alreadyLinked && s.seedsOnLink(linkage) {
 		s.seedShardOnLink(linkage)
 	}
 	s.recordLogicalAgentAttach(externalID)

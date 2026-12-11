@@ -55,6 +55,10 @@ type logicalAgentState struct {
 	// it re-attached (see noteConnectionWasShared). It decides ROUTING only: it never
 	// enters seen, so it cannot arm the anonymous-write gate.
 	priorShared atomic.Bool
+	// multiplexed is set when this connection's serve forced the
+	// shared-connection rules on (`plumb serve --multiplexed`, PLUMB_MULTIPLEXED),
+	// whatever its client is called; see multiplexesConversations. Never cleared.
+	multiplexed atomic.Bool
 	// origin caches the conversation the durable evidence says a restarted
 	// shared connection belonged to (decideOriginFromEvidence); see
 	// conn_agent_shard_unpinned.go.
@@ -119,11 +123,23 @@ func (l *logicalAgentState) record(id string) (shared, transition bool) {
 // it would still hand a subagent the parent's rehydrated reads after a daemon
 // restart, and letting an agent edit in strict mode a file it never read is a
 // worse failure than making it read the file again.
+//
+// On a client that multiplexes conversations, an unstamped call is another
+// conversation (a desktop chat), not this one's hook failing open, so the
+// connection's reads seed only the conversation the pin belongs to
+// (seedsOnLink).
 func (s *connSession) seedsConnectionReads(id, shardRoot, connRoot string) bool {
 	if id == "" {
 		return false
 	}
-	return id == s.externalID() && shardRoot == connRoot
+	return id == s.externalID() && shardRoot == connRoot && s.seedsOnLink(id)
+}
+
+// seedsOnLink reports whether the conversation linkage may be given the
+// connection's reads at all: always on a one-conversation client, and on a
+// multiplexing one only when the connection's pin is that conversation's.
+func (s *connSession) seedsOnLink(linkage string) bool {
+	return !s.multiplexesConversations() || s.isConnectionsConversation(linkage)
 }
 
 // linkageIDOf returns the conversation half of a logical-agent id. A Claude

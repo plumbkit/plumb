@@ -60,7 +60,8 @@ func TestLinkageOwnerInheritsConnectionReads(t *testing.T) {
 	when := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 
 	// Single-agent phase: the parent links the conversation and reads as the
-	// connection.
+	// connection. Its session_start chose the pin.
+	chooseAs(s, "conv")
 	s.linkExternalID(context.Background(), "conv")
 	s.readTracker.Record(path, when, "sha-1")
 
@@ -100,7 +101,9 @@ func TestConnectionReadsSeedOnlyTheLinkageOwner(t *testing.T) {
 	path := root + "/main.go"
 	when := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 
-	// "After the restart": linkage restored, reads rehydrated, nothing declared.
+	// "After the restart": linkage and its pin's chooser restored, reads
+	// rehydrated, nothing declared.
+	chooseAs(s, "conv")
 	session.SetExternalID(s.sessionID(), "conv")
 	s.readTracker.Record(path, when, "sha-1")
 

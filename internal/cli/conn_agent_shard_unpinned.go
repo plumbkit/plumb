@@ -23,12 +23,16 @@ package cli
 //
 // Whose the pin is, in order:
 //
-//   - the conversation the connection is LINKED to (externalID). The linkage moves
-//     only when the whole connection is handed over: an unstamped session_start
-//     relinking it, or a /clear handover. A stamped second conversation never moves
-//     it (keepsLinkageFor);
 //   - the conversation that CHOSE it (conn_pin_chooser.go), persisted with the pin.
-//     A pin chosen anonymously belongs to no conversation;
+//     A pin chosen anonymously belongs to no conversation, the one the connection
+//     is later linked to included: a conversation's first session_start links an
+//     unlinked connection, and that says nothing about who chose its pin. A
+//     handover of the whole connection (an unstamped session_start relinking it,
+//     or a /clear) hands the chooser on with the linkage (handOverPinChooser);
+//   - on a client that multiplexes conversations (multiplexesConversations), a
+//     pin nobody chose belongs to none of them;
+//   - the conversation the connection is LINKED to (externalID). A stamped second
+//     conversation never moves the linkage (keepsLinkageFor);
 //   - a pin nobody chose (the client's roots) belongs to the one conversation using
 //     a client that does not multiplex conversations, which adopts it
 //     (adoptsUnchosenPin): the Claude Code CLI, whose roots are its project. On a
@@ -85,11 +89,14 @@ func (s *connSession) isConnectionsConversation(id string) bool {
 	if linkage == "" {
 		return false
 	}
-	if linkage == s.externalID() {
-		return true
-	}
 	if chooser := s.view().pinChooser; chooser != "" {
 		return chooser == linkage
+	}
+	if s.multiplexesConversations() {
+		return false
+	}
+	if linkage == s.externalID() {
+		return true
 	}
 	if s.logicalAgents.priorShared.Load() {
 		return s.logicalAgents.isOrigin(linkage)
@@ -122,7 +129,7 @@ func (s *connSession) workspaceFor(ctx context.Context) string {
 // an agent whose conversation the connection's pin does not belong to is. Either
 // way the connection's state is never another conversation's to inherit.
 func (s *connSession) routesToOwnShard(id string) bool {
-	return id != "" && (s.clientStripsUndeclaredArgs() || !s.isConnectionsConversation(id))
+	return id != "" && (s.multiplexesConversations() || !s.isConnectionsConversation(id))
 }
 
 // detachUnlessConnectionsConversationLocked clears the connection seed off a NEW

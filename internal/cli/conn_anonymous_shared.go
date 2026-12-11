@@ -20,9 +20,16 @@ import (
 )
 
 // anonymousOnSharedConnection reports a call that carries no identity on a
-// connection two or more identities have committed to.
+// connection two or more identities have committed to, or on a client that
+// multiplexes conversations whose pin a conversation chose: there an unstamped
+// call is another conversation (a desktop chat) even while that one is the only
+// identity seen. A pin a chat chose itself stays the chats'.
 func (s *connSession) anonymousOnSharedConnection(ctx context.Context) bool {
-	return mcp.LogicalAgentFromCtx(ctx) == "" && s.logicalAgents.sharedWith("")
+	if mcp.LogicalAgentFromCtx(ctx) != "" {
+		return false
+	}
+	return s.logicalAgents.sharedWith("") ||
+		(s.multiplexesConversations() && chosenByAConversation(s.view().pinChooser))
 }
 
 // sessionStartUnpinnedErr is session_start's refusal for a caller that has no
@@ -33,8 +40,27 @@ func (s *connSession) sessionStartUnpinnedErr(ctx context.Context) error {
 	if !s.anonymousOnSharedConnection(ctx) {
 		return s.unpinnedAgentErr(ctx)
 	}
+	return anonymousOnSharedErr("session_start", "show it another conversation's project")
+}
+
+// anonymousPathErr refuses a path-bearing call with no identity on a shared
+// connection, or nil. Such a call resolves against no workspace (workspaceFor),
+// and an absolute path is refused too: judged by the connection's policy, a path
+// into the pin was admitted, and the refusal of any other named the pinned root,
+// which was all a caller needed to name one that is admitted.
+func (s *connSession) anonymousPathErr(ctx context.Context) error {
+	if !s.anonymousOnSharedConnection(ctx) {
+		return nil
+	}
+	return anonymousOnSharedErr("this call", "resolve it in another conversation's project")
+}
+
+// anonymousOnSharedErr is the refusal for a call with no identity on a shared
+// connection: what was refused, and what plumb will not do for it. It names the
+// remedy and nothing of the connection's project.
+func anonymousOnSharedErr(what, wont string) error {
 	return toolerror.Wrap(
-		fmt.Errorf("refusing session_start: several conversations share this plumb serve and this call carries no identity, so it cannot be told which one it belongs to, and plumb will not show it another conversation's project. Identify yourself — pass session_id (your conversation id), or a per-call _meta[%s]; on Claude Code, `plumb hooks install claude-code` stamps every call — and call session_start with workspace set to the absolute root of your project", mcp.MetaLogicalAgentKey),
+		fmt.Errorf("refusing %s: several conversations share this plumb serve and this call carries no identity, so it cannot be told which one it belongs to, and plumb will not %s. Identify yourself — pass session_id (your conversation id), or a per-call _meta[%s]; on Claude Code, `plumb hooks install claude-code` stamps every call — and call session_start with workspace set to the absolute root of your project", what, wont, mcp.MetaLogicalAgentKey),
 		toolerror.KindWorkspaceBoundary,
 		toolerror.ClassFixArguments,
 		toolerror.WithTool("session_start"),

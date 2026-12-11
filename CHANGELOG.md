@@ -69,6 +69,34 @@
   no longer names the connection's pinned root or its provenance, in the
   message or in `details.pinned`. The operator's log and health note keep
   the path.
+- **A /clear in another Claude desktop conversation no longer hands that
+  conversation the connection.** Claude desktop runs every conversation over
+  one serve, so a /clear marker there is no evidence of whose connection it is.
+  The conversation the /clear began was handed the linkage, and with it a pin
+  a chat or another conversation had chosen: its relative reads and writes
+  landed in that project. On a client that multiplexes conversations the
+  handover no longer happens, and an unstamped `session_start` no longer
+  takes the linkage (and the linked conversation's name and mail).
+- **The conversation a connection is linked to no longer owns a pin it did
+  not choose.** A conversation's first `session_start` links an unlinked
+  connection, and the linkage was trusted before who chose the pin, so the
+  conversation was routed onto a pin a chat had chosen, on any client. Who
+  chose the pin now decides first; a handover of the whole connection
+  passes the chooser on with the linkage.
+- **A call with no identity on a shared connection can no longer reach the
+  pin by absolute path.** A refusal told it the pinned root, and an absolute
+  path into that root was then admitted by the connection's policy. Every
+  path-bearing call from it is now refused with
+  `reason: anonymous_on_shared_connection`, naming no root.
+- **On Claude desktop, a chat with no identity is no longer oriented on, nor
+  reads or writes, a pin a conversation chose,** even while that conversation
+  is the only identity seen. A pin a chat chose stays the chats'. On desktop,
+  the connection's reads no longer seed a conversation's own state either.
+- **`plumb serve --multiplexed` / `PLUMB_MULTIPLEXED=1`** applies these
+  shared-connection rules to a client that runs several conversations over
+  one serve but is not recognised by name. Recognition is by Claude desktop's
+  client-name prefix, so a renamed client fell back to the one-conversation
+  rules without a word. The setting only tightens; the default is unchanged.
 
 ### Changed
 

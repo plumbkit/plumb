@@ -383,6 +383,7 @@ func (s *connSession) registerHooks(srv *mcp.Server) {
 	srv.OnWorkspaceHint = func(_ context.Context, dir string) {
 		s.onWorkspaceHint(dir)
 	}
+	srv.OnMultiplexed = func(_ context.Context, v string) { s.onMultiplexedHint(v) }
 	srv.OnPinnedWorkspace = func(_ context.Context, dir string) {
 		s.onPinnedWorkspace(dir)
 	}

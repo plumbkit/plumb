@@ -246,6 +246,10 @@ type Server struct {
 	// caller last chose via session_start, replayed in _meta[MetaPinnedWorkspaceKey].
 	OnPinnedWorkspace func(ctx context.Context, dir string)
 
+	// OnMultiplexed is called once during initialize with _meta[MetaMultiplexedKey]
+	// when the serve proxy sent it (`plumb serve --multiplexed`). Absent ⇒ never called.
+	OnMultiplexed func(ctx context.Context, value string)
+
 	// OnSessionID is called once during initialize with the replayed stable
 	// plumb session ID (_meta[MetaSessionIDKey]) for adoption.
 	OnSessionID func(ctx context.Context, id string)
