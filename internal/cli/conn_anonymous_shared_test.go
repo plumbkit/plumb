@@ -12,19 +12,24 @@ import (
 
 // TestAnonymousRepinRefusalsNameNoProject: a re-pin the daemon refuses to a call
 // with no identity on a shared connection does not name the root the connection
-// is pinned to, nor its provenance, in the message or the details. Each refusal
+// is pinned to, nor its provenance (which can name the root before it), in the
+// message or the details. Each refusal
 // path is checked with its control: the same refusal before the connection is
 // shared names the root, as it always has.
 func TestAnonymousRepinRefusalsNameNoProject(t *testing.T) {
-	r := gitRoots(t, 2)
-	ws, other := r[0], r[1]
+	r := gitRoots(t, 3)
+	ws, other, earlier := r[0], r[1], r[2]
 	for name, setup := range map[string]func(s *connSession){
 		// A2: a pin a conversation chose; refused forced or not.
 		"chosen pin": func(s *connSession) { pinConnAs(t, s, "conv-a", ws) },
-		// #182: an anonymously chosen explicit pin is sticky.
+		// #182: an anonymously chosen explicit pin is sticky. It was forced
+		// over an earlier one, so its provenance names that root too.
 		"sticky pin": func(s *connSession) {
-			if _, err := s.repinWorkspace(context.Background(), ws, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(context.Background(), earlier, "", false, false); err != nil {
 				t.Fatalf("anonymous pin: %v", err)
+			}
+			if _, err := s.repinWorkspace(context.Background(), ws, "", true, false); err != nil {
+				t.Fatalf("anonymous forced pin: %v", err)
 			}
 		},
 	} {
@@ -42,8 +47,10 @@ func TestAnonymousRepinRefusalsNameNoProject(t *testing.T) {
 				t.Fatal("an anonymous re-pin on a shared connection was not refused")
 			}
 			raw, _ := json.Marshal(err.Error())
-			if strings.Contains(err.Error(), ws) || strings.Contains(string(raw), ws) {
-				t.Errorf("the refusal names the connection's root %q to an unidentified caller: %v", ws, err)
+			for _, root := range []string{ws, earlier} {
+				if strings.Contains(err.Error(), root) || strings.Contains(string(raw), root) {
+					t.Errorf("the refusal names %q, a root of the connection's, to an unidentified caller: %v", root, err)
+				}
 			}
 			if te, ok := toolerror.Classify(err); ok && strings.Contains(te.Details["pinned"], ws) {
 				t.Errorf("the refusal's details name the pinned root: %v", te.Details)
