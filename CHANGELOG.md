@@ -154,7 +154,9 @@
   multiplexing setting (the serve sends it again on every handshake) and the
   window of recent forced moves that detects a contest, with who first held
   the pin; only the latched verdict is stored. A database that cannot be
-  opened or read applies the shared-connection rules. The row outranks the
+  opened or read applies the shared-connection rules to identified agents; a
+  call with no identity then still resolves against, and may write to, the
+  serve's replayed pin, as before. The row outranks the
   serve's replayed pin, which is used only when no row exists. A live re-pin whose row cannot be
   written is refused (`reason: pin_not_recorded`), never applied in memory
   only. An agent whose chosen root cannot be restored is refused as unpinned,

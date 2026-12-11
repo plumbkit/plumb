@@ -36,8 +36,12 @@ import (
 //
 // A store that cannot be read leaves the connection under the shared-connection
 // rules (multiplexesConversations) rather than under rules guessed without its
-// rows: an agent then works only on a workspace it names itself, and nothing it
-// does lands in another conversation's project. A store that could not even be
+// rows: an identified agent then works only on a workspace it names itself, so
+// nothing it does lands in another conversation's project. A call with no
+// identity is not covered: the serve's replayed pin comes back with no record
+// of who chose it, and no identities are restored to arm the anonymous-write
+// gate, so such a call resolves against that pin and may write there, as it did
+// before the routing state was durable. A store that could not even be
 // opened at daemon start (the daemon then runs with none) is the same case, and
 // the commoner one: persistence is configured, a serve presents its proxy
 // session, and the rows that say how it routed are out of reach. It also marks
