@@ -117,3 +117,45 @@ func TestWriteSettingsFor_ReadsTheViewOnlyForTheRootItsConfigIsFor(t *testing.T)
 		t.Errorf("control: the view loaded for B lost B's strict: %+v", got)
 	}
 }
+
+// countProjectLoads counts loadProjectForWrite calls for the rest of the test.
+func countProjectLoads(t *testing.T) *int {
+	t.Helper()
+	n := 0
+	orig := loadProjectForWrite
+	loadProjectForWrite = func(base config.Config, root string) (config.Config, config.ProjectPolicyStatus, error) {
+		n++
+		return orig(base, root)
+	}
+	t.Cleanup(func() { loadProjectForWrite = orig })
+	return &n
+}
+
+// A write reads its settings many times (strict, the dirty guard, each
+// diagnostics window, the diff, its relay, history); for a caller off the
+// connection's root each read loaded and parsed the project config again. It is
+// loaded once per call.
+func TestWriteSettingsFor_LoadsTheCallersProjectOncePerCall(t *testing.T) {
+	c := newCallerScopeConn(t, nil)
+	writeProjectConfig(t, c.rootB, "[edits]\nstrict = true\n")
+	c.s.mutate(func(v *sessionView) { v.acquiredRoot, v.configRoot = c.rootA, c.rootA })
+	c.pinB(t)
+	loads := countProjectLoads(t)
+
+	call := mcp.WithCallID(c.ctxB, "call-1")
+	for range 5 {
+		if !c.s.writeSettingsFor(call).Strict {
+			t.Fatal("conv-b lost its project's strict")
+		}
+	}
+	c.s.showWriteDiffFor(call)
+	c.s.historyEnabledFor(call)
+	if *loads != 1 {
+		t.Errorf("one call loaded the project config %d times, want once", *loads)
+	}
+	// Control: the next call loads afresh, so an edited config is seen.
+	c.s.writeSettingsFor(mcp.WithCallID(c.ctxB, "call-2"))
+	if *loads != 2 {
+		t.Errorf("a second call reused the first call's settings (%d loads, want 2)", *loads)
+	}
+}

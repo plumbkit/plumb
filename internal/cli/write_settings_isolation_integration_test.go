@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -166,5 +167,22 @@ func TestIsolationAudit_DirtyGuardOfTheConnectionsProjectGovernsAnotherProject(t
 	dirty(wsA)
 	if got := overwrite(t, m.s, agentCtx("conv-a"), wsA); strings.Contains(got, dirtyRefusal) || strings.Contains(got, "ERROR") {
 		t.Errorf("control: conv-a, on the connection's own project, was refused a write its settings allow: %s", firstLine(got))
+	}
+}
+
+// One write_file by an agent off the connection's root loads its project's
+// config once, however many settings the write reads.
+func TestIsolationAudit_AWriteLoadsTheCallersProjectConfigOnce(t *testing.T) {
+	global := config.Defaults()
+	global.Edits.BlockDirtyWrites = false
+	wsA, wsB := committedRepo(t, ""), committedRepo(t, "[edits]\nstrict = true\n")
+	m := twoProjectConn(t, global, wsA, wsB)
+	loads := countProjectLoads(t)
+	out := overwrite(t, m.s, mcp.WithCallID(agentCtx("conv-b"), "write-1"), wsB)
+	if strings.Contains(out, "ERROR") {
+		t.Fatalf("setup: conv-b's write failed: %s", firstLine(out))
+	}
+	if *loads != 1 {
+		t.Errorf("one write_file loaded the caller's project config %d times, want once", *loads)
 	}
 }

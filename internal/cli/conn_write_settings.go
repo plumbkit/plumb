@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"sync"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -35,13 +37,78 @@ func (s *connSession) writeSettingsFor(ctx context.Context) tools.WriteSettings 
 	if ws == "" {
 		return writeSettingsFrom(base.Edits, base.History)
 	}
-	cfg, _, err := config.LoadProjectWithPolicy(base, ws)
-	if err != nil {
-		s.log().Warn("daemon: agent project config invalid for a write; using global", "workspace", ws, "err", err)
-		return writeSettingsFrom(base.Edits, base.History)
-	}
-	return writeSettingsFrom(cfg.Edits, cfg.History)
+	e, h := s.projectWriteConfig(ctx, base, ws)
+	return writeSettingsFrom(e, h)
 }
+
+// projectWriteConfig is root's [edits] and [history], or the global ones when its
+// config is unreadable. It is loaded once per tool call: a write reads its
+// settings many times, and each load parses the TOML, reads the trust store
+// and, for an invalid config, logs a warning.
+func (s *connSession) projectWriteConfig(ctx context.Context, base config.Config, root string) (config.EditsConfig, config.HistoryConfig) {
+	key := mcp.CallIDFromCtx(ctx)
+	if key != "" {
+		key += "\x00" + root
+		if c, ok := writeConfigMemo.get(key); ok {
+			return c.edits, c.history
+		}
+	}
+	cfg, _, err := loadProjectForWrite(base, root)
+	if err != nil {
+		s.log().Warn("daemon: agent project config invalid for a write; using global", "workspace", root, "err", err)
+		cfg = base
+	}
+	if key != "" {
+		writeConfigMemo.put(key, memoWriteConfig{edits: cfg.Edits, history: cfg.History})
+	}
+	return cfg.Edits, cfg.History
+}
+
+// memoWriteConfig is one project's write configuration, as one call resolved it.
+type memoWriteConfig struct {
+	edits   config.EditsConfig
+	history config.HistoryConfig
+}
+
+// writeConfigMemoCap bounds the memo. Keys are a ULID call ID and a root, so an
+// entry is never reused across calls; the cap only needs to cover the calls in
+// flight at once.
+const writeConfigMemoCap = 256
+
+// writeConfigMemo holds the write configurations resolved by recent calls,
+// evicting the oldest past writeConfigMemoCap.
+var writeConfigMemo = &callMemo{m: map[string]memoWriteConfig{}}
+
+type callMemo struct {
+	mu    sync.Mutex
+	order []string
+	m     map[string]memoWriteConfig
+}
+
+func (c *callMemo) get(key string) (memoWriteConfig, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.m[key]
+	return v, ok
+}
+
+func (c *callMemo) put(key string, v memoWriteConfig) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.m[key]; ok {
+		return
+	}
+	if len(c.order) >= writeConfigMemoCap {
+		delete(c.m, c.order[0])
+		c.order = c.order[1:]
+	}
+	c.order = append(c.order, key)
+	c.m[key] = v
+}
+
+// loadProjectForWrite loads a project's config for its write settings. A
+// variable so a test can count the loads.
+var loadProjectForWrite = config.LoadProjectWithPolicy
 
 // writeSettingsFrom maps a resolved [edits] and [history] onto the settings the
 // write tools read, with the same conversions the connection always applied.
