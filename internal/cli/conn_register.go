@@ -277,6 +277,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			return p, hiddenToolCount(srv, p), reason
 		}).
 		WithEpisodic(s.latestEpisodic).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithCallerIdentity(s.sessionNameFor, s.sessionIDFor).
 		WithSurcharge(func() (int, int, int) {
 			r := clientcaps.ProfileSurcharge(srv.ToolSchemaBytes(), srv.ToolFilter)
@@ -382,6 +383,7 @@ func (s *connSession) registerHooks(srv *mcp.Server) {
 	srv.OnWorkspaceHint = func(_ context.Context, dir string) {
 		s.onWorkspaceHint(dir)
 	}
+	srv.OnMultiplexed = func(_ context.Context, v string) { s.onMultiplexedHint(v) }
 	srv.OnPinnedWorkspace = func(_ context.Context, dir string) {
 		s.onPinnedWorkspace(dir)
 	}

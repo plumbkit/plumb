@@ -91,9 +91,21 @@ func (s *connSession) checkBoundary(path string, want tools.Access) error {
 // conversation's project. An EMPTY path is exempt, matching boundaryCheck's own
 // contract that it names no location — refusing it would lock the agent out of
 // the very tools that describe its state.
+//
+// An agent of another conversation that has not chosen a workspace yet is
+// refused here too, by name (unpinnedAgentErr): its policy is nil, and the
+// generic unattached refusal would tell it to pin a connection that is pinned,
+// to someone else's project. So is a call with no identity on a shared
+// connection (anonymousPathErr), absolute path or not, without naming the root.
 func (s *connSession) checkBoundaryFor(ctx context.Context, path string, want tools.Access) error {
 	if path != "" {
 		if err := s.declarationRefusedErr(ctx); err != nil {
+			return err
+		}
+		if err := s.unpinnedAgentErr(ctx); err != nil {
+			return err
+		}
+		if err := s.anonymousPathErr(ctx); err != nil {
 			return err
 		}
 	}

@@ -102,7 +102,10 @@ CREATE TABLE IF NOT EXISTS pinned_workspace (
 //	    resume the full identity and not only the name (#556)
 //	12 — namespace, namespace_member, namespace_root: private slices of the one
 //	    daemon's state for an end-to-end run, owned by a token holder
-const SchemaVersion = 12
+//	13 — pinned_workspace.chosen_by: the conversation (or anonymous caller)
+//	    whose explicit session_start set the connection pin, so a shared
+//	    connection never hands that pin to another conversation
+const SchemaVersion = 13
 
 // PinSource records WHY a workspace was pinned. It is the discriminator that
 // lets a reconnecting connection tell a deliberate re-pin from a stale copy of
@@ -290,7 +293,8 @@ func (s *Store) UpsertPinForAgent(proxySessionID, logicalAgentID, workspace, lan
 		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET workspace=excluded.workspace, language=excluded.language,
+		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE '' END,
+		               workspace=excluded.workspace, language=excluded.language,
 		               source=excluded.source, updated_at=excluded.updated_at`,
 		proxySessionID, logicalAgentID, workspace, language, string(source), time.Now().UnixMilli(),
 	)

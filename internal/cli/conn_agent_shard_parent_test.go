@@ -95,7 +95,9 @@ func TestSubagentInheritsItsConversationsRefusedDeclaration(t *testing.T) {
 	for _, d := range []string{rootMain, requested, own} {
 		mustGitDir(t, d)
 	}
-	newSharedConn(t, s, rootMain, "conv-p", "conv-q")
+	// conv-q first: it is the connection's own conversation, so its subagent
+	// starts on the connection's root, and conv-p is another conversation.
+	newSharedConn(t, s, rootMain, "conv-q", "conv-p")
 	s.markDeclarationRefused("conv-p", requested, rootMain)
 
 	if got := s.workspaceFor(idCtx("conv-p/sub")); got != "" {
@@ -143,8 +145,10 @@ func newThreeRootConn(t *testing.T) (s *connSession, rootMain, worktree, other s
 // A subagent that chose a root of its own stays where it chose.
 func TestSubagentFollowsItsConversationsLaterRepin(t *testing.T) {
 	s, rootMain, worktree, other := newThreeRootConn(t)
-	if got := s.workspaceFor(idCtx("conv-y/sub")); got != rootMain {
-		t.Fatalf("precondition: the subagent starts on the connection root, got %q", got)
+	// conv-y is not the connection's own conversation (conv-x is), and has chosen
+	// nothing yet, so its subagent starts with no workspace.
+	if got := s.workspaceFor(idCtx("conv-y/sub")); got != "" {
+		t.Fatalf("precondition: the subagent starts unpinned, got %q", got)
 	}
 	// Another conversation's subagent, on the same root BEFORE the move.
 	_ = s.workspaceFor(idCtx("conv-x/sub"))

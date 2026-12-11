@@ -67,6 +67,9 @@ type agentShard struct {
 	// parentSeeded: seeded from its conversation's PERSISTED pin (parent not in
 	// memory), so a connection move must not drag it (#513).
 	parentSeeded bool
+	// detached: not of the connection's own conversation, so never seeded from or
+	// dragged by the connection's pin (conn_agent_shard_unpinned.go). Never cleared.
+	detached bool
 
 	// rosterID is the session.Info registered for THIS agent: the row the
 	// workspace it works in lists it by (issue #472) and, for every agent but the
@@ -96,7 +99,8 @@ type agentShard struct {
 // shared connection: an unattributable call never inherits a peer's shard,
 // it resolves against the connection, and OnToolRefusal has already
 // refused its state-changing half. On a shared connection the shard is created
-// lazily on first use and seeded from the connection's current pin/language,
+// lazily on first use, seeded as seedShardRootLocked decides (another
+// conversation's agent starts unpinned, never in the connection's project),
 // with fresh trackers/limiter/undo so each agent starts isolated from its peers.
 func (s *connSession) shardFor(ctx context.Context) *agentShard {
 	id := mcp.LogicalAgentFromCtx(ctx)
@@ -110,7 +114,8 @@ func (s *connSession) shardFor(ctx context.Context) *agentShard {
 	// evidence says the connection was shared (#523). Any stamped agent is routed
 	// to its shard then, whether or not it holds a pin row: a subagent anchored to
 	// its parent's root has none. Routing only; nothing that gates a call consults it.
-	if !s.logicalAgents.sharedWith(id) && !s.restoresShardFor(id) {
+	// routesToOwnShard is the third: the connection's pin is not this agent's.
+	if !s.logicalAgents.sharedWith(id) && !s.restoresShardFor(id) && !s.routesToOwnShard(id) {
 		return nil
 	}
 	if id == "" {
@@ -176,6 +181,8 @@ func (s *connSession) shardOf(id string) *agentShard {
 // cannot drift from where that agent's first call will actually resolve.
 // It writes only to sh. Caller holds s.shardsMu.
 func (s *connSession) seedShardRootLocked(sh *agentShard) {
+	// Another conversation's shard does not start in the connection's project.
+	s.detachUnlessConnectionsConversationLocked(sh)
 	// A hook-stamped subagent starts where its CONVERSATION chose to work, not
 	// where the connection happens to sit (issue #513 review). Seeding it from
 	// the connection pin sent a subagent of a parent that had re-pinned itself
@@ -183,9 +190,8 @@ func (s *connSession) seedShardRootLocked(sh *agentShard) {
 	// agent's — the exact misroute the declaration gate exists to prevent.
 	s.seedFromParentLocked(sh)
 	// Restore a pin this agent persisted before the restart: it takes
-	// precedence over the connection's current pin. A pin that no longer verifies
-	// is ignored, so the shard keeps the connection's root rather than resurrecting
-	// a deleted or widened one.
+	// precedence over any seed. A pin that no longer verifies is ignored, so the
+	// shard keeps its seed rather than resurrecting a deleted or widened one.
 	if root, language, origin, ok := s.loadPinForAgent(sh.id); ok {
 		if resolved, _, intact := s.restoreRootIntact(root); intact {
 			sh.root = resolved
@@ -245,10 +251,10 @@ func (s *connSession) buildAgentPolicy(root, language string, prov tools.PinProv
 	return s.buildPathPolicy(&v)
 }
 
-// workspaceFor returns the workspace pinned for the logical agent in ctx, falling
-// back to the connection's pin when the connection is not shared (or the call is
-// unattributed). workspace() stays the ctx-less default for background goroutines.
-func (s *connSession) workspaceFor(ctx context.Context) string {
+// sessionWorkspaceFor returns the workspace pinned for the logical agent in ctx,
+// falling back to the connection's pin when the agent has no shard (or the call
+// is unattributed). workspaceFor wraps it, and is what every tool resolves by.
+func (s *connSession) sessionWorkspaceFor(ctx context.Context) string {
 	if _, _, pending := s.pendingDeclarationForCall(ctx); pending {
 		// A refused declaration leaves nothing trustworthy to anchor to: the
 		// shard's root is one this agent explicitly tried to leave. "" makes the
@@ -377,14 +383,15 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// agent then blocks on shardsMu behind it — all waiting on one agent's disk
 	// I/O. Registered before the unlock defer so LIFO runs it AFTER sh.mu is
 	// released, and it re-takes the lock itself.
-	var syncRoot, syncLang, movedFrom string
+	var syncRoot, syncLang string
+	var moved bool
 	defer func() {
 		if syncRoot != "" {
 			s.syncAgentRoster(sh, syncRoot, syncLang)
 		}
 		// After sh.mu is released: it takes shardsMu, then each shard's mu.
-		if movedFrom != "" {
-			s.followParentShard(sh.id, movedFrom)
+		if moved {
+			s.followParentShard(sh.id)
 		}
 	}()
 	sh.mu.Lock()
@@ -485,7 +492,7 @@ func (s *connSession) repinAgent(ctx context.Context, root, language string, ori
 	// used to wipe an agent's dirty-guard writes and undo history.
 	// The connection path keeps them under the same rule.
 	if root != prev {
-		movedFrom = prev
+		moved = true
 		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 	}
 	s.rehydrateReadsForAgent(sh, root)

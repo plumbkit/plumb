@@ -248,8 +248,10 @@ func TestRefusedRepinCommitsNoIdentity(t *testing.T) {
 	// ctx is derived through declaredAgentCtx — the real channel session_start
 	// uses — because what is under test is precisely whether THAT step writes the
 	// declaration down. Building the ctx with mcp.WithLogicalAgent directly would
-	// bypass the mechanism and pass no matter what it does.
-	ctxB := s.declaredAgentCtx(context.Background(), "drifter")
+	// bypass the mechanism and pass no matter what it does. A subagent of the
+	// coordinator, so it is seeded on rootA and the move is refused: another
+	// conversation would start unpinned and its first pin would land.
+	ctxB := s.declaredAgentCtx(context.Background(), "coordinator/drifter")
 	if _, err := s.repinWorkspace(ctxB, "file://"+rootB, "", false, false); err == nil {
 		t.Fatal("precondition: the cross-workspace re-pin should have been refused")
 	}
@@ -311,8 +313,8 @@ func TestAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	}
 
 	anonymous := context.Background()
-	if got := s.workspaceFor(anonymous); got != rootConn {
-		t.Errorf("an anonymous call resolves to %q, want the connection pin %q — it inherited the peer's shard", got, rootConn)
+	if got := s.workspaceFor(anonymous); got != "" {
+		t.Errorf("an anonymous call resolves to %q, want none: not the peer's shard, and not the connection pin %q, which it cannot be attributed to", got, rootConn)
 	}
 	if _, err := s.policyFor(anonymous).Check(filepath.Join(rootPeer, "x.go"), tools.AccessReadWrite); err == nil {
 		t.Error("the boundary admits a path in the peer's project for an anonymous call — the inherited shard's policy is the fail-open")

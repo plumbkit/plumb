@@ -8,6 +8,10 @@ package cli
 // conversation's workspace), the agent's own session_start is refused by the
 // per-agent sticky guard, and every later relative-path call resolves inside the
 // seeded root. Before this gate the only trace was one daemon-log warning.
+//
+// Another conversation's agent no longer starts on the connection's pin at all
+// (conn_agent_shard_unpinned.go), so the seeded agent here is a SUBAGENT of the
+// conversation that pinned the connection: the case a seed still produces.
 
 import (
 	"context"
@@ -54,9 +58,9 @@ func TestRefusedDeclarationGatesWorkspaceDependentCalls(t *testing.T) {
 	}
 	s.recordLogicalAgentAttach("peer")
 
-	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-gated")
+	ctxAgent := mcp.WithLogicalAgent(context.Background(), "peer/agent-gated")
 	// The agent's FIRST declaration, naming an unrelated project: refused,
-	// because its shard is seeded from the connection root and never chose one.
+	// because its shard is seeded from its conversation's root and never chose one.
 	pinErr, err := s.repinWorkspace(ctxAgent, other, "", false, false)
 	if err == nil {
 		t.Fatal("a cross-workspace first declaration must be refused (fail-closed)")

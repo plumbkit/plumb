@@ -2,6 +2,102 @@
 
 ## 0.31.0 (unreleased)
 
+### Security
+
+- **A new conversation on a shared `plumb serve` no longer starts in another
+  conversation's project.** Claude desktop runs one `plumb serve` for every
+  Code-tab session, so conversations in unrelated projects share one
+  connection. A conversation that had not chosen a workspace was given the
+  connection's pin, which the first conversation had set to its own project:
+  its relative paths resolved there, its own `session_start` naming its
+  project was refused as a move to an unrelated workspace, and an absolute
+  path into its own project was refused as being in a different project. A
+  new conversation now starts with no workspace. Its path-bearing calls are
+  refused with `reason: agent_unpinned`, naming `session_start` as the
+  remedy, and its first `session_start` always lands, as on a fresh
+  connection. A move of the connection's pin never takes it along. The
+  conversation the connection's pin belongs to keeps it, so a single
+  conversation and its subagents work as before. That is the conversation the
+  connection is linked to (its `session_id`), or else the one that chose the
+  pin (below). A subagent
+  (`<conversation>/<agent>`) still starts where its conversation chose, and
+  now also follows its conversation's first pin. An agent that identifies
+  itself with a plain id is a conversation of its own, so a subagent that is
+  not stamped `<conversation>/<agent>` (no identity hook) also starts with no
+  workspace and names one in its first `session_start`. An agent's own
+  persisted pin still restores.
+- **A conversation no longer inherits a pin it did not choose, even as the
+  first identity on the connection.** A desktop chat with no identity pinned
+  the shared serve to its project, and the first hook-stamped conversation to
+  arrive, being the only identity seen, ran on that pin: its relative writes
+  landed in the chat's project. The daemon now records who chose the
+  connection's pin, in `session_state.db` (`pinned_workspace.chosen_by`,
+  schema v13): the conversation whose `session_start` set it, `(anonymous)`
+  for one with no identity, or nobody (the client's roots). A pin belongs only
+  to the conversation that chose it. A pin nobody chose is adopted by the one
+  conversation using a client that does not multiplex conversations (the
+  Claude Code CLI, whose roots are its project), and the adoption is recorded
+  too, so after a restart a different conversation calling first does not
+  take it. On Claude desktop's connector, which multiplexes, every
+  conversation gets a pin of its own from its first call. A `/clear` handover
+  of a connection that was never linked goes by the pin's chooser.
+- **An anonymous `session_start` can no longer move a pin an identified
+  conversation chose.** It used to be refused only once two identities had
+  been seen, and only with `force: true`; while the conversation was alone on
+  the connection, a desktop chat's unforced `session_start` moved that
+  conversation's workspace from under it. It is now refused, forced or not,
+  naming `session_id` as the remedy. A pin a conversation only adopted (the
+  client's roots) can still be moved as before.
+- **`session_start` with `scope: "connection"` takes only the caller's own
+  conversation with it.** It used to drag every agent that had not chosen a
+  root, including another conversation's, whose relative paths then resolved
+  in the mover's project. An agent of another conversation is now kept where
+  it works, and its root is written as its own pin row (origin `kept`, not
+  sticky), so a restarted daemon restores it there. The report's follower count changes accordingly.
+- **A call with no identity on a shared connection resolves against no
+  workspace.** Its writes were already refused; its reads were still answered
+  from the connection's pin, which is one conversation's project, so an
+  unidentified caller could read another conversation's files by relative
+  path, or through a search or `git` call with no `repo`. Those now fail as
+  they do on a contested connection. An absolute path is still checked
+  against the boundary.
+- **An unidentified `session_start` on a shared connection is no longer shown
+  another conversation's project.** It was oriented on the connection's pin:
+  the project's path and name, its recent files and its branch. It is now
+  refused with `reason: anonymous_on_shared_connection`, naming `session_id`
+  (or the identity hook) as the remedy. A re-pin it asks for that is refused
+  no longer names the connection's pinned root or its provenance, in the
+  message or in `details.pinned`. The operator's log and health note keep
+  the path.
+- **A /clear in another Claude desktop conversation no longer hands that
+  conversation the connection.** Claude desktop runs every conversation over
+  one serve, so a /clear marker there is no evidence of whose connection it is.
+  The conversation the /clear began was handed the linkage, and with it a pin
+  a chat or another conversation had chosen: its relative reads and writes
+  landed in that project. On a client that multiplexes conversations the
+  handover no longer happens, and an unstamped `session_start` no longer
+  takes the linkage (and the linked conversation's name and mail).
+- **The conversation a connection is linked to no longer owns a pin it did
+  not choose.** A conversation's first `session_start` links an unlinked
+  connection, and the linkage was trusted before who chose the pin, so the
+  conversation was routed onto a pin a chat had chosen, on any client. Who
+  chose the pin now decides first; a handover of the whole connection
+  passes the chooser on with the linkage.
+- **A call with no identity on a shared connection can no longer reach the
+  pin by absolute path.** A refusal told it the pinned root, and an absolute
+  path into that root was then admitted by the connection's policy. Every
+  path-bearing call from it is now refused with
+  `reason: anonymous_on_shared_connection`, naming no root.
+- **On Claude desktop, a chat with no identity is no longer oriented on, nor
+  reads or writes, a pin a conversation chose,** even while that conversation
+  is the only identity seen. A pin a chat chose stays the chats'. On desktop,
+  the connection's reads no longer seed a conversation's own state either.
+- **`plumb serve --multiplexed` / `PLUMB_MULTIPLEXED=1`** applies these
+  shared-connection rules to a client that runs several conversations over
+  one serve but is not recognised by name. Recognition is by Claude desktop's
+  client-name prefix, so a renamed client fell back to the one-conversation
+  rules without a word. The setting only tightens; the default is unchanged.
+
 ### Changed
 
 - **`docs/architecture.md` gives the current topology index version (10), and

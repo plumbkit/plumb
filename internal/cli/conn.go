@@ -251,6 +251,9 @@ type sessionView struct {
 	// tools.PinProvenance (see DisplacementNotice), because that caller is
 	// otherwise the only party to the event with no signal at all.
 	pinForced bool
+	// pinChooser caches who set this pin, as its persisted row records it
+	// (sessionstate.SetPinChooser); see conn_pin_chooser.go.
+	pinChooser string
 
 	// pinUnverifiedReplay marks a pin that arrived over the serve proxy's
 	// initialize _meta channel, which the daemon cannot authenticate (issue

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -130,8 +131,9 @@ func TestAgentConfig_WritesTheCallingAgentsProject(t *testing.T) {
 		t.Errorf("the agent's own view lint = %q, want its write", got)
 	}
 
-	// Positive control: the connection's own caller still writes A, live.
-	if _, err := s.applyAgentConfig(context.Background(), map[string]any{"tasks.go.lint": "go vet -v ./..."}); err != nil {
+	// Positive control: the connection's own conversation still writes A, live.
+	// (Not an unattributed call: on a shared connection that resolves nowhere.)
+	if _, err := s.applyAgentConfig(mcp.WithLogicalAgent(context.Background(), "coordinator"), map[string]any{"tasks.go.lint": "go vet -v ./..."}); err != nil {
 		t.Fatalf("agent_config from the connection's caller: %v", err)
 	}
 	if got := s.view().tasks["go"].Lint; got != "go vet -v ./..." {

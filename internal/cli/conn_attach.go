@@ -96,6 +96,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		// persistence is off or this is not a serve-proxy connection.
 		s.rehydrateReads(v.proxySessionID, folder, v.session.PersistState)
 		s.persistPin(v.proxySessionID, folder, language, v.session.PersistState, origin)
+		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, folder)
 		s.startTopologyIndexer(v, folder)
 		v.policy = s.buildPathPolicy(v)
@@ -117,6 +118,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		})
 		s.log().Info("daemon: session attached", "root", folder, "language", language, "adapter", adapter)
 	})
+	s.adoptUnchosenPin()
 }
 
 // attachSynthetic records a synthetic workspace root when pool.Detect fails.
@@ -132,7 +134,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 // SynthesiseRoot refuses a home-IDENTITY seed on its own, but a CONTAINER of
 // home synthesises to itself untouched, and this is where the pin's origin is
 // in scope.
-func (s *connSession) attachSynthetic(_ context.Context, root string, origin sessionstate.PinSource, trigger pinTrigger) {
+func (s *connSession) attachSynthetic(ctx context.Context, root string, origin sessionstate.PinSource, trigger pinTrigger) {
 	if err := undeclaredWideRootErr(root, origin); err != nil {
 		s.log().Warn("daemon: refusing to pin a wide synthetic workspace root", "root", root, "origin", string(origin), "reason", err)
 		return
@@ -147,6 +149,7 @@ func (s *connSession) attachSynthetic(_ context.Context, root string, origin ses
 		recordPinProvenance(v, origin, trigger, "", false)
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
 		s.persistPin(v.proxySessionID, root, LanguageNone, v.session.PersistState, origin)
+		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)
 		v.policy = s.buildPathPolicy(v)
@@ -169,6 +172,7 @@ func (s *connSession) attachSynthetic(_ context.Context, root string, origin ses
 		})
 		s.log().Info("daemon: session auto-attached (synthetic)", "root", root)
 	})
+	s.adoptUnchosenPin()
 }
 
 // setClientRequest stores the latest MCP RequestFn for subsequent rootsFn calls.

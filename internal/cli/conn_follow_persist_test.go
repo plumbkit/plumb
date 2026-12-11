@@ -14,6 +14,10 @@ package cli
 // follower is dragged without anyone naming a workspace, and brings the
 // connection back from a restart at a DIFFERENT root: that is where a stale row
 // and the connection disagree, which is the only place the defect is visible.
+//
+// The agent is the coordinator's subagent (`coordinator/sub`): another
+// conversation's agent never starts on the connection's pin, so it is never
+// dragged by it either (conn_agent_shard_unpinned.go).
 
 import (
 	"context"
@@ -33,12 +37,12 @@ func followedThenRestarted(t *testing.T, proxyID string) (second *connSession, c
 	for _, r := range []string{rootX, rootZ, rootQ} {
 		mustGitDir(t, r)
 	}
-	ctxSub = mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub = mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	first := newPersistSession(t, store, ss, proxyID)
 	first.attachWorkspace(context.Background(), "file://"+rootX)
 	first.recordLogicalAgentAttach("coordinator")
-	first.recordLogicalAgentAttach("sub")
+	first.recordLogicalAgentAttach("coordinator/sub")
 	// The subagent calls once, so its shard is seeded from the connection at X.
 	if got := first.workspaceFor(ctxSub); got != rootX {
 		t.Fatalf("precondition: the shard seeded at %q, want %q", got, rootX)
@@ -48,7 +52,7 @@ func followedThenRestarted(t *testing.T, proxyID string) (second *connSession, c
 	if got := first.workspaceFor(ctxSub); got != rootZ {
 		t.Fatalf("precondition: the shard did not follow the connection to %q (at %q)", rootZ, got)
 	}
-	if _, _, _, ok, err := ss.LoadPinForAgent(proxyID, "sub"); err != nil {
+	if _, _, _, ok, err := ss.LoadPinForAgent(proxyID, "coordinator/sub"); err != nil {
 		t.Fatalf("LoadPinForAgent: %v", err)
 	} else if ok {
 		t.Error("a shard that only FOLLOWED the connection was persisted as its agent's own pin")
@@ -61,7 +65,7 @@ func followedThenRestarted(t *testing.T, proxyID string) (second *connSession, c
 	second = newPersistSession(t, store, ss, proxyID)
 	second.attachOnInit(context.Background(), rootsReplying(rootQ, &calls))
 	second.recordLogicalAgentAttach("coordinator")
-	second.recordLogicalAgentAttach("sub")
+	second.recordLogicalAgentAttach("coordinator/sub")
 	if got := second.workspace(); got != rootQ {
 		t.Fatalf("precondition: the connection came back at %q, want the client's root %q", got, rootQ)
 	}
@@ -107,12 +111,12 @@ func TestAChosenPinIsStillPersistedAndStillRestored(t *testing.T) {
 	for _, r := range []string{rootX, rootW, rootZ} {
 		mustGitDir(t, r)
 	}
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	first := newPersistSession(t, store, ss, "proxy-chosen-row")
 	first.attachWorkspace(context.Background(), "file://"+rootX)
 	first.recordLogicalAgentAttach("coordinator")
-	first.recordLogicalAgentAttach("sub")
+	first.recordLogicalAgentAttach("coordinator/sub")
 	if _, err := first.repinWorkspace(ctxSub, rootW, "", true, false); err != nil {
 		t.Fatalf("setup: the agent's own pin: %v", err)
 	}
@@ -120,7 +124,7 @@ func TestAChosenPinIsStillPersistedAndStillRestored(t *testing.T) {
 	if got := first.workspaceFor(ctxSub); got != rootW {
 		t.Fatalf("the connection's move dragged a self-pinned shard to %q, want %q", got, rootW)
 	}
-	if root, _, _, ok, err := ss.LoadPinForAgent("proxy-chosen-row", "sub"); err != nil || !ok || root != rootW {
+	if root, _, _, ok, err := ss.LoadPinForAgent("proxy-chosen-row", "coordinator/sub"); err != nil || !ok || root != rootW {
 		t.Fatalf("the agent's own pin row = %q ok=%v err=%v, want %q to survive the connection's move", root, ok, err, rootW)
 	}
 	first.close()
@@ -128,7 +132,7 @@ func TestAChosenPinIsStillPersistedAndStillRestored(t *testing.T) {
 	second := newPersistSession(t, store, ss, "proxy-chosen-row")
 	second.attachWorkspace(context.Background(), "file://"+rootX)
 	second.recordLogicalAgentAttach("coordinator")
-	second.recordLogicalAgentAttach("sub")
+	second.recordLogicalAgentAttach("coordinator/sub")
 	if got := second.workspaceFor(ctxSub); got != rootW {
 		t.Errorf("the agent's own pin came back as %q, want %q", got, rootW)
 	}
@@ -145,12 +149,12 @@ func TestARestoredShardDoesNotFollowAConnectionMove(t *testing.T) {
 	parent, worktree := worktreeUnderParent(t)
 	elsewhere := freshTempDir(t)
 	mustGitDir(t, elsewhere)
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	first := newPersistSession(t, store, ss, "proxy-restored-holds")
 	first.attachWorkspace(context.Background(), "file://"+parent)
 	first.recordLogicalAgentAttach("coordinator")
-	first.recordLogicalAgentAttach("sub")
+	first.recordLogicalAgentAttach("coordinator/sub")
 	if _, err := first.repinWorkspace(ctxSub, worktree, "", false, false); err != nil {
 		t.Fatalf("setup: the agent's own pin: %v", err)
 	}
@@ -160,7 +164,7 @@ func TestARestoredShardDoesNotFollowAConnectionMove(t *testing.T) {
 	second := newPersistSession(t, store, ss, "proxy-restored-holds")
 	second.attachOnInit(context.Background(), rootsReplying(worktree, &calls))
 	second.recordLogicalAgentAttach("coordinator")
-	second.recordLogicalAgentAttach("sub")
+	second.recordLogicalAgentAttach("coordinator/sub")
 	if got := second.workspaceFor(ctxSub); got != worktree {
 		t.Fatalf("precondition: the restored shard sits at %q, want %q", got, worktree)
 	}
@@ -201,12 +205,12 @@ func TestAFollowedShardsRowIsForgottenWhileItsLockIsHeld(t *testing.T) {
 	rootX, rootZ := freshTempDir(t), freshTempDir(t)
 	mustGitDir(t, rootX)
 	mustGitDir(t, rootZ)
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	s := newPersistSession(t, store, ss, "proxy-forget-locked")
 	s.attachWorkspace(context.Background(), "file://"+rootX)
 	s.recordLogicalAgentAttach("coordinator")
-	s.recordLogicalAgentAttach("sub")
+	s.recordLogicalAgentAttach("coordinator/sub")
 	sh := s.shardFor(ctxSub)
 	if sh == nil {
 		t.Fatal("precondition: the subagent has no shard on a shared connection")

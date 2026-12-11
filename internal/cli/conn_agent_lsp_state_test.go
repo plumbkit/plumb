@@ -84,7 +84,7 @@ func newAgentLSPStateConn(t *testing.T, connAt, subAt int, running ...int) *agen
 	t.Cleanup(s.close)
 	s.onProxySession("proxy-546")
 
-	if _, err := s.repinWorkspace(context.Background(), root(connAt), "", false, false); err != nil {
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), root(connAt), "", false, false); err != nil {
 		t.Fatalf("connection pin: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")

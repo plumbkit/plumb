@@ -17,7 +17,10 @@ import (
 
 // Every case ends with one connection-scoped move to `other` made BY a
 // subagent, and asserts that what the move reports as the caller's next root is
-// what workspaceFor then resolves for it.
+// what workspaceFor then resolves for it. The subagent's conversation is conv-x,
+// the connection's own (newThreeRootConn declares it first), because only that
+// conversation's agents start on the connection's pin; another conversation
+// starts with no workspace (conn_agent_shard_unpinned.go).
 func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 	cases := []struct {
 		name string
@@ -33,8 +36,8 @@ func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 			name: "existing shard on its conversation's chosen root",
 			setup: func(t *testing.T, s *connSession, _, worktree, _ string) string {
 				t.Helper()
-				repinOrFail(t, s, "conv-y", worktree)
-				if got := s.workspaceFor(idCtx("conv-y/sub")); got != worktree {
+				repinOrFail(t, s, "conv-x", worktree)
+				if got := s.workspaceFor(idCtx("conv-x/sub")); got != worktree {
 					t.Fatalf("precondition: sub on its conversation's worktree, got %q", got)
 				}
 				return worktree
@@ -46,7 +49,7 @@ func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 			name: "no shard yet, conversation chose a root",
 			setup: func(t *testing.T, s *connSession, _, worktree, _ string) string {
 				t.Helper()
-				repinOrFail(t, s, "conv-y", worktree)
+				repinOrFail(t, s, "conv-x", worktree)
 				return worktree
 			},
 		},
@@ -56,7 +59,7 @@ func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 			name: "conversation never chose: the subagent follows",
 			setup: func(t *testing.T, s *connSession, rootMain, _, other string) string {
 				t.Helper()
-				if got := s.workspaceFor(idCtx("conv-y/sub")); got != rootMain {
+				if got := s.workspaceFor(idCtx("conv-x/sub")); got != rootMain {
 					t.Fatalf("precondition: sub on the connection root, got %q", got)
 				}
 				return other
@@ -73,7 +76,7 @@ func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 				if _, err := s.repinWorkspace(context.Background(), "file://"+rootMain, "", false, false); err != nil {
 					t.Fatalf("explicit connection pin: %v", err)
 				}
-				if _, err := s.repinWorkspace(idCtx("conv-y"), "file://"+worktree, "", false, false); err == nil {
+				if _, err := s.repinWorkspace(idCtx("conv-x"), "file://"+worktree, "", false, false); err == nil {
 					t.Fatal("precondition: an unforced move of a seeded shard to an unrelated root is refused")
 				}
 				return ""
@@ -84,7 +87,7 @@ func TestConnScopeReportMatchesWhereASubagentResolves(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, rootMain, worktree, other := newThreeRootConn(t)
 			want := tc.setup(t, s, rootMain, worktree, other)
-			assertConnScopeReportTrue(t, s, other, want)
+			assertConnScopeReportTrue(t, s, "conv-x/sub", other, want)
 		})
 	}
 }
@@ -105,7 +108,7 @@ func TestConnScopeReportMatchesAParentSeededSubagent(t *testing.T) {
 	if got := s.workspaceFor(idCtx("conv-y/sub")); got != worktree {
 		t.Fatalf("precondition: sub seeded from its conversation's persisted pin, got %q", got)
 	}
-	assertConnScopeReportTrue(t, s, other, worktree)
+	assertConnScopeReportTrue(t, s, "conv-y/sub", other, worktree)
 }
 
 // The rendered line is what the agent reads, so check it end to end once: the
@@ -132,12 +135,12 @@ func repinOrFail(t *testing.T, s *connSession, id, root string) {
 	}
 }
 
-// assertConnScopeReportTrue has conv-y/sub move the connection to other and
+// assertConnScopeReportTrue has subagent sub move the connection to other and
 // checks the report's next root against both want and what workspaceFor
 // resolves for the subagent afterwards.
-func assertConnScopeReportTrue(t *testing.T, s *connSession, other, want string) {
+func assertConnScopeReportTrue(t *testing.T, s *connSession, sub, other, want string) {
 	t.Helper()
-	ctxSub := idCtx("conv-y/sub")
+	ctxSub := idCtx(sub)
 	out, err := s.repinConnection(ctxSub, "file://"+other, "", true)
 	if err != nil {
 		t.Fatalf("connection-scoped move: %v", err)

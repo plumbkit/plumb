@@ -72,8 +72,12 @@ func (l *logicalAgentState) soleConversationIs(linkage string) bool {
 // consumed and nothing moves: the caller is a newcomer. A subagent stamp never
 // matches: a subagent does not begin a conversation, and its parent's first call is
 // still to come.
+//
+// Never on a client that multiplexes conversations: there a /clear marker can come
+// from any conversation the client serves, so it is no evidence that the one it
+// begins is the connection's (multiplexesConversations).
 func (s *connSession) handOverOnClear(stamp string) {
-	if stamp == "" || strings.Contains(stamp, "/") {
+	if stamp == "" || strings.Contains(stamp, "/") || s.multiplexesConversations() {
 		return
 	}
 	clears := s.registry.conversationClears()
@@ -81,6 +85,13 @@ func (s *connSession) handOverOnClear(stamp string) {
 		return
 	}
 	cur := s.externalID()
+	if cur == "" {
+		// A connection never linked (no session_id was passed) belongs to the
+		// conversation that chose or adopted its pin (conn_pin_chooser.go).
+		if chooser := s.view().pinChooser; chosenByAConversation(chooser) {
+			cur = chooser
+		}
+	}
 	if !s.logicalAgents.soleConversationIs(cur) {
 		return
 	}
@@ -90,4 +101,5 @@ func (s *connSession) handOverOnClear(stamp string) {
 	s.log().Info("daemon: /clear handed the connection's identity to the conversation it started",
 		"from", logicalAgentLabel(cur), "to", logicalAgentLabel(stamp))
 	s.relinkTo(stamp)
+	s.handOverPinChooser(cur, stamp)
 }

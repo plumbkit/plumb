@@ -44,6 +44,7 @@ func newStampedConn(t *testing.T) *stampedConn {
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	srv.Register(tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithLinkage(s.linkExternalID))
 	srv.Register(tools.NewWriteFile(s.buildWriteDeps()))
@@ -134,7 +135,7 @@ func testHookStampedParentAndSubagentWrite(t *testing.T) {
 	if c.s.writeTrackerFor(agentCtx(sub)).Wrote(filepath.Join(ws, "conv-1.txt")) {
 		t.Error("the parent's write leaked into the subagent's tracker")
 	}
-	if got := c.s.workspaceFor(context.Background()); got != ws {
+	if got := c.s.workspace(); got != ws {
 		t.Errorf("connection pin moved to %q", got)
 	}
 	if !c.s.logicalAgents.sharedWith("") {

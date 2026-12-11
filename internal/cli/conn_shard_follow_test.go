@@ -8,6 +8,10 @@ package cli
 // succeeded. The fix: when the connection itself moves, every shard still
 // living where the connection seeded it follows; a shard whose agent chose its
 // own root does not.
+//
+// The agent is the coordinator's subagent (`coordinator/sub`): another
+// conversation's agent never starts on the connection's pin, so nothing here
+// would apply to it (conn_agent_shard_unpinned.go).
 
 import (
 	"context"
@@ -33,15 +37,17 @@ func TestShardSeededBeforeRefusalFollowsTheConnection(t *testing.T) {
 	rootZ := freshTempDir(t)
 	mustGitDir(t, rootZ)
 
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 	ctxFresh := mcp.WithLogicalAgent(context.Background(), "fresh")
 
-	// 1. The connection pins to X (unattributed call — the connection-level path).
-	if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+	// 1. The coordinator pins the connection to X, while it is the only
+	// identity (the connection-level path). An anonymous pin would belong to no
+	// conversation, and coordinator/sub would start unpinned.
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootX, "", false, false); err != nil {
 		t.Fatalf("connection pin to X: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")
-	s.recordLogicalAgentAttach("sub")
+	s.recordLogicalAgentAttach("coordinator/sub")
 
 	// 2. sub asks for Y and is refused — but its shard is now cached at X.
 	if _, err := s.repinWorkspace(ctxSub, rootY, "", false, false); err == nil {
@@ -109,13 +115,13 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 	rootZ := freshTempDir(t)
 	mustGitDir(t, rootZ)
 
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
-	if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootX, "", false, false); err != nil {
 		t.Fatalf("connection pin to X: %v", err)
 	}
 	s.recordLogicalAgentAttach("coordinator")
-	s.recordLogicalAgentAttach("sub")
+	s.recordLogicalAgentAttach("coordinator/sub")
 
 	// sub's first ask is refused (shard seeded at X), then it CHOOSES W with force.
 	if _, err := s.repinWorkspace(ctxSub, rootW, "", false, false); err == nil {
@@ -144,13 +150,13 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 	// shard at W — without the guard, the move away from W re-seeds the shard
 	// (its root matches the connection's previous root), dragging the agent's
 	// own choice along with the connection.
-	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "peer"), rootW, "", true); err != nil {
+	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootW, "", true); err != nil {
 		t.Fatalf("connection move to W: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootW {
 		t.Fatalf("connection settling on the agent's own root moved the shard to %q, want %q", got, rootW)
 	}
-	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "peer"), rootZ, "", true); err != nil {
+	if _, err := s.repinConnection(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootZ, "", true); err != nil {
 		t.Fatalf("connection move away from W: %v", err)
 	}
 	if got := s.workspaceFor(ctxSub); got != rootW {

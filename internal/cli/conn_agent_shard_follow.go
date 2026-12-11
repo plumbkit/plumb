@@ -42,7 +42,11 @@ import "github.com/plumbkit/plumb/internal/tools"
 // Returns the ids of the agents whose shards followed, so session_start can
 // tell the caller how many other agents its connection move took with it
 // (issue #517).
-func (s *connSession) followConnectionShards(prevRoot string) (followed []string) {
+//
+// mover is the conversation a scope: "connection" move was made for, or "": a
+// shard of another conversation is kept where it is instead (keepShardLocked,
+// conn_repin_scope_keep.go).
+func (s *connSession) followConnectionShards(prevRoot, mover string) (followed []string) {
 	v := s.view()
 	if v.acquiredRoot == "" || v.acquiredRoot == prevRoot {
 		return nil
@@ -54,7 +58,16 @@ func (s *connSession) followConnectionShards(prevRoot string) (followed []string
 		// parent's flag is read BEFORE the child is locked (never nest two mus).
 		parentChose := s.parentChoseLocked(id)
 		sh.mu.Lock()
-		if !followsConnectionLocked(sh, parentChose) || sh.root != prevRoot {
+		rejoins := rejoinsMoverLocked(sh, mover)
+		if rejoins {
+			sh.detached = false
+		}
+		if !followsConnectionLocked(sh, parentChose) || (sh.root != prevRoot && !rejoins) {
+			sh.mu.Unlock()
+			continue
+		}
+		if keepsOutOfMove(mover, id) {
+			s.keepShardLocked(sh)
 			sh.mu.Unlock()
 			continue
 		}
@@ -105,7 +118,10 @@ func (s *connSession) followConnectionShards(prevRoot string) (followed []string
 // or in an earlier one (restored from its own persisted pin) — or it is a
 // subagent anchored to its conversation's chosen root, either seeded from the
 // conversation's persisted pin (parentSeeded) or with the conversation's
-// in-memory shard having chosen (parentChose).
+// in-memory shard having chosen (parentChose), or it is not of the connection's
+// own conversation at all (detached): the connection's pin is another
+// conversation's choice, and a move of it must not take this agent into that
+// project (conn_agent_shard_unpinned.go).
 //
 // restored counts as chosen because a per-agent row now means exactly that: only
 // an agent's own move or confirm writes one (conn_agent_shard_persist.go), so a
@@ -119,5 +135,5 @@ func (s *connSession) followConnectionShards(prevRoot string) (followed []string
 // parentChose must be parentChoseLocked(sh.id), read under shardsMu BEFORE sh.mu
 // is taken, so no path holds two shards' locks at once. Caller holds sh.mu.
 func followsConnectionLocked(sh *agentShard, parentChose bool) bool {
-	return !sh.selfPinned && !sh.restored && !sh.parentSeeded && !parentChose
+	return !sh.selfPinned && !sh.restored && !sh.parentSeeded && !parentChose && !sh.detached
 }

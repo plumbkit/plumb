@@ -86,6 +86,7 @@ func newMultiAgentConn(t *testing.T) *multiAgentConn {
 	}
 	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		// The real linker, not a stand-in that lets the last session_start win: which
 		// agent owns the connection decides which identity each agent answers to.
@@ -159,7 +160,7 @@ func TestMultiAgentPin(t *testing.T) {
 	t.Run("SingleAgentConnectionStillPinsTheConnection", testSingleAgentConnectionStillPinsTheConnection)
 	t.Run("UndeclaredAgentsForcePingPongIsContested", testUndeclaredAgentsForcePingPongIsContested)
 	t.Run("DeclaredFirstContactDefersToExecute", testDeclaredFirstContactDefersToExecute)
-	t.Run("DeclaredFirstContactPairsRefusePerAgent", testDeclaredFirstContactPairsRefusePerAgent)
+	t.Run("DeclaredFirstContactPairsNeverShareAPin", testDeclaredFirstContactPairsNeverShareAPin)
 }
 
 // testUndeclaredAgentsForcePingPongIsContested replays the topology this whole
@@ -312,15 +313,17 @@ func testConcurrentSubagentsZeroRefusals(t *testing.T) {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
 
+	// Hook-stamped `<conversation>/<agent>` ids: a plain id is a conversation of
+	// its own and would start with no workspace.
 	cases := []struct {
 		id   string
 		args map[string]any
 	}{
-		{"subagent-1", map[string]any{"workspace": ws, "session_id": "subagent-1"}},
-		{"subagent-2", map[string]any{"session_id": "subagent-2"}},
-		{"subagent-3", map[string]any{"workspace": sub, "session_id": "subagent-3"}},
-		{"subagent-4", map[string]any{"workspace": ws, "session_id": "subagent-4", "detail": "brief"}},
-		{"subagent-5", map[string]any{"workspace": ws, "session_id": "subagent-5"}},
+		{"coordinator/subagent-1", map[string]any{"workspace": ws, "session_id": "coordinator/subagent-1"}},
+		{"coordinator/subagent-2", map[string]any{"session_id": "coordinator/subagent-2"}},
+		{"coordinator/subagent-3", map[string]any{"workspace": sub, "session_id": "coordinator/subagent-3"}},
+		{"coordinator/subagent-4", map[string]any{"workspace": ws, "session_id": "coordinator/subagent-4", "detail": "brief"}},
+		{"coordinator/subagent-5", map[string]any{"workspace": ws, "session_id": "coordinator/subagent-5"}},
 	}
 
 	errs := make([]error, len(cases))
@@ -378,7 +381,10 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	// BEFORE the re-pin for that to be true at the moment the re-pin runs; if it
 	// is settled after, this call is still seen as a single-agent connection
 	// re-pinning itself and moves the coordinator's pin instead of its own shard.
-	err := m.sessionStart(t, map[string]any{"workspace": other, "session_id": "drifter"})
+	// It is the coordinator's SUBAGENT: another conversation starts with no
+	// workspace and its first pin lands, which is no drift.
+	const drifter = "coordinator/drifter"
+	err := m.sessionStart(t, map[string]any{"workspace": other, "session_id": drifter})
 	if err == nil {
 		t.Fatal("a subagent re-pinning to a workspace outside the coordinator's project was accepted — the #182 guard is fail-open")
 	}
@@ -390,19 +396,19 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	}
 	// The refusal left every surface where it was: the shard still sits on the
 	// inherited root (nothing moved)...
-	if got := shardRoot(t, m.s, agentCtx("drifter")); got != ws {
+	if got := shardRoot(t, m.s, agentCtx(drifter)); got != ws {
 		t.Errorf("refused agent's shard = %q, want the inherited %q — a refused re-pin must not move anything", got, ws)
 	}
 	// ...and the RESOLVER now refuses for that agent, because the root it sits on
 	// is one it never chose: a relative path here would land in the
 	// coordinator's project. The remedy (session_start with force) clears it.
-	if got := m.s.workspaceFor(agentCtx("drifter")); got != "" {
+	if got := m.s.workspaceFor(agentCtx(drifter)); got != "" {
 		t.Errorf("refused agent resolves to %q, want \"\" — implicit resolution must not anchor to a root the agent never chose", got)
 	}
 	if got := m.s.workspaceFor(agentCtx("coordinator")); got != ws {
 		t.Errorf("coordinator workspace = %q, want %q", got, ws)
 	}
-	if _, err := m.s.policyFor(agentCtx("drifter")).Check(filepath.Join(other, "x.go"), tools.AccessReadWrite); err == nil {
+	if _, err := m.s.policyFor(agentCtx(drifter)).Check(filepath.Join(other, "x.go"), tools.AccessReadWrite); err == nil {
 		t.Error("the refused agent's boundary admits a path in the workspace it was refused — fail-open")
 	}
 	// The refusal's durable trace is a Warn in the daemon log, asserted by
@@ -421,18 +427,18 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	// commits it. (This used to be pinned against the attach-time
 	// fallback identity; the fallback is gone, and the commitment rule is the
 	// part that has to keep holding.)
-	if _, committed := m.s.logicalAgents.seen["drifter"]; committed {
+	if _, committed := m.s.logicalAgents.seen[drifter]; committed {
 		t.Error("a REFUSED re-pin committed the drifter's identity — the connection would route and refuse on a peer that never attached")
 	}
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("an unattributed call resolves to %q after a refused cross-workspace re-pin, want %q", got, ws)
+	if got := m.s.workspace(); got != ws {
+		t.Errorf("the connection pin is %q after a refused cross-workspace re-pin, want %q", got, ws)
 	}
 
 	// The remedy actually works, and only for the agent that used it.
-	if err := m.sessionStart(t, map[string]any{"workspace": other, "session_id": "drifter", "force": true}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"workspace": other, "session_id": drifter, "force": true}); err != nil {
 		t.Fatalf("force: true is the named remedy and must land: %v", err)
 	}
-	if got := m.s.workspaceFor(agentCtx("drifter")); got != other {
+	if got := m.s.workspaceFor(agentCtx(drifter)); got != other {
 		t.Errorf("forced re-pin left the agent at %q, want %q", got, other)
 	}
 	if got := m.s.workspaceFor(agentCtx("coordinator")); got != ws {
@@ -585,9 +591,10 @@ func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	// ceiling is armed by the two declarations alone; this is not required.)
 	m.s.recordLogicalAgentCall("coordinator")
 
-	// The anonymous call resolves to the connection's pin — no peer's shard.
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("anonymous call resolved to workspace %q, want %q", got, ws)
+	// The anonymous call resolves against nothing: not a peer's shard, nor the
+	// connection's pin, one conversation's project it cannot be attributed to.
+	if got := m.s.workspaceFor(context.Background()); got != "" {
+		t.Errorf("anonymous call resolved to workspace %q on a shared connection, want none", got)
 	}
 
 	// Its state-changing half is refused, naming the supported topology and the
@@ -640,8 +647,9 @@ func testAnonymousWriteIntoPeerProjectRefused(t *testing.T) {
 		t.Fatalf("peer forced session_start: %v", err)
 	}
 
-	if got := m.s.workspaceFor(context.Background()); got != ws {
-		t.Errorf("an anonymous call resolves to %q, want the connection pin %q — it inherited the peer's shard", got, ws)
+	// Neither the peer's shard nor the connection's pin.
+	if got := m.s.workspaceFor(context.Background()); got != "" {
+		t.Errorf("an anonymous call resolves to %q on a shared connection, want none (%q is the peer's, %q the connection's)", got, peer, ws)
 	}
 	// What actually keeps the write out, asserted FIRST and unconditionally.
 	// The gate's refusal below is defence in depth; this is the defence. It is
@@ -748,12 +756,27 @@ func testDeclaredFirstContactDefersToExecute(t *testing.T) {
 		t.Fatalf("connection pin = %q, want the first committer's %q", got, wsA)
 	}
 
-	// The second agent: committed second, so its pin is per-agent — a shard
-	// seeded from the connection root, whose sticky guard refuses the
-	// cross-workspace first contact with the per-agent diagnosis and remedy.
-	err := m.call(t, "", "session_start", map[string]any{"workspace": wsB, "session_id": "agent-b"}, m.start.Execute)
+	// The second agent: committed second, so its pin is per-agent. It is another
+	// conversation, so its shard starts with no workspace and its first pin lands
+	// on that shard alone, leaving the connection and agent-a where they are.
+	if err := m.call(t, "", "session_start", map[string]any{"workspace": wsB, "session_id": "agent-b"}, m.start.Execute); err != nil {
+		t.Fatalf("the second conversation's first pin must land on its own shard: %v", err)
+	}
+	if got := m.s.workspaceFor(agentCtx("agent-b")); got != wsB {
+		t.Errorf("agent-b resolves to %q, want %q", got, wsB)
+	}
+	if got := m.s.workspace(); got != wsA {
+		t.Errorf("connection pin = %q after agent-b's first pin, want %q", got, wsA)
+	}
+	if got := m.s.workspaceFor(agentCtx("agent-a")); got != wsA {
+		t.Errorf("agent-a resolves to %q after agent-b's first pin, want %q", got, wsA)
+	}
+
+	// agent-a's subagent is seeded from agent-a's root, so ITS cross-workspace
+	// first contact is the drift the sticky guard refuses, per agent.
+	err := m.call(t, "", "session_start", map[string]any{"workspace": wsB, "session_id": "agent-a/sub"}, m.start.Execute)
 	if err == nil {
-		t.Fatal("the second agent's cross-workspace first contact must still be refused (fail-closed)")
+		t.Fatal("a seeded subagent's cross-workspace first contact must still be refused (fail-closed)")
 	}
 	if !strings.Contains(err.Error(), "logical agent") {
 		t.Errorf("a DECLARED agent's first-contact refusal carries the connection-level diagnosis, not the per-agent one: %v", err)
@@ -769,23 +792,13 @@ func testDeclaredFirstContactDefersToExecute(t *testing.T) {
 	}
 }
 
-// testDeclaredFirstContactPairsRefusePerAgent re-runs the concurrent
-// first-contact probe the card requires to keep its fail-closed result, at the
-// scale the review ran it (40 pairs; 5 under -short). Each pair races two
-// DECLARED agents' first session_start on a fresh unpinned connection with
-// different workspaces.
-//
-// Exactly one must be refused, and the refusal must carry a remedy. The
-// diagnosis is timing-dependent and honestly so: if one Execute commits before
-// the other resolves its workspace, the loser is refused per-agent (its shard
-// seeded from the winner's root, sticky) — that ordering is pinned
-// deterministically by testDeclaredFirstContactDefersToExecute. If both
-// resolve before either commits, the loser is genuinely unattributable at
-// refusal time (its identity is still only on the ctx; the commitment is
-// deliberately after the workspace so a refused call commits nothing), and the
-// connection-level refusal is the true one. What may never happen: two
-// winners, two refusals, or a refusal without a next step.
-func testDeclaredFirstContactPairsRefusePerAgent(t *testing.T) {
+// testDeclaredFirstContactPairsNeverShareAPin races two DECLARED conversations'
+// first session_start on a fresh connection, 40 pairs (5 under -short). If one
+// commits before the other resolves, the second starts unpinned and its first
+// pin lands (testDeclaredFirstContactDefersToExecute); if neither has committed,
+// both reach the connection and the loser meets its sticky guard. Never: two
+// refusals, a refusal without a remedy, or a winner resolving elsewhere.
+func testDeclaredFirstContactPairsNeverShareAPin(t *testing.T) {
 	pairs := 40
 	if testing.Short() {
 		pairs = 5
@@ -833,15 +846,23 @@ func testDeclaredFirstContactPairsRefusePerAgent(t *testing.T) {
 		wg.Wait()
 
 		var failures []outcome
-		for _, o := range out {
+		for j, o := range out {
 			if o.err != nil {
 				failures = append(failures, o)
+				continue
+			}
+			want := wsA
+			if j == 1 {
+				want = wsB
+			}
+			if got := m.s.workspaceFor(agentCtx(o.agent)); got != want {
+				t.Errorf("pair %d: %s's session_start landed but it resolves to %q, want %q", i, o.agent, got, want)
 			}
 		}
-		if len(failures) != 1 {
-			t.Fatalf("pair %d: want exactly one refusal, got %d (%v)", i, len(failures), failures)
+		if len(failures) > 1 {
+			t.Fatalf("pair %d: want at most one refusal, got %d (%v)", i, len(failures), failures)
 		}
-		if !strings.Contains(failures[0].err.Error(), "force: true") {
+		if len(failures) == 1 && !strings.Contains(failures[0].err.Error(), "force: true") {
 			t.Errorf("pair %d: the refused agent's first-contact refusal lost its remedy: %v", i, failures[0].err)
 		}
 	}
@@ -869,7 +890,7 @@ func testHealthNoteSurvivesPeerDeclarations(t *testing.T) {
 		info.Health = "contested_pin"
 		info.HealthMessage = "the pin was forced between two projects"
 	})
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent-9"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent-9"}); err != nil {
 		t.Fatalf("peer re-orientation: %v", err)
 	}
 	if health, msg := sessionHealth(t, m.s.sessID); health != "contested_pin" {

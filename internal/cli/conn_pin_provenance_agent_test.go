@@ -40,13 +40,16 @@ func newProvenanceFixture(t *testing.T) *provenanceFixture {
 	f := &provenanceFixture{store: store, ss: ss, rootA: freshTempDir(t), rootB: freshTempDir(t), outside: freshTempDir(t)}
 	mustGitDir(t, f.rootA)
 	mustGitDir(t, f.rootB)
-	f.ctxOwn = mcp.WithLogicalAgent(context.Background(), "own")
+	f.ctxOwn = mcp.WithLogicalAgent(context.Background(), "follower/own")
 	f.ctxFollower = mcp.WithLogicalAgent(context.Background(), "follower")
 
 	f.s = newPersistSession(t, store, ss, "proxy-provenance")
 	f.s.attachWorkspace(context.Background(), "file://"+f.rootA) // origin: roots
-	f.s.recordLogicalAgentAttach("own")
+	// Both belong to the connection's own conversation, the one its pin seeds:
+	// another conversation would start with no workspace, so its move would have
+	// no previous root to report (conn_agent_shard_unpinned.go).
 	f.s.recordLogicalAgentAttach("follower")
+	f.s.recordLogicalAgentAttach("follower/own")
 	_ = f.s.workspaceFor(f.ctxFollower) // seed the follower's shard from the connection
 
 	if _, err := f.s.repinWorkspace(f.ctxOwn, f.rootB, "", false, false); err != nil {
@@ -160,7 +163,7 @@ func TestPinProvenanceFor_FollowersTrackTheConnectionAndRestoredShardsSaySo(t *t
 	f.s.close()
 	second := newPersistSession(t, f.store, f.ss, "proxy-provenance")
 	second.attachWorkspace(context.Background(), "file://"+f.rootA)
-	second.recordLogicalAgentAttach("own")
+	second.recordLogicalAgentAttach("follower/own")
 	second.recordLogicalAgentAttach("follower")
 	restored := second.pinProvenanceFor(f.ctxOwn)
 	if restored.Source != "restore:session_start" {

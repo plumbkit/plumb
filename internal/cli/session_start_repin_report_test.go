@@ -84,12 +84,14 @@ func TestSessionStartRepinReport_AgentScopeOnSharedConnection(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 2)
 			rootX, rootY := r[0], r[1]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coordinator"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
+			// The coordinator's subagent: seeded on the connection's root. Another
+			// conversation would start with no workspace (conn_agent_shard_unpinned.go).
 			s.recordLogicalAgentAttach("coordinator")
-			s.recordLogicalAgentAttach("sub")
-			ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+			s.recordLogicalAgentAttach("coordinator/sub")
+			ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 			out := runRepinReport(t, s, ctxSub, map[string]any{"workspace": rootY, "force": true}, detail)
 
@@ -124,10 +126,12 @@ func TestSessionStartRepinReport_AnonymousDefaultScopeMovesFollowers(t *testing.
 			if got := s.workspace(); got != rootX {
 				t.Fatalf("precondition: roots attach = %q, want %q", got, rootX)
 			}
+			// One conversation and its subagent: only the connection's own
+			// conversation follows its pin (conn_agent_shard_unpinned.go).
 			s.recordLogicalAgentAttach("a")
-			s.recordLogicalAgentAttach("b")
+			s.recordLogicalAgentAttach("a/b")
 			ctxA := mcp.WithLogicalAgent(context.Background(), "a")
-			ctxB := mcp.WithLogicalAgent(context.Background(), "b")
+			ctxB := mcp.WithLogicalAgent(context.Background(), "a/b")
 			// Seed both peers' shards where the connection sits.
 			for _, ctx := range []context.Context{ctxA, ctxB} {
 				if got := s.workspaceFor(ctx); got != rootX {
@@ -157,17 +161,20 @@ func TestSessionStartRepinReport_AnonymousDefaultScopeMovesFollowers(t *testing.
 // connection's pin but NOT the agent. The report must name the connection's
 // previous root (not the agent's), and both the header and the next-call line
 // must name the agent's own root, which is where its relative paths still go.
+// The peer is another conversation, the one that chose the connection's pin: a
+// move made for "own" keeps it where it works, so nobody follows (it used to
+// follow; conn_repin_scope_keep.go).
 func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T) {
 	for _, detail := range []string{"full", "brief"} {
 		t.Run(detail, func(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 3)
 			rootX, rootW, rootZ := r[0], r[1], r[2]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "peer"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
-			s.recordLogicalAgentAttach("own")
 			s.recordLogicalAgentAttach("peer")
+			s.recordLogicalAgentAttach("own")
 			ctxOwn := mcp.WithLogicalAgent(context.Background(), "own")
 			ctxPeer := mcp.WithLogicalAgent(context.Background(), "peer")
 			if _, err := s.repinWorkspace(ctxOwn, rootW, "", true, false); err != nil {
@@ -181,7 +188,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T
 
 			wantLines(t, out,
 				"# Workspace: "+rootW+"\n",
-				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (1 other agent follows it)\n",
+				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (no other agent follows it)\n",
 				"Next relative-path call resolves against: "+rootW+" (your own pin, not the connection's)\n",
 			)
 			refuseLines(t, out, "# Workspace: "+rootZ, "Re-pinned your pin", rootW+" → ")
@@ -191,8 +198,8 @@ func TestSessionStartRepinReport_ConnectionScopeFromAgentWithOwnPin(t *testing.T
 			if got := s.workspaceFor(ctxOwn); got != rootW {
 				t.Errorf("own resolves to %q, want its own pin %q", got, rootW)
 			}
-			if got := s.workspaceFor(ctxPeer); got != rootZ {
-				t.Errorf("peer resolves to %q, want it to have followed to %q", got, rootZ)
+			if got := s.workspaceFor(ctxPeer); got != rootX {
+				t.Errorf("another conversation's move dragged peer to %q, want it kept at %q", got, rootX)
 			}
 		})
 	}
@@ -208,13 +215,15 @@ func TestSessionStartRepinReport_ConnectionScopeFromSeededAgent(t *testing.T) {
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 2)
 			rootX, rootZ := r[0], r[1]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "seeded"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
+			// The peer is the seeded agent's subagent: both belong to the
+			// connection's own conversation, the one its pin seeds.
 			s.recordLogicalAgentAttach("seeded")
-			s.recordLogicalAgentAttach("peer")
+			s.recordLogicalAgentAttach("seeded/peer")
 			ctxSeeded := mcp.WithLogicalAgent(context.Background(), "seeded")
-			ctxPeer := mcp.WithLogicalAgent(context.Background(), "peer")
+			ctxPeer := mcp.WithLogicalAgent(context.Background(), "seeded/peer")
 			for _, ctx := range []context.Context{ctxSeeded, ctxPeer} {
 				if got := s.workspaceFor(ctx); got != rootX {
 					t.Fatalf("precondition: seeded shard at %q, want %q", got, rootX)
@@ -317,16 +326,16 @@ func TestSessionStartRepinReport_ConnectionScopeFromRefusedDeclaration(t *testin
 			s := newRepinReportSession(t)
 			r := repinReportRoots(t, 3)
 			rootX, rootY, rootZ := r[0], r[1], r[2]
-			if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+			if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coord"), rootX, "", false, false); err != nil {
 				t.Fatalf("connection pin to X: %v", err)
 			}
 			s.recordLogicalAgentAttach("coord")
-			s.recordLogicalAgentAttach("sub")
-			ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+			s.recordLogicalAgentAttach("coord/sub")
+			ctxSub := mcp.WithLogicalAgent(context.Background(), "coord/sub")
 			if _, err := s.repinWorkspace(ctxSub, rootY, "", false, false); err == nil {
 				t.Fatal("precondition: an unforced move of a seeded shard to an unrelated root is refused")
 			}
-			if _, pending := s.pendingDeclarationFor("sub"); !pending {
+			if _, pending := s.pendingDeclarationFor("coord/sub"); !pending {
 				t.Fatal("precondition: sub's declaration is pending")
 			}
 
@@ -337,7 +346,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromRefusedDeclaration(t *testin
 				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (no other agent follows it)\n",
 				"Next relative-path call resolves against: "+rootZ+"\n",
 			)
-			if _, pending := s.pendingDeclarationFor("sub"); pending {
+			if _, pending := s.pendingDeclarationFor("coord/sub"); pending {
 				t.Error("a successful connection-scoped move left the caller's own refusal marker in place")
 			}
 			if got := s.workspaceFor(ctxSub); got != rootZ {
@@ -355,12 +364,12 @@ func TestSessionStartRepinReport_RefusedConnectionScopeKeepsCallerMarker(t *test
 	s := newRepinReportSession(t)
 	r := repinReportRoots(t, 3)
 	rootX, rootY, rootZ := r[0], r[1], r[2]
-	if _, err := s.repinWorkspace(context.Background(), rootX, "", false, false); err != nil {
+	if _, err := s.repinWorkspace(mcp.WithLogicalAgent(context.Background(), "coord"), rootX, "", false, false); err != nil {
 		t.Fatalf("connection pin to X: %v", err)
 	}
 	s.recordLogicalAgentAttach("coord")
-	s.recordLogicalAgentAttach("sub")
-	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
+	s.recordLogicalAgentAttach("coord/sub")
+	ctxSub := mcp.WithLogicalAgent(context.Background(), "coord/sub")
 	if _, err := s.repinWorkspace(ctxSub, rootY, "", false, false); err == nil {
 		t.Fatal("precondition: an unforced move of a seeded shard to an unrelated root is refused")
 	}
@@ -372,7 +381,7 @@ func TestSessionStartRepinReport_RefusedConnectionScopeKeepsCallerMarker(t *test
 	if _, err := newSessionStartTool(s).Execute(ctxSub, raw); err == nil {
 		t.Fatal("precondition: an unforced connection-scoped move off a sticky pin is refused")
 	}
-	if _, pending := s.pendingDeclarationFor("sub"); !pending {
+	if _, pending := s.pendingDeclarationFor("coord/sub"); !pending {
 		t.Error("a REFUSED connection-scoped move cleared the caller's refused-declaration marker")
 	}
 	if got := s.workspace(); got != rootX {

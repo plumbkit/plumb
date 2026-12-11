@@ -818,6 +818,37 @@ With `persist_state` off there is no durable continuity at all, and plumb says s
 
 The reservation half reads the **global** setting only. `persist_state` is a preference-class key, so a project's `.plumb/config.toml` may set it untrusted — acceptable while it governs how sticky a connection's own state is, and not once it also governs a guard that protects OTHER sessions' names. A repository could otherwise ship three lines of config that let the session attached to it take a name reserved for someone else, and receive the mail addressed to that name. A project setting still applies to everything else `persist_state` covers.
 
+### Shared-connection rules (`plumb serve --multiplexed`)
+
+Some clients run several conversations over one `plumb serve`: Claude desktop
+serves every chat and Code tab over one connection. On such a client plumb
+applies the shared-connection rules from the first call:
+
+- every conversation works on a pin of its own, and one that has not named its
+  project works on none;
+- a pin nobody chose (the client's roots) belongs to no conversation;
+- a `/clear` marker never hands the connection to the conversation it began;
+- an unstamped `session_start` never takes the connection's linkage, and with
+  it the linked conversation's name and mail;
+- a call with no identity is treated as another conversation: on a pin a
+  conversation chose it is refused, with the remedy and no project named.
+
+plumb recognises Claude desktop by its client name (the `local-agent-mode-`
+prefix). Any other client gets the one-conversation rules, which suit a client
+that runs one conversation per `serve` (the Claude Code CLI). A client that does
+multiplex but is not recognised, including Claude desktop under a changed
+client name, should force the rules on in its server entry:
+
+```json
+{ "command": "plumb", "args": ["serve", "--multiplexed"] }
+```
+
+or set `PLUMB_MULTIPLEXED=1` in the server entry's `env`. The setting travels
+in the `initialize` handshake (`_meta` key `dev.plumbkit/multiplexed`), so it
+applies per connection and survives a reconnect. It only tightens isolation:
+nothing in it can relax a rule, so a client that sends the key itself gains
+nothing. The default (off) leaves recognition by name exactly as before.
+
 ## `[memory]` — per-workspace memory engine
 
 Markdown memories under `<workspace>/.plumb/memories/` are the source of truth;

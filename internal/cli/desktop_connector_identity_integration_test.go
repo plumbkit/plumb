@@ -46,6 +46,7 @@ func newDesktopConn(t *testing.T, stampKey string) *desktopConn {
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
 	srv.Register(tools.NewSessionStart(s.workspaceFor, nil, nil, nil, s.clientNameStr, nil).
 		WithRepin(s.repinWorkspace).
+		WithUnpinned(s.sessionStartUnpinnedErr).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithStampChannel(s.stampChannelState).
 		WithLinkage(s.linkExternalID))
@@ -277,7 +278,12 @@ func TestDesktopConnector(t *testing.T) {
 		}
 
 		// The remedy is reachable: session_start under the identity declares it.
-		if text, isErr := c.call(t, "my-session", "session_start", map[string]any{"session_id": "my-session"}); isErr {
+		// It is another conversation, so it names the project it works in: it
+		// does not start in the one the connection is pinned to.
+		if text, isErr := c.call(t, "my-session", "session_start", map[string]any{"session_id": "my-session"}); !isErr || !strings.Contains(text, "agent_unpinned") && !strings.Contains(text, "has not chosen a workspace") {
+			t.Fatalf("a new conversation's session_start without a workspace must be refused with the remedy, got isErr=%v: %s", isErr, text)
+		}
+		if text, isErr := c.call(t, "my-session", "session_start", map[string]any{"session_id": "my-session", "workspace": mainCheckout}); isErr {
 			t.Fatalf("session_start, the named remedy, was refused: %s", text)
 		}
 		if text, isErr := c.call(t, "my-session", "write_file", map[string]any{"file_path": "INVENTED.md", "content": "who\n"}); isErr {
@@ -298,7 +304,9 @@ func TestDesktopConnector(t *testing.T) {
 		if text, isErr := c.callMeta(t, "meta-only", "write_file", write); !isErr {
 			t.Fatalf("an undeclared _meta identity's write was admitted: %s", text)
 		}
-		if text, isErr := c.callMeta(t, "meta-only", "session_start", `{}`); isErr {
+		// Another conversation names its project (it does not start in the
+		// connection's); here, the main checkout.
+		if text, isErr := c.callMeta(t, "meta-only", "session_start", fmt.Sprintf(`{"workspace":%q}`, mainCheckout)); isErr {
 			t.Fatalf("session_start without a session_id failed: %s", text)
 		}
 		if text, isErr := c.callMeta(t, "meta-only", "write_file", write); isErr {

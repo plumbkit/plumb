@@ -24,6 +24,9 @@ package cli
 // (a) says must not happen. The exemption is still right; the claim that
 // something else was guarding it was not.
 //
+// The subagents are `coordinator/<agent>`: another conversation's agent starts
+// with no workspace and must name one in its first session_start.
+//
 // WHY THIS COULD NOT BE CLOSED BY A GUARD ALONE.
 //
 // Refusing the anonymous forced move breaks the shard-following behaviour, which DELIBERATELY makes
@@ -57,7 +60,7 @@ func TestAnonymousForcedRepinIsRefusedOnASharedConnection(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 	if !committedShared(m.s) {
@@ -95,19 +98,23 @@ func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 	if !committedShared(m.s) {
 		t.Fatal("precondition: the connection should be shared")
 	}
 
-	// A bare orientation call: no identity, no workspace, no force.
-	if err := m.sessionStart(t, map[string]any{}); err != nil {
-		t.Errorf("a bare session_start must never be refused — it is how an agent orients: %v", err)
+	// A bare orientation call: no identity, no workspace, no force. It used to
+	// be oriented on the connection's pin, another conversation's project; it
+	// is now refused with the remedy, and names nothing of that project
+	// (conn_anonymous_shared.go). Declaring stays open, below.
+	err := m.sessionStart(t, map[string]any{})
+	if err == nil || !strings.Contains(err.Error(), "session_id") || strings.Contains(err.Error(), wsA) {
+		t.Errorf("a bare anonymous session_start on a shared connection: %v, want a refusal naming session_id and not %s", err, wsA)
 	}
 	// A declaration: no per-call stamp, but it names itself.
-	if err := m.sessionStart(t, map[string]any{"session_id": "third"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/third"}); err != nil {
 		t.Errorf("a session_start declaring an identity must not be refused: %v", err)
 	}
 }
@@ -125,7 +132,7 @@ func TestIdentifiedAgentCanMoveTheConnectionPin(t *testing.T) {
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
-	if err := m.sessionStart(t, map[string]any{"session_id": "subagent"}); err != nil {
+	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator/subagent"}); err != nil {
 		t.Fatalf("subagent session_start: %v", err)
 	}
 
