@@ -135,7 +135,7 @@ func TestMoveSymbol_ReceiverSlashMethodMovesThatMethod(t *testing.T) {
 	dstPath, dstURI := writeInDir(t, dir, "dst.go", "package demo\n\nfunc Keep() {}\n")
 	store := openTopologyStore(t, dir)
 	tool := tools.NewMoveSymbol(&mockLSP{docSymbols: twoMethodsSymbols()}, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": "B/Run", "destination_uri": dstURI, "dry_run": false,
 	})); err != nil {
@@ -162,7 +162,7 @@ func TestLSPCrossFileCallers_PicksTheCentreByLine(t *testing.T) {
 		SelectionRange: protocol.Range{Start: protocol.Position{Line: 12, Character: 5}},
 	})
 	mock := &mockLSP{docSymbols: syms, locations: []protocol.Location{loc("file:///ws/other.go", 3)}}
-	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func() string { return "/ws" })
+	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func(context.Context) string { return "/ws" })
 
 	for _, tc := range []struct {
 		name       string

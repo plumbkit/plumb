@@ -111,7 +111,7 @@ type SelftestPrompt struct{ workspacePrompt }
 
 // NewSelftestPrompt constructs the self-test prompt. workspaceFn is the lazy
 // resolver shared with the other workspace-aware prompts.
-func NewSelftestPrompt(workspaceFn func() string) *SelftestPrompt {
+func NewSelftestPrompt(workspaceFn func(context.Context) string) *SelftestPrompt {
 	return &SelftestPrompt{workspacePrompt{
 		name:        "selftest",
 		description: "Run a self-test of every plumb tool against a disposable sandbox, then report PASS/FAIL/SKIP.",
@@ -123,8 +123,8 @@ func (p *SelftestPrompt) Arguments() []PromptArgument { return wsArg() }
 
 // Expand assembles the playbook. It is a thin orchestrator over per-section
 // builders so each stays simple and individually editable.
-func (p *SelftestPrompt) Expand(_ context.Context, args map[string]string) ([]PromptMessage, error) {
-	ws := resolveWS(args, p.workspaceFn)
+func (p *SelftestPrompt) Expand(ctx context.Context, args map[string]string) ([]PromptMessage, error) {
+	ws := resolveWS(ctx, args, p.workspaceFn)
 
 	var b strings.Builder
 	for _, section := range [][]string{

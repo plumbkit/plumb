@@ -75,7 +75,7 @@ func TestEmittedTestTargetIsAcceptedByRunTask(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := tools.NewTopologyAffected(func() *topology.Store { return s }).
+	tool := tools.NewTopologyAffected(func(context.Context) *topology.Store { return s }).
 		WithTestScope(func(context.Context) tools.TestScope { return scope })
 	args, _ := json.Marshal(map[string]any{
 		"files": []string{filepath.Join(ws, "plumb/internal/demo/demo.go")},

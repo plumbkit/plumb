@@ -52,7 +52,7 @@ func TestTopologyExplore_RelatedMemories(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewTopologyExplore(func() *topology.Store { return store }).
+	tool := NewTopologyExplore(func(context.Context) *topology.Store { return store }).
 		WithMemories(func(context.Context) string { return ws })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"name":"DocumentedExport"}`))
 	if err != nil {
@@ -82,7 +82,7 @@ func TestTopologyAffected_KnownContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewTopologyAffected(func() *topology.Store { return store }).
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return store }).
 		WithMemories(func(context.Context) string { return ws })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"files":["demo.go"]}`))
 	if err != nil {

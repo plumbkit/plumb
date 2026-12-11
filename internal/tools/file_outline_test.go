@@ -154,7 +154,7 @@ func newIndexedMarkdownStore(t *testing.T) (store *topology.Store, uri string) {
 func TestFileOutline_MarkupPrefersStructuralMap(t *testing.T) {
 	store, uri := newIndexedMarkdownStore(t)
 	tool := tools.NewFileOutline(&mockLSP{docSymbols: serverDocSymbols()}, nil, 0, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	out := runOutline(t, tool, uri, nil)
 
 	if !strings.Contains(out, "source=topology") {
@@ -171,7 +171,7 @@ func TestFileOutline_MarkupPrefersStructuralMap(t *testing.T) {
 func TestFileOutline_TopologyFallback(t *testing.T) {
 	store, uri := newIndexedStore(t)
 	tool := tools.NewFileOutline(brokenLSP(), nil, 0, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	out := runOutline(t, tool, uri, nil)
 
 	if !strings.Contains(out, "source=topology") {

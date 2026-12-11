@@ -149,7 +149,7 @@ func (t *GetDefinition) Execute(ctx context.Context, args json.RawMessage) (stri
 func (t *GetDefinition) executeByName(ctx context.Context, uri, name string) (string, error) {
 	result, err := t.lspDefinitionByName(ctx, uri, name)
 	if err != nil {
-		if fb, ok := topologyDefinitionFallback(t.topo, topologyDefinitionNoteFor(activeTopology(t.topo), t.warmup, uri), name); ok {
+		if fb, ok := topologyDefinitionFallback(ctx, t.topo, topologyDefinitionNoteFor(activeTopology(ctx, t.topo), t.warmup, uri), name); ok {
 			return fb, nil
 		}
 		return "", err
@@ -180,7 +180,7 @@ func (t *GetDefinition) lspDefinitionByName(ctx context.Context, uri, name strin
 
 	matches := resolveSymbolsByName(syms, name)
 	if len(matches) == 0 {
-		return appendXcodeHint(fmt.Sprintf("No symbol named %q in %s.%s", name, uri, didYouMean(suggestSymbols(syms, name))), uri, t.xcode), nil
+		return appendXcodeHint(ctx, fmt.Sprintf("No symbol named %q in %s.%s", name, uri, didYouMean(suggestSymbols(syms, name))), uri, t.xcode), nil
 	}
 
 	if len(matches) == 1 {
@@ -243,12 +243,12 @@ func (t *GetDefinition) executeByPosition(ctx context.Context, uri string, line,
 		return "", queryErr("get_definition", symbolName, err)
 	}
 
-	recordXcodeProof(t.proof, len(locs) > 0)
+	recordXcodeProof(ctx, t.proof, len(locs) > 0)
 	var result string
 	if len(locs) == 0 {
 		result = fmt.Sprintf("No definition found for symbol at %s:%d:%d.",
 			uri, line+1, character+1)
-		result = appendXcodeHint(result, uri, t.xcode)
+		result = appendXcodeHint(ctx, result, uri, t.xcode)
 	} else {
 		var sb strings.Builder
 		if len(locs) == 1 {

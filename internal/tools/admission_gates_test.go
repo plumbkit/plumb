@@ -50,7 +50,7 @@ func TestTopologyAffected_AdmittedCrossFileCallReachesTheCallingTest(t *testing.
 	writeWS(t, ws, "internal/caller/caller_test.go",
 		"package caller\n\nimport (\n\t\"testing\"\n\n\t\"example.com/project/internal/target\"\n)\n\nfunc TestUsesMid(t *testing.T) { target.Mid() }\n")
 	store := openGoTopology(t, ws)
-	tool := NewTopologyAffected(func() *topology.Store { return store })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return store })
 
 	var last *affectedResult
 	deadline := time.Now().Add(5 * time.Second)
@@ -81,7 +81,7 @@ func TestTopologyImpact_FunctionReachabilityRefusedWithoutAGoPackage(t *testing.
 	ws := t.TempDir()
 	writeWS(t, ws, "notes.txt", "nothing to index\n")
 	store := openGoTopology(t, ws)
-	tool := NewTopologyImpact(func() *topology.Store { return store })
+	tool := NewTopologyImpact(func(context.Context) *topology.Store { return store })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"mode":"reachability","granularity":"function","roots":["main"]}`))
 	if err != nil {
 		t.Fatalf("function reachability: %v", err)

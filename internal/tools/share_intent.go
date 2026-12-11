@@ -76,14 +76,16 @@ func (t *ShareIntent) Execute(ctx context.Context, raw json.RawMessage) (string,
 	if err != nil {
 		return "", err
 	}
+	// The workspace first: a caller that holds none has no project whose policy
+	// could answer, so "disabled" would point at the wrong remedy.
+	ws := t.deps.workspace(ctx)
+	if ws == "" {
+		return noWorkspaceRefusal, nil
+	}
 	policy := t.deps.policy(ctx)
 	if !policy.Intents {
 		return "share_intent is disabled — set [collab] intents = true (globally or in this " +
 			"workspace's .plumb/config.toml) to broadcast intents.", nil
-	}
-	ws := t.deps.workspace(ctx)
-	if ws == "" {
-		return "workspace not yet attached — call session_start first", nil
 	}
 	if refusal := unregisteredSessionRefusal("share_intent", t.deps.sessionID(ctx)); refusal != "" {
 		return refusal, nil

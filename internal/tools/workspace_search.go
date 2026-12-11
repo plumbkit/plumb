@@ -43,13 +43,13 @@ var workspaceSearchSchema = json.RawMessage(`{
 // underlying stores serialise their own access).
 type WorkspaceSearch struct {
 	ws      WorkspaceFn
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 	memFn   func() *memory.Index
 }
 
 // NewWorkspaceSearch returns a new WorkspaceSearch tool over the connection's
 // topology store accessor.
-func NewWorkspaceSearch(ws WorkspaceFn, storeFn func() *topology.Store) *WorkspaceSearch {
+func NewWorkspaceSearch(ws WorkspaceFn, storeFn TopologyFn) *WorkspaceSearch {
 	return &WorkspaceSearch{ws: ws, storeFn: storeFn}
 }
 
@@ -153,7 +153,7 @@ func (t *WorkspaceSearch) searchTopology(ctx context.Context, a workspaceSearchA
 	if !a.wants("code") && !a.wants("docs") {
 		return nil, nil, "skipped"
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return nil, nil, "missing"
 	}

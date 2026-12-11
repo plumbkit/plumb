@@ -85,8 +85,8 @@ func TestTopologySearch_SemanticRerank(t *testing.T) {
 	s := rerankFixture(t)
 	emb := &stubEmbedder{}
 	cfg := tools.SemanticRerankConfig{Enabled: true, Candidates: 50, Embedder: emb}
-	tool := tools.NewTopologySearch(func() *topology.Store { return s }).
-		WithSemantics(func() tools.SemanticRerankConfig { return cfg })
+	tool := tools.NewTopologySearch(func(context.Context) *topology.Store { return s }).
+		WithSemantics(func(context.Context) tools.SemanticRerankConfig { return cfg })
 
 	out := runSearch(t, tool, map[string]any{"query": "widget"})
 	if !strings.Contains(out, "mode=fts+semantic") {
@@ -110,8 +110,8 @@ func TestTopologySearch_RerankDisabledAndFallback(t *testing.T) {
 	s := rerankFixture(t)
 
 	// rerank:false forces the plain FTS5 ranking even when configured.
-	tool := tools.NewTopologySearch(func() *topology.Store { return s }).
-		WithSemantics(func() tools.SemanticRerankConfig {
+	tool := tools.NewTopologySearch(func(context.Context) *topology.Store { return s }).
+		WithSemantics(func(context.Context) tools.SemanticRerankConfig {
 			return tools.SemanticRerankConfig{Enabled: true, Candidates: 50, Embedder: &stubEmbedder{}}
 		})
 	out := runSearch(t, tool, map[string]any{"query": "widget", "rerank": false})
@@ -120,8 +120,8 @@ func TestTopologySearch_RerankDisabledAndFallback(t *testing.T) {
 	}
 
 	// A failing embedder falls back to FTS5 (mode=ranked), never errors.
-	failTool := tools.NewTopologySearch(func() *topology.Store { return s }).
-		WithSemantics(func() tools.SemanticRerankConfig {
+	failTool := tools.NewTopologySearch(func(context.Context) *topology.Store { return s }).
+		WithSemantics(func(context.Context) tools.SemanticRerankConfig {
 			return tools.SemanticRerankConfig{Enabled: true, Candidates: 50, Embedder: &stubEmbedder{fail: true}}
 		})
 	out = runSearch(t, failTool, map[string]any{"query": "widget"})

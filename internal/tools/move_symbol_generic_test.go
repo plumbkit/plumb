@@ -73,7 +73,7 @@ func runGenericMove(t *testing.T, server moveServer, namePath string) (src, dst 
 	tool := tools.NewMoveSymbol(server.lsp(), time.Second)
 	if server.topology {
 		store := openTopologyStore(t, dir)
-		tool = tool.WithTopologyFallback(func() *topology.Store { return store })
+		tool = tool.WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	}
 	_, err = tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": namePath, "destination_uri": dstURI, "dry_run": false,

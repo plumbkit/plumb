@@ -131,6 +131,8 @@ func collabPolicyOf(c config.CollabConfig) tools.CollabPolicy {
 		MaxExchanges:       c.MaxExchanges,
 		ChatBudgetBytes:    c.ChatBudgetBytes,
 		MaxWaitSeconds:     c.MaxWaitSeconds,
+		PeerAwareness:      c.PeerAwareness,
+		HintBudgetBytes:    c.HintBudgetBytes,
 	}
 }
 
@@ -239,20 +241,20 @@ func (s *connSession) resolvePeer(name string) (tools.PeerSession, bool) {
 // collabDeps bundles everything the mailbox tools need. Note the deliberate
 // asymmetry between the create and if-exists accessors: only a send may bring a
 // database into existence, so every read path is wired to the if-exists variant.
+//
+// Only the per-call accessors are wired. The connection-level ones (Workspace,
+// SessionName, SessionID, Policy, Store, StoreIfExists) describe the
+// CONNECTION's project and identity, which on a shared serve belong to another
+// conversation; a caller-blind fallback to them is how a caller with no
+// workspace of its own had its intents and notes filed in that project.
 func (s *connSession) collabDeps() tools.CollabDeps {
 	return tools.CollabDeps{
-		Workspace:                s.workspace,
 		WorkspaceFor:             s.workspaceFor,
-		SessionName:              s.sessionName,
 		SessionNameFor:           s.sessionNameFor,
-		SessionID:                s.sessionID,
 		SessionIDFor:             s.mailboxIDFor,
-		Policy:                   s.collabPolicy,
 		PolicyFor:                s.collabPolicyFor,
 		InboxFor:                 s.inboxFor,
-		Store:                    s.collabStoreCreate,
 		StoreFor:                 s.collabStoreFor,
-		StoreIfExists:            s.collabStoreIfExists,
 		StoreIfExistsFor:         s.collabStoreIfExistsFor,
 		GlobalStore:              s.collabGlobalCreate,
 		GlobalStoreIfExists:      s.collabGlobalIfExists,

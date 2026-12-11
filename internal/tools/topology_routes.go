@@ -37,11 +37,11 @@ var topologyRoutesSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologyRoutes struct {
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 }
 
 // NewTopologyRoutes returns a new TopologyRoutes tool.
-func NewTopologyRoutes(storeFn func() *topology.Store) *TopologyRoutes {
+func NewTopologyRoutes(storeFn TopologyFn) *TopologyRoutes {
 	return &TopologyRoutes{storeFn: storeFn}
 }
 
@@ -70,7 +70,7 @@ func (t *TopologyRoutes) Execute(ctx context.Context, raw json.RawMessage) (stri
 	if err != nil {
 		return "", err
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}

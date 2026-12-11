@@ -62,7 +62,7 @@ func moveFrom(t *testing.T, src string, syms []protocol.DocumentSymbol, withInde
 	tool := tools.NewMoveSymbol(&mockLSP{docSymbols: syms}, time.Second)
 	if withIndex {
 		store := openTopologyStore(t, dir)
-		tool = tool.WithTopologyFallback(func() *topology.Store { return store })
+		tool = tool.WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	}
 	out, err = tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": namePath, "destination_uri": dstURI, "dry_run": false,

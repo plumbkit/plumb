@@ -14,6 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 
 	"github.com/plumbkit/plumb/internal/collab"
+	"github.com/plumbkit/plumb/internal/topology"
 )
 
 // WithAgentIdentity wires the per-CALL answer to "which workspace am I in, and
@@ -40,10 +41,14 @@ import (
 // Falling back to the connection's row for it is how it came to be listed as that
 // agent.
 //
+// The workspace it answers is final too. A caller that holds no workspace (a
+// refused declaration, or a conversation that has not chosen one) answers "" and
+// is refused, naming session_start. Falling back to the connection's workspace
+// listed it the sessions, recent writes and mail of whichever project the
+// connection is pinned to, which on a shared serve is another conversation's.
+//
 // Nil-safe: unwired ⇒ both fall back to the connection accessors, which is what
-// every existing caller and every single-agent connection gets. An empty
-// workspace falls back to the connection's, so a caller that cannot say where it
-// is is not forced to guess.
+// every existing caller and every single-agent connection gets.
 func (t *WorkspaceSessions) WithAgentIdentity(fn func(ctx context.Context) (workspace, selfID string)) *WorkspaceSessions {
 	t.agentIdentityFn = fn
 	return t
@@ -57,25 +62,25 @@ func (t *WorkspaceSessions) WithAgentName(fn func(ctx context.Context) string) *
 }
 
 // WithCollabStoreFor wires a per-workspace collab store resolver for
-// multi-agent connections.
+// multi-agent connections. Once wired its answer is final: a workspace with no
+// collab.db of its own lists no collab block rather than the connection's.
 func (t *WorkspaceSessions) WithCollabStoreFor(fn func(workspace string) *collab.Store) *WorkspaceSessions {
 	t.collabStoreFor = fn
 	return t
 }
 
 // resolveCaller returns the workspace to list and the row to mark as the
-// caller's, preferring the per-call agent answer over the connection's. The row
-// is "" for a caller that is nobody.
+// caller's: the per-call agent answer when it is wired, both halves final, and
+// the connection's otherwise. The row is "" for a caller that is nobody, the
+// workspace "" for one that holds none.
 func (t *WorkspaceSessions) resolveCaller(ctx context.Context) (workspace, selfID string) {
-	workspace, selfID = t.workspace(), t.selfID()
-	if t.agentIdentityFn == nil {
-		return workspace, selfID
+	if t.agentIdentityFn != nil {
+		return t.agentIdentityFn(ctx)
 	}
-	agentWS, agentID := t.agentIdentityFn(ctx)
-	if agentWS != "" {
-		workspace = agentWS
+	if t.workspace != nil {
+		workspace = t.workspace()
 	}
-	return workspace, agentID
+	return workspace, t.selfID()
 }
 
 // resolveCallerName returns the session name to use for the caller. The per-call
@@ -103,12 +108,23 @@ func (t *WorkspaceSessions) WithInheritedSessionsFor(fn func(ctx context.Context
 }
 
 // wsCaller is who the listing is for: the roster row marked "you", which is also
-// the identity the caller's mail is addressed, authored and claimed under, and the
-// predecessor identities it continues.
+// the identity the caller's mail is addressed, authored and claimed under, the
+// predecessor identities it continues, and the [collab] switches of the
+// workspace it is in.
 type wsCaller struct {
 	id        string
 	name      string
 	inherited []string
+	sw        wsSwitches
+	topo      *topology.Store // the caller's index, for write annotation; nil when it has none
+}
+
+// wsSwitches is the [collab] policy that decides what the listing shows. It is
+// the policy of the workspace being LISTED, which is the caller's: project A's
+// mailbox or cross-project consent must not decide what is shown about project
+// B, nor its peer_awareness whether B's writes are annotated.
+type wsSwitches struct {
+	intents, mailbox, crossProject, peerAware bool
 }
 
 // resolveWSCaller resolves the workspace to list and the caller, once per call.
@@ -118,7 +134,51 @@ func (t *WorkspaceSessions) resolveWSCaller(ctx context.Context) (workspace stri
 	if t.inheritedFor != nil {
 		c.inherited = t.inheritedFor(ctx)
 	}
+	c.sw = t.resolveSwitches(ctx)
+	c.topo = activeTopology(ctx, t.topo)
 	return workspace, c
+}
+
+// WithCollabPolicyFor wires the per-call [collab] policy of the caller's
+// workspace, preferred over the connection snapshots WithCollab,
+// WithCollabObservability and WithPeerAwareness carry. Nil-safe.
+func (t *WorkspaceSessions) WithCollabPolicyFor(fn func(ctx context.Context) CollabPolicy) *WorkspaceSessions {
+	t.collabPolicyFor = fn
+	return t
+}
+
+// resolveSwitches answers the caller's [collab] switches: per call when
+// WithCollabPolicyFor is wired, else from the connection snapshots. Absent
+// wiring is OFF, so a caller that forgets to wire one discloses nothing.
+func (t *WorkspaceSessions) resolveSwitches(ctx context.Context) wsSwitches {
+	if t.collabPolicyFor != nil {
+		p := t.collabPolicyFor(ctx)
+		return wsSwitches{intents: p.Intents, mailbox: p.Mailbox, crossProject: p.CrossProject, peerAware: p.PeerAwareness}
+	}
+	var sw wsSwitches
+	if t.collabPolicy != nil {
+		sw.intents, sw.mailbox = t.collabPolicy()
+	}
+	sw.crossProject = t.collabCrossProject != nil && t.collabCrossProject()
+	sw.peerAware = t.peerAware != nil && t.peerAware()
+	return sw
+}
+
+// WithBoundary wires the per-call read boundary guard: the workspace listed is
+// the caller's, so the caller's boundary must admit it. A ctx-less guard judged
+// it against the connection's roots, which are another project's for an agent
+// pinned elsewhere. Returns the receiver for chaining.
+func (t *WorkspaceSessions) WithBoundary(fn BoundaryGuard) *WorkspaceSessions {
+	t.boundaryFor = fn
+	return t
+}
+
+// checkBoundary applies the per-call guard when wired.
+func (t *WorkspaceSessions) checkBoundary(ctx context.Context, workspace string) error {
+	if t.boundaryFor != nil {
+		return t.boundaryFor(ctx, workspace)
+	}
+	return nil
 }
 
 // WithNamespace wires the connection's namespace, which scopes the

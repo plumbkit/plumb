@@ -40,7 +40,7 @@ func moveViaFallback(t *testing.T, src, namePath string) (out, srcAfter, dstAfte
 	dstPath, dstURI := writeInDir(t, dir, "dst.go", "package demo\n\nfunc Keep() {}\n")
 	store := openTopologyStore(t, dir)
 	tool := tools.NewMoveSymbol(slowLSP(), slowFallbackBudget).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 
 	out, err = tool.Execute(context.Background(), slowFallbackArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": namePath,
@@ -109,7 +109,7 @@ func TestMoveSymbol_AmbiguityRefusalSurvivesAnAbsentServer(t *testing.T) {
 	_, dstURI := writeInDir(t, dir, "dst.go", "package demo\n\nfunc Keep() {}\n")
 	store := openTopologyStore(t, dir)
 	tool := tools.NewMoveSymbol(&mockLSP{err: errors.New("lsp unavailable")}, slowFallbackBudget).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 
 	out, err := tool.Execute(context.Background(), slowFallbackArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": "Foo",

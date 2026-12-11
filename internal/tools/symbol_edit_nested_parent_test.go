@@ -85,7 +85,7 @@ func TestReplaceSymbolBody_IncludeDocComment_HealthyServerEditsOnlyTheNamedRun(t
 	path, uri := writeInDir(t, dir, "a.py", nestedPySrc)
 	store := openStoreIn(t, dir, treesitter.NewPython())
 	tool := tools.NewReplaceSymbolBody(&mockLSP{docSymbols: nestedPySymbols()}, time.Second).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"uri": uri, "name_path": "Outer/run", "content": "    def run(self):\n        return 99",
 		"include_doc_comment": true, "dry_run": false,
@@ -112,7 +112,7 @@ func TestInsertBeforeSymbol_IncludeDocComment_HealthyServerInsertsAboveTheNamedR
 	path, uri := writeInDir(t, dir, "a.py", nestedPySrc)
 	store := openStoreIn(t, dir, treesitter.NewPython())
 	tool := tools.NewInsertBeforeSymbol(&mockLSP{docSymbols: nestedPySymbols()}, time.Second).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"uri": uri, "name_path": "Outer/run", "content": "    def helper(self):\n        pass\n",
 		"include_doc_comment": true, "dry_run": false,
@@ -143,7 +143,7 @@ func TestMoveSymbol_IncludeDocComment_HealthyServerMovesOnlyTheNamedRun(t *testi
 	dstPath, dstURI := writeInDir(t, dir, "b.py", "x = 1\n")
 	store := openStoreIn(t, dir, treesitter.NewPython())
 	tool := tools.NewMoveSymbol(&mockLSP{docSymbols: nestedPySymbols()}, time.Second).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"source_uri": srcURI, "name_path": "Outer/run", "destination_uri": dstURI, "dry_run": false,
 	})); err != nil {
@@ -183,7 +183,7 @@ func TestSymbolEdits_ParentWithNoRunOfItsOwnIsRefused(t *testing.T) {
 				path, uri := writeInDir(t, dir, "a.py", onlyInnerPySrc)
 				dstPath, dstURI := writeInDir(t, dir, "b.py", "x = 1\n")
 				store := openStoreIn(t, dir, treesitter.NewPython())
-				topo := func() *topology.Store { return store }
+				topo := func(context.Context) *topology.Store { return store }
 				args := map[string]any{"uri": uri, "name_path": "Outer/run", "content": "        def run(self):\n            return 99", "dry_run": false}
 				var err error
 				switch tool {
@@ -243,7 +243,7 @@ func TestReplaceSymbolBody_IncludeDocComment_DocCommentFollowsTheResolvedSymbol(
 				docSym("Widget", protocol.SKClass, 0, 4, 16,
 					docSym("bump", protocol.SKMethod, tc.startLine, 4, 16)),
 			}}
-			tool := tools.NewReplaceSymbolBody(lsp, time.Second).WithTopologyFallback(func() *topology.Store { return store })
+			tool := tools.NewReplaceSymbolBody(lsp, time.Second).WithTopologyFallback(func(context.Context) *topology.Store { return store })
 			content := "    def bump(self):\n        return 2"
 			if tc.startLine == 2 {
 				content = "    @property\n    def bump(self):\n        return 2"
@@ -290,7 +290,7 @@ func TestReplaceSymbolBody_IncludeDocComment_SameNameSameColumnIsToldApartByLine
 		docSym("A", protocol.SKClass, 0, 4, 16, run(3)),
 		docSym("B", protocol.SKClass, 6, 10, 16, run(9)),
 	}}
-	tool := tools.NewReplaceSymbolBody(lsp, time.Second).WithTopologyFallback(func() *topology.Store { return store })
+	tool := tools.NewReplaceSymbolBody(lsp, time.Second).WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"uri": uri, "name_path": "B/run", "content": "    def run(self):\n        return 99",
 		"include_doc_comment": true, "dry_run": false,
@@ -336,7 +336,7 @@ func TestReplaceSymbolBody_RustTypeSlashMethodResolvesByTheFallback(t *testing.T
 			dir := t.TempDir()
 			path, uri := writeInDir(t, dir, "a.rs", rustEditSrc)
 			store := openStoreIn(t, dir, treesitter.NewRust())
-			tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func() *topology.Store { return store })
+			tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func(context.Context) *topology.Store { return store })
 			if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 				"uri": uri, "name_path": tc.namePath, "content": "fn changed(&self) {}", "dry_run": false,
 			})); err != nil {
@@ -363,7 +363,7 @@ func TestReplaceSymbolBody_RustUnevidencedParentIsRefused(t *testing.T) {
 			dir := t.TempDir()
 			path, uri := writeInDir(t, dir, "a.rs", tc.src)
 			store := openStoreIn(t, dir, treesitter.NewRust())
-			tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func() *topology.Store { return store })
+			tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func(context.Context) *topology.Store { return store })
 			if _, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 				"uri": uri, "name_path": tc.namePath, "content": "fn changed(&self) {}", "dry_run": false,
 			})); err == nil {
@@ -385,7 +385,7 @@ func TestReplaceSymbolBody_AmbiguousFallbackPathIsRefusedAndSaysSo(t *testing.T)
 	dir := t.TempDir()
 	path, uri := writeInDir(t, dir, "A.java", src)
 	store := openStoreIn(t, dir, treesitter.NewJava())
-	tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func() *topology.Store { return store })
+	tool := tools.NewReplaceSymbolBody(brokenLSP(), time.Second).WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	_, err := tool.Execute(context.Background(), moveArgs(t, map[string]any{
 		"uri": uri, "name_path": "Foo/add", "content": "void add() {}", "dry_run": false,
 	}))

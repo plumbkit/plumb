@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/topology"
 )
 
 // session_start is split across files by concern: the orientation-packet
@@ -135,6 +136,8 @@ type SessionStart struct {
 	xcodeHintFn    XcodeHintFn                                                                                             // may be nil; bare-Xcode BSP guidance
 	tasksFn        func(context.Context) TaskState                                                                         // may be nil; the resolved run_task/run_command state for this workspace
 	surchargeFn    func() (bytes int, tokens int, toolCount int)                                                           // may be nil; the advertised tool-catalogue size (measured bytes + derived token estimate) for the tools THIS connection actually advertises
+	callerScope    callerScope                                                                                             // per-call resolvers for the caller's own project (WithCallerScope); bound by bindCaller
+	topoNow        func() *topology.Store                                                                                  // the caller's topology store; set only on the per-call copy bindCaller returns
 }
 
 // WithProjectPolicy wires the accessor for this session's capability-granting
@@ -246,7 +249,7 @@ func (t *SessionStart) WithTopology(fn topologyStoreFn) *SessionStart {
 
 // topologyActive reports whether a topology store is wired and live.
 func (t *SessionStart) topologyActive() bool {
-	return t.topo != nil && t.topo() != nil
+	return t.topoStore() != nil
 }
 
 // writeSessionEpisodic appends a compact "Last session" block summarising the
@@ -396,6 +399,9 @@ func (t *SessionStart) execute(ctx context.Context, raw json.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
+	// After the workspace is resolved: this call's own pin may just have moved,
+	// and the policy, index and language it is told about are its project's.
+	t.bindCaller(ctx)
 	if err := t.applyPurpose(raw); err != nil {
 		return "", err
 	}
@@ -436,7 +442,7 @@ func (t *SessionStart) execute(ctx context.Context, raw json.RawMessage) (string
 	t.writeSessionIdentity(&sb, ws, lang, inheritedName, repinLine, linked, t.stampChannelNote(perCallCtx))
 	t.writeSessionRecommendedStart(&sb, ws, hasErrors, lang, lspKey)
 	if t.xcodeHintFn != nil {
-		if hint := t.xcodeHintFn(""); hint != "" {
+		if hint := t.xcodeHintFn(ctx, ""); hint != "" {
 			sb.WriteString("\n## Xcode build server\n")
 			sb.WriteString(strings.TrimSpace(hint))
 			sb.WriteString("\n")

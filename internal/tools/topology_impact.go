@@ -80,7 +80,7 @@ var topologyImpactSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologyImpact struct {
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 	// callersFn, when set, supplies cross-file caller sites for a callable
 	// centre symbol via the language server — the topology call graph is
 	// intra-file only, so this fills the cross-file/cross-package caller gap.
@@ -88,7 +88,7 @@ type TopologyImpact struct {
 }
 
 // NewTopologyImpact returns a new TopologyImpact tool.
-func NewTopologyImpact(storeFn func() *topology.Store) *TopologyImpact {
+func NewTopologyImpact(storeFn TopologyFn) *TopologyImpact {
 	return &TopologyImpact{storeFn: storeFn}
 }
 
@@ -134,7 +134,7 @@ func (t *TopologyImpact) Execute(ctx context.Context, raw json.RawMessage) (stri
 	if err := a.validate(); err != nil {
 		return "", badArgument(err)
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}

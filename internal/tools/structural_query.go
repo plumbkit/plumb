@@ -58,14 +58,14 @@ var structuralQuerySchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type StructuralQuery struct {
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 	ws      WorkspaceFn
 }
 
 // NewStructuralQuery returns the tool. storeFn returns the session's topology
 // store (nil when disabled); ws returns the workspace root, used to read
 // function bodies for the unused-context check.
-func NewStructuralQuery(storeFn func() *topology.Store, ws WorkspaceFn) *StructuralQuery {
+func NewStructuralQuery(storeFn TopologyFn, ws WorkspaceFn) *StructuralQuery {
 	return &StructuralQuery{storeFn: storeFn, ws: ws}
 }
 
@@ -96,7 +96,7 @@ func (t *StructuralQuery) Execute(ctx context.Context, raw json.RawMessage) (str
 	if err != nil {
 		return "", err
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}

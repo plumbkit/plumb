@@ -10,7 +10,7 @@ import (
 )
 
 func TestTopologyRoutes_NilStore(t *testing.T) {
-	tool := NewTopologyRoutes(func() *topology.Store { return nil })
+	tool := NewTopologyRoutes(func(context.Context) *topology.Store { return nil })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)

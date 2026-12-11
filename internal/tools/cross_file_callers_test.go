@@ -30,7 +30,7 @@ func TestLSPCrossFileCallers_RelativePathAndFiltering(t *testing.T) {
 			loc("file:///ws/internal/cli/hijack.go", 41),  // duplicate → collapsed
 		},
 	}
-	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func() string { return root })
+	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func(context.Context) string { return root })
 	if fn == nil {
 		t.Fatal("expected a non-nil resolver for a non-nil client")
 	}
@@ -58,7 +58,7 @@ func TestLSPCrossFileCallers_RelativePathAndFiltering(t *testing.T) {
 // TestLSPCrossFileCallers_NilClient confirms a nil client yields a nil resolver,
 // so topology_impact stays topology-only when no language server is wired.
 func TestLSPCrossFileCallers_NilClient(t *testing.T) {
-	if fn := tools.NewLSPCrossFileCallers(nil, nil, 0, 0, func() string { return "/ws" }); fn != nil {
+	if fn := tools.NewLSPCrossFileCallers(nil, nil, 0, 0, func(context.Context) string { return "/ws" }); fn != nil {
 		t.Error("expected nil resolver for a nil client")
 	}
 }
@@ -67,7 +67,7 @@ func TestLSPCrossFileCallers_NilClient(t *testing.T) {
 // from the file's document symbols (no position to query from).
 func TestLSPCrossFileCallers_UnknownSymbol(t *testing.T) {
 	mock := &mockLSP{docSymbols: symbolWithKeywordRange("Other")}
-	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func() string { return "/ws" })
+	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func(context.Context) string { return "/ws" })
 	if sites := fn(context.Background(), "internal/paths/paths.go", "Missing", 0, 0); sites != nil {
 		t.Errorf("expected nil for an unknown symbol, got %+v", sites)
 	}

@@ -350,7 +350,7 @@ func writeCallHierarchySection(sb *strings.Builder, heading string, refs []callR
 // and the banner says no more than that. ok is false when neither source can
 // resolve the symbol, so the caller keeps the original LSP behaviour.
 func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup callHierarchySupport) (string, bool) {
-	store := activeTopology(t.topo)
+	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false
 	}

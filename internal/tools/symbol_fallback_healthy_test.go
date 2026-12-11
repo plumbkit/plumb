@@ -84,7 +84,9 @@ func resolverCallers(t *testing.T) []resolverCaller {
 		t.Helper()
 		return tool.Execute(context.Background(), slowFallbackArgs(t, args))
 	}
-	topo := func(s *topology.Store) func() *topology.Store { return func() *topology.Store { return s } }
+	topo := func(s *topology.Store) func(context.Context) *topology.Store {
+		return func(context.Context) *topology.Store { return s }
+	}
 	return []resolverCaller{
 		editCaller("insert_before_symbol", "// added above Beta\n", func(c *mockLSP, s *topology.Store, w tools.LSPWarmupFn, a map[string]any) (string, error) {
 			return run(t, tools.NewInsertBeforeSymbol(c, time.Second).WithTopologyFallback(topo(s)).WithLSPWarmup(w), a)

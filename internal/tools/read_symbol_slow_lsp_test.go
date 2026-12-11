@@ -37,7 +37,7 @@ func TestReadSymbol_SlowLSPFallsBackInsideBudget(t *testing.T) {
 	slow := &mockLSP{block: true}
 	const budget = 2 * time.Second
 	tool := tools.NewReadSymbol(slow, nil, 0, budget, tools.NewReadTracker()).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"path": uri, "name": "Beta"})
 
 	start := time.Now()

@@ -133,7 +133,7 @@ func TestLSPCrossFileCallers_AmbiguousPlainNameAnswersNothing(t *testing.T) {
 		docSymbols: goplsMethodSymbols(),
 		locations:  []protocol.Location{loc("file:///ws/other.go", 3)},
 	}
-	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func() string { return "/ws" })
+	fn := tools.NewLSPCrossFileCallers(mock, nil, time.Minute, 0, func(context.Context) string { return "/ws" })
 	if sites := fn(context.Background(), "p.go", "Close", 0, 0); sites != nil {
 		t.Errorf("an ambiguous name must answer nothing rather than guess a receiver, got %+v", sites)
 	}

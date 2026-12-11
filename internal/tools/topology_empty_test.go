@@ -29,7 +29,7 @@ func emptyTopologyStore(t *testing.T) *topology.Store {
 // A zero-match query against a live index must say "no results" instead.
 func TestTopologySearch_EmptyResultNotDisabled(t *testing.T) {
 	st := emptyTopologyStore(t)
-	tool := NewTopologySearch(func() *topology.Store { return st })
+	tool := NewTopologySearch(func(context.Context) *topology.Store { return st })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"zznosuchsymbol"}`))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -46,7 +46,7 @@ func TestTopologySearch_EmptyResultNotDisabled(t *testing.T) {
 // no matched patterns must read "no route patterns matched", not "disabled".
 func TestTopologyRoutes_EmptyResultNotDisabled(t *testing.T) {
 	st := emptyTopologyStore(t)
-	tool := NewTopologyRoutes(func() *topology.Store { return st })
+	tool := NewTopologyRoutes(func(context.Context) *topology.Store { return st })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -63,7 +63,7 @@ func TestTopologyRoutes_EmptyResultNotDisabled(t *testing.T) {
 // fix: after moving the disabled message into Execute, a genuinely nil store
 // must still report "disabled" for the tools that previously lacked coverage.
 func TestTopologyTools_NilStoreStillReportsDisabled(t *testing.T) {
-	nilFn := func() *topology.Store { return nil }
+	nilFn := func(context.Context) *topology.Store { return nil }
 	cases := []struct {
 		name string
 		out  func() (string, error)

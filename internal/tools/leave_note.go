@@ -86,14 +86,14 @@ func (t *LeaveNote) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	if err != nil {
 		return "", err
 	}
+	ws := t.deps.workspace(ctx) // first, as share_intent: no workspace, no policy to ask
+	if ws == "" {
+		return noWorkspaceRefusal, nil
+	}
 	policy := t.deps.policy(ctx)
 	if !policy.Mailbox {
 		return "leave_note is disabled — set [collab] mailbox = true (globally or in this " +
 			"workspace's .plumb/config.toml) to leave notes for peers.", nil
-	}
-	ws := t.deps.workspace(ctx)
-	if ws == "" {
-		return "workspace not yet attached — call session_start first", nil
 	}
 	var threadPeerID string
 	switch {

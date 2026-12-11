@@ -141,7 +141,7 @@ func TestTopology_AStoppedFirstPassIsNotRecordedBuilt(t *testing.T) {
 	if h := reopened.Health(); h.Built {
 		t.Fatalf("a first pass cut short by Close is recorded as built: %+v", h)
 	}
-	tool := NewTopologyAffected(func() *topology.Store { return reopened })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return reopened })
 	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
 	if err != nil {
 		out = err.Error()
@@ -223,7 +223,7 @@ func TestTopologyAffected_LabelsAnAnswerFromAFirstBuild(t *testing.T) {
 	if h := store.Health(); h.Built || h.Failing {
 		t.Fatalf("control: a first pass must be neither built nor failing, got %+v", h)
 	}
-	tool := NewTopologyAffected(func() *topology.Store { return store })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return store })
 	out, err := tool.Execute(context.Background(), []byte(`{"files":["cart/cart.go"]}`))
 	if err != nil {
 		out = err.Error()

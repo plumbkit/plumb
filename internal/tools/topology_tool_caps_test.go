@@ -41,7 +41,7 @@ func TestTopologyExplore_ClampsAnOverCapMaxNodesArgument(t *testing.T) {
 	}
 	s := wideCallGraphStore(t, callers)
 
-	tool := tools.NewTopologyExplore(func() *topology.Store { return s })
+	tool := tools.NewTopologyExplore(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"name":       "Centre",
 		"depth":      1,
@@ -71,7 +71,7 @@ func TestTopologyExplore_HonoursAnUnderCapMaxNodesArgument(t *testing.T) {
 	const asked = 12
 	s := wideCallGraphStore(t, callers)
 
-	tool := tools.NewTopologyExplore(func() *topology.Store { return s })
+	tool := tools.NewTopologyExplore(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"name":       "Centre",
 		"depth":      1,
@@ -100,7 +100,7 @@ func TestTopologyImpact_ClampsAnOverCapMaxNodesArgument(t *testing.T) {
 	}
 	s := wideCallGraphStore(t, callers)
 
-	tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+	tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{
 		"name":       "Centre",
 		"depth":      1,
@@ -191,7 +191,7 @@ func TestTopologyExplore_ClampsAnOverCapMaxBytesArgument(t *testing.T) {
 	s := fatCallGraphStore(t, 300)
 	ask := func(maxBytes int) int {
 		t.Helper()
-		tool := tools.NewTopologyExplore(func() *topology.Store { return s })
+		tool := tools.NewTopologyExplore(func(context.Context) *topology.Store { return s })
 		args, _ := json.Marshal(map[string]any{
 			"name": "Centre", "depth": 1, "max_nodes": math.MaxInt32,
 			"max_bytes": maxBytes, "include_source": "full", "edge_kinds": []string{"calls"},
@@ -227,7 +227,7 @@ func TestTopologyImpact_ClampsAnOverCapMaxBytesArgument(t *testing.T) {
 	s := fatCallGraphStore(t, 300)
 	ask := func(maxBytes int) int {
 		t.Helper()
-		tool := tools.NewTopologyImpact(func() *topology.Store { return s })
+		tool := tools.NewTopologyImpact(func(context.Context) *topology.Store { return s })
 		args, _ := json.Marshal(map[string]any{
 			"name": "Centre", "depth": 1, "max_nodes": math.MaxInt32,
 			"max_bytes": maxBytes, "edge_kinds": []string{"calls"},

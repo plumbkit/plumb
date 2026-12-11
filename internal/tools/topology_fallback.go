@@ -9,10 +9,18 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
-// topologyStoreFn returns the active topology store, or nil when topology is
-// disabled or the workspace is not yet attached. Mirrors the topoFn accessor
-// the dedicated topology_* tools already use.
-type topologyStoreFn = func() *topology.Store
+// TopologyFn returns the topology store of the CALLER's workspace — the logical
+// agent in ctx — or nil when topology is disabled there, that workspace has no
+// open index, or the caller holds no workspace. Every topology reader takes ctx
+// because one connection can carry conversations pinned to different projects:
+// an accessor that could not ask who is calling answered every one of them
+// from the connection's index, serving project A's symbols, paths and
+// signatures to an agent working in project B.
+type TopologyFn = func(ctx context.Context) *topology.Store
+
+// topologyStoreFn is the package-internal name the fallbacks were written
+// against; it is TopologyFn.
+type topologyStoreFn = TopologyFn
 
 // topologyFallbackNote prefixes every fallback response so the caller knows the
 // answer came from the (possibly stale, heuristic) topology index rather than a
@@ -117,12 +125,12 @@ func topologyFallbackNoteWhen(reason symbolFallbackReason, store *topology.Store
 	}
 }
 
-// activeTopology resolves the store from a nil-safe accessor.
-func activeTopology(fn topologyStoreFn) *topology.Store {
+// activeTopology resolves the caller's store from a nil-safe accessor.
+func activeTopology(ctx context.Context, fn topologyStoreFn) *topology.Store {
 	if fn == nil {
 		return nil
 	}
-	return fn()
+	return fn(ctx)
 }
 
 // topologyDisabledMessage is the single response every topology_* tool returns
@@ -215,12 +223,11 @@ func topologyDefinitionNoteFor(store *topology.Store, fn LSPWarmupFn, uri string
 // not the exact definition the LSP would resolve — but it keeps navigation
 // working while the server warms. A dotted name (ReceiverType.MethodName) retries
 // on its final segment, mirroring the LSP name resolver.
-func topologyDefinitionFallback(fn topologyStoreFn, note, name string) (string, bool) {
-	store := activeTopology(fn)
+func topologyDefinitionFallback(ctx context.Context, fn topologyStoreFn, note, name string) (string, bool) {
+	store := activeTopology(ctx, fn)
 	if store == nil {
 		return "", false
 	}
-	ctx := context.Background()
 	nodes, err := store.ResolveNodes(ctx, name, topology.NodeHint{})
 	if err != nil || len(nodes) == 0 {
 		if base := symbolBaseSegment(name); base != name {

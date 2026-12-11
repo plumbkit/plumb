@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func genericGuidance(clientName, profile string, topologyOn bool) string {
 		toolProfile:  func() (string, int, string) { return profile, 0, "test" },
 	}
 	if topologyOn {
-		s.topo = func() *topology.Store { return &topology.Store{} }
+		s.topo = func(context.Context) *topology.Store { return &topology.Store{} }
 	}
 	var sb strings.Builder
 	s.writeSessionGuidance(&sb)

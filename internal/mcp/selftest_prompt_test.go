@@ -21,7 +21,7 @@ func TestSelftestPrompt_Metadata(t *testing.T) {
 }
 
 func TestSelftestPrompt_Expand(t *testing.T) {
-	p := NewSelftestPrompt(func() string { return "/tmp/ws" })
+	p := NewSelftestPrompt(func(context.Context) string { return "/tmp/ws" })
 	msgs, err := p.Expand(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)

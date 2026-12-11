@@ -62,13 +62,13 @@ var topologyExploreSchema = json.RawMessage(`{
 //
 // Concurrency: Execute is safe for concurrent use.
 type TopologyExplore struct {
-	storeFn func() *topology.Store
+	storeFn TopologyFn
 	ws      WorkspaceFn // optional; enables the related-memories join
 }
 
 // NewTopologyExplore returns a new TopologyExplore tool.
 // storeFn returns the current topology.Store for the session, or nil if disabled.
-func NewTopologyExplore(storeFn func() *topology.Store) *TopologyExplore {
+func NewTopologyExplore(storeFn TopologyFn) *TopologyExplore {
 	return &TopologyExplore{storeFn: storeFn}
 }
 
@@ -104,7 +104,7 @@ func (t *TopologyExplore) Execute(ctx context.Context, raw json.RawMessage) (str
 	if err := a.validate(); err != nil {
 		return "", err
 	}
-	store := t.storeFn()
+	store := t.storeFn(ctx)
 	if store == nil {
 		return topologyDisabledMessage(), nil
 	}

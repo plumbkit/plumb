@@ -104,7 +104,7 @@ func TestCallHierarchy_TopologyFallback(t *testing.T) {
 	store, uri := newCallGraphStore(t)
 	// emptyLSP: PrepareCallHierarchy and References return (nil, nil).
 	tool := tools.NewCallHierarchy(&mockLSP{}, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 4, "character": 5, "direction": "both"})
 	out, err := tool.Execute(context.Background(), args)
@@ -151,7 +151,7 @@ func TestCallHierarchy_OnATypeSaysSoAndPointsElsewhere(t *testing.T) {
 	}
 
 	tool := tools.NewCallHierarchy(&mockLSP{}, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 2, "character": 5, "direction": "both"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -172,7 +172,7 @@ func TestCallHierarchy_OnATypeSaysSoAndPointsElsewhere(t *testing.T) {
 func TestCallHierarchy_TopologyFallback_IncludesAdmittedCrossFileCaller(t *testing.T) {
 	store, uri := newCrossFileCallGraphStore(t)
 	tool := tools.NewCallHierarchy(&mockLSP{}, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 2, "character": 5, "direction": "incoming"})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {
@@ -203,7 +203,7 @@ func TestCallHierarchy_FallbackCallersFromReferences(t *testing.T) {
 		}},
 	}
 	tool := tools.NewCallHierarchy(m, 0).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 4, "character": 5, "direction": "both"})
 	out, err := tool.Execute(context.Background(), args)

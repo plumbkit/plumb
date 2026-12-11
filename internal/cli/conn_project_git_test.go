@@ -30,7 +30,10 @@ import (
 // text (the chained calls carry their dot on the PRECEDING line, so it is not
 // part of the match) and what is lost when it goes.
 var requiredSessionStartWiring = map[string]string{
-	"WithProjectPolicy(s.projectGitStatus)": "session_start never tells an agent its project [git] block was " +
+	// The project [git] request reaches session_start through the caller scope
+	// (sessionStartCallerScope's ProjectGit, held non-nil by
+	// TestCallerScopedToolWiring), so it describes the CALLER's project.
+	"WithCallerScope(s.sessionStartCallerScope())": "session_start never tells an agent its project [git] block was " +
 		"overruled — the notice renders for nobody, and only a stub-injecting unit test still exercises it",
 }
 
@@ -361,9 +364,9 @@ func TestGitWiring_ProjectPolicy(t *testing.T) {
 	if end := strings.Index(gitReg[len("srv.Register("):], "srv.Register("); end >= 0 {
 		gitReg = gitReg[:end+len("srv.Register(")]
 	}
-	if !strings.Contains(gitReg, "WithProjectPolicy(s.projectGitStatus)") {
-		t.Error("the git tool registration is missing WithProjectPolicy(s.projectGitStatus) — a tier refused because " +
-			"an untrusted project config asked for it no longer says so")
+	if !strings.Contains(gitReg, "WithCallerScope(s.gitCallerScope())") {
+		t.Error("the git tool registration is missing WithCallerScope(s.gitCallerScope()) — a tier refused because " +
+			"an untrusted project config asked for it no longer says so, and the policy is no longer the caller's")
 	}
 }
 

@@ -40,11 +40,12 @@ type CrossFileCallersFunc func(ctx context.Context, path, name string, startLine
 // requests its references, and keeps those outside the symbol's own file.
 // Returns nil when client is nil.
 //
-// workspaceFn supplies the current workspace root (evaluated per call, so a
-// re-pinned connection is handled). It absolutises the incoming path: topology
+// workspaceFn supplies the CALLER's workspace root (evaluated per call, so a
+// re-pin, and an agent pinned apart from its connection, are handled): the
+// topology paths it absolutises are relative to the caller's index. It absolutises the incoming path: topology
 // node paths are workspace-relative, but the language server needs an absolute
 // file:// URI, so a relative path is joined onto the root before the query.
-func NewLSPCrossFileCallers(client lsp.Client, c *cache.Cache, ttl, timeout time.Duration, workspaceFn func() string) CrossFileCallersFunc {
+func NewLSPCrossFileCallers(client lsp.Client, c *cache.Cache, ttl, timeout time.Duration, workspaceFn WorkspaceFn) CrossFileCallersFunc {
 	if client == nil {
 		return nil
 	}
@@ -54,7 +55,7 @@ func NewLSPCrossFileCallers(client lsp.Client, c *cache.Cache, ttl, timeout time
 		}
 		root := ""
 		if workspaceFn != nil {
-			root = workspaceFn()
+			root = workspaceFn(ctx)
 		}
 		if !filepath.IsAbs(path) && root != "" {
 			path = filepath.Join(root, path)

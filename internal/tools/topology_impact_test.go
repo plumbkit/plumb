@@ -10,7 +10,7 @@ import (
 )
 
 func TestTopologyImpact_NilStore(t *testing.T) {
-	tool := NewTopologyImpact(func() *topology.Store { return nil })
+	tool := NewTopologyImpact(func(context.Context) *topology.Store { return nil })
 	out, err := tool.Execute(context.Background(), json.RawMessage(`{"name":"foo"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +21,7 @@ func TestTopologyImpact_NilStore(t *testing.T) {
 }
 
 func TestTopologyImpact_MissingName(t *testing.T) {
-	tool := NewTopologyImpact(func() *topology.Store { return nil })
+	tool := NewTopologyImpact(func(context.Context) *topology.Store { return nil })
 	_, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
 	if err == nil {
 		t.Error("expected error for missing name")

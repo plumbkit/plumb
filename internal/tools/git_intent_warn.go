@@ -54,11 +54,11 @@ func repoStateVerb(sub string, tier gitTier) bool {
 // zero-cost path — when the call is not a repo-state verb, the warning is not
 // wired, [collab] intents is off, or the connection has no session identity
 // (without one every intent would look like a peer's).
-func (t *Git) peerIntentWarnFn(sub string, tier gitTier) func(context.Context, string) string {
-	if !repoStateVerb(sub, tier) || t.intentsOn == nil || t.collabStore == nil || t.sessID == nil || t.sessID() == "" {
+func (t *Git) peerIntentWarnFn(ctx context.Context, sub string, tier gitTier) func(context.Context, string) string {
+	if !repoStateVerb(sub, tier) || t.sessID == nil || t.sessID() == "" {
 		return nil
 	}
-	if !t.intentsOn() {
+	if !t.peerIntentsOn(ctx) {
 		return nil
 	}
 	return func(ctx context.Context, repoRoot string) string {
@@ -66,22 +66,12 @@ func (t *Git) peerIntentWarnFn(sub string, tier gitTier) func(context.Context, s
 	}
 }
 
-// intentWarningBudget returns t.hintBudgetBytes(), or 0 (unbounded, matching
-// textfmt.ClampBytes' convention) when the connection never wired it — a test
-// double that only sets intentsOn/collabStore, say.
-func (t *Git) intentWarningBudget() int {
-	if t.hintBudgetBytes == nil {
-		return 0
-	}
-	return t.hintBudgetBytes()
-}
-
 // peerRepoIntentWarning renders the advisory warning for live peer intents
 // covering the repository rooted at repoRoot, tier-aware (see
 // intentCoversRepo). Best-effort: any query failure yields no warning — this
 // is surfacing, never a gate.
 func (t *Git) peerRepoIntentWarning(ctx context.Context, repoRoot string, tier gitTier) string {
-	store := t.collabStore()
+	store := t.peerCollabStore(ctx)
 	if store == nil {
 		return ""
 	}
@@ -100,7 +90,7 @@ func (t *Git) peerRepoIntentWarning(ctx context.Context, repoRoot string, tier g
 	if t.sessID != nil {
 		sessID = t.sessID()
 	}
-	return formatRepoIntentWarning(intents, ws, repoRoot, sessID, now, tier, t.intentWarningBudget())
+	return formatRepoIntentWarning(intents, ws, repoRoot, sessID, now, tier, t.intentWarningBudget(ctx))
 }
 
 // formatRepoIntentWarning renders the warning block for the matching claims,

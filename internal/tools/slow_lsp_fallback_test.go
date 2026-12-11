@@ -108,7 +108,7 @@ func writeToolCases() []fallbackToolCase {
 				t.Helper()
 				store, fpath, uri := fallbackFixture(t)
 				tool := tools.NewInsertBeforeSymbol(client, slowFallbackBudget).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{
 					"uri": uri, "name_path": "Beta",
 					"content": "// added above Beta\n", "dry_run": false,
@@ -123,7 +123,7 @@ func writeToolCases() []fallbackToolCase {
 				t.Helper()
 				store, fpath, uri := fallbackFixture(t)
 				tool := tools.NewInsertAfterSymbol(client, slowFallbackBudget).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{
 					"uri": uri, "name_path": "Alpha",
 					"content": "\n\nfunc Gamma() int { return 3 }", "dry_run": false,
@@ -138,7 +138,7 @@ func writeToolCases() []fallbackToolCase {
 				t.Helper()
 				store, fpath, uri := fallbackFixture(t)
 				tool := tools.NewReplaceSymbolBody(client, slowFallbackBudget).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{
 					"uri": uri, "name_path": "Alpha",
 					"content": "func Alpha() int {\n\treturn 99\n}", "dry_run": false,
@@ -156,7 +156,7 @@ func writeToolCases() []fallbackToolCase {
 				dstPath, dstURI := writeInDir(t, dir, "dst.go", "package demo\n\nfunc Keep() {}\n")
 				store := openTopologyStore(t, dir)
 				tool := tools.NewMoveSymbol(client, slowFallbackBudget).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{
 					"source_uri": srcURI, "name_path": "Foo",
 					"destination_uri": dstURI, "dry_run": false,
@@ -182,7 +182,7 @@ func readToolCases() []fallbackToolCase {
 				t.Helper()
 				store, uri := newIndexedStore(t)
 				tool := tools.NewFileOutline(client, nil, 0, slowFallbackBudget).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{"uri": uri})
 				return func(ctx context.Context) (string, error) { return tool.Execute(ctx, args) }, nil
 			},
@@ -194,7 +194,7 @@ func readToolCases() []fallbackToolCase {
 				t.Helper()
 				store, _ := newIndexedStore(t)
 				tool := tools.NewWorkspaceSymbols(client, nil, 0, slowFallbackBudget, nil).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				// "Handle", not "HandleRequest": the response header echoes the
 				// query back, so asking for the exact name would let the assertion
 				// below pass on the echo alone, whatever the Map returned.
@@ -209,7 +209,7 @@ func readToolCases() []fallbackToolCase {
 				t.Helper()
 				store, uri := newIndexedStore(t)
 				tool := tools.NewWorkspaceSymbols(client, nil, 0, slowFallbackBudget, nil).
-					WithTopologyFallback(func() *topology.Store { return store })
+					WithTopologyFallback(func(context.Context) *topology.Store { return store })
 				args := slowFallbackArgs(t, map[string]any{"query": "Handle", "uri": uri})
 				return func(ctx context.Context) (string, error) { return tool.Execute(ctx, args) }, nil
 			},
@@ -348,7 +348,7 @@ func TestSymbolTools_WarmLSPUnchanged(t *testing.T) {
 		store, _, uri := fallbackFixture(t)
 		serverOnly := []protocol.DocumentSymbol{symbolAt("Alpha", 2, 3, 8), symbolAt("Beta", 6, 8, 1)}
 		tool := tools.NewReplaceSymbolBody(&mockLSP{docSymbols: serverOnly}, slowFallbackBudget).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		out, err := tool.Execute(context.Background(), slowFallbackArgs(t, map[string]any{
 			"uri": uri, "name_path": "Alpha", "content": "x",
 		}))
@@ -366,7 +366,7 @@ func TestSymbolTools_WarmLSPUnchanged(t *testing.T) {
 	t.Run("symbol edits/apply", func(t *testing.T) {
 		store, fpath, uri := fallbackFixture(t)
 		tool := tools.NewReplaceSymbolBody(&mockLSP{docSymbols: alphaBetaSymbols()}, slowFallbackBudget).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		args := slowFallbackArgs(t, map[string]any{
 			"uri": uri, "name_path": "Alpha",
 			"content": "func Alpha() int {\n\treturn 99\n}", "dry_run": false,
@@ -391,7 +391,7 @@ func TestSymbolTools_WarmLSPUnchanged(t *testing.T) {
 	t.Run("file_outline", func(t *testing.T) {
 		store, uri := newIndexedStore(t)
 		tool := tools.NewFileOutline(&mockLSP{docSymbols: alphaBetaSymbols()}, nil, 0, slowFallbackBudget).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		out := runOutline(t, tool, uri, nil)
 		if !strings.Contains(out, "source=lsp") {
 			t.Errorf("an answering server must own the outline; got:\n%s", out)
@@ -405,7 +405,7 @@ func TestSymbolTools_WarmLSPUnchanged(t *testing.T) {
 			Location: protocol.Location{URI: "file:///demo.go"},
 		}}}
 		tool := tools.NewWorkspaceSymbols(client, nil, 0, slowFallbackBudget, nil).
-			WithTopologyFallback(func() *topology.Store { return store })
+			WithTopologyFallback(func(context.Context) *topology.Store { return store })
 		out, err := tool.Execute(context.Background(), slowFallbackArgs(t, map[string]any{"query": "HandleRequest"}))
 		if err != nil {
 			t.Fatalf("warm server: %v", err)

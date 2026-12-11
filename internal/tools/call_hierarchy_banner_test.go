@@ -71,7 +71,7 @@ func askCallHierarchy(t *testing.T, caps *protocol.ServerCapabilities, store *to
 	t.Helper()
 	tool := tools.NewCallHierarchy(&mockLSP{caps: caps}, 0)
 	if store != nil {
-		tool = tool.WithTopologyFallback(func() *topology.Store { return store })
+		tool = tool.WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	}
 	args, _ := json.Marshal(map[string]any{"uri": uri, "line": 4, "character": 5, "direction": "both"})
 	out, err := tool.Execute(context.Background(), args)

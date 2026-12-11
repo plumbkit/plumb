@@ -51,7 +51,7 @@ func TestWorkspaceSymbols_TreeSitterFillOnEmptyLSP(t *testing.T) {
 	store, _ := indexedStore(t, "demo.py", "def handle_request():\n    pass\n", ts.NewPython())
 	// mockLSP{} answers empty with no error.
 	tool := tools.NewWorkspaceSymbols(&mockLSP{}, nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"query": "handle_request"})
 
 	out, err := tool.Execute(context.Background(), args)
@@ -70,7 +70,7 @@ func TestWorkspaceSymbols_TreeSitterFillOnEmptyLSP(t *testing.T) {
 func TestWorkspaceSymbols_NoFillForNativeAST(t *testing.T) {
 	store, _ := indexedStore(t, "demo.go", "package demo\n\nfunc HandleRequest() {}\n", goext.New())
 	tool := tools.NewWorkspaceSymbols(&mockLSP{}, nil, 0, 0, nil).
-		WithTopologyFallback(func() *topology.Store { return store })
+		WithTopologyFallback(func(context.Context) *topology.Store { return store })
 	args, _ := json.Marshal(map[string]any{"query": "HandleRequest"})
 
 	out, err := tool.Execute(context.Background(), args)

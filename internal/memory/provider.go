@@ -20,13 +20,16 @@ import (
 // instance can be constructed at connection start (before the workspace is
 // known) and still produce correct results once it is.
 type ResourceProvider struct {
-	workspaceFn func() string
+	workspaceFn func(ctx context.Context) string
 }
 
 // NewResourceProvider creates a memory ResourceProvider. workspaceFn returns
-// the current connection's primary workspace, or "" if none has been
-// resolved yet (in which case List returns an empty list).
-func NewResourceProvider(workspaceFn func() string) *ResourceProvider {
+// the workspace of the caller in ctx, or "" when none has been resolved or the
+// caller cannot be told apart from another conversation on the same connection
+// (in which case List returns an empty list and Read refuses): a resource
+// request carries no per-call identity, and the connection's project is not
+// every caller's.
+func NewResourceProvider(workspaceFn func(ctx context.Context) string) *ResourceProvider {
 	return &ResourceProvider{workspaceFn: workspaceFn}
 }
 
@@ -50,8 +53,8 @@ func nameFromURI(uri string) (string, bool) {
 	return strings.TrimPrefix(uri, uriScheme), true
 }
 
-func (p *ResourceProvider) List(_ context.Context) ([]mcp.ResourceDescriptor, error) {
-	ws := p.workspaceFn()
+func (p *ResourceProvider) List(ctx context.Context) ([]mcp.ResourceDescriptor, error) {
+	ws := p.workspaceFn(ctx)
 	if ws == "" {
 		return nil, nil
 	}
@@ -87,10 +90,10 @@ func (p *ResourceProvider) List(_ context.Context) ([]mcp.ResourceDescriptor, er
 	return out, nil
 }
 
-func (p *ResourceProvider) Read(_ context.Context, uri string) (*mcp.ResourceContent, error) {
+func (p *ResourceProvider) Read(ctx context.Context, uri string) (*mcp.ResourceContent, error) {
 	// context.md resource.
 	if uri == contextURI {
-		ws := p.workspaceFn()
+		ws := p.workspaceFn(ctx)
 		if ws == "" {
 			return nil, errors.New("no workspace resolved; cannot read context")
 		}
@@ -110,7 +113,7 @@ func (p *ResourceProvider) Read(_ context.Context, uri string) (*mcp.ResourceCon
 	if !ok {
 		return nil, fmt.Errorf("unsupported URI scheme: %s", uri)
 	}
-	ws := p.workspaceFn()
+	ws := p.workspaceFn(ctx)
 	if ws == "" {
 		return nil, errors.New("no workspace resolved; cannot read memory")
 	}

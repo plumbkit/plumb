@@ -60,7 +60,7 @@ func (t *Git) gate(ctx context.Context, tier gitTier, policy GitPolicy, confirm 
 	if te, ok := toolerror.Classify(err); !ok || te.Remediation.Class != toolerror.ClassEnablePolicy {
 		return err // a confirm request or an unknown tier: no switch to explain
 	}
-	note := untrustedTierNote(t.projectGitStatus(), tier, policy) + t.policySourceNote(ctx, repo)
+	note := untrustedTierNote(t.projectGitStatus(ctx), tier, policy) + t.policySourceNote(ctx, repo)
 	if note == "" {
 		return err
 	}

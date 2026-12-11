@@ -61,6 +61,9 @@ func (t *CheckMessages) Execute(ctx context.Context, raw json.RawMessage) (strin
 			return "", fmt.Errorf("check_messages: %w", err)
 		}
 	}
+	if t.deps.WorkspaceFor != nil && t.deps.workspace(ctx) == "" {
+		return noWorkspaceRefusal, nil // as share_intent: no workspace, no policy to ask
+	}
 	policy := t.deps.policy(ctx)
 	if !policy.Mailbox {
 		return "check_messages is disabled — set [collab] mailbox = true (globally or in " +

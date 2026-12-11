@@ -102,7 +102,7 @@ func affectedOverStarGraph(t *testing.T, n int) string {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	tool := NewTopologyAffected(func() *topology.Store { return s })
+	tool := NewTopologyAffected(func(context.Context) *topology.Store { return s })
 	args, _ := json.Marshal(map[string]any{"symbols": []string{"Centre"}})
 	out, err := tool.Execute(context.Background(), args)
 	if err != nil {

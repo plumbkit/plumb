@@ -109,7 +109,7 @@ type workspaceSymbolsArgs struct {
 // index. ok is false when topology is unavailable or returns nothing, so the
 // caller surfaces the original LSP error instead of an empty index result.
 func (t *WorkspaceSymbols) topologyFallback(ctx context.Context, reason symbolFallbackReason, waited time.Duration, query string) (string, bool) {
-	store := activeTopology(t.topo)
+	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false
 	}
@@ -123,7 +123,7 @@ func (t *WorkspaceSymbols) topologyFallback(ctx context.Context, reason symbolFa
 	}
 	// The workspace-wide search has no single target file, so the warm-up probe
 	// inspects the connection primary (empty uri).
-	note := topologyFallbackNoteWhen(reason, activeTopology(t.topo), t.warmup, "", waited)
+	note := topologyFallbackNoteWhen(reason, activeTopology(ctx, t.topo), t.warmup, "", waited)
 	return formatTopologyMatches(note, fmt.Sprintf("Found %d symbol(s) matching %q", len(nodes), query), nodes), true
 }
 
@@ -136,7 +136,7 @@ func (t *WorkspaceSymbols) topologyFallback(ctx context.Context, reason symbolFa
 // are excluded: an empty authoritative answer there must not be supplanted by
 // approximate index matches.
 func (t *WorkspaceSymbols) topologyFillTreeSitter(ctx context.Context, query string) (string, bool) {
-	store := activeTopology(t.topo)
+	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false
 	}
@@ -153,7 +153,7 @@ func (t *WorkspaceSymbols) topologyFillTreeSitter(ctx context.Context, query str
 	if len(nodes) == 0 {
 		return "", false
 	}
-	return formatTopologyFill(activeTopology(t.topo), fmt.Sprintf("Found %d symbol(s) matching %q", len(nodes), query), nodes), true
+	return formatTopologyFill(activeTopology(ctx, t.topo), fmt.Sprintf("Found %d symbol(s) matching %q", len(nodes), query), nodes), true
 }
 
 func hasSwiftWorkspaceSymbol(symbols []protocol.SymbolInformation) bool {
@@ -216,13 +216,13 @@ func (t *WorkspaceSymbols) Execute(ctx context.Context, args json.RawMessage) (s
 		syms, worktreeHits = keepWorkspaceSymbols(syms, t.ws(ctx))
 	}
 
-	recordXcodeProof(t.proof, hasSwiftWorkspaceSymbol(syms))
+	recordXcodeProof(ctx, t.proof, hasSwiftWorkspaceSymbol(syms))
 	var result string
 	if len(syms) == 0 {
 		if out, ok := t.topologyFillTreeSitter(ctx, a.Query); ok {
 			return out, nil
 		}
-		result = appendXcodeHint(fmt.Sprintf("No symbols found matching %q.", a.Query), "", t.xcode)
+		result = appendXcodeHint(ctx, fmt.Sprintf("No symbols found matching %q.", a.Query), "", t.xcode)
 	} else {
 		result = formatWorkspaceSymbols(a.Query, syms)
 	}
@@ -367,7 +367,7 @@ func (t *WorkspaceSymbols) inFile(ctx context.Context, uri, query string) (strin
 // so the caller surfaces the original LSP error instead. It is the file-scoped
 // counterpart of topologyFallback, which searches the whole index.
 func (t *WorkspaceSymbols) topologyFallbackInFile(ctx context.Context, reason symbolFallbackReason, waited time.Duration, uri, query string) (string, bool) {
-	store := activeTopology(t.topo)
+	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false
 	}
@@ -376,7 +376,7 @@ func (t *WorkspaceSymbols) topologyFallbackInFile(ctx context.Context, reason sy
 		return "", false
 	}
 	matches := filterTopologyByName(nodes, query)
-	note := topologyFallbackNoteWhen(reason, activeTopology(t.topo), t.warmup, uri, waited)
+	note := topologyFallbackNoteWhen(reason, activeTopology(ctx, t.topo), t.warmup, uri, waited)
 	return formatTopologyMatches(note, fmt.Sprintf("Symbols matching %q in %s", query, uri), matches), true
 }
 

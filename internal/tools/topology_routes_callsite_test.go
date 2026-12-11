@@ -52,7 +52,7 @@ func routesFixture(t *testing.T, files map[string]string) *tools.TopologyRoutes 
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	return tools.NewTopologyRoutes(func() *topology.Store { return store })
+	return tools.NewTopologyRoutes(func(context.Context) *topology.Store { return store })
 }
 
 func runRoutes(t *testing.T, tool *tools.TopologyRoutes, args map[string]any) string {
