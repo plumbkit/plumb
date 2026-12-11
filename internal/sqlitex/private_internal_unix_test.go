@@ -3,9 +3,12 @@
 package sqlitex
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func modeOf(t *testing.T, name string) os.FileMode {
@@ -99,3 +102,53 @@ func TestTightenDoesNotChmodAFileSwappedForASymlink(t *testing.T) {
 		t.Errorf("the symlink's target was chmodded to %04o through a file swapped in after the check", got)
 	}
 }
+
+// fakeInfo is a FileInfo whose owner and mode a test chooses: an unprivileged
+// test cannot create a file another user owns, so the owner check is tested on
+// the decision itself.
+type fakeInfo struct {
+	mode fs.FileMode
+	uid  uint32
+}
+
+func (f fakeInfo) Name() string       { return "f" }
+func (f fakeInfo) Size() int64        { return 0 }
+func (f fakeInfo) Mode() fs.FileMode  { return f.mode }
+func (f fakeInfo) ModTime() time.Time { return time.Time{} }
+func (f fakeInfo) IsDir() bool        { return f.mode.IsDir() }
+func (f fakeInfo) Sys() any           { return &syscall.Stat_t{Uid: f.uid} }
+
+func TestTightenedModeChangesOnlyTheCallersOwnFiles(t *testing.T) {
+	const me = 501
+	cases := []struct {
+		name   string
+		info   fs.FileInfo
+		want   fs.FileMode
+		change bool
+	}{
+		{"own world-readable file", fakeInfo{mode: 0o644, uid: me}, 0o600, true},
+		{"own world-readable dir", fakeInfo{mode: fs.ModeDir | 0o755, uid: me}, 0o700, true},
+		{"another user's file", fakeInfo{mode: 0o644, uid: me + 1}, 0, false},
+		{"already private", fakeInfo{mode: 0o600, uid: me}, 0, false},
+		{"symlink", fakeInfo{mode: fs.ModeSymlink | 0o777, uid: me}, 0, false},
+		{"fifo", fakeInfo{mode: fs.ModeNamedPipe | 0o644, uid: me}, 0, false},
+	}
+	for _, c := range cases {
+		perm := FilePerm
+		if c.info.IsDir() {
+			perm = DirPerm
+		}
+		got, change := tightenedMode(c.info, me, perm)
+		if change != c.change || got != c.want {
+			t.Errorf("%s: tightenedMode = (%04o, %v), want (%04o, %v)", c.name, got, change, c.want, c.change)
+		}
+	}
+	// A Sys() that is not a Stat_t proves no owner.
+	if _, change := tightenedMode(plainInfo{fakeInfo{mode: 0o644, uid: me}}, me, FilePerm); change {
+		t.Error("a file whose owner cannot be read was changed")
+	}
+}
+
+type plainInfo struct{ fakeInfo }
+
+func (plainInfo) Sys() any { return nil }

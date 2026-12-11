@@ -53,23 +53,39 @@ func tighten(name string, perm fs.FileMode) {
 	if err != nil {
 		return
 	}
-	if (!info.Mode().IsRegular() && !info.IsDir()) || !ownedByMe(info) {
-		return
-	}
-	cur := info.Mode().Perm()
-	if cur&^perm == 0 {
+	mode, change := tightenedMode(info, os.Getuid(), perm)
+	if !change {
 		return
 	}
 	if beforeChmod != nil {
 		beforeChmod(name)
 	}
-	_ = f.Chmod(cur & perm) // fchmod; best effort: a failure leaves the mode as it was
+	_ = f.Chmod(mode) // fchmod; best effort: a failure leaves the mode as it was
 }
 
-// ownedByMe reports whether info describes a file the current user owns.
-func ownedByMe(info fs.FileInfo) bool {
+// tightenedMode decides tighten's change for a file described by info, as seen
+// by the user uid: the mode to set, and whether to set it at all. Only a
+// regular file or a directory uid owns that grants a bit perm does not is
+// changed; and only by removing bits.
+func tightenedMode(info fs.FileInfo, uid int, perm fs.FileMode) (fs.FileMode, bool) {
+	m := info.Mode()
+	if !m.IsRegular() && !m.IsDir() {
+		return 0, false
+	}
+	if !ownedBy(info, uid) {
+		return 0, false
+	}
+	cur := m.Perm()
+	if cur&^perm == 0 {
+		return 0, false
+	}
+	return cur & perm, true
+}
+
+// ownedBy reports whether info describes a file uid owns.
+func ownedBy(info fs.FileInfo, uid int) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Getuid()
+	return ok && int(st.Uid) == uid
 }
 
 // beforeChmod is a test seam: when set, it runs between tighten's decision and
