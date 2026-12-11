@@ -348,3 +348,30 @@ func TestMakePrivateClearsOtherBitsOnTheSharedPath(t *testing.T) {
 		t.Errorf("a group-writable database is %04o, want 0660 (group kept, others removed)", got)
 	}
 }
+
+// A group-writable database in a directory that is not itself group-shared:
+// with privateDir the directory keeps its group bits too, or the group could
+// not reach the database it shares.
+func TestMakePrivateKeepsTheDirectoryOfAGroupWritableDatabaseReachable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.db")
+	if err := os.WriteFile(path, nil, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	makePrivate(path, true)
+	if got := modeOf(t, dir); got != 0o750 {
+		t.Errorf("the directory of a group-writable database is %04o, want 0750 (group kept, others removed)", got)
+	}
+	if got := modeOf(t, path); got != 0o660 {
+		t.Errorf("the group-writable database is %04o, want 0660", got)
+	}
+}

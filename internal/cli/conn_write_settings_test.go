@@ -159,3 +159,31 @@ func TestWriteSettingsFor_LoadsTheCallersProjectOncePerCall(t *testing.T) {
 		t.Errorf("a second call reused the first call's settings (%d loads, want 2)", *loads)
 	}
 }
+
+// The memo is per call AND per project: a write by an agent in B into a nested
+// project C, in one call, reads C's own config for the landing guards, never
+// B's memoised one.
+func TestWriteSettingsFor_MemoKeepsProjectsApartWithinACall(t *testing.T) {
+	c := newCallerScopeConn(t, nil)
+	nested := filepath.Join(c.rootB, "sub")
+	writeProjectConfig(t, c.rootB, "[edits]\nshow_write_diff = false\n")
+	writeProjectConfig(t, nested, "[edits]\nstrict = true\nblock_dirty_writes = true\n")
+	c.s.mutate(func(v *sessionView) {
+		v.acquiredRoot, v.configRoot = c.rootA, c.rootA
+		v.edits.BlockDirtyWrites = false
+	})
+	c.pinB(t)
+	loads := countProjectLoads(t)
+
+	call := mcp.WithCallID(c.ctxB, "call-landing")
+	if c.s.writeSettingsFor(call).Strict {
+		t.Fatal("setup: B itself is not strict")
+	}
+	strict, dirty := c.s.landingGuardsFor(call, filepath.Join(nested, "y.txt"))
+	if !strict || !dirty {
+		t.Errorf("in the same call as B's settings, C's landing guards were (%v, %v), want C's own (true, true)", strict, dirty)
+	}
+	if *loads != 2 {
+		t.Errorf("B and C loaded %d times in one call, want once each", *loads)
+	}
+}
