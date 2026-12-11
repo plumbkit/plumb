@@ -171,7 +171,7 @@ below):
 
 | Adapter | Language | Status |
 |---|---|---|
-| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. |
+| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. |
 | `pyright` | Python | **Validated** — same coverage as gopls, against the real pyright-langserver binary. |
 | `jdtls` | Java | **Validated** — needs *both* `DidChangeWatchedFiles` and `DidOpen` (sent after the server's `ServiceReady`) for reliable diagnostics after external writes. |
 | `rust-analyzer` | Rust | **Validated** — cold start loads the sysroot + runs `cargo metadata` (minutes on a large workspace); the topology fallback keeps Rust symbol queries working while it warms. |

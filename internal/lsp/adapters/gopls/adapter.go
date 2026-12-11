@@ -50,11 +50,20 @@ const goplsDiagnosticsDelay = "0s"
 // in the tree), SupportsPullDiagnostics, Diagnostic and WorkspaceDiagnostic.
 // They are declared HERE, not on the base, because an exported base method is
 // promoted into all nine adapters at once and plumb resolves these capabilities
-// structurally (see the base package doc).
+// structurally (see the base package doc). DidChangeWatchedFiles is the one
+// lsp.Client method overridden: it records that gopls may hold changes it has
+// not applied, so Diagnostic can make it apply them first (watched_sync.go).
 //
 // Concurrency: all exported methods are safe for concurrent use.
 // Capabilities() is safe to call concurrently with any other method.
-type Adapter struct{ *base.Adapter }
+type Adapter struct {
+	*base.Adapter
+
+	// watched tracks didChangeWatchedFiles that gopls may not have applied yet.
+	// A named field, never embedded: embedding would promote its methods into
+	// the exported surface plumb resolves structurally.
+	watched watchedSync
+}
 
 // Compile-time contract check: a mis-signed method fails here, in this package,
 // rather than as a confusing error wherever the adapter is used as an lsp.Client.
@@ -141,7 +150,12 @@ func (a *Adapter) SupportsPullDiagnostics() bool {
 // resolved [lsp.go] diagnostics mode is "pull" (EnablePullDiagnostics); under
 // the default push negotiation this path stays dormant. Mirrors the zls
 // adapter.
+//
+// A pull that follows a write must see the write, so any didChangeWatchedFiles
+// gopls has not applied yet is flushed first; see watched_sync.go for why gopls
+// v0.25 needs that and v0.24 did not.
 func (a *Adapter) Diagnostic(ctx context.Context, params protocol.DocumentDiagnosticParams) (*protocol.DocumentDiagnosticReport, error) {
+	a.flushWatchedFiles(ctx, params.TextDocument.URI)
 	result, err := base.CallPtr[protocol.DocumentDiagnosticReport](ctx, a.Adapter, "diagnostic", protocol.MethodDiagnostic, params)
 	if err != nil {
 		return nil, err

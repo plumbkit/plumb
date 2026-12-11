@@ -5,7 +5,8 @@ package tools
 // waits for the server's next publishDiagnostics (post_write_diag.go); a
 // pull/hybrid connection instead pulls the edited URI directly — the server
 // processes the change notification before the pull on the same connection,
-// so the answer reflects this write — and runs the SAME differential
+// so the answer reflects this write (a server that defers the notification,
+// as gopls v0.25 does, has its adapter apply it first) — and runs the SAME differential
 // attribution (diffFileDiagnostics) on the pulled results. Related documents
 // the pull carries are folded into the cache, and the cross-file sweep uses a
 // bounded workspace pull ONLY when the server advertises both

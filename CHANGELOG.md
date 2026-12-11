@@ -488,6 +488,23 @@
 
 ### Fixed
 
+- **Pull diagnostics after a write work with gopls v0.25.** gopls v0.25 debounces
+  `workspace/didChangeWatchedFiles` (the new `watchedFileDelay` setting, 50 ms)
+  and applies it from a timer, where v0.24 applied it before reading the next
+  message. plumb notifies gopls of a write and pulls the file at once, so with
+  `[lsp.go] diagnostics = "pull"` the pull was answered from the snapshot that
+  predates the write. A created file was refused with `no package metadata for
+  file` and stayed refused: gopls marks the file unloadable, and 5 s of retries
+  every 10 ms never got an answer. An edited file was served with its previous
+  text, so a write that introduced a compile error reported none (0 errors
+  where 1 had been written) and a write that fixed one still showed it. The
+  gopls adapter now counts the notifications it sends and, before the next pull
+  while one is outstanding, opens and closes the file: gopls drains its debounce
+  queue before it applies any open or close, so the pull sees the write. A pull
+  with nothing outstanding sends nothing extra, and a file no package contains
+  (excluded by build constraints) is still refused at once, not waited on. The
+  extra open and close are redundant but harmless on gopls v0.24. Found by CI,
+  which installs `gopls@latest`.
 - **A `.h` that declares Objective-C is indexed as Objective-C.** The index
   chose a file's language from its extension alone, so every `.h` went to the C
   extractor, which finds no class, protocol or method: it read
