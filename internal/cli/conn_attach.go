@@ -95,7 +95,8 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		// persist the pin, both scoped to the proxy session ID. No-ops when
 		// persistence is off or this is not a serve-proxy connection.
 		s.rehydrateReads(v.proxySessionID, folder, v.session.PersistState)
-		s.persistPin(v.proxySessionID, folder, language, v.session.PersistState, origin)
+		v.pinUnverifiedReplay = unverifiedClaim(ctx)
+		_ = s.persistPin(ctx, v.proxySessionID, folder, language, v.session.PersistState, origin, trigger) // logged
 		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, folder)
 		s.startTopologyIndexer(v, folder)
@@ -148,7 +149,8 @@ func (s *connSession) attachSynthetic(ctx context.Context, root string, origin s
 		// root is already held), so there is nothing here to have overridden.
 		recordPinProvenance(v, origin, trigger, "", false)
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
-		s.persistPin(v.proxySessionID, root, LanguageNone, v.session.PersistState, origin)
+		v.pinUnverifiedReplay = unverifiedClaim(ctx)
+		_ = s.persistPin(ctx, v.proxySessionID, root, LanguageNone, v.session.PersistState, origin, trigger) // logged
 		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)
@@ -218,10 +220,7 @@ func explicitOrAutoAttach(explicit, autoAttach bool) bool {
 // onBeforeTool resolves the workspace root from the tool arguments when the
 // session has no primary workspace yet. Applies auto-attach and auto-attach-
 // persist when configured.
-func (s *connSession) onBeforeTool(toolCtx context.Context, name string, args json.RawMessage) {
-	// Runs only for ADMITTED calls: the refusal hook short-circuits dispatch
-	// before OnBeforeTool, so a refused call refreshes nothing.
-	s.refreshDeclaration(toolCtx, name)
+func (s *connSession) onBeforeTool(toolCtx context.Context, _ string, args json.RawMessage) {
 	// Before the attached-already short circuit: an ALREADY attached session is
 	// exactly the one whose primary can be stale after a live `enable-lsp`.
 	// Generation-gated, so this is one atomic load on the steady-state path.

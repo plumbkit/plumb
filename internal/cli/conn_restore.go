@@ -181,10 +181,10 @@ func (s *connSession) retryRestoreIdentity(proxyID string) bool {
 		s.repairBlankLinkage(rec)
 		s.setRecovery(recoveryRestored)
 		s.mintResumeCredential() // a proven restore, so it is issued a credential on the same terms (C3)
-		// onProxySession restored declarations from what it could read THEN;
-		// the record (and any declaration written while this connection sat
+		// onProxySession restored routing from what it could read THEN; the
+		// record (and any declaration written while this connection sat
 		// degraded) is only now in hand. Additive, so re-running is safe.
-		s.restoreDeclaredLinkages(proxyID)
+		s.restoreRoutingState(proxyID)
 		return true
 	}
 	if adoption == idAbsent && named {
@@ -196,7 +196,7 @@ func (s *connSession) retryRestoreIdentity(proxyID string) bool {
 		s.setRecovery(recoveryEstablished)
 		if s.persistIdentity() {
 			s.mintResumeCredential()
-			s.restoreDeclaredLinkages(proxyID)
+			s.restoreRoutingState(proxyID)
 			return true
 		}
 		s.log().Warn("daemon: could not record the healed legacy identity on retry; staying degraded for the next attempt")

@@ -59,17 +59,21 @@ func chosenByAConversation(chooser string) bool {
 	return chooser != "" && chooser != sessionstate.PinChooserAnonymous
 }
 
-// setPinChooserLocked records chooser for the pin v holds, persisting it first in
-// spirit: the row is written in the same mutation that moves the cache. Caller is
-// inside the mutation lane, after the pin itself was persisted.
+// setPinChooserLocked records chooser for the pin v holds: the row first, then
+// the cache. A write that fails leaves the cache saying what the row says, so a
+// restart cannot route by a chooser the live connection never recorded. Caller
+// is inside the mutation lane, after the pin itself was persisted.
 func (s *connSession) setPinChooserLocked(v *sessionView, chooser string) {
-	v.pinChooser = chooser
 	if s.sessionState == nil || !v.session.PersistState || v.proxySessionID == "" || v.acquiredRoot == "" {
+		v.pinChooser = chooser
 		return
 	}
 	if err := s.sessionState.SetPinChooser(v.proxySessionID, v.acquiredRoot, chooser); err != nil {
-		s.log().Debug("daemon: persisting who set the connection pin failed", "err", err)
+		s.log().Warn("daemon: persisting who set the connection pin failed; keeping what the row says", "err", err)
+		s.loadPinChooserLocked(v)
+		return
 	}
+	v.pinChooser = chooser
 }
 
 // loadPinChooserLocked refreshes the cache from the row for the pin v holds: the
@@ -100,11 +104,13 @@ func (s *connSession) notePinChooserOnAttachLocked(ctx context.Context, v *sessi
 }
 
 // adoptsUnchosenPin reports whether a pin nobody chose belongs to linkage's
-// conversation: the client is not known to multiplex conversations, nothing says
-// the connection was shared before a restart, and every identity seen, linkage's
-// included, answers to that one conversation. See the file comment.
+// conversation: the client is not known to multiplex conversations, and every
+// identity seen, linkage's included, answers to that one conversation. After a
+// restart seen holds every identity the rows recorded (restoreRoutingState), so
+// the first caller cannot adopt a pin another conversation was working on. See
+// the file comment.
 func (s *connSession) adoptsUnchosenPin(linkage string) bool {
-	if linkage == "" || s.multiplexesConversations() || s.logicalAgents.priorShared.Load() {
+	if linkage == "" || s.multiplexesConversations() {
 		return false
 	}
 	return s.logicalAgents.oneConversation(linkage)

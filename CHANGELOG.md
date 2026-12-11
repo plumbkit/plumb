@@ -137,6 +137,38 @@
   are now `0600` and plumb's data directory `0700`; an existing install is
   tightened when the database is next opened. Only files the current user
   owns are changed, never through a symlink, and a mode is never widened.
+- **A daemon restart no longer changes where an agent's calls land, or which
+  calls are refused.** Part of a shared connection's routing lived only in the
+  daemon's memory and was guessed back after a restart: who chose the pin was
+  wiped, and whether the connection was shared was inferred from identities
+  declared in the last six hours. A conversation that called first after a
+  restart could therefore take another conversation's pin, an agent idle for
+  longer than that came back onto the connection's pin, and the
+  anonymous-write gate a shared connection had armed was relaxed. Every fact
+  that decides routing (the connection's and each agent's pin, who chose it,
+  whether an agent chose its root, the identities committed, declarations
+  made and refused, a contested pin, and whether a pin arrived only as an
+  unverified replay) is now written to `session_state.db` when it changes
+  (schema v14), and a reconnecting connection's routing is rebuilt from those
+  rows before any call is served. What is deliberately not stored: the
+  multiplexing setting (the serve sends it again on every handshake) and the
+  window of recent forced moves that detects a contest, with who first held
+  the pin; only the latched verdict is stored. A database that cannot be
+  opened or read applies the shared-connection rules to identified agents; a
+  call with no identity then still resolves against, and may write to, the
+  serve's replayed pin, as before. The row outranks the
+  serve's replayed pin, which is used only when no row exists. A live re-pin whose row cannot be
+  written is refused (`reason: pin_not_recorded`), never applied in memory
+  only. An agent whose chosen root cannot be restored is refused as unpinned,
+  never put on the connection's pin, and a restored agent pin naming a home
+  directory needs that agent's own `session_start`, as the connection's does.
+  Who chose the connection's pin is written in the same statement as the pin
+  and is bound to that root, so a chooser an older binary left behind is not
+  read as the new root's, and a replay restored with no row behind it is no
+  conversation's. With `persist_state` off, a client that runs several
+  conversations over one serve needs `--multiplexed`.
+  Retention now keys on the serve: a connected serve's rows are never
+  pruned, and a serve gone for `persist_state_ttl_minutes` is reclaimed whole.
 
 ### Changed
 

@@ -290,7 +290,9 @@ func (s *connSession) attributeConnectionPin(ctx context.Context, root string, o
 	if trigger != pinTriggerLive || origin != sessionstate.PinSourceSessionStart {
 		return
 	}
-	s.persistPinForAgentID(mcp.LogicalAgentFromCtx(ctx), root, s.view().acquiredLanguage, origin)
+	// The connection has already moved, so a failure here cannot refuse it; it is
+	// logged, and the agent is then simply not recorded as having chosen.
+	_ = s.persistChosenPinForAgent(mcp.LogicalAgentFromCtx(ctx), root, s.view().acquiredLanguage, origin)
 }
 
 // attachOrRepinTo points the connection at root, tearing down any previous
@@ -350,35 +352,10 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 			// Promotion is one-way: a same-root roots notification (origin !=
 			// session_start) is skipped here, so it can never demote a session_start
 			// pin.
-			if origin == sessionstate.PinSourceSessionStart {
-				// Persist the language actually acquired, not Detect's raw value
-				// — on this branch they can differ (drift cases above).
-				s.persistPin(v.proxySessionID, root, v.acquiredLanguage, v.session.PersistState, origin)
-				// The root did not move, so pinAt/pinPrev stand; only the provenance
-				// origin/label is upgraded — making the pin sticky from here on.
-				// Rebuild the policy so boundary errors quote the new label.
-				v.pinVia = pinViaLabel(origin, trigger)
-				v.pinOrigin = origin
-				v.policy = s.buildPathPolicy(v)
-				// Naming a pin nobody chose makes it the caller's; one a
-				// conversation chose stays that conversation's.
-				if v.pinChooser == "" {
-					s.setPinChooserLocked(v, pinChooserFor(ctx, origin, trigger))
-				}
-				// A successful explicit session_start naming the CURRENT root is
-				// the natural health probe: clear a "blocked" mark left by a
-				// refused steal attempt (or a fumbled path), just as the
-				// root-changed branch below does — the victim's own re-pin must
-				// heal the session, not only a forced switch.
-				session.Patch(s.sessionID(), func(info *session.Info) {
-					info.Health = ""
-					info.HealthMessage = ""
-				})
-				// A second caller declaring the same root now relies on it too, so
-				// the pin is no longer one agent's own: a later forced move by its
-				// first owner would otherwise count as displacing nobody.
-				s.pinContest.share(mcp.LogicalAgentFromCtx(ctx))
-			}
+			refused = s.promoteSameRootLocked(ctx, v, root, origin, trigger)
+			return
+		}
+		if refused = s.recordLiveMoveLocked(ctx, v, root, language, origin, trigger); refused != nil {
 			return
 		}
 		changed = true
@@ -435,14 +412,17 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		v.acquiredRoot = root
 		v.acquiredLanguage = language
 		recordPinProvenance(v, origin, trigger, prev, force)
+		v.pinUnverifiedReplay = unverifiedClaim(ctx)
 		v.lastCfgMtime = time.Time{}
 		// Rehydrate AFTER the Reset() above, keyed by the NEW root, so a re-pin to a
 		// different workspace can never restore the old project's reads. Re-persist
 		// the pin for the switched-to root.
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
-		s.persistPin(v.proxySessionID, root, language, v.session.PersistState, origin)
-		if root != prev { // a language change keeps the pin, and who chose it
-			s.setPinChooserLocked(v, pinChooserFor(ctx, origin, trigger))
+		_ = s.persistPin(ctx, v.proxySessionID, root, language, v.session.PersistState, origin, trigger) // logged; a live move was recorded above
+		// A language change keeps the pin, and who chose it. A restore reads the
+		// chooser back from the row it restored; it never decides one.
+		if root != prev {
+			s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		}
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)

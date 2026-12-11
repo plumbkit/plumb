@@ -579,6 +579,7 @@ func (s *connSession) close() {
 		s.budgets.release(budgetKey)
 	}
 	s.unregisterAgentRosters()
+	s.markServeGone() // retention's clock starts when the serve leaves
 	session.Unregister(s.sessionID())
 }
 

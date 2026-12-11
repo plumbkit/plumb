@@ -26,6 +26,12 @@ import (
 // workspace, a subagent that did not) come back from a restart looking
 // single-agent. nil-safe; blank ids are dropped, since the connection-level
 // agent is not a logical agent.
+//
+// It also COMMITS the identity: the row's committed flag is the durable copy of
+// the connection's identity set, which only grows, so a reconnecting connection
+// is shared again exactly when it was shared before (see LoadRoutingState). A
+// row created by another writer (a roster name) is not committed until this
+// runs for it.
 func (s *Store) RecordLogicalAgent(proxySessionID, logicalAgentID string) error {
 	if s == nil || proxySessionID == "" || logicalAgentID == "" {
 		return nil
@@ -33,10 +39,10 @@ func (s *Store) RecordLogicalAgent(proxySessionID, logicalAgentID string) error 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.Exec(
-		`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at)
-		 VALUES (?, ?, ?)
+		`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at, committed)
+		 VALUES (?, ?, ?, 1)
 		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET updated_at=excluded.updated_at`,
+		 DO UPDATE SET updated_at=excluded.updated_at, committed=1`,
 		proxySessionID, logicalAgentID, time.Now().UnixMilli(),
 	)
 	if err != nil {
@@ -111,8 +117,8 @@ func (s *Store) RosterIdentityFor(proxySessionID, logicalAgentID string) (Roster
 	return r, true, nil
 }
 
-// BackdateLogicalAgents ages every declaration under a proxy session, for tests
-// that need to distinguish history from concurrency without sleeping.
+// BackdateLogicalAgents ages every declaration and pin under a proxy session,
+// for tests that prove a row's age no longer decides routing.
 func (s *Store) BackdateLogicalAgents(proxySessionID string, to time.Time) error {
 	if s == nil || proxySessionID == "" {
 		return nil
@@ -131,56 +137,11 @@ func (s *Store) BackdateLogicalAgents(proxySessionID string, to time.Time) error
 	return nil
 }
 
-// LogicalAgentIDsFor returns the distinct logical-agent IDs that have recorded
-// a pin under proxySessionID — the durable evidence of how many agents were
-// multiplexed over this connection before a restart.
-//
-// The connection-level agent (logical_agent_id = ”) is excluded: it is not a
-// logical agent, and counting it would make a single-agent connection read as
-// shared. nil-safe; an empty result means "no evidence", never "not shared".
-func (s *Store) LogicalAgentIDsFor(proxySessionID string, since time.Time) ([]string, error) {
-	if s == nil || proxySessionID == "" {
-		return nil, nil
-	}
-	cutoff := since.UnixMilli()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// Both sources, unioned: logical_agent is the declaration record and
-	// pinned_workspace the pin record, and a database written before v8 has
-	// only the latter. Reading just one of them under-counts — which, for a
-	// gate that fails closed, means failing OPEN.
-	rows, err := s.db.Query(
-		`SELECT logical_agent_id FROM logical_agent
-		   WHERE proxy_session_id=? AND logical_agent_id<>'' AND updated_at>=?
-		 UNION
-		 SELECT logical_agent_id FROM pinned_workspace
-		   WHERE proxy_session_id=? AND logical_agent_id<>'' AND updated_at>=?`,
-		proxySessionID, cutoff, proxySessionID, cutoff,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("sessionstate: list logical agents: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("sessionstate: scan logical agent: %w", err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sessionstate: list logical agents: %w", err)
-	}
-	return out, nil
-}
-
 // RecordDeclaredLinkage durably notes that the conversation linkage declared
 // itself on this connection through session_start (issue #513). It is the
 // evidence that lets a reconnecting daemon keep admitting that conversation's
-// stamped writes instead of refusing them as undeclared. Refreshed on every
-// declaration, so a conversation that re-orients keeps its row young against
-// Prune. nil-safe; blank values are dropped.
+// stamped writes instead of refusing them as undeclared. Retention keys on the
+// serve, not on this row's age (retention.go). nil-safe; blank values are dropped.
 func (s *Store) RecordDeclaredLinkage(proxySessionID, linkage string) error {
 	if s == nil || proxySessionID == "" || linkage == "" {
 		return nil
@@ -196,23 +157,6 @@ func (s *Store) RecordDeclaredLinkage(proxySessionID, linkage string) error {
 	)
 	if err != nil {
 		return fmt.Errorf("sessionstate: record declared linkage: %w", err)
-	}
-	return nil
-}
-
-// TouchDeclaredLinkage refreshes an EXISTING declaration's timestamp, so a
-// conversation that keeps working stays ahead of Prune. It never inserts: an
-// admitted call is not a declaration, and a row Prune already reclaimed stays
-// gone until session_start declares again. nil-safe.
-func (s *Store) TouchDeclaredLinkage(proxySessionID, linkage string) error {
-	if s == nil || proxySessionID == "" || linkage == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`UPDATE declared_linkage SET updated_at=? WHERE proxy_session_id=? AND linkage=?`,
-		time.Now().UnixMilli(), proxySessionID, linkage); err != nil {
-		return fmt.Errorf("sessionstate: touch declared linkage: %w", err)
 	}
 	return nil
 }

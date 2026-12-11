@@ -78,9 +78,9 @@ func TestRecordLogicalAgentDoesNotClobberTheRosterIdentity(t *testing.T) {
 	if err := s.RecordRosterIdentity("proxyX", "b", "lone-dingo", "id-2"); err != nil {
 		t.Fatal(err)
 	}
-	ids, _ := s.LogicalAgentIDsFor("proxyX", time.Now().Add(-time.Hour))
-	if len(ids) != 2 {
-		t.Fatalf("LogicalAgentIDsFor = %v, want both agents", ids)
+	st, _ := s.LoadRoutingState("proxyX")
+	if !st.Agents["a"].Committed || !st.Agents["b"].Committed {
+		t.Fatalf("agents = %+v, want both committed", st.Agents)
 	}
 }
 
@@ -175,15 +175,15 @@ func TestMigrateV9ToV10_AddsTheRosterColumnsAndKeepsTheRows(t *testing.T) {
 				if err != nil {
 					t.Fatalf("open #%d: %v", i+1, err)
 				}
-				if got := userVersion(t, s); got != SchemaVersion || SchemaVersion != 13 {
-					t.Fatalf("user_version = %d, SchemaVersion = %d, want 13", got, SchemaVersion)
+				if got := userVersion(t, s); got != SchemaVersion || SchemaVersion != 14 {
+					t.Fatalf("user_version = %d, SchemaVersion = %d, want 14", got, SchemaVersion)
 				}
 				cols := logicalAgentColumns(t, s)
 				if !cols["roster_name"] || !cols["roster_session_id"] {
 					t.Fatalf("logical_agent columns = %v, want roster_name and roster_session_id", cols)
 				}
-				if ids, _ := s.LogicalAgentIDsFor("legacy", time.UnixMilli(0)); len(ids) != 1 {
-					t.Fatalf("the pre-v10 row did not survive: %v", ids)
+				if st, _ := s.LoadRoutingState("legacy"); len(st.Agents) != 1 {
+					t.Fatalf("the pre-v10 row did not survive: %+v", st.Agents)
 				}
 				if _, ok, _ := s.RosterIdentityFor("legacy", "conv/agent"); ok != (i == 1) {
 					t.Fatalf("open #%d: a roster identity present = %v", i+1, ok)
@@ -210,7 +210,7 @@ func TestMigrateV10_FreshDatabaseHasTheColumns(t *testing.T) {
 	if !cols["roster_name"] || !cols["roster_session_id"] {
 		t.Fatalf("a fresh database lacks the roster columns: %v", cols)
 	}
-	if got := userVersion(t, s); got != 13 {
-		t.Fatalf("user_version = %d, want 13", got)
+	if got := userVersion(t, s); got != 14 {
+		t.Fatalf("user_version = %d, want 14", got)
 	}
 }

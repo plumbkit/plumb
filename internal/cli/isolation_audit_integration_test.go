@@ -114,6 +114,56 @@ func firstLine(s string) string {
 	return s
 }
 
+// A3. Two conversations share a serve: conv-a is the connection (project A),
+// conv-b chose project B on its own shard, and its pin is persisted. conv-a then
+// sits idle for seven hours (a morning session left open) while conv-b keeps
+// working. The daemon restarts (an upgrade, `plumb restart`, a crash) and the
+// proxy replays the connection's pin, project A. Routing used to be guessed back
+// from the identities declared within a six-hour window, which named conv-b
+// alone, so the connection read as unshared and conv-b was routed onto it: its
+// relative paths resolved in project A although its own persisted pin said B.
+// Routing is now rebuilt from the rows, which keep every committed identity.
+func TestIsolationAudit_RestartDropsALoneRecentConversationOntoAnothersPin(t *testing.T) {
+	const proxyID = "proxy-audit-restart"
+	store, ss := newOriginStore(t)
+	wsA, wsB := auditProject(t), auditProject(t)
+	ctxA, ctxB := agentCtx("conv-a"), agentCtx("conv-b")
+
+	first := newPersistSession(t, store, ss, proxyID)
+	if _, err := first.repinWorkspace(ctxA, wsA, "", false, false); err != nil {
+		t.Fatalf("setup: conv-a pins the connection: %v", err)
+	}
+	first.recordLogicalAgentAttach("conv-a")
+	first.recordLogicalAgentAttach("conv-b")
+	if _, err := first.repinWorkspace(ctxB, wsB, "", true, false); err != nil {
+		t.Fatalf("setup: conv-b pins its own shard: %v", err)
+	}
+	if got := first.workspaceFor(ctxB); got != wsB {
+		t.Fatalf("control: before the restart conv-b resolves to %q, want %q", got, wsB)
+	}
+	// conv-a goes idle for seven hours; conv-b makes a call just before the restart.
+	if err := ss.BackdateLogicalAgents(proxyID, time.Now().Add(-7*time.Hour)); err != nil {
+		t.Fatalf("setup: backdate: %v", err)
+	}
+	first.recordLogicalAgentCall("conv-b")
+	first.close()
+
+	second := newPersistSession(t, store, ss, proxyID)
+	second.attachOnInit(context.Background(), rootsSilent())
+	if got := second.workspace(); got != wsA {
+		t.Fatalf("control: the reconnected connection restores %q, want conv-a's pin %q", got, wsA)
+	}
+	second.recordLogicalAgentCall("conv-b") // what OnBeforeTool does for its first stamped call
+
+	if got := second.workspaceFor(ctxB); got != wsB {
+		t.Errorf("after a daemon restart conv-b resolves against %q; its own persisted pin is %q. A relative write would land in %s",
+			got, wsB, filepath.Join(got, "x"))
+	}
+	if second.readTrackerFor(ctxB) == second.readTracker {
+		t.Error("after a daemon restart conv-b runs on the CONNECTION's read tracker, where conv-a's rehydrated reads satisfy its strict-mode checks")
+	}
+}
+
 // A4. session_start scope: "connection" lets any identified conversation move the
 // connection's pin, and the move drags every shard that has not named a root of
 // its own. On a one-project connection (a coordinator and its subagents) that is

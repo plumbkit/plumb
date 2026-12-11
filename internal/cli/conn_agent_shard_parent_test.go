@@ -67,6 +67,15 @@ func TestSubagentInheritsItsConversationsPersistedRoot(t *testing.T) {
 	if err := ss.UpsertPinForAgent(proxyID, "conv-y", worktree, "", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist parent pin: %v", err)
 	}
+	// The rows the live connection left: its pin, which conv-x adopted while it
+	// was the only conversation there. The restart restores conv-y's identity
+	// from its row, so conv-x cannot adopt the pin afresh by calling first.
+	if err := ss.UpsertPin(proxyID, rootMain, "", sessionstate.PinSourceRoots); err != nil {
+		t.Fatal(err)
+	}
+	if err := ss.SetPinChooser(proxyID, rootMain, "conv-x"); err != nil {
+		t.Fatal(err)
+	}
 	s := newPersistSession(t, store, ss, proxyID)
 	newSharedConn(t, s, rootMain, "conv-x", "conv-y")
 

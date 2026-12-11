@@ -49,15 +49,10 @@ func (s *connSession) onProxySession(id string) {
 	}
 	s.mutate(func(v *sessionView) { v.proxySessionID = id })
 	s.restoreIdentity(id)
-	s.restoreDeclaredLinkages(id)
-	// DISABLED — see seedLogicalAgentsFromState. Re-arming the ceiling from
-	// durable state locks out every client that cannot stamp a per-call
-	// identity, which is the client this whole card is about.
-	//
-	// What IS wired is the routing half of the same evidence: any stamped agent on
-	// a connection that was shared reaches its own shard from its first call,
-	// rather than from whenever a peer re-declares (#523).
-	s.noteConnectionWasShared(id)
+	// Routing is rebuilt from the rows alone, before any call arrives: the
+	// identities seen, the declarations, each agent's choices and refusals, and
+	// the contested latch (conn_logical_agent_seed.go).
+	s.restoreRoutingState(id)
 }
 
 // onSessionID records the plumb session ID the serve proxy replayed in the
@@ -341,17 +336,19 @@ func (s *connSession) rehydrateReads(proxyID, root string, persistState bool) {
 // explicitly-chosen A.
 //
 // The origin is stored, not just used as a gate: on reconnect only a
-// session_start-origin pin outranks the client's roots. See conn_attach_hint.go.
-func (s *connSession) persistPin(proxyID, root, language string, persistState bool, origin sessionstate.PinSource) {
-	if origin == sessionstate.PinSourceUnknown {
-		return
+// session_start-origin pin outranks the client's roots. So is an unverified
+// claim (unverifiedClaim), so a restore cannot launder one into a declaration,
+// and so, on a move, is who chose the pin (pinChooserFor), in the same write.
+func (s *connSession) persistPin(ctx context.Context, proxyID, root, language string, persistState bool, origin sessionstate.PinSource, trigger pinTrigger) error {
+	if origin == sessionstate.PinSourceUnknown || s.sessionState == nil || !persistState || proxyID == "" || root == "" {
+		return nil
 	}
-	if s.sessionState == nil || !persistState || proxyID == "" || root == "" {
-		return
+	pin := sessionstate.PinRow{Workspace: root, Language: language, Source: origin, Unverified: unverifiedClaim(ctx), ChosenBy: pinChooserFor(ctx, origin, trigger)}
+	if err := s.sessionState.UpsertConnectionPin(proxyID, pin); err != nil {
+		s.log().Warn("daemon: persist pin failed", "root", root, "err", err)
+		return err
 	}
-	if err := s.sessionState.UpsertPin(proxyID, root, language, origin); err != nil {
-		s.log().Debug("daemon: persist pin failed", "err", err)
-	}
+	return nil
 }
 
 // loadPin returns this proxy session's persisted pin, if any. Gated exactly like

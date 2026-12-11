@@ -31,7 +31,6 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -105,7 +104,12 @@ CREATE TABLE IF NOT EXISTS pinned_workspace (
 //	13 — pinned_workspace.chosen_by: the conversation (or anonymous caller)
 //	    whose explicit session_start set the connection pin, so a shared
 //	    connection never hands that pin to another conversation
-const SchemaVersion = 13
+//	14 — durable routing state (routing.go): logical_agent.committed +
+//	    chose_root, pinned_workspace.unverified + chosen_root (the root a
+//	    chooser was recorded for), declaration_refusal, and
+//	    connection_state (the contested latch and the serve's last-seen time,
+//	    which retention keys on)
+const SchemaVersion = 14
 
 // PinSource records WHY a workspace was pinned. It is the discriminator that
 // lets a reconnecting connection tell a deliberate re-pin from a stale copy of
@@ -289,16 +293,10 @@ func (s *Store) UpsertPinForAgent(proxySessionID, logicalAgentID, workspace, lan
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(
-		`INSERT INTO pinned_workspace (proxy_session_id, logical_agent_id, workspace, language, source, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(proxy_session_id, logical_agent_id)
-		 DO UPDATE SET chosen_by=CASE WHEN pinned_workspace.workspace=excluded.workspace THEN pinned_workspace.chosen_by ELSE '' END,
-		               workspace=excluded.workspace, language=excluded.language,
-		               source=excluded.source, updated_at=excluded.updated_at`,
-		proxySessionID, logicalAgentID, workspace, language, string(source), time.Now().UnixMilli(),
-	)
-	if err != nil {
+	// Whether the pin arrived unverified is not known on this path, so the row
+	// records a verified pin; the connection's own writer says otherwise.
+	pin := PinRow{Workspace: workspace, Language: language, Source: source}
+	if err := upsertPinRow(s.db, proxySessionID, logicalAgentID, pin, ""); err != nil {
 		return fmt.Errorf("sessionstate: upsert pin: %w", err)
 	}
 	return nil
@@ -353,108 +351,6 @@ func (s *Store) DeletePinForAgent(proxySessionID, logicalAgentID string) error {
 	defer s.mu.Unlock()
 	if _, err := s.db.Exec(`DELETE FROM pinned_workspace WHERE proxy_session_id=? AND logical_agent_id=?`, proxySessionID, logicalAgentID); err != nil {
 		return fmt.Errorf("sessionstate: delete pin: %w", err)
-	}
-	return nil
-}
-
-// liveExemption builds the "AND proxy_session_id NOT IN (?, ?, …)" tail that
-// spares live sessions from the TTL sweep, plus the full argument list for the
-// DELETE (cutoff first). Returns an empty tail when no session is live, so the
-// statement stays exactly as it was.
-func liveExemption(cutoff int64, live []string) (string, []any) {
-	args := make([]any, 0, 1+len(live))
-	args = append(args, cutoff)
-	if len(live) == 0 {
-		return "", args
-	}
-	var b strings.Builder
-	b.WriteString(" AND proxy_session_id NOT IN (")
-	for i, id := range live {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString("?")
-		args = append(args, id)
-	}
-	b.WriteString(")")
-	return b.String(), args
-}
-
-// Prune deletes EXPENDABLE persisted state last updated before olderThan,
-// reclaiming rows left behind by a `plumb serve` that died without
-// reconnecting. nil-safe.
-//
-// Expendable is the operative word, and session_names is deliberately NOT in
-// it. Read records and pins are caches: losing one costs a re-read
-// or a re-pin. The identity row is the canonical proof of WHO a reconnecting
-// serve is — the only thing that authorises it to resume its predecessor's ID,
-// name and mailbox — so deleting it does not degrade a session, it forks one:
-// the surviving proxy comes back as a stranger under a new ID and name, and
-// mail addressed to the old one is orphaned. Age is no evidence that a serve
-// process died; only the serve itself knows that, and it cannot say so once
-// the daemon it would have told has restarted.
-//
-// The live exemption cannot stand in for this. It spares sessions connected to
-// THIS daemon at the moment of the sweep, and a surviving serve can be between
-// connections then — the sweep once ran at daemon startup, before any
-// connection existed, when the exemption list was always empty. That is why
-// retention is a property of the table, not of the caller's argument list.
-//
-// The cost is bounded and documented: one small row per proxy session, kept
-// indefinitely, whose name stays reserved (see Reservations). Reclaiming one
-// needs explicit retirement semantics — proof that the serve is gone, not a
-// guess from elapsed time — which this deliberately does not invent.
-//
-// Rows belonging to a proxy session in live are kept regardless of age. Without
-// that exemption the sweep reclaims state from sessions that are still
-// connected: a row is refreshed only when rewritten — a read when that file is
-// re-read, a pin when it moves — so any conversation older than the TTL (24 h
-// by default) loses its pins and reads mid-flight. For the same reason the
-// daemon calls this only from its idle reaper, after surviving serves have
-// reconnected, and never at startup (issue #525).
-func (s *Store) Prune(olderThan time.Time, live ...string) error {
-	if s == nil {
-		return nil
-	}
-	cutoff := olderThan.UnixMilli()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// keep is built only from "?" placeholders (liveExemption), never from a
-	// caller-supplied string; the proxy session IDs travel as bound arguments.
-	keep, args := liveExemption(cutoff, live)
-	if _, err := s.db.Exec(`DELETE FROM read_tracking WHERE updated_at < ?`+keep, args...); err != nil { //nolint:gosec // G202: keep is a placeholder-only fragment, IDs are bound args
-		return fmt.Errorf("sessionstate: prune reads: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM pinned_workspace WHERE updated_at < ?`+keep, args...); err != nil { //nolint:gosec // G202: keep is a placeholder-only fragment, IDs are bound args
-		return fmt.Errorf("sessionstate: prune pins: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM logical_agent WHERE updated_at < ?`+keep, args...); err != nil { //nolint:gosec // G202: keep is a placeholder-only fragment, IDs are bound args
-		return fmt.Errorf("sessionstate: prune logical agents: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM declared_linkage WHERE updated_at < ?`+keep, args...); err != nil { //nolint:gosec // G202: keep is a placeholder-only fragment, IDs are bound args
-		return fmt.Errorf("sessionstate: prune declared linkages: %w", err)
-	}
-	// session_names is intentionally absent — see the doc comment. Do not add a
-	// DELETE here without an explicit retirement signal to gate it on.
-	return nil
-}
-
-// BackdateSession ages every EXPENDABLE row under a proxy session — its reads,
-// its pins, the logical agents it observed and the conversations that declared
-// themselves on it — for tests that need state older than the TTL without
-// sleeping. The identity record is left alone, as Prune leaves it. The list
-// must name every table Prune sweeps, or a test of the sweep cannot age, and so
-// cannot cover, the table it leaves out.
-func (s *Store) BackdateSession(proxySessionID string, to time.Time) error {
-	if s == nil || proxySessionID == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, tbl := range []string{"read_tracking", "pinned_workspace", "logical_agent", "declared_linkage"} {
-		if _, err := s.db.Exec(`UPDATE `+tbl+` SET updated_at=? WHERE proxy_session_id=?`, to.UnixMilli(), proxySessionID); err != nil { //nolint:gosec // G202: tbl is a constant from the list above
-			return fmt.Errorf("sessionstate: backdate %s: %w", tbl, err)
-		}
 	}
 	return nil
 }

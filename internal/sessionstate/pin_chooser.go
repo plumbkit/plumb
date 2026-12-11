@@ -61,7 +61,7 @@ func (s *Store) SetPinChooser(proxySessionID, workspace, chooser string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.Exec(
-		`UPDATE pinned_workspace SET chosen_by=?, updated_at=?
+		`UPDATE pinned_workspace SET chosen_by=?, chosen_root=workspace, updated_at=?
 		 WHERE proxy_session_id=? AND logical_agent_id='' AND workspace=?`,
 		chooser, time.Now().UnixMilli(), proxySessionID, workspace,
 	)
@@ -82,7 +82,7 @@ func (s *Store) LoadPinChooser(proxySessionID, workspace string) (string, error)
 	defer s.mu.Unlock()
 	var chooser string
 	err := s.db.QueryRow(
-		`SELECT chosen_by FROM pinned_workspace WHERE proxy_session_id=? AND logical_agent_id='' AND workspace=?`,
+		`SELECT `+chooserColumn+` FROM pinned_workspace WHERE proxy_session_id=? AND logical_agent_id='' AND workspace=?`,
 		proxySessionID, workspace,
 	).Scan(&chooser)
 	switch err {

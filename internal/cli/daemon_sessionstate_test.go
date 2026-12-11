@@ -97,9 +97,15 @@ func expendableRows(t *testing.T, ss *sessionstate.Store, proxyID, ws string) (r
 			pins++
 		}
 	}
-	ids, err := ss.LogicalAgentIDsFor(proxyID, time.Time{})
+	st, err := ss.LoadRoutingState(proxyID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var ids []string
+	for id, a := range st.Agents {
+		if a.Committed {
+			ids = append(ids, id)
+		}
 	}
 	linkages, err := ss.DeclaredLinkagesFor(proxyID)
 	if err != nil {
