@@ -199,6 +199,13 @@ func TestBuildCollisionReport_Scenarios(t *testing.T) {
 			group: groupNone, verd: verdictUnknown,
 		},
 		{
+			// The chain reads the NEWEST row, not the oldest the window holds.
+			name:  "a peer's older write, then the agent's own newer one that is on disk",
+			hist:  covered(wrote(3*time.Hour, "other-conn", "", "older"), wrote(10*time.Minute, "me", "", "current")),
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupPeer, verd: verdictSelf,
+		},
+		{
 			name:  "a write stamped at the refusal's own millisecond is in the window",
 			hist:  covered(wrote(0, "other-conn", "", "current")),
 			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
