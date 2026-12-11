@@ -28,7 +28,7 @@ type attribRig struct {
 	t    *testing.T
 	root string
 	hs   *historyStore
-	cs   func(proxy string) *connSession
+	cs   func(proxy, root string) *connSession
 }
 
 func newAttribRig(t *testing.T) *attribRig {
@@ -38,10 +38,10 @@ func newAttribRig(t *testing.T) *attribRig {
 	mustGitDir(t, root)
 	r := &attribRig{t: t, root: root, hs: newHistoryStore(nil)}
 	t.Cleanup(r.hs.Close)
-	r.cs = func(proxy string) *connSession {
+	r.cs = func(proxy, pin string) *connSession {
 		s := newPersistSession(t, store, ss, proxy)
 		s.historyStore = r.hs
-		if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
+		if _, err := s.repinWorkspace(context.Background(), "file://"+pin, "", false, false); err != nil {
 			t.Fatalf("pin %s: %v", proxy, err)
 		}
 		return s
@@ -49,7 +49,11 @@ func newAttribRig(t *testing.T) *attribRig {
 	return r
 }
 
-func (r *attribRig) session(name string) *connSession { return r.cs("proxy-" + name) }
+func (r *attribRig) session(name string) *connSession { return r.cs("proxy-"+name, r.root) }
+
+// sessionAt is a session pinned at a root other than the rig's, such as a project
+// inside it.
+func (r *attribRig) sessionAt(name, root string) *connSession { return r.cs("proxy-"+name, root) }
 
 // file writes a fixture file and returns its path.
 func (r *attribRig) file(name, content string) string {
@@ -331,6 +335,47 @@ func TestStaleAttribution_RefusalDoesNotWriteHistory(t *testing.T) {
 	}
 }
 
+// The chain belongs to the file, not to one project's rows: a peer pinned at a
+// project inside the caller's root files its rows under that inner root, and the
+// caller's refusal must still find them.
+func TestStaleAttribution_PeerPinnedAtAnotherRootIsFound(t *testing.T) {
+	rig := newAttribRig(t)
+	inner := filepath.Join(rig.root, "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustGitDir(t, inner)
+	a, b := rig.session("a"), rig.sessionAt("b", inner)
+	path := rig.file(filepath.Join("inner", "shared.txt"), "alpha\nbeta\n")
+	mtime, _ := rig.read(a, path)
+
+	if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+		t.Fatalf("B's edit: %v\n%s", err, out)
+	}
+	msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+	requireAll(t, msg, "cause: peer", b.sessionName())
+	requireNone(t, msg, "cause: outside plumb")
+}
+
+// Rows for other files are not part of this file's chain, and a write to another
+// file after the peer's does not hide the peer.
+func TestStaleAttribution_OtherFilesAreNotInTheChain(t *testing.T) {
+	rig := newAttribRig(t)
+	a, b := rig.session("a"), rig.session("b")
+	path := rig.file("shared.txt", "alpha\nbeta\n")
+	other := rig.file("other.txt", "one\n")
+	mtime, _ := rig.read(a, path)
+	if _, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := rig.edit(b, other, "one", "two", nil); err != nil { // newest row in the workspace, but not this file's
+		t.Fatalf("B's other edit: %v\n%s", err, out)
+	}
+	msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+	requireAll(t, msg, "cause: peer")
+	requireNone(t, msg, "cause: outside plumb")
+}
+
 // writersFromEntries is the identity rule: who is "self", and when the answer is
 // "cannot say".
 func TestWritersFromEntries(t *testing.T) {
@@ -357,6 +402,12 @@ func TestWritersFromEntries(t *testing.T) {
 	t.Run("an unidentified row beside an identified caller is ambiguous, not a guess", func(t *testing.T) {
 		if rows, ok := writersFromEntries([]history.Entry{entry(2, "", "conn", 2, 3)}, "", "conn", "me", 10); ok || rows != nil {
 			t.Fatalf("want (nil,false), got %+v ok=%v", rows, ok)
+		}
+	})
+	t.Run("an unstamped row on another connection is that connection's agent, not ambiguous", func(t *testing.T) {
+		rows, ok := writersFromEntries([]history.Entry{entry(2, "", "other-conn", 2, 3)}, "", "conn", "me", 10)
+		if !ok || len(rows) != 1 || rows[0].Self {
+			t.Fatalf("rows = %+v ok=%v, want one peer row", rows, ok)
 		}
 	})
 	t.Run("control: the same unidentified row is self to an unidentified caller", func(t *testing.T) {

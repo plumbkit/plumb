@@ -66,7 +66,7 @@ const writersLookback = 128
 // is (nil, false), because the classifier turns a false ok into "unknown" and
 // never into "outside plumb":
 //
-//   - the store is not open or history is off for this project;
+//   - the store is not open or history is off for the project the path is in;
 //   - a queued write could not be flushed in time, so its row may not have landed;
 //   - the caller has no identity to tell its own writes from a peer's;
 //   - a row is ambiguous between the caller and its connection (writersFromEntries);
@@ -88,7 +88,11 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 		return nil, false
 	}
 	defer r.Close()
-	entries, err := r.List(history.Filter{Workspace: root, File: path, Limit: writersLookback})
+	// All workspaces, not just this one's: the chain belongs to the physical file,
+	// and two agents pinned at different roots (a monorepo and a project inside it)
+	// file their rows for the same path under different roots. Reading one root's
+	// rows would cut the chain at the other's write and call it "outside plumb".
+	entries, err := r.List(history.Filter{All: true, File: path, Limit: writersLookback})
 	if err != nil {
 		return nil, false
 	}
