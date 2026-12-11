@@ -189,6 +189,22 @@ func TestBuildCollisionReport_Scenarios(t *testing.T) {
 			group: groupNone, verd: verdictUnknown,
 		},
 		{
+			name: "control: history recorded only OTHER workspaces, so this one may have been off",
+			hist: func() *fakeCollisionHistory {
+				h := covered()
+				h.rows = []history.Entry{{Path: "/other/proj/x.go", Workspace: "/other/proj", At: t0.Add(-48 * time.Hour), SessionID: "x"}}
+				return h
+			}(),
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupNone, verd: verdictUnknown,
+		},
+		{
+			name:  "a write stamped at the refusal's own millisecond is in the window",
+			hist:  covered(wrote(0, "other-conn", "", "current")),
+			ref:   refusal("me", "", mtimeMsg(collisionFile, cur)),
+			group: groupPeer, verd: verdictPeer,
+		},
+		{
 			name: "control: the same refusal naming no workspace cannot be checked, so it is unknown",
 			hist: func() *fakeCollisionHistory {
 				h := covered()
