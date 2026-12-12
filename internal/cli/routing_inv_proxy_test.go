@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -116,5 +118,38 @@ func TestRoutingInvProxy_AllDiagnostics_NoPrimary(t *testing.T) {
 	}
 	if got := rp.AllDiagnosticTimes(); got != nil {
 		t.Errorf("AllDiagnosticTimes without primary: got %v, want nil", got)
+	}
+}
+
+// TestRoutingInvProxy_SettledDiagnostics_RoutesAndGuards pins what the diagnostics tool
+// relies on to hold an empty report until its server is done with it: the call
+// reaches the invalidator that owns the file, and a file the boundary guard refuses
+// has no settled report to give, rather than one answered from the cache.
+func TestRoutingInvProxy_SettledDiagnostics_RoutesAndGuards(t *testing.T) {
+	c := cache.New(time.Hour, 0)
+	defer c.Close()
+	inv := cache.NewInvalidator(c).WithSettling(0, 0)
+
+	const root = "/proj"
+	owned := "file://" + root + "/main.go"
+	refused := "file://" + root + "/secret.go"
+	finding := []protocol.Diagnostic{{Severity: protocol.SevError, Message: "boom"}}
+	pushDiag(t, inv, owned, finding)
+	pushDiag(t, inv, refused, finding)
+
+	rp := newRoutingInvProxy(newTestPool())
+	rp.setPrimary(root, "go", inv)
+	rp.setBoundaryGuard(func(_ context.Context, path string) error {
+		if path == root+"/secret.go" {
+			return errors.New("outside the boundary")
+		}
+		return nil
+	})
+
+	if diags, ok := rp.SettledDiagnostics(context.Background(), owned); !ok || len(diags) != 1 {
+		t.Errorf("SettledDiagnostics(owned) = (%v, %v), want the owner's report", diags, ok)
+	}
+	if diags, ok := rp.SettledDiagnostics(context.Background(), refused); ok || diags != nil {
+		t.Errorf("SettledDiagnostics(refused) = (%v, %v), want nothing for a file the guard refuses", diags, ok)
 	}
 }

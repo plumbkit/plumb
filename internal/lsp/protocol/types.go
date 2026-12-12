@@ -189,6 +189,13 @@ type PublishDiagnosticsParams struct {
 	Version *int32 `json:"version,omitempty"`
 }
 
+// DocumentEventParams is the payload of MethodPlumbDocumentOpened and
+// MethodPlumbDocumentClosed: the document an adapter has just sent didOpen or
+// didClose for.
+type DocumentEventParams struct {
+	URI string `json:"uri"`
+}
+
 // ─── Pull diagnostics (textDocument/diagnostic) ──────────────────────────────
 //
 // The LSP 3.17 pull model lets the client request diagnostics on demand

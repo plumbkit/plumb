@@ -13,11 +13,16 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
+// newTestInvalidator is an Invalidator whose settling is shortened to suit a test: an
+// empty report is believed after 10 ms of quiet, and one that may be a close's answer
+// after 150 ms, against 200 ms and 2 s in the daemon. The 150 ms stays well clear of
+// the few tens of milliseconds the fake servers here take between a close's answer
+// and the analysis behind it.
 func newTestInvalidator(t *testing.T) *cache.Invalidator {
 	t.Helper()
 	c := cache.New(5*time.Minute, 0)
 	t.Cleanup(c.Close)
-	return cache.NewInvalidator(c)
+	return cache.NewInvalidator(c).WithSettling(10*time.Millisecond, 150*time.Millisecond)
 }
 
 func pushDiagnostics(t *testing.T, inv *cache.Invalidator, uri string, diags []protocol.Diagnostic) {

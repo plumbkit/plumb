@@ -693,7 +693,10 @@ server keeps documents open for its own queries (swift, zig, html, kotlin) a
 request in flight keeps its document open too, so a call by `symbol_name` is not
 left without the file it is asking about. A server that clears a document when it
 is closed (pyright) does not leave the file looking clean: `diagnostics` verifies
-it again on its next call, including a call made straight after this one.
+it again on its next call, including a call made straight after this one. A
+server that publishes in stages (gopls sends an empty list before the errors it is
+still working out) does not either: an empty report is given out as clean only
+once the server has been quiet about the file for 200 ms.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either

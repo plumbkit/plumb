@@ -82,10 +82,13 @@ func (s *closeEchoServer) send(uri string, diags []protocol.Diagnostic, version 
 	}()
 }
 
+// DidOpen and DidClose announce each notification to the cache before acting on it,
+// as base.Adapter does for every didOpen and didClose it sends.
 func (s *closeEchoServer) DidOpen(_ context.Context, p protocol.DidOpenTextDocumentParams) error {
 	s.mu.Lock()
 	s.opens++
 	s.mu.Unlock()
+	s.inv.DocumentOpened(p.TextDocument.URI)
 	if s.onOpen != nil {
 		s.onOpen(p.TextDocument.URI)
 	}
@@ -100,6 +103,7 @@ func (s *closeEchoServer) DidOpen(_ context.Context, p protocol.DidOpenTextDocum
 
 func (s *closeEchoServer) DidClose(_ context.Context, p protocol.DidCloseTextDocumentParams) error {
 	uri := p.TextDocument.URI
+	s.inv.DocumentClosed(uri)
 	var answer []protocol.Diagnostic
 	if s.behaviour == republishesOnClose {
 		answer = s.findings[uri]
@@ -183,7 +187,7 @@ func TestDiagnostics_AfterFindReferences_ServerThatClearsOnClose(t *testing.T) {
 			uri := pythonFile(t, "m.py")
 			srv, inv := newCloseEchoServer(t, clearsOnClose, async, uri)
 
-			refs := tools.NewFindReferences(srv, nil, time.Minute, 0).WithDocumentObserver(inv)
+			refs := tools.NewFindReferences(srv, nil, time.Minute, 0)
 			raw, _ := json.Marshal(map[string]any{"uri": uri, "line": 0, "character": 4})
 			if _, err := refs.Execute(context.Background(), raw); err != nil {
 				t.Fatalf("find_references: %v", err)

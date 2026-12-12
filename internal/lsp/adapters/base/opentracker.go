@@ -85,14 +85,20 @@ func NewOpenTracker(a *Adapter, languageID string) *OpenTracker {
 
 // wire sends the document notifications straight to the server, without the
 // holder accounting Adapter.DidOpen and DidClose do through the tracker. It is
-// what the tracker itself sends with, and an lsp.DocumentCloser.
+// what the tracker itself sends with, and an lsp.DocumentCloser, and it is the one
+// place a didOpen or didClose leaves the adapter, which makes it the one place that
+// tells the adapter's subscribers about it (see protocol.MethodPlumbDocumentOpened).
+// The subscribers hear BEFORE the notification goes out, so that nothing the server
+// answers it with can reach them first.
 type wire struct{ a *Adapter }
 
 func (w wire) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
+	w.a.announce(protocol.MethodPlumbDocumentOpened, params.TextDocument.URI)
 	return Notify(ctx, w.a, "didOpen", protocol.MethodDidOpen, params)
 }
 
 func (w wire) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
+	w.a.announce(protocol.MethodPlumbDocumentClosed, params.TextDocument.URI)
 	return Notify(ctx, w.a, "didClose", protocol.MethodDidClose, params)
 }
 

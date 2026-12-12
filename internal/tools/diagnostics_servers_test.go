@@ -1,0 +1,333 @@
+package tools_test
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/cache"
+	"github.com/plumbkit/plumb/internal/lsp/adapters/pyright"
+	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
+	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/tools"
+)
+
+// What a language server does with a document it is sent didOpen and didClose for
+// differs per server in the two ways the diagnostics cache has to cope with: whether
+// the analysis of an open document carries its version, and what the close is
+// answered with. The servers below are the ones plumb meets, each scripted behind a
+// real adapter, so the announcements the cache relies on come from the adapter as in
+// the daemon, and the tests drive the diagnostics and find_references tools at the
+// same file at once — the way two agent calls do.
+
+// closeReaction is how a server answers didClose.
+type closeReaction int
+
+const (
+	closeNothing     closeReaction = iota // sourcekit-lsp: no answer at all
+	closeClears                           // pyright, zls: an empty publish
+	closeRepublishes                      // gopls: what it found, unversioned
+)
+
+type serverModel struct {
+	name      string
+	versioned bool // the analysis of an open document carries its version
+	staged    bool // a versioned empty list comes ahead of the findings (gopls)
+	onClose   closeReaction
+}
+
+var serverModels = []serverModel{
+	{name: "gopls", versioned: true, staged: true, onClose: closeRepublishes},
+	{name: "pyright", versioned: true, onClose: closeClears},
+	{name: "zls", onClose: closeClears},
+	{name: "sourcekit-lsp", onClose: closeNothing},
+}
+
+// scriptedConn is the connection to a scripted server. What the server publishes
+// leaves on one goroutine, in order and a few milliseconds after the notification
+// that provoked it, as a real server's reader would deliver it.
+type scriptedConn struct {
+	model    serverModel
+	findings map[string][]protocol.Diagnostic // by URI: what the server finds in the document
+
+	mu      sync.Mutex
+	handler func(string, json.RawMessage)
+	out     chan func()
+	done    chan struct{}
+}
+
+const (
+	analysisLag = 3 * time.Millisecond // notification to first publish
+	stageGap    = 2 * time.Millisecond // a staged server's first publish to its second
+)
+
+func newScriptedConn(t *testing.T, model serverModel, findings map[string][]protocol.Diagnostic) *scriptedConn {
+	t.Helper()
+	c := &scriptedConn{model: model, findings: findings, out: make(chan func(), 1024), done: make(chan struct{})}
+	go func() {
+		defer close(c.done)
+		for send := range c.out {
+			send()
+		}
+	}()
+	t.Cleanup(func() {
+		close(c.out)
+		<-c.done
+	})
+	return c
+}
+
+func (c *scriptedConn) SetNotificationHandler(fn func(string, json.RawMessage)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.handler = fn
+}
+func (c *scriptedConn) SetRequestHandler(jsonrpc.RequestHandler)     {}
+func (c *scriptedConn) Close() error                                 { return nil }
+func (c *scriptedConn) Call(context.Context, string, any, any) error { return nil }
+func (c *scriptedConn) publishLater(uri string, diags []protocol.Diagnostic, version *int32, after time.Duration) {
+	raw, _ := json.Marshal(protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags, Version: version})
+	c.out <- func() {
+		time.Sleep(after)
+		c.mu.Lock()
+		fn := c.handler
+		c.mu.Unlock()
+		fn(protocol.MethodPublishDiagnostics, raw)
+	}
+}
+
+func (c *scriptedConn) Notify(_ context.Context, method string, params any) error {
+	switch p := params.(type) {
+	case protocol.DidOpenTextDocumentParams:
+		c.opened(p.TextDocument.URI, p.TextDocument.Version)
+	case protocol.DidCloseTextDocumentParams:
+		c.closed(p.TextDocument.URI)
+	}
+	return nil
+}
+
+func (c *scriptedConn) opened(uri string, version int32) {
+	var v *int32
+	if c.model.versioned {
+		v = &version
+	}
+	found := c.findings[uri]
+	if c.model.staged && len(found) > 0 {
+		c.publishLater(uri, nil, v, analysisLag) // the syntax pass: nothing yet
+		c.publishLater(uri, found, v, stageGap)
+		return
+	}
+	c.publishLater(uri, found, v, analysisLag)
+}
+
+func (c *scriptedConn) closed(uri string) {
+	switch c.model.onClose {
+	case closeClears:
+		c.publishLater(uri, nil, nil, analysisLag)
+	case closeRepublishes:
+		c.publishLater(uri, c.findings[uri], nil, analysisLag)
+	case closeNothing:
+	}
+}
+
+// serverRig is a scripted server behind a real adapter, with both tools over it.
+type serverRig struct {
+	inv  *cache.Invalidator
+	refs *tools.FindReferences
+	diag *tools.Diagnostics
+}
+
+func newServerRig(t *testing.T, model serverModel, findings map[string][]protocol.Diagnostic, quiet, ambiguity time.Duration) *serverRig {
+	t.Helper()
+	inv := newTestInvalidator(t).WithSettling(quiet, ambiguity)
+	ad := pyright.New(newScriptedConn(t, model, findings))
+	ad.Subscribe(inv.Handle)
+	return &serverRig{
+		inv:  inv,
+		refs: tools.NewFindReferences(ad, nil, time.Minute, 0),
+		diag: tools.NewDiagnosticsWithOpener(inv, ad),
+	}
+}
+
+// opFindReferences and opDiagnostics are the two calls a test mixes. They report a
+// diagnostics answer's text and how long it took.
+func (r *serverRig) findReferences(path string) {
+	raw, _ := json.Marshal(map[string]any{"uri": path, "line": 0, "character": 4})
+	_, _ = r.refs.Execute(context.Background(), raw)
+}
+
+func (r *serverRig) diagnostics(path string) (string, time.Duration, error) {
+	raw, _ := json.Marshal(map[string]any{"uri": path})
+	start := time.Now()
+	out, err := r.diag.Execute(context.Background(), raw)
+	return out, time.Since(start), err
+}
+
+// maxAnswerTime is the longest a diagnostics call may take against a scripted server
+// whose analysis lands within milliseconds: far under the 10 s it waits for an
+// analysis that never comes, which is what the failure it guards against costs.
+const maxAnswerTime = 3 * time.Second
+
+// checkAnswer fails t unless out reports the file as the server finds it: with its
+// error when it has one, and clean when it has none.
+func checkAnswer(t *testing.T, out string, took time.Duration, err error, wantError bool) {
+	t.Helper()
+	switch {
+	case err != nil:
+		t.Errorf("diagnostics: %v", err)
+	case took > maxAnswerTime:
+		t.Errorf("diagnostics took %v, want an answer in milliseconds: %q", took, out)
+	case strings.Contains(out, "timed out"):
+		t.Errorf("diagnostics timed out waiting for an analysis the server had given: %q", out)
+	case wantError && (!strings.Contains(out, "not assignable") || strings.Contains(out, "No issues")):
+		t.Errorf("diagnostics = %q, want the file's error: a file with an error in it was read as clean", out)
+	case !wantError && (strings.Contains(out, "not assignable") || !strings.Contains(out, "No issues")):
+		t.Errorf("diagnostics = %q, want the clean file reported clean", out)
+	}
+}
+
+// fileKinds are the two files every server is run over.
+var fileKinds = []struct {
+	name      string
+	wantError bool
+}{
+	{"a file with a type error", true},
+	{"a clean file", false},
+}
+
+// TestDiagnostics_StraightAfterFindReferences_EveryServer is the sequence an agent
+// produces: find_references, then diagnostics, with nothing between them, over and
+// over. Whatever the server answers the close with, and however it versions its
+// analyses, the file is reported as it is.
+func TestDiagnostics_StraightAfterFindReferences_EveryServer(t *testing.T) {
+	for _, model := range serverModels {
+		for _, kind := range fileKinds {
+			t.Run(model.name+"/"+kind.name, func(t *testing.T) {
+				path := pythonFile(t, "m.py")
+				findings := map[string][]protocol.Diagnostic{}
+				if kind.wantError {
+					findings[path] = pythonFindings()
+				}
+				rig := newServerRig(t, model, findings, 100*time.Millisecond, 400*time.Millisecond)
+
+				for round := 1; round <= 8; round++ {
+					rig.findReferences(path)
+					out, took, err := rig.diagnostics(path)
+					checkAnswer(t, out, took, err, kind.wantError)
+				}
+			})
+		}
+	}
+}
+
+// TestDiagnostics_ParallelWithFindReferences_EveryServer runs the two tools at the
+// same file from several goroutines at once, in an order drawn from a fixed seed, and
+// then again straight away. Callers share one open of the document, so a close is
+// sent only when the last lets go; the diagnostics calls that outlive another call's
+// close must still be answered, promptly and correctly.
+func TestDiagnostics_ParallelWithFindReferences_EveryServer(t *testing.T) {
+	for _, model := range serverModels {
+		for _, kind := range fileKinds {
+			t.Run(model.name+"/"+kind.name, func(t *testing.T) {
+				path := pythonFile(t, "m.py")
+				findings := map[string][]protocol.Diagnostic{}
+				if kind.wantError {
+					findings[path] = pythonFindings()
+				}
+				rig := newServerRig(t, model, findings, 100*time.Millisecond, 400*time.Millisecond)
+				rng := rand.New(rand.NewPCG(7, uint64(len(model.name))))
+
+				for round := 1; round <= 10; round++ {
+					var wg sync.WaitGroup
+					for range 4 {
+						diagnose := rng.IntN(2) == 0
+						wg.Add(1)
+						go func() {
+							defer wg.Done()
+							if !diagnose {
+								rig.findReferences(path)
+								return
+							}
+							out, took, err := rig.diagnostics(path)
+							checkAnswer(t, out, took, err, kind.wantError)
+						}()
+					}
+					wg.Wait()
+				}
+			})
+		}
+	}
+}
+
+// publishVersioned puts a publish carrying a document version on inv, as gopls sends
+// the analysis of the version it was just opened at.
+func publishVersioned(t *testing.T, inv *cache.Invalidator, uri string, diags []protocol.Diagnostic) {
+	t.Helper()
+	version := int32(1)
+	raw, err := json.Marshal(protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags, Version: &version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv.Handle(protocol.MethodPublishDiagnostics, raw)
+}
+
+// TestDiagnostics_ATrackedEmptyReportIsNotBelievedUntilTheServerIsQuiet is gopls's
+// first publication, seen by a call that finds the file already tracked: the empty
+// list of the syntax pass is in the cache and the type errors are a moment away. The
+// call must wait for them rather than say "tracked and clean" for a file with an
+// error in it.
+func TestDiagnostics_ATrackedEmptyReportIsNotBelievedUntilTheServerIsQuiet(t *testing.T) {
+	path := pythonFile(t, "m.py")
+	inv := newTestInvalidator(t).WithSettling(300*time.Millisecond, time.Second)
+	publishVersioned(t, inv, path, nil) // the syntax pass: nothing yet
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		publishVersioned(t, inv, path, pythonFindings()) // the type errors
+	}()
+
+	out := execDiagnostics(t, tools.NewDiagnostics(inv), map[string]any{"uri": path})
+
+	requireReportsError(t, out)
+}
+
+// TestDiagnostics_ATrackedEmptyReportThatSettlesIsClean is the other half: the same
+// empty report, with nothing behind it, is the clean verdict once the server has been
+// quiet, and it is given as a verdict rather than a verification of the file again.
+func TestDiagnostics_ATrackedEmptyReportThatSettlesIsClean(t *testing.T) {
+	path := pythonFile(t, "clean.py")
+	inv := newTestInvalidator(t).WithSettling(30*time.Millisecond, time.Second)
+	publishVersioned(t, inv, path, nil)
+
+	out := execDiagnostics(t, tools.NewDiagnostics(inv), map[string]any{"uri": path})
+
+	if !strings.Contains(out, "No issues found — file is tracked and clean.") {
+		t.Fatalf("diagnostics = %q, want the tracked clean verdict", out)
+	}
+}
+
+// TestDiagnostics_ATrackedEmptyReportClosedWhileSettlingIsVerifiedAfresh covers a
+// concurrent close landing while the call waits for an empty report to settle: the
+// report is gone, so the call opens the file itself and reports what the server
+// finds, at once, and does not wait out its settle bound for a publish nobody asked for.
+func TestDiagnostics_ATrackedEmptyReportClosedWhileSettlingIsVerifiedAfresh(t *testing.T) {
+	path := pythonFile(t, "m.py")
+	srv, inv := newCloseEchoServer(t, clearsOnClose, false, path)
+	inv.WithSettling(200*time.Millisecond, time.Second)
+	publishVersioned(t, inv, path, nil)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		inv.DocumentClosed(path) // another call's last close
+	}()
+
+	start := time.Now()
+	out := execDiagnostics(t, tools.NewDiagnosticsWithOpener(inv, srv), map[string]any{"uri": path})
+
+	requireReportsError(t, out)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("diagnostics took %v: the call waited for a report a close had dropped", took)
+	}
+}

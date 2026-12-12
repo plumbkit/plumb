@@ -76,7 +76,7 @@ func TestIntegration_Diagnostics_AfterFindReferences_PyrightKeepsReportingTheErr
 
 	inv := newTestInvalidator(t)
 	ad := startPyrightAdapter(t, ws, inv)
-	refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second).WithDocumentObserver(inv)
+	refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second)
 	diag := tools.NewDiagnosticsWithOpener(inv, ad)
 
 	out, err := runNavUntil(t, func(ctx context.Context) (string, error) {
@@ -122,7 +122,7 @@ func TestIntegration_Diagnostics_StraightAfterFindReferences_Pyright(t *testing.
 
 	inv := newTestInvalidator(t)
 	ad := startPyrightAdapter(t, ws, inv)
-	refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second).WithDocumentObserver(inv)
+	refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second)
 	diag := tools.NewDiagnosticsWithOpener(inv, ad)
 
 	for _, tc := range []struct {

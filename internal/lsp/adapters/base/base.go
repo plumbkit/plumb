@@ -265,6 +265,18 @@ func (a *Adapter) dispatch(method string, params json.RawMessage) {
 	}
 }
 
+// announce tells the subscribers that this adapter is sending didOpen or didClose
+// for uri, as the plumb notification method names (protocol.MethodPlumbDocumentOpened
+// and MethodPlumbDocumentClosed). It runs on the caller's goroutine, so a subscriber
+// must be quick and must not call back into the adapter.
+func (a *Adapter) announce(method, uri string) {
+	params, err := json.Marshal(protocol.DocumentEventParams{URI: uri})
+	if err != nil {
+		return // a string cannot fail to marshal
+	}
+	a.dispatch(method, params)
+}
+
 // handleServerRequest responds to server-initiated requests. Every supported
 // server uses client/registerCapability to register file-watcher patterns; we
 // accept and record the globs so DidChangeWatchedFiles can filter events.

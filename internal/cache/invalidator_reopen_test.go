@@ -39,8 +39,10 @@ func reopenedBeforeTheAnswer(t *testing.T) *cache.Invalidator {
 
 func TestInvalidator_Reopened_AVersionlessEmptyPublishIsStillTheClosesAnswer(t *testing.T) {
 	// pyright: the open's analysis carries the document version and the answer to a
-	// close does not, and the answer is the first to arrive.
+	// close does not, and the answer is the first to arrive. Once a server has shown
+	// it versions (here, on another file), the missing version is what says so.
 	inv := reopenedBeforeTheAnswer(t)
+	pushVersioned(t, inv, "file:///p/other.py", nil)
 
 	pushDiagnostics(inv, docURI, nil) // the close's answer
 	if inv.Tracked(docURI) {
@@ -80,25 +82,47 @@ func TestInvalidator_Reopened_TheAnswerBehindTheAnalysisKeepsTheAnalysis(t *test
 	}
 }
 
-func TestInvalidator_Reopened_AServerThatDoesNotVersionAnswersAheadOfTheAnalysis(t *testing.T) {
-	// zls and typescript-language-server publish no versions, and answer a close at
-	// once. The first empty publish is the answer, the second the analysis.
+func TestInvalidator_Reopened_AnAnswerBehindTheAnalysisKeepsTheAnalysisWithoutVersions(t *testing.T) {
+	// zls: the analysis of the reopened document beats the answer to the close before
+	// it. Nothing but the findings already in the cache says the empty publish behind
+	// them is the answer, and recording it would erase an error the file has.
 	inv := reopenedBeforeTheAnswer(t)
+	pushDiagnostics(inv, docURI, docError)
 
-	pushDiagnostics(inv, docURI, nil)
-	if inv.Tracked(docURI) {
-		t.Fatal("the close's answer was recorded as the reopened document's analysis")
-	}
-	pushDiagnostics(inv, docURI, nil)
+	pushDiagnostics(inv, docURI, nil) // the close's answer, late
 
-	if !inv.Tracked(docURI) {
-		t.Fatal("the reopened document's analysis was swallowed too")
+	if got := inv.Diagnostics(docURI); len(got) != 1 {
+		t.Fatalf("Diagnostics = %v, want the analysis kept: the late answer erased it", got)
 	}
 }
 
-func TestInvalidator_Reopened_EachUnansweredCloseSwallowsOneAnswer(t *testing.T) {
+func TestInvalidator_Reopened_AServerThatDoesNotVersionAnswersAheadOfTheAnalysis(t *testing.T) {
+	// zls and typescript-language-server publish no versions, and answer a close at
+	// once. The first empty publish is the answer and the second the analysis, but
+	// nothing in either says which is which: both are recorded, and neither is
+	// believed clean while the server may still be about to say more.
+	inv := reopenedBeforeTheAnswer(t).WithSettling(time.Millisecond, 150*time.Millisecond)
+
+	pushDiagnostics(inv, docURI, nil) // the close's answer, or the analysis of a clean file
+	if !inv.Tracked(docURI) {
+		t.Fatal("an empty publish for a reopened document was dropped: a clean file on a server " +
+			"that never answers a close (sourcekit-lsp) would be left waiting for ever")
+	}
+	if got := waitFor(t, inv, 40*time.Millisecond); got != waitTimedOut {
+		t.Fatalf("WaitDiagnostics = %s straight after an empty publish that may be a close's answer, "+
+			"want it held back", got)
+	}
+
+	pushDiagnostics(inv, docURI, docError) // the analysis, when the first was the answer
+	if got := inv.Diagnostics(docURI); len(got) != 1 {
+		t.Fatalf("Diagnostics = %v, want the analysis that followed the answer", got)
+	}
+}
+
+func TestInvalidator_Reopened_EachUnansweredCloseSwallowsOneAnswerOnAServerThatVersions(t *testing.T) {
 	// Closed, opened, closed, opened: two answers are owed, then the analysis.
 	inv := newInv(t)
+	pushVersioned(t, inv, "file:///p/other.py", nil) // the server has shown it versions
 	for range 2 {
 		inv.DocumentClosed(docURI)
 		inv.DocumentOpened(docURI)
@@ -109,7 +133,7 @@ func TestInvalidator_Reopened_EachUnansweredCloseSwallowsOneAnswer(t *testing.T)
 	if inv.Tracked(docURI) {
 		t.Fatal("an answer to one of two closes was recorded as an analysis")
 	}
-	pushDiagnostics(inv, docURI, nil)
+	pushVersioned(t, inv, docURI, nil)
 
 	if !inv.Tracked(docURI) {
 		t.Fatal("the analysis after both answers was swallowed")

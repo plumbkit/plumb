@@ -23,14 +23,16 @@ type stubCtxDiag struct {
 func (s stubCtxDiag) Diagnostics(string) []protocol.Diagnostic         { return nil }
 func (s stubCtxDiag) AllDiagnostics() map[string][]protocol.Diagnostic { return s.conn }
 func (s stubCtxDiag) Tracked(string) bool                              { return false }
-func (s stubCtxDiag) DocumentOpened(string)                            {}
-func (s stubCtxDiag) DocumentClosed(string)                            {}
 func (s stubCtxDiag) AllDiagnosticsFor(context.Context) map[string][]protocol.Diagnostic {
 	return s.agent
 }
 func (s stubCtxDiag) AllDiagnosticTimesFor(context.Context) map[string]time.Time { return nil }
 func (s stubCtxDiag) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
+}
+
+func (s stubCtxDiag) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
 }
 
 // TestDiagnostics_AllFilesUsesTheCtxAwareAggregate pins the whole-workspace
@@ -74,8 +76,10 @@ type stubPlainDiag struct {
 func (s stubPlainDiag) Diagnostics(string) []protocol.Diagnostic         { return nil }
 func (s stubPlainDiag) AllDiagnostics() map[string][]protocol.Diagnostic { return s.all }
 func (s stubPlainDiag) Tracked(string) bool                              { return false }
-func (s stubPlainDiag) DocumentOpened(string)                            {}
-func (s stubPlainDiag) DocumentClosed(string)                            {}
 func (s stubPlainDiag) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
+}
+
+func (s stubPlainDiag) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
 }

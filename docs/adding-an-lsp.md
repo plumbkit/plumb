@@ -137,10 +137,31 @@ close). A server that republishes real diagnostics after a close (gopls) is
 recorded as before. A call straight after another, on the same file, reopens the
 document before the server has answered the earlier close; a server that puts a
 document version on the analysis of an open document and none on the answer to a
-close (pyright, gopls, rust-analyzer) is told apart by it, and one that sets no
-versions (zls, typescript-language-server) answers a close at once, so the first
-empty publish is the answer and the next is the analysis. This needs no work in a
-new adapter; it holds for any server whose publishes reach the invalidator.
+close (pyright, rust-analyzer) is told apart by it. One that sets no versions (zls,
+typescript-language-server, sourcekit-lsp) gives nothing to tell them by, so an
+empty publish for a reopened document is recorded but not believed clean until the
+server has said nothing more about it for two seconds (a close's answer is
+followed by the analysis within milliseconds; sourcekit-lsp never answers a close,
+so its clean file costs the two seconds and no more).
+
+The cache hears of every `didOpen` and `didClose` from the adapter itself. The
+tracker is the one place either leaves the adapter, and it hands subscribers a
+`$/plumb/documentOpened` or `$/plumb/documentClosed` notification just before it
+sends the real one (`protocol.MethodPlumbDocumentOpened`,
+`MethodPlumbDocumentClosed`), so the invalidator, subscribed like any other
+handler, never hears of a close that was not sent (callers share one open, and a
+caller that lets go while another holds the document sends nothing) and never
+sees the server's answer before it knows the close is coming. A server restart
+clears what the cache knew (`Invalidator.ResetDocuments`), and a close nobody
+answered is forgotten after ten minutes. gopls publishes a document's
+diagnostics in stages: a versioned empty list for the version just opened (the
+syntax pass), then the type errors, so a versioned publish is no more an answer
+than an unversioned one. The cache therefore believes an empty report only after
+the server has been quiet about the document for 200 ms (a report with
+diagnostics in it is given out at once). Matching a publish's version against
+the version last opened was tried and rejected: gopls sends its partial list with
+the current version. This needs no work in a new adapter; it holds for any server
+whose publishes reach the invalidator.
 
 **Which methods need the open differs per server**, and that is why each
 hold site is written out in the concrete adapter rather than hidden in the

@@ -3,10 +3,7 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -31,8 +28,6 @@ func reopenOrders() map[string][2]time.Duration {
 	}
 }
 
-var errTransportClosed = errors.New("transport closed")
-
 func TestDiagnostics_StraightAfterFindReferences_ServerThatVersionsItsAnalyses(t *testing.T) {
 	for name, after := range reopenOrders() {
 		t.Run(name, func(t *testing.T) {
@@ -41,7 +36,7 @@ func TestDiagnostics_StraightAfterFindReferences_ServerThatVersionsItsAnalyses(t
 			srv.versioned, srv.analysisAfter, srv.answerAfter = true, after[0], after[1]
 			t.Cleanup(srv.pending.Wait)
 
-			refs := tools.NewFindReferences(srv, nil, time.Minute, 0).WithDocumentObserver(inv)
+			refs := tools.NewFindReferences(srv, nil, time.Minute, 0)
 			raw, _ := json.Marshal(map[string]any{"uri": uri, "line": 0, "character": 4})
 			if _, err := refs.Execute(context.Background(), raw); err != nil {
 				t.Fatalf("find_references: %v", err)
@@ -65,7 +60,7 @@ func TestDiagnostics_StraightAfterFindReferences_ACleanFileIsBelievedClean(t *te
 			srv.versioned, srv.analysisAfter, srv.answerAfter = true, after[0], after[1]
 			t.Cleanup(srv.pending.Wait)
 
-			refs := tools.NewFindReferences(srv, nil, time.Minute, 0).WithDocumentObserver(inv)
+			refs := tools.NewFindReferences(srv, nil, time.Minute, 0)
 			raw, _ := json.Marshal(map[string]any{"uri": uri, "line": 0, "character": 4})
 			if _, err := refs.Execute(context.Background(), raw); err != nil {
 				t.Fatalf("find_references: %v", err)
@@ -94,7 +89,7 @@ func TestDiagnostics_StraightAfterFindReferences_ServerThatClearsOnCloseWithoutV
 			srv.analysisAfter, srv.answerAfter = after[0], after[1]
 			t.Cleanup(srv.pending.Wait)
 
-			refs := tools.NewFindReferences(srv, nil, time.Minute, 0).WithDocumentObserver(inv)
+			refs := tools.NewFindReferences(srv, nil, time.Minute, 0)
 			raw, _ := json.Marshal(map[string]any{"uri": uri, "line": 0, "character": 4})
 			if _, err := refs.Execute(context.Background(), raw); err != nil {
 				t.Fatalf("find_references: %v", err)
@@ -138,94 +133,6 @@ func TestDiagnostics_Batch_ReportsATrackedFileFromTheSnapshotItStartedWith(t *te
 	if got := strings.Count(out, "not assignable"); got != 2 {
 		t.Fatalf("batch = %q, want both files' errors (%d found): the tracked file was read after "+
 			"a concurrent close had emptied its snapshot", out, got)
-	}
-}
-
-// eventLog records, in order, what the diagnostics tool does to a document, on the
-// cache's side (the announcements) and the wire's.
-type eventLog struct {
-	mu     sync.Mutex
-	events []string
-}
-
-func (l *eventLog) add(e string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.events = append(l.events, e)
-}
-
-func (l *eventLog) snapshot() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]string(nil), l.events...)
-}
-
-// announcingSource is the diagnostics cache with each announcement logged.
-type announcingSource struct {
-	*cache.Invalidator
-	log *eventLog
-}
-
-func (s announcingSource) DocumentOpened(uri string) {
-	s.log.add("observer opened")
-	s.Invalidator.DocumentOpened(uri)
-}
-
-func (s announcingSource) DocumentClosed(uri string) {
-	s.log.add("observer closed")
-	s.Invalidator.DocumentClosed(uri)
-}
-
-// loggedServer is a server that analyses a document when it is opened, logging the
-// notifications it receives.
-type loggedServer struct {
-	inv     *cache.Invalidator
-	log     *eventLog
-	openErr error
-}
-
-func (s *loggedServer) DidOpen(_ context.Context, p protocol.DidOpenTextDocumentParams) error {
-	s.log.add("didOpen")
-	if s.openErr != nil {
-		return s.openErr
-	}
-	raw, _ := json.Marshal(protocol.PublishDiagnosticsParams{URI: p.TextDocument.URI})
-	s.inv.Handle(protocol.MethodPublishDiagnostics, raw)
-	return nil
-}
-
-func (s *loggedServer) DidClose(context.Context, protocol.DidCloseTextDocumentParams) error {
-	s.log.add("didClose")
-	return nil
-}
-
-// TestDiagnostics_AnnouncesEachOpenAndCloseBeforeSendingIt pins, for the diagnostics
-// tool's own open-and-wait, the order the cache depends on (the same one
-// find_references keeps): it hears of each open and close before the server does.
-func TestDiagnostics_AnnouncesEachOpenAndCloseBeforeSendingIt(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		openErr error
-		want    []string
-	}{
-		{"opened and closed", nil, []string{"observer opened", "didOpen", "observer closed", "didClose"}},
-		// The refused open may still have reached the server, which the adapter closes
-		// again; the cache is told so the server's answer to that is not an analysis.
-		{"the didOpen is refused", errTransportClosed, []string{"observer opened", "didOpen", "observer closed"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			uri := pythonFile(t, "m.py")
-			log := &eventLog{}
-			inv := newTestInvalidator(t)
-			srv := &loggedServer{inv: inv, log: log, openErr: tc.openErr}
-
-			raw, _ := json.Marshal(map[string]any{"uri": uri})
-			_, _ = tools.NewDiagnosticsWithOpener(announcingSource{inv, log}, srv).Execute(context.Background(), raw)
-
-			if got := log.snapshot(); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("events = %q, want %q", got, tc.want)
-			}
-		})
 	}
 }
 

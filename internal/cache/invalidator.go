@@ -37,14 +37,26 @@ type Invalidator struct {
 	diagTimes map[string]time.Time             // last publishDiagnostics time per URI
 	subs      map[string][]chan struct{}       // WaitDiagnostics subscribers
 
-	// closes holds, per document, the closes plumb has sent and the server has not
-	// yet been heard to answer. See DocumentClosed.
+	// closes holds, per document, the closes the adapter has sent and the server has
+	// not yet been heard to answer. See DocumentClosed.
 	closes map[string]closeGuard
 	// versioned is set once the server has published diagnostics carrying a document
 	// version. A server that does is one whose publish without a version is not an
 	// analysis of an open document. See DocumentClosed.
 	versioned bool
 	now       func() time.Time // time.Now; a test moves it past closeReplyWindow
+
+	// lastPush is when the server last published for each document, whether or not
+	// the publish was recorded. ambiguousSince is when it last published an empty
+	// report for a reopened document that might have been the answer to a close
+	// rather than an analysis, and nothing has been published since. settle and
+	// ambiguity are how long WaitDiagnostics holds an empty report back after each.
+	// See quietWaitLocked.
+	lastPush       map[string]time.Time
+	ambiguousSince map[string]time.Time
+	settle         time.Duration
+	ambiguity      time.Duration
+	lastSweep      time.Time // when sweepClosesLocked last ran
 
 	// Pull-diagnostics state (see invalidator_pull.go), also guarded by diagsMu.
 	pullDiags     map[string][]protocol.Diagnostic // pull snapshot per URI
@@ -65,22 +77,27 @@ type Invalidator struct {
 // Register its Handle method via adapter.Subscribe to receive notifications.
 func NewInvalidator(c *Cache) *Invalidator {
 	return &Invalidator{
-		cache:         c,
-		diags:         make(map[string][]protocol.Diagnostic),
-		diagTimes:     make(map[string]time.Time),
-		closes:        make(map[string]closeGuard),
-		now:           time.Now,
-		pullDiags:     make(map[string][]protocol.Diagnostic),
-		pullResultIDs: make(map[string]string),
-		pullTimes:     make(map[string]time.Time),
+		cache:          c,
+		diags:          make(map[string][]protocol.Diagnostic),
+		diagTimes:      make(map[string]time.Time),
+		closes:         make(map[string]closeGuard),
+		now:            time.Now,
+		lastPush:       make(map[string]time.Time),
+		ambiguousSince: make(map[string]time.Time),
+		settle:         settleQuiet,
+		ambiguity:      closeReplyWindow,
+		pullDiags:      make(map[string][]protocol.Diagnostic),
+		pullResultIDs:  make(map[string]string),
+		pullTimes:      make(map[string]time.Time),
 	}
 }
 
-// Handle processes one server-initiated notification. It evicts cache entries
-// and stores diagnostics on textDocument/publishDiagnostics; it is a no-op
-// for all other methods.
+// Handle processes one notification from the adapter. It evicts cache entries
+// and stores diagnostics on textDocument/publishDiagnostics, and it applies the
+// adapter's own notes that it has sent didOpen or didClose for a document (see
+// DocumentOpened); it is a no-op for all other methods.
 func (inv *Invalidator) Handle(method string, params json.RawMessage) {
-	if method != protocol.MethodPublishDiagnostics {
+	if inv.handleDocumentEvent(method, params) || method != protocol.MethodPublishDiagnostics {
 		return
 	}
 	var p protocol.PublishDiagnosticsParams
@@ -95,6 +112,8 @@ func (inv *Invalidator) Handle(method string, params json.RawMessage) {
 	inv.diagsMu.Lock()
 	defer inv.diagsMu.Unlock()
 	inv.versioned = inv.versioned || p.Version != nil
+	inv.lastPush[p.URI] = inv.now()
+	delete(inv.ambiguousSince, p.URI) // answersCloseLocked says whether this one is
 	if !inv.answersCloseLocked(p) {
 		inv.diags[p.URI] = p.Diagnostics
 		inv.diagTimes[p.URI] = time.Now()
@@ -141,36 +160,83 @@ func (inv *Invalidator) Diagnostics(uri string) []protocol.Diagnostic {
 // Returns (nil, ctx.Err()) when the context is cancelled or times out.
 //
 // It returns only for a tracked URI: a publish that was not recorded (a server's
-// answer to a close plumb sent, see DocumentClosed) wakes it, finds the URI still
-// not tracked, and it goes back to waiting for the analysis.
+// answer to a close, see DocumentClosed) wakes it, finds the URI still not
+// tracked, and it goes back to waiting for the analysis.
+//
+// An empty report is not given out at once. It says the file is clean, and a server
+// that publishes in stages (gopls) opens with an empty one before the errors it is
+// still working out, so the report is held back until the server has been quiet
+// about the document (see quietWaitLocked); a publish that arrives meanwhile
+// replaces it.
 //
 // The subscriber channel is registered while diagsMu is held, so no
 // publishDiagnostics notification can be missed between the "not tracked"
 // check and the channel registration.
 func (inv *Invalidator) WaitDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error) {
+	diags, _, err := inv.await(ctx, uri, true)
+	return diags, err
+}
+
+// SettledDiagnostics is WaitDiagnostics for a URI that is already tracked, when what
+// the caller wants is to be sure the report it holds is the server's last word: it
+// waits only for the server to settle (see WaitDiagnostics) and reports false the
+// moment uri is not tracked, or stops being, rather than wait for an analysis that a
+// close has made it start again. It also reports false when ctx ends first.
+func (inv *Invalidator) SettledDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, bool) {
+	diags, tracked, err := inv.await(ctx, uri, false)
+	return diags, tracked && err == nil
+}
+
+// await is the loop behind WaitDiagnostics and SettledDiagnostics. A URI that is not
+// tracked is waited for when waitUntracked says so, and otherwise reported as not
+// tracked at once. It returns the diagnostics and whether the URI was tracked when
+// they were taken.
+func (inv *Invalidator) await(ctx context.Context, uri string, waitUntracked bool) ([]protocol.Diagnostic, bool, error) {
 	for {
 		ch := make(chan struct{}, 1)
 
 		inv.diagsMu.Lock()
+		var settling time.Duration
 		if inv.trackedLocked(uri) {
 			// Already reported on via either channel — serve the deduplicated
 			// push+pull union rather than the push-only snapshot, so a URI a
 			// pull-only server answered (no push ever arrives) is not left blocking.
 			out := inv.mergedLocked(uri)
+			if settling = inv.quietWaitLocked(uri, out); settling <= 0 {
+				inv.diagsMu.Unlock()
+				return out, true, nil
+			}
+		} else if !waitUntracked {
 			inv.diagsMu.Unlock()
-			return out, nil
+			return nil, false, nil
 		}
 		inv.subscribeLocked(uri, ch)
 		inv.diagsMu.Unlock()
 
-		select {
-		case <-ctx.Done():
-			inv.unsubscribe(uri, ch)
-			return nil, ctx.Err()
-		case <-ch:
-			inv.unsubscribe(uri, ch)
+		err := waitFor(ctx, ch, settling)
+		inv.unsubscribe(uri, ch)
+		if err != nil {
+			return nil, false, err
 		}
 	}
+}
+
+// waitFor blocks until ch is signalled, or d has passed when d is positive, or ctx
+// is done, in which case it returns ctx's error.
+func waitFor(ctx context.Context, ch <-chan struct{}, d time.Duration) error {
+	var elapsed <-chan time.Time
+	if d > 0 {
+		timer := time.NewTimer(d)
+		defer timer.Stop()
+		elapsed = timer.C
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-ch:
+	case <-elapsed:
+	}
+	return nil
 }
 
 // AnyURI is the sentinel key for a waiter that should be woken by the next

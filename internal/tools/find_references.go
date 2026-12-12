@@ -57,10 +57,9 @@ type FindReferences struct {
 	cache     *cache.Cache
 	ttl       time.Duration
 	timeout   time.Duration
-	warmup    LSPWarmupFn      // optional; rewrites a cold-LSP failure into a still-warming advisory
-	ws        WorkspaceFn      // may be nil; anchors a workspace-relative uri to the pinned root
-	contested ContestedFn      // may be nil; refuses a relative uri once the pin is contested
-	docs      DocumentObserver // may be nil; told of each document opened and closed
+	warmup    LSPWarmupFn // optional; rewrites a cold-LSP failure into a still-warming advisory
+	ws        WorkspaceFn // may be nil; anchors a workspace-relative uri to the pinned root
+	contested ContestedFn // may be nil; refuses a relative uri once the pin is contested
 	xcode     XcodeHintFn
 	proof     XcodeProofFn
 }
@@ -101,19 +100,6 @@ func (t *FindReferences) WithContested(fn ContestedFn) *FindReferences {
 	t.contested = fn
 	return t
 }
-
-// WithDocumentObserver wires the diagnostics cache to be told of the document
-// this tool opens and closes, so a server that clears a document when it is
-// closed (pyright) is not read as having found the file clean. Nil-safe.
-func (t *FindReferences) WithDocumentObserver(docs DocumentObserver) *FindReferences {
-	t.docs = docs
-	return t
-}
-
-// Documents returns the observer wired by WithDocumentObserver, nil when none is.
-// A registration test reads it: leaving the wiring out changes nothing a tool
-// call shows until a server clears a closed document and a file reads as clean.
-func (t *FindReferences) Documents() DocumentObserver { return t.docs }
 
 func (t *FindReferences) Name() string                 { return "find_references" }
 func (t *FindReferences) InputSchema() json.RawMessage { return findReferencesSchema }
@@ -299,7 +285,7 @@ func (t *FindReferences) snapReferences(ctx context.Context, uri string, line, c
 // openFileForRefs reads a file and sends textDocument/didOpen so the language
 // server builds its in-memory view before we query references, and returns the
 // function that closes the document again; the caller defers it so the document
-// lives exactly as long as the call (see closeDocument for why).
+// lives exactly as long as the call (see lsp.CloseDocument for why).
 //
 // Best-effort: any I/O or LSP error is ignored — the subsequent references call
 // will just see whatever the server already had cached. A document that was not
@@ -310,15 +296,15 @@ func (t *FindReferences) openFileForRefs(ctx context.Context, uri string) (close
 	if err != nil {
 		return func() {}
 	}
-	if err := openDocument(ctx, t.client, t.docs, protocol.TextDocumentItem{
+	if err := t.client.DidOpen(ctx, protocol.DidOpenTextDocumentParams{TextDocument: protocol.TextDocumentItem{
 		URI:        uri,
 		LanguageID: languageIDFromPath(path),
 		Version:    1,
 		Text:       string(data),
-	}); err != nil {
+	}}); err != nil {
 		return func() {}
 	}
-	return func() { closeDocument(ctx, t.client, t.docs, uri) }
+	return func() { _ = lsp.CloseDocument(ctx, t.client, uri) }
 }
 
 // languageIDFromPath returns the LSP language identifier for a file based on

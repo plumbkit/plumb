@@ -133,8 +133,10 @@ type trackedCleanDiags struct{}
 func (*trackedCleanDiags) Diagnostics(string) []protocol.Diagnostic         { return nil }
 func (*trackedCleanDiags) AllDiagnostics() map[string][]protocol.Diagnostic { return nil }
 func (*trackedCleanDiags) Tracked(string) bool                              { return true }
-func (*trackedCleanDiags) DocumentOpened(string)                            {}
-func (*trackedCleanDiags) DocumentClosed(string)                            {}
 func (*trackedCleanDiags) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
+}
+
+func (*trackedCleanDiags) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, true
 }

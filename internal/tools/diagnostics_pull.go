@@ -366,7 +366,7 @@ func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResul
 			// A tracked push-mode URI is answered from the cache, keeping the common
 			// path fast — from the snapshot taken now, not a read at the end of the
 			// batch, which a concurrent close on the file would have emptied.
-			if diags, tracked := t.trackedSnapshot(uri); tracked {
+			if diags, tracked := t.trackedSnapshot(ctx, uri); tracked {
 				result.settled[uri] = diags
 				continue
 			}

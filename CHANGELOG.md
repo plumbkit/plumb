@@ -590,15 +590,39 @@
   each call, at the cost of one open. A call made straight after another, before
   the server has answered the earlier close, reopens the document with that answer
   still on its way. Where the server puts a document version on the analysis of an
-  open document and none on the answer to a close (pyright, gopls, rust-analyzer)
-  the two are told apart by it; where it sets no versions (zls,
-  typescript-language-server) it answers a close at once, so the first empty
-  publish is the answer and the next is the analysis. A batch reports a file that
-  was already tracked when it started from the snapshot it took then, not from a
-  read at the end that a concurrent close could have emptied. The `diagnostics`
-  tool now requires its cache to take the open and close announcements as part of
-  its type, rather than finding them by type assertion, and a registration test
-  fails if `find_references` is wired without them.
+  open document and none on the answer to a close (pyright, rust-analyzer) the two
+  are told apart by it. Where it sets no versions (zls, typescript-language-server,
+  sourcekit-lsp) nothing tells them apart, so an empty publish for a reopened
+  document is recorded but not believed clean until the server has said nothing
+  more about the file for two seconds, long enough for a close's answer to be
+  followed by the analysis behind it; a server that never answers a close
+  (sourcekit-lsp) costs a clean file those two seconds, not a ten second timeout.
+  A close nobody answered is forgotten when its document is opened again two
+  seconds on, after ten minutes whatever happens, and when the language server
+  restarts. A batch reports a file that was already tracked when it started from
+  the snapshot it took then, not from a read at the end that a concurrent close
+  could have emptied.
+- **`diagnostics` no longer reports a broken file as clean while gopls is still
+  working it out, and no longer waits out its timeout when another call has
+  closed the document.** gopls publishes a document's diagnostics in stages: an
+  empty list carrying the version just opened (the syntax pass), then the type
+  errors, a millisecond or so later. `diagnostics` took the first, empty, list as
+  its answer, so `find_references` and `diagnostics` running together on a file
+  with an error in it reported the file clean in about one answer in eighteen
+  (random interleavings against gopls: 17 of 301 answers). An empty report is now believed
+  clean once the server has been quiet about the document for 200 ms, and one with
+  diagnostics in it is given out at once; this holds for every server, and costs a
+  clean file at most 200 ms. Matching the publish's version against the version
+  last sent does not do it, since gopls sends its empty list with the current
+  version. Separately, calls on one file share one open of it, but the diagnostics
+  cache was told of every call's close, not of the one that was sent: a second
+  call, sharing the open, was left waiting for a publish that was never coming
+  and timed out after ten seconds (87 of those 301 answers, and four in eight
+  fresh runs of `find_references` beside `diagnostics` on a clean file against
+  zls). Each adapter now announces the `didOpen` and `didClose` it actually sends
+  to its subscribers, just before it sends them, and the cache learns of them
+  there rather than from the tools; the same random interleavings now give 0 false
+  answers and 0 timeouts.
 - **Two tool calls on one file no longer close the document under each other,
   and `find_references` by symbol name no longer loses its file.** Every adapter
   now counts the calls that hold a document: the first call's `didOpen` goes out,

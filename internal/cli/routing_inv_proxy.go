@@ -10,7 +10,6 @@ import (
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
-	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // routingInvProxy is a diagnosticsSource that dispatches Diagnostics(uri)
@@ -170,26 +169,6 @@ func (r *routingInvProxy) resolveInv(uri string) *cache.Invalidator {
 	}
 	return nil
 }
-
-// DocumentOpened and DocumentClosed pass a tool's document lifecycle on to the
-// invalidator that owns uri, so it can tell a server's answer to a close from an
-// analysis (see cache.Invalidator.DocumentClosed). They deliberately skip the
-// boundary guard: the calling tool has already been through it to open the
-// document, and all they can do is make the cache trust less — never expose
-// anything. A uri no acquired workspace owns has nothing to tell.
-func (r *routingInvProxy) DocumentOpened(uri string) {
-	if inv := r.resolveInv(uri); inv != nil {
-		inv.DocumentOpened(uri)
-	}
-}
-
-func (r *routingInvProxy) DocumentClosed(uri string) {
-	if inv := r.resolveInv(uri); inv != nil {
-		inv.DocumentClosed(uri)
-	}
-}
-
-var _ tools.DocumentObserver = (*routingInvProxy)(nil)
 
 func (r *routingInvProxy) Tracked(uri string) bool {
 	if err := r.checkURI(uri); err != nil {
@@ -421,6 +400,19 @@ func (r *routingInvProxy) WaitDiagnostics(ctx context.Context, uri string) ([]pr
 		return nil, nil
 	}
 	return inv.WaitDiagnostics(ctx, uri)
+}
+
+// SettledDiagnostics routes to the invalidator that owns uri, like WaitDiagnostics; a
+// URI nothing owns, or one the boundary guard refuses, has no report to settle.
+func (r *routingInvProxy) SettledDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, bool) {
+	if err := r.checkURIFor(ctx, uri); err != nil {
+		return nil, false
+	}
+	inv := r.resolveInv(uri)
+	if inv == nil {
+		return nil, false
+	}
+	return inv.SettledDiagnostics(ctx, uri)
 }
 
 func (r *routingInvProxy) WaitNextDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error) {
