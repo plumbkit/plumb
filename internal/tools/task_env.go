@@ -165,8 +165,8 @@ func validateRunFilter(what, run string) error {
 		return nil
 	}
 	if !runPattern.MatchString(run) {
-		return fmt.Errorf("%s %q is not an accepted test-name filter: up to 256 of letters, digits, space and ._/:@|^$*+?()[]-, "+
-			"not starting with -, @ or a space", what, run)
+		return fmt.Errorf("%s %q is not an accepted test-name filter: up to %d of letters, digits, space and ._/:@|^$*+?()[]-, "+
+			"not starting with -, @ or a space", what, run, maxRunFilterLen)
 	}
 	if flag, fixed, ok := flagCoversOnlyFirstPart(run); ok {
 		return fmt.Errorf("%s %q would silently select too few tests: go test -run splits a pattern at each top-level | and / and matches every part as its own regex, "+
@@ -178,7 +178,7 @@ func validateRunFilter(what, run string) error {
 
 // flagFixAdvice says how to respell a filter flagCoversOnlyFirstPart refused,
 // offering only spellings this validator would itself accept: putting the flag
-// on every part lengthens the filter, and past the 256-character limit the
+// on every part lengthens the filter, and past the maxRunFilterLen limit the
 // suggestion would only be refused in its turn.
 func flagFixAdvice(run, flag, fixed string) string {
 	var ways []string
@@ -191,7 +191,7 @@ func flagFixAdvice(run, flag, fixed string) string {
 		}
 	}
 	if len(ways) == 0 {
-		return "Put the flag on every part; the spelled-out form would pass the 256-character limit, so shorten or split the filter first."
+		return fmt.Sprintf("Put the flag on every part; the spelled-out form would pass the %d-character limit, so shorten or split the filter first.", maxRunFilterLen)
 	}
 	advice := strings.Join(ways, ", or ")
 	return strings.ToUpper(advice[:1]) + advice[1:]

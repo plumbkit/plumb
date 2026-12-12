@@ -108,6 +108,9 @@ type mutationResult struct {
 	display string
 	outcome MutationOutcome
 	reason  string // non-empty only for MutationInvalid
+	// hint says how to correct an invalid mutant (mutationtest_hints.go); "" when it
+	// has nothing to add.
+	hint    string
 	compile stepOutcome
 	test    stepOutcome
 }
@@ -186,6 +189,7 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 	mutated, reason := mutateContent(string(tgt.original), tgt.spec)
 	if reason != "" {
 		res.outcome, res.reason = MutationInvalid, reason
+		res.hint = t.notAppliedHint(ctx, tgt, reason)
 		return res, nil
 	}
 	// Journalled BEFORE the write: a process killed between these two
@@ -235,7 +239,21 @@ func (t *MutationTest) runOne(ctx context.Context, tgt mutationTarget, plan muta
 		test = t.runReportedStep(ctx, stepTest, plan.test, plan.timeout)
 	}
 	res.classify(compile, test)
+	if res.reason == reasonCompileFailed {
+		res.hint = compileHint(compile.output)
+	}
 	return res, nil
+}
+
+// notAppliedHint is the hint for a mutant mutateContent could not apply: where the
+// closest text is for one that matched nowhere, which lines it matched at for one
+// that matched too often. Its file text is withheld for a sensitive path.
+func (t *MutationTest) notAppliedHint(ctx context.Context, tgt mutationTarget, reason string) string {
+	content := string(tgt.original)
+	if reason == reasonNotApplied {
+		return notAppliedHint(content, tgt.spec.Old, tgt.display, t.deps.withholdsResponse(ctx, tgt.path))
+	}
+	return ambiguousHint(content, tgt.spec.Old)
 }
 
 // classify turns the two step outcomes into a verdict. It is the whole point of

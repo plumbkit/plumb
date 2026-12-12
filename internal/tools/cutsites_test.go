@@ -73,6 +73,7 @@ var capAllowList = map[string]string{
 	"defaultMaxFileBytes":          "find_replace's per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened. A bound on the scan, not on a result, so it is outside this slice, but find_replace does not say it skipped one",
 	"searchDefaultMaxFileBytes":    "search_in_files' per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened, which the tool's description states. A bound on the scan, not on a result",
 	"maxNames":                     "names the first five tests that killed one mutant, with the rest counted inline in the same line",
+	"maxAmbiguousLines":            "lists the first lines an ambiguous old_string matched at; the rest are counted in the same sentence as 'and N more'",
 
 	// Caps the audit's pattern matched only after it was widened from "max…" names
 	// to every *Limit and *Cap name. Each says what the reader sees at the cut.

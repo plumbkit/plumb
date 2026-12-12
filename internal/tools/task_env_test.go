@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,14 +192,14 @@ func TestRunFilter_FlagOverAlternationIsRefused(t *testing.T) {
 }
 
 // TestRunFilter_AdviceFitsTheLengthLimit: putting the flag on every part
-// lengthens a filter, and a suggestion past the 256-character limit would only
+// lengthens a filter, and a suggestion past the maxRunFilterLen limit would only
 // be refused in its turn. Only spellings the validator accepts are offered.
 func TestRunFilter_AdviceFitsTheLengthLimit(t *testing.T) {
 	parts := func(p string, n int) string { return strings.TrimSuffix(strings.Repeat(p+"|", n), "|") }
 
-	// 60 alternatives: the run fits (183 chars), the per-part form does not
-	// (419), the grouped form does (185).
-	run := "(?i)" + parts("ab", 60)
+	// 150 alternatives: the run fits (453 chars), the per-part form does not
+	// (1049), the grouped form does (455).
+	run := "(?i)" + parts("ab", 150)
 	err := validateRunFilter("run", run)
 	if err == nil {
 		t.Fatal("must be refused")
@@ -206,32 +207,48 @@ func TestRunFilter_AdviceFitsTheLengthLimit(t *testing.T) {
 	if msg := err.Error(); strings.Contains(msg, "put the flag on every part:") || strings.Contains(msg, "Put the flag on every part:") {
 		t.Errorf("the per-part spelling is over the limit and must not be offered:\n%v", err)
 	}
-	if want := "Group the alternatives: (?i)(" + parts("ab", 60) + ")"; !strings.Contains(err.Error(), want) {
+	if want := "Group the alternatives: (?i)(" + parts("ab", 150) + ")"; !strings.Contains(err.Error(), want) {
 		t.Errorf("the grouped spelling fits and must be offered:\n%v", err)
 	}
 
 	// With a / there is no grouped form either, so neither spelling fits.
-	run = "(?i)" + parts("ab/cd", 40)
+	run = "(?i)" + parts("ab/cd", 80)
 	if err = validateRunFilter("run", run); err == nil || !strings.Contains(err.Error(), "shorten or split the filter") {
 		t.Errorf("with no spelling that fits, the refusal must say to shorten or split it: %v", err)
 	}
 
-	// 84 alternatives, no /: the run is 255 characters, so even the grouped
-	// form (257) is over the limit and must not be offered.
-	run = "(?i)" + parts("ab", 84)
+	// 332 alternatives, no /: the run is 999 characters, so even the grouped
+	// form (1001) is over the limit and must not be offered.
+	run = "(?i)" + parts("ab", 332)
 	err = validateRunFilter("run", run)
 	if err == nil || strings.Contains(err.Error(), "roup the alternatives") || !strings.Contains(err.Error(), "shorten or split the filter") {
 		t.Errorf("a grouped spelling over the limit must not be offered: %v", err)
 	}
 }
 
+// The refusal for an over-long filter states the limit it enforces, so a caller who
+// learns it from the refusal is told the real number, not one that has drifted.
+func TestRunFilter_LengthLimitIsNamedInTheRefusal(t *testing.T) {
+	err := validateRunFilter("run", strings.Repeat("a", maxRunFilterLen+1))
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("up to %d", maxRunFilterLen)) {
+		t.Fatalf("the refusal should name the limit %d: %v", maxRunFilterLen, err)
+	}
+	// A filter several times the old 256 cap, as a long -run alternation is, is fine.
+	if err := validateRunFilter("run", strings.Repeat("TestAlpha|", 40)+"TestOmega"); err != nil {
+		t.Errorf("a %d-character alternation must be accepted: %v", 40*10+9, err)
+	}
+}
+
 func TestRunFilter_Validation(t *testing.T) {
-	for _, ok := range []string{"TestA|TestB", "^TestX$", "TestFoo/sub_case", "slow and not db", "Test(A|B)[0-9]+.*", "a@b"} {
+	for _, ok := range []string{
+		"TestA|TestB", "^TestX$", "TestFoo/sub_case", "slow and not db", "Test(A|B)[0-9]+.*", "a@b",
+		strings.Repeat("a", maxRunFilterLen),
+	} {
 		if err := validateRunFilter("run", ok); err != nil {
 			t.Errorf("%q must be accepted: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"-exec=/tmp/x", "-v", " TestA", "@args.txt", "a;b", "a>b", "a\nb", "a&b", strings.Repeat("a", 257)} {
+	for _, bad := range []string{"-exec=/tmp/x", "-v", " TestA", "@args.txt", "a;b", "a>b", "a\nb", "a&b", strings.Repeat("a", maxRunFilterLen+1)} {
 		if err := validateRunFilter("run", bad); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
