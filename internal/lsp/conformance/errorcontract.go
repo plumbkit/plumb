@@ -386,7 +386,7 @@ func queryErrorCases(ctx context.Context, adapter lsp.Client, docURI string) []l
 }
 
 // hierarchyErrorCases needs docURI on the two prepare* params: the lazy-open
-// adapters ensure the document is open there (base.OpenTracker.Ensure), and an
+// adapters hold the document open there (base.OpenTracker.Hold), and an
 // empty URI would pin their "open <uri>" label instead of the request label.
 func hierarchyErrorCases(ctx context.Context, adapter lsp.Client, docURI string) []labelledCall {
 	doc := protocol.TextDocumentIdentifier{URI: docURI}

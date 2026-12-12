@@ -34,7 +34,9 @@ func (s *ctxPullSource) Diagnostics(string) []protocol.Diagnostic { return s.ite
 func (s *ctxPullSource) AllDiagnostics() map[string][]protocol.Diagnostic {
 	return nil
 }
-func (s *ctxPullSource) Tracked(string) bool { return false }
+func (s *ctxPullSource) Tracked(string) bool   { return false }
+func (s *ctxPullSource) DocumentOpened(string) {}
+func (s *ctxPullSource) DocumentClosed(string) {}
 func (s *ctxPullSource) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
 }
@@ -120,7 +122,9 @@ func (s *plainPullSource) Diagnostics(string) []protocol.Diagnostic { return s.i
 func (s *plainPullSource) AllDiagnostics() map[string][]protocol.Diagnostic {
 	return nil
 }
-func (s *plainPullSource) Tracked(string) bool { return false }
+func (s *plainPullSource) Tracked(string) bool   { return false }
+func (s *plainPullSource) DocumentOpened(string) {}
+func (s *plainPullSource) DocumentClosed(string) {}
 func (s *plainPullSource) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
 }

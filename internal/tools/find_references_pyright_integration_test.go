@@ -102,3 +102,62 @@ func TestIntegration_Diagnostics_AfterFindReferences_PyrightKeepsReportingTheErr
 		}
 	}
 }
+
+// TestIntegration_Diagnostics_StraightAfterFindReferences_Pyright runs the same two
+// calls with nothing between them. The previous test waits for pyright's answer to
+// find_references' close before it asks for diagnostics; a client does not. The
+// diagnostics call then reopens a document whose close pyright has not answered, so
+// the answer (an empty publish with no document version) and the reopened document's
+// own analysis (a publish carrying one) arrive together, and only the second may be
+// believed — in either order, for a file with an error in it and for a clean one.
+func TestIntegration_Diagnostics_StraightAfterFindReferences_Pyright(t *testing.T) {
+	ws := t.TempDir()
+	broken, clean := filepath.Join(ws, "broken.py"), filepath.Join(ws, "clean.py")
+	if err := os.WriteFile(broken, []byte("def f() -> int:\n    return \"oops\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clean, []byte("def g() -> int:\n    return 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	inv := newTestInvalidator(t)
+	ad := startPyrightAdapter(t, ws, inv)
+	refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second).WithDocumentObserver(inv)
+	diag := tools.NewDiagnosticsWithOpener(inv, ad)
+
+	for _, tc := range []struct {
+		name, path string
+		wantError  bool
+	}{
+		{"a file with a type error", broken, true},
+		{"a clean file", clean, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The first call warms pyright; the rounds after it are the ones with no gap.
+			if out, err := runNavUntil(t, func(ctx context.Context) (string, error) {
+				return refs.Execute(ctx, navArgs(t, map[string]any{"uri": tc.path, "line": 0, "character": 4}))
+			}, time.Now().Add(45*time.Second)); err != nil {
+				t.Fatalf("find_references warm-up: out=%q err=%v", out, err)
+			}
+			for round := 1; round <= 10; round++ {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				_, err := refs.Execute(ctx, navArgs(t, map[string]any{"uri": tc.path, "line": 0, "character": 4}))
+				if err != nil {
+					cancel()
+					t.Fatalf("round %d: find_references: %v", round, err)
+				}
+				start := time.Now()
+				got, err := diag.Execute(ctx, navArgs(t, map[string]any{"uri": tc.path}))
+				cancel()
+				if err != nil {
+					t.Fatalf("round %d: diagnostics straight after find_references: %v", round, err)
+				}
+				hasError := strings.Contains(got, "not assignable")
+				if hasError != tc.wantError || strings.Contains(got, "No issues") == tc.wantError {
+					t.Fatalf("round %d: diagnostics straight after find_references = %q (took %v), want the file "+
+						"reported %s", round, got, time.Since(start), map[bool]string{true: "with its type error", false: "clean"}[tc.wantError])
+				}
+			}
+		})
+	}
+}

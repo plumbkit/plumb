@@ -320,17 +320,19 @@ type pullBatchResult struct {
 	related    []string
 	unresolved []string
 	notes      []string
-	// verified holds what each open-and-wait in the batch obtained, by URI. A
-	// verified file is reported from here rather than from the cache: closing the
-	// document it opened leaves it not tracked, so the cache no longer has the
-	// answer the verification just got.
-	verified map[string][]protocol.Diagnostic
+	// settled holds the answer the batch itself fixed for each push-mode URI, by
+	// URI: the snapshot it took of a tracked file when it started, or what its
+	// open-and-wait obtained. Such a file is reported from here rather than from the
+	// cache at the end: a close — the batch's own, or a concurrent call's on the
+	// same file — leaves the document not tracked, so by then the cache no longer
+	// has the answer.
+	settled map[string][]protocol.Diagnostic
 }
 
-// diagnosticsFor is the diagnostics the batch reports for uri: what the batch
-// itself verified, else the cache's.
+// diagnosticsFor is the diagnostics the batch reports for uri: the answer it
+// settled, else the cache's.
 func (r pullBatchResult) diagnosticsFor(uri string, inv diagnosticsSource) []protocol.Diagnostic {
-	if diags, ok := r.verified[uri]; ok {
+	if diags, ok := r.settled[uri]; ok {
 		return diags
 	}
 	return inv.Diagnostics(uri)
@@ -351,25 +353,29 @@ type pullEntry struct {
 // Per-worker results are combined only after all workers finish, keeping the
 // output deterministic and race-free.
 func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResult {
+	result := pullBatchResult{settled: make(map[string][]protocol.Diagnostic, len(uris))}
 	// Verification needs at least a file opener; the pull request surface is
 	// additionally required for pull/hybrid URIs (checked per-URI below).
-	if t.opener == nil {
-		return pullBatchResult{}
-	}
 	_, canPull := t.opener.(pullDiagnoser)
 	perURI := make([]pullEntry, len(uris))
 	sem := make(chan struct{}, maxConcurrentPulls)
 	var wg sync.WaitGroup
 	for i, uri := range uris {
 		pull := canPull && pullModeActive(t.modeFor(uri))
-		// A push-mode URI still needs active verification when its cache is empty
-		// and the server has never reported on it — otherwise it renders clean in
-		// the merged batch view without ever being checked, unlike the single-URI
-		// push path (singleURIPush → openAndWait). A tracked push URI is left to the
-		// cache read in multiURI, keeping the common path fast.
-		pushVerify := !pull && t.needsPushVerification(uri)
-		if !pull && !pushVerify {
-			continue
+		if !pull {
+			// A tracked push-mode URI is answered from the cache, keeping the common
+			// path fast — from the snapshot taken now, not a read at the end of the
+			// batch, which a concurrent close on the file would have emptied.
+			if diags, tracked := t.trackedSnapshot(uri); tracked {
+				result.settled[uri] = diags
+				continue
+			}
+			// An untracked one needs active verification — otherwise it renders clean in
+			// the merged batch view without ever being checked, unlike the single-URI
+			// push path (singleURIPush → openAndWait) — but only a file opener can.
+			if t.opener == nil {
+				continue
+			}
 		}
 		wg.Add(1)
 		go func(i int, uri string, pull bool) {
@@ -386,7 +392,6 @@ func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResul
 	}
 	wg.Wait()
 
-	result := pullBatchResult{verified: map[string][]protocol.Diagnostic{}}
 	for i, per := range perURI {
 		result.related = append(result.related, per.related...)
 		result.unresolved = append(result.unresolved, per.unresolved...)
@@ -394,7 +399,7 @@ func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResul
 			result.notes = append(result.notes, per.note)
 		}
 		if per.verified {
-			result.verified[uris[i]] = per.diags
+			result.settled[uris[i]] = per.diags
 		}
 	}
 	result.related = uniqueSortedURIs(result.related)
@@ -436,16 +441,6 @@ func (t *Diagnostics) pullOrVerify(ctx context.Context, uri string, pull bool) p
 		return pullEntry{verified: true, diags: diags}
 	}
 	return pullEntry{note: fmt.Sprintf("%s: %v", path, err)}
-}
-
-// needsPushVerification reports whether a push-mode URI must be actively
-// verified before the batch can speak to its state: the language server has not
-// reported on it, or plumb has closed it since (so what it reported is gone). It
-// mirrors the singleURIPush "not tracked" gate so a batch treats an untracked
-// push file exactly as the single-URI path does — via open-and-wait, never a
-// silent clean.
-func (t *Diagnostics) needsPushVerification(uri string) bool {
-	return !t.inv.Tracked(uri)
 }
 
 func uniqueSortedURIs(uris []string) []string {

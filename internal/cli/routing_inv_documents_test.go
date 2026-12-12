@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -48,13 +49,23 @@ func TestRoutingInvProxy_DocumentEventsReachTheOwningInvalidator(t *testing.T) {
 		t.Error("a close reached an invalidator that does not own the file")
 	}
 
-	// And the other half of the pair: opening ends the guard on the owner, so the
-	// open's own empty publish is believed.
+	// And the other half of the pair: once the owner has been told the document is
+	// open again, the reopened document's own analysis (an empty publish carrying a
+	// version) is believed, while the close's answer (one without) is not.
 	ri.DocumentClosed(goURI)
 	ri.DocumentOpened(goURI)
 	pushDiag(t, goInv, goURI, nil)
+	if goInv.Tracked(goURI) {
+		t.Error("the close's answer, arriving after the reopen, was recorded as the reopened document's analysis")
+	}
+	version := int32(1)
+	raw, err := json.Marshal(protocol.PublishDiagnosticsParams{URI: goURI, Version: &version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	goInv.Handle(protocol.MethodPublishDiagnostics, raw)
 	if !goInv.Tracked(goURI) {
-		t.Error("an empty publish after DocumentOpened through the proxy was discarded as a close's answer")
+		t.Error("the reopened document's versioned analysis was discarded as a close's answer")
 	}
 }
 

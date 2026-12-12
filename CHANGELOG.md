@@ -570,8 +570,7 @@
   before a pull opens and closes only the file it is pulling, so it repaired that
   one file and left every other file `find_references` had touched stale. The
   tool now closes the document when the call ends, on every path out (a failed
-  request or a passed deadline included); a file it could not read, or whose open
-  was refused, gets no close. Push-mode `diagnostics` closes the document it opens
+  request or a passed deadline included); a file it could not read gets no close. Push-mode `diagnostics` closes the document it opens
   for verification the same way, on a context a cancelled call cannot refuse,
   where before a call cancelled while it waited left the document open. The close
   is one helper (`lsp.CloseDocument`) that `find_references`, `diagnostics` and
@@ -588,19 +587,34 @@
   again, so it reports what the server finds. A publish that carries diagnostics
   is recorded as before, which is what gopls sends after a close, so a gopls file
   with errors is still served from the cache; a clean file is verified again on
-  each call, at the cost of one open. One gap remains: a file reopened inside the
-  server's reply time to the previous close can have that reply read as the
-  reopen's analysis.
-- **Two tool calls on one file no longer close the document under each other on
-  the swift, zig, html and kotlin adapters.** Those adapters keep documents open
-  for their own queries and answer a document they do not hold with an error
-  (sourcekit-lsp) or with nothing (zls, which reads as "no references"). The open
-  tracker now counts the calls that hold a document, shares one `didOpen` between
-  them and sends the `didClose` when the last lets go, so a call ending cannot
-  pull the document from one still querying it. That last close also drops a
-  document the tracker had opened for an earlier query, which the next query
-  reopens; a request that only ensures a document without holding it is not
-  counted.
+  each call, at the cost of one open. A call made straight after another, before
+  the server has answered the earlier close, reopens the document with that answer
+  still on its way. Where the server puts a document version on the analysis of an
+  open document and none on the answer to a close (pyright, gopls, rust-analyzer)
+  the two are told apart by it; where it sets no versions (zls,
+  typescript-language-server) it answers a close at once, so the first empty
+  publish is the answer and the next is the analysis. A batch reports a file that
+  was already tracked when it started from the snapshot it took then, not from a
+  read at the end that a concurrent close could have emptied. The `diagnostics`
+  tool now requires its cache to take the open and close announcements as part of
+  its type, rather than finding them by type assertion, and a registration test
+  fails if `find_references` is wired without them.
+- **Two tool calls on one file no longer close the document under each other,
+  and `find_references` by symbol name no longer loses its file.** Every adapter
+  now counts the calls that hold a document: the first call's `didOpen` goes out,
+  later calls share it, and the `didClose` is sent when the last lets go, so a call
+  ending cannot pull the document from one still using it. None did before, and two
+  overlapping calls on one TypeScript, gopls, pyright, jdtls or rust-analyzer file
+  closed the document under each other. On swift, zig, html
+  and kotlin, which answer a document they do not hold with an error
+  (sourcekit-lsp) or with nothing (zls, which reads as "No symbol named" for a
+  symbol that exists), each query that needs the document open now holds it for
+  the length of the request. A call by symbol name used to ask zls for the file's
+  symbols while holding nothing, so another call finishing in that moment closed
+  the file under it (2 to 8 wrong answers in 800 overlapping calls against zls,
+  none now). A `didOpen` the transport refused is closed again at once: the
+  transport finishes a write its caller gave up on, and the open may have reached
+  the server with nobody left to close it.
 
 ## 0.40.0 (2026-12-12)
 

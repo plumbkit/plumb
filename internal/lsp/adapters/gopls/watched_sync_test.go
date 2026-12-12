@@ -293,7 +293,9 @@ func TestDiagnostic_NonGoFileSkipsFlush(t *testing.T) {
 }
 
 // A failed didOpen leaves the pull to go out unflushed and the notification
-// outstanding, so the next pull tries the flush again.
+// outstanding, so the next pull tries the flush again. The refused open is closed
+// again: the transport finishes a write its caller gave up on, so the open may
+// have reached gopls, and nothing else would close it.
 func TestDiagnostic_FailedOpenKeepsNotificationOutstanding(t *testing.T) {
 	ad, h := newWatchedAdapter(t)
 	_, uri := goFile(t, "a.go", "package a\n")
@@ -306,13 +308,13 @@ func TestDiagnostic_FailedOpenKeepsNotificationOutstanding(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatalf("pull must still be attempted: %v", err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mClose, mPull)
 
 	delete(h.failNotify, mOpen)
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mPull, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mClose, mPull, mOpen, mClose, mPull)
 }
 
 // The didClose is what stops an open document shadowing the next on-disk write,

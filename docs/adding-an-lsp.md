@@ -57,7 +57,7 @@ see `typescript.Adapter.Diagnostic`.
 
 The same reasoning applies to `base.OpenTracker`: the lazy-open adapters
 hold it as a **named field** (`open *base.OpenTracker`), never embedded, because
-embedding would promote `Ensure` and `Refresh` into the adapter's exported
+embedding would promote `Ensure`, `Hold` and `Refresh` into the adapter's exported
 surface.
 
 Four tests catch a breach:
@@ -102,21 +102,31 @@ disk.
 A caller can also hold the copy itself: `find_references` and push-mode
 `diagnostics` open the file for a request and close it again, because a server
 serves an open document from its in-memory copy and a later write to the file
-does not update it. On these adapters `DidOpen` and `DidClose` go through the
-tracker (`OpenTracker.Open`, `OpenTracker.Close`), which counts the callers
-holding each document. The first holder's `didOpen` goes out, under the
-tracker's languageId; a later holder shares that copy and sends nothing; the
-`didClose` goes out when the last holder lets go, forgetting the document so the
-next query reopens it rather than skipping an ensure-open for a document the
-server no longer holds. A call ending therefore cannot close a document from
-under another call still querying it. The last holder's close also drops a
-document the tracker had opened for an earlier query. A request that only
-ensures the document (it holds nothing) is not counted, so one in flight at the
-moment the last holder closes is answered from a document the server just
-dropped.
-`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened` and
-`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument` pin it; a new lazy-open
-adapter overrides `DidOpen` and `DidClose` the same way.
+does not update it. On **every** adapter `DidOpen` and `DidClose` go through a
+tracker (`OpenTracker.Open`, `OpenTracker.Close`; `base.Adapter` owns one, so a
+new adapter gets this with no work), which counts the callers holding each
+document. The first holder's `didOpen` goes out; a later holder shares that copy
+and sends nothing; the `didClose` goes out when the last holder lets go. A call
+ending therefore cannot close a document from under another call still using it,
+whichever server it is. A `didOpen` the transport refused is closed again at once,
+because the transport finishes a write its caller gave up on and the open may have
+reached the server.
+
+The lazy-open adapters also keep the document open for their own queries, and take
+the tracker from `base.NewOpenTracker`, which names the `languageId` their
+`didOpen`s carry. The first holder's `didOpen` goes out under it, the last
+holder's close forgets the document so the next query reopens it, and that close
+also drops a copy the tracker had opened for an earlier query. A query holds its
+document for as long as the server takes to answer (`OpenTracker.Hold`, released
+by the adapter when the request returns): while a request is in flight on a
+document, no caller's close is sent for it. A query that only ensured the
+document held nothing, and a call finishing between its open and its request took
+the document from it. `find_references` by `symbol_name` is the case that showed
+it: its `documentSymbol` request ran before it held the file itself.
+`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened`,
+`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument`,
+`TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument` and
+`TestAdapters_OverlappingCallsShareOneOpen` pin it.
 
 A server that analyses only open documents (pyright by default) answers a close
 by clearing the document with an empty `publishDiagnostics`. The diagnostics
@@ -124,11 +134,16 @@ cache treats that as the answer to the close, not as an analysis of the file: a
 document plumb closes is no longer tracked, the first empty publish after it is
 not recorded, and the next `diagnostics` call verifies it again (open, wait,
 close). A server that republishes real diagnostics after a close (gopls) is
-recorded as before. This needs no work in a new adapter; it holds for any server
-whose publishes reach the invalidator.
+recorded as before. A call straight after another, on the same file, reopens the
+document before the server has answered the earlier close; a server that puts a
+document version on the analysis of an open document and none on the answer to a
+close (pyright, gopls, rust-analyzer) is told apart by it, and one that sets no
+versions (zls, typescript-language-server) answers a close at once, so the first
+empty publish is the answer and the next is the analysis. This needs no work in a
+new adapter; it holds for any server whose publishes reach the invalidator.
 
 **Which methods need the open differs per server**, and that is why each
-ensure-open site is written out in the concrete adapter rather than hidden in the
+hold site is written out in the concrete adapter rather than hidden in the
 base. sourcekit-lsp needs it for `Rename` (a caller may skip `PrepareRename`);
 zls deliberately does not. The HTML server needs it for the queries but not for
 the rename or hierarchy prepares, which it answers from the document it already
@@ -337,7 +352,7 @@ type Adapter struct {
 	*base.Adapter
 
 	// open is held as a NAMED field, never embedded: embedding it would promote
-	// Ensure and Refresh into this adapter's exported surface.
+	// Ensure, Hold and Refresh into this adapter's exported surface.
 	open *base.OpenTracker
 }
 
@@ -347,9 +362,11 @@ func New(conn jsonrpc.Caller) *Adapter {
 }
 
 func (a *Adapter) Hover(ctx context.Context, params protocol.HoverParams) (*protocol.Hover, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Hover(ctx, params)
 }
 ```
@@ -735,7 +752,7 @@ forced a shadowed method.
   `-32001 "No language service for <uri> found"` for an unopened document, so
   `DocumentSymbols`, `Definition`, `References`, `Hover`, `PrepareRename`,
   `Rename`, `PrepareCallHierarchy` and `PrepareTypeHierarchy` each
-  `open.Ensure` first. `Rename` is included deliberately — a caller may invoke it
+  `open.Hold` the document for the request. `Rename` is included deliberately — a caller may invoke it
   without a preceding `PrepareRename` (zls, by contrast, does not need it).
   `Definition` also decodes the `Location | Location[] | LocationLink[] | null`
   union over `base.CallRaw`.
@@ -905,7 +922,7 @@ structurally. Declare it in your own package over the `base.Call*` helpers. See
 *The promotion hazard* above.
 
 **Do not embed `base.OpenTracker`.** Hold it as a named field. Embedding promotes
-`Ensure` and `Refresh` into the adapter's exported surface, the same hazard.
+`Ensure`, `Hold` and `Refresh` into the adapter's exported surface, the same hazard.
 
 **Do not copy another adapter's ensure-open set.** Which methods need the
 document open first differs per server, and getting it wrong shows up as an

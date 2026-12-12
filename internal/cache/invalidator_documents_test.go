@@ -109,17 +109,19 @@ func TestInvalidator_RealPublishAheadOfTheCloseAnswer_DoesNotDisarmTheGuard(t *t
 	}
 }
 
-func TestInvalidator_DocumentOpened_EndsTheCloseGuard(t *testing.T) {
-	// Opening again must make the open's own empty publish count: it is the
-	// server's analysis of the document, and the verification waits for it.
+func TestInvalidator_AnAnalysisAfterTheCloseWasAnswered_IsRecorded(t *testing.T) {
+	// Once the server has answered the close, plumb opening the document again
+	// must let the open's own empty publish count: it is the server's analysis of
+	// the document, and the verification waits for it.
 	inv := newInv(t)
 	inv.DocumentClosed(docURI)
+	pushDiagnostics(inv, docURI, nil) // the close's answer
 	inv.DocumentOpened(docURI)
 
 	pushDiagnostics(inv, docURI, nil)
 
 	if !inv.Tracked(docURI) {
-		t.Fatal("an empty publish after a reopen was discarded as the close's answer")
+		t.Fatal("an empty publish after the close was answered and the document reopened was discarded")
 	}
 }
 

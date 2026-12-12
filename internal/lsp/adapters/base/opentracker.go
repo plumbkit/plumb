@@ -5,27 +5,43 @@ import (
 	"os"
 	"sync"
 
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// OpenTracker keeps the set of documents an adapter has sent didOpen for, for
-// the servers that answer per-document requests only for open documents:
+// OpenTracker accounts for the documents an adapter has open on its server. Every
+// Adapter has exactly one, and its DidOpen and DidClose go through it, so the
+// accounting is the same for all nine adapters and lives in one place.
+//
+// # Holders
+//
+// A tool call that opens a document for the length of the call and closes it again
+// (find_references and the diagnostics tool's open-and-wait do) is a holder. The
+// first holder's didOpen goes out; later holders share that open and send nothing;
+// the didClose goes out when the last holder lets go (Open and Close). Without the
+// count, two calls on one file open it twice, and the first to finish closes it
+// under the second, which then queries a server that no longer has it.
+//
+// # Lazy opening
+//
+// A few servers answer per-document requests only for open documents:
 // sourcekit-lsp replies -32001 "No language service for <uri> found", zls
 // resolves an unopened file to nothing, and vscode-html-language-server has no
 // filesystem access at all. plumb's external-edit model drives servers with
-// didChangeWatchedFiles rather than the open-document lifecycle, so those three
-// adapters open a document lazily before the first per-document query, keep it
-// open, and drop it again when it changes on disk or the last caller holding it
-// lets go (Open and Close).
+// didChangeWatchedFiles rather than the open-document lifecycle, so those
+// adapters open a document lazily before a per-document request, keep it open,
+// and drop it again when it changes on disk (Ensure, Hold and Refresh). Such an
+// adapter takes the tracker from NewOpenTracker, which also names the languageId
+// its didOpens carry.
 //
 // # Hold it as a named field, never embed it
 //
-// An embedded *OpenTracker would promote Ensure and Refresh into the embedding
-// adapter's exported surface, and plumb resolves optional adapter capabilities
-// structurally (see the package doc). The lazy-open adapters therefore
-// declare it as a named field and call through it, which also keeps each
-// ensure-open site visible in the concrete adapter — the set of methods that
+// An embedded *OpenTracker would promote Ensure, Hold and Refresh into the
+// embedding adapter's exported surface, and plumb resolves optional adapter
+// capabilities structurally (see the package doc). A lazy-opening adapter therefore
+// declares the tracker as a named field and calls through it, which also keeps
+// each ensure-open site visible in the concrete adapter — the set of methods that
 // need one differs per server and is deliberately asymmetric.
 //
 // Concurrency: all methods are safe for concurrent use. OpenTracker holds a
@@ -33,55 +49,99 @@ import (
 type OpenTracker struct {
 	base *Adapter
 
-	// languageID is the LSP languageId sent in the didOpen text-document item
-	// ("swift", "zig", "html"). Servers key their parser off it.
+	// languageID, when set, is the LSP languageId every didOpen is tagged with
+	// ("swift", "zig", "html"): servers key their parser off it, and a caller that
+	// guesses it from an extension does not know it. Empty leaves the caller's own.
 	languageID string
 
 	mu   sync.Mutex
-	open map[string]bool
+	open map[string]bool // documents the server holds open, by plumb's account
 
 	// holds counts, per document, the callers that opened it through Open and have
-	// not yet closed it. Close sends didClose only when the last of them lets go,
-	// so one tool call ending cannot pull a document out from under another that is
-	// still querying it. Documents the tracker opened itself (Ensure) hold nothing.
+	// not yet closed it. Documents the tracker opened itself (Ensure) hold nothing.
 	holds map[string]int
+
+	// requests counts, per document, the requests in flight under a Hold. A
+	// document with a request in flight is not closed (see Close and Open).
+	requests map[string]int
 }
 
-// NewOpenTracker creates a tracker that opens documents on a, tagging each
-// didOpen with languageID. Errors it returns carry a's server label.
+func newOpenTracker(a *Adapter) *OpenTracker {
+	return &OpenTracker{
+		base:     a,
+		open:     make(map[string]bool),
+		holds:    make(map[string]int),
+		requests: make(map[string]int),
+	}
+}
+
+// NewOpenTracker returns a's tracker for an adapter that opens documents lazily,
+// tagging each didOpen with languageID. Call it while constructing the adapter,
+// before it is shared. Errors the tracker returns carry a's server label.
 func NewOpenTracker(a *Adapter, languageID string) *OpenTracker {
-	return &OpenTracker{base: a, languageID: languageID, open: make(map[string]bool), holds: make(map[string]int)}
+	a.docs.languageID = languageID
+	return a.docs
 }
 
-// Open opens a document for a caller that will Close it when its call ends
-// (find_references and the diagnostics tool do): the caller holds the document,
-// and the server's copy stays open for as long as any caller does. An adapter
-// routes its lsp.Client DidOpen here.
+// wire sends the document notifications straight to the server, without the
+// holder accounting Adapter.DidOpen and DidClose do through the tracker. It is
+// what the tracker itself sends with, and an lsp.DocumentCloser.
+type wire struct{ a *Adapter }
+
+func (w wire) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
+	return Notify(ctx, w.a, "didOpen", protocol.MethodDidOpen, params)
+}
+
+func (w wire) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
+	return Notify(ctx, w.a, "didClose", protocol.MethodDidClose, params)
+}
+
+// Open opens a document for a caller that will Close it when its call ends: the
+// caller holds the document, and the server's copy stays open for as long as any
+// caller does. Adapter.DidOpen routes here.
 //
 // The first holder's text is sent — the caller has just read the file, so it is
-// the freshest the server can have — under the tracker's languageId, which the
-// caller (a generic tool guessing from the extension) does not know. A copy the
-// tracker opened for an earlier query is closed first, because a second didOpen
-// for an open document is not allowed. A later holder shares the copy the first
-// one opened and sends nothing: a second didOpen would replace a document the
-// first holder is mid-request on, and its close would take the document away.
+// the freshest the server can have. A copy the tracker opened for an earlier query
+// is closed first, because a second didOpen for an open document is not allowed;
+// unless a request is in flight on it, in which case the copy is shared, because
+// closing it would take the document out from under the request. A later holder
+// shares the copy the first one opened and sends nothing: a second didOpen would
+// replace a document the first holder is mid-request on, and its close would take
+// the document away.
 //
-// A failed open holds nothing, so the caller's Close for it is not owed.
+// A failed open holds nothing, so the caller's Close for it is not owed. The
+// transport finishes a write the caller's context has given up on, so a refused
+// didOpen may still reach the server: the tracker then sends the didClose itself,
+// rather than leave a document open that nobody holds.
 func (t *OpenTracker) Open(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
 	uri := params.TextDocument.URI
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.holds[uri] == 0 {
+	if t.holds[uri] == 0 && (!t.open[uri] || t.requests[uri] == 0) {
 		if t.open[uri] {
 			_ = t.closeLocked(ctx, uri)
 		}
-		params.TextDocument.LanguageID = t.languageID
-		if err := t.base.DidOpen(ctx, params); err != nil {
+		if t.languageID != "" {
+			params.TextDocument.LanguageID = t.languageID
+		}
+		if err := t.openLocked(ctx, params); err != nil {
 			return err
 		}
-		t.open[uri] = true
 	}
 	t.holds[uri]++
+	return nil
+}
+
+// openLocked sends didOpen and records the document open. When the send fails its
+// outcome is unknown, so it closes the document again (see Open). The caller holds
+// t.mu.
+func (t *OpenTracker) openLocked(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
+	w := wire{t.base}
+	if err := w.DidOpen(ctx, params); err != nil {
+		_ = lsp.CloseDocument(ctx, w, params.TextDocument.URI)
+		return err
+	}
+	t.open[params.TextDocument.URI] = true
 	return nil
 }
 
@@ -95,6 +155,10 @@ func (t *OpenTracker) Open(ctx context.Context, params protocol.DidOpenTextDocum
 func (t *OpenTracker) Ensure(ctx context.Context, uri string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.ensureLocked(ctx, uri)
+}
+
+func (t *OpenTracker) ensureLocked(ctx context.Context, uri string) error {
 	if t.open[uri] {
 		return nil
 	}
@@ -102,13 +166,40 @@ func (t *OpenTracker) Ensure(ctx context.Context, uri string) error {
 	if err != nil {
 		return Wrap(t.base, "open "+uri, err)
 	}
-	if err := t.base.DidOpen(ctx, protocol.DidOpenTextDocumentParams{
+	return t.openLocked(ctx, protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: t.languageID, Version: 1, Text: string(content)},
-	}); err != nil {
-		return err
+	})
+}
+
+// Hold is Ensure for the length of one request: it opens uri if it is not open,
+// and the returned release ends the hold once the request is answered. While a
+// request is in flight on the document, no caller's Close sends the didClose that
+// would take the document out from under it. A request that only Ensured had no
+// such protection: another call's last Close could pull the document between the
+// Ensure and the request, and a symbol that exists was not found.
+//
+// Releasing does not close the document. It stays open, as an Ensure leaves it,
+// until it changes on disk (Refresh) or a caller's Open finds no request on it and
+// replaces it. So a Close that arrives while a request is in flight sends nothing,
+// and a lazy-opening adapter's document can outlive the last holder that way. The
+// next Open closes it first. release is safe to call more than once.
+func (t *OpenTracker) Hold(ctx context.Context, uri string) (release func(), err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := t.ensureLocked(ctx, uri); err != nil {
+		return nil, err
 	}
-	t.open[uri] = true
-	return nil
+	t.requests[uri]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			if t.requests[uri]--; t.requests[uri] <= 0 {
+				delete(t.requests, uri)
+			}
+		})
+	}, nil
 }
 
 // Refresh closes any tracked document that appears in changes and forgets it,
@@ -132,18 +223,17 @@ func (t *OpenTracker) Refresh(ctx context.Context, changes []protocol.FileEvent)
 
 // Close ends a caller's hold on a document (see Open). When it is the last
 // holder's, it sends didClose and forgets the document, so the next Ensure
-// reopens it; while another caller still holds the document it sends nothing. An
-// adapter routes its lsp.Client DidClose here: a caller that opened the document
-// itself for one request (find_references does, so a server serving open
-// documents from memory cannot go stale on it) then ends it without leaving the
-// tracker believing a document the server dropped is still open, which would
-// skip the next query's didOpen.
+// reopens it; while another caller still holds the document it sends nothing.
+// Adapter.DidClose routes here: a caller that opened the document itself for one
+// request (find_references does, so a server serving open documents from memory
+// cannot go stale on it) then ends it without leaving the tracker believing a
+// document the server dropped is still open, which would skip the next query's
+// didOpen.
 //
 // That closes documents the tracker had open for an earlier query too, not only
 // ones the call opened itself: a held document is the call's to release, and the
-// next query reopens it for the cost of one didOpen. A request that only Ensures
-// the document, holding nothing, is not counted — if it is mid-flight when the
-// last holder closes, its answer comes from a document the server just dropped.
+// next query reopens it for the cost of one didOpen. The exception is a document a
+// request is in flight on (see Hold): it stays open.
 //
 // A Close with no hold behind it (nothing was opened through Open) closes the
 // document unconditionally: the close is the caller's, and the document may be one
@@ -165,6 +255,9 @@ func (t *OpenTracker) Close(ctx context.Context, params protocol.DidCloseTextDoc
 			return nil
 		}
 	}
+	if t.requests[uri] > 0 {
+		return nil
+	}
 	return t.closeLocked(ctx, uri)
 }
 
@@ -173,7 +266,7 @@ func (t *OpenTracker) Close(ctx context.Context, params protocol.DidCloseTextDoc
 // closed behind its own back. The caller holds t.mu.
 func (t *OpenTracker) closeLocked(ctx context.Context, uri string) error {
 	delete(t.open, uri)
-	return t.base.DidClose(ctx, protocol.DidCloseTextDocumentParams{
+	return wire{t.base}.DidClose(ctx, protocol.DidCloseTextDocumentParams{
 		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
 	})
 }

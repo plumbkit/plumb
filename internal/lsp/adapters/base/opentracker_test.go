@@ -449,8 +449,10 @@ func TestOpenTracker_FailedOpenHoldsNothing(t *testing.T) {
 		t.Fatalf("Close = %v", err)
 	}
 
-	if got := closedURIs(t, conn); len(got) != 1 {
-		t.Fatalf("didClose URIs = %#v, want 1: the failed open must not count as a holder", got)
+	// The refused open's own defensive close (see TestOpenTracker_ARefusedOpenIsClosedAgain),
+	// then the recovered holder's. A ghost holder would leave the second one unsent.
+	if got := closedURIs(t, conn); len(got) != 2 {
+		t.Fatalf("didClose URIs = %#v, want 2: the failed open must not count as a holder", got)
 	}
 }
 

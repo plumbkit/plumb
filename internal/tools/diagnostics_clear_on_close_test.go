@@ -45,21 +45,56 @@ type closeEchoServer struct {
 	behaviour closeBehaviour
 	async     bool
 
+	// versioned makes the analysis of an open document carry its version, as pyright's
+	// does, while the answer to a close never does.
+	versioned bool
+	// analysisAfter and answerAfter, when set, put the open's analysis and the close's
+	// answer on the wire that long after the notification (answerAfter taking the place
+	// of async), so a test can order the two against each other.
+	analysisAfter, answerAfter time.Duration
+
+	// onOpen, when set, runs as each didOpen arrives: another call acting on the
+	// server while this one is in the middle of its open.
+	onOpen func(uri string)
+
 	mu      sync.Mutex
 	opens   int
 	pending sync.WaitGroup
 }
 
-func (s *closeEchoServer) publish(uri string, diags []protocol.Diagnostic) {
-	raw, _ := json.Marshal(protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags})
+func (s *closeEchoServer) publish(uri string, diags []protocol.Diagnostic, version *int32) {
+	raw, _ := json.Marshal(protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags, Version: version})
 	s.inv.Handle(protocol.MethodPublishDiagnostics, raw)
+}
+
+// send puts a publish on the wire: at once, or after a delay, from the goroutine a
+// real server's reader would run on.
+func (s *closeEchoServer) send(uri string, diags []protocol.Diagnostic, version *int32, after time.Duration) {
+	if after == 0 {
+		s.publish(uri, diags, version)
+		return
+	}
+	s.pending.Add(1)
+	go func() {
+		defer s.pending.Done()
+		time.Sleep(after)
+		s.publish(uri, diags, version)
+	}()
 }
 
 func (s *closeEchoServer) DidOpen(_ context.Context, p protocol.DidOpenTextDocumentParams) error {
 	s.mu.Lock()
 	s.opens++
 	s.mu.Unlock()
-	s.publish(p.TextDocument.URI, s.findings[p.TextDocument.URI])
+	if s.onOpen != nil {
+		s.onOpen(p.TextDocument.URI)
+	}
+	var version *int32
+	if s.versioned {
+		v := p.TextDocument.Version
+		version = &v
+	}
+	s.send(p.TextDocument.URI, s.findings[p.TextDocument.URI], version, s.analysisAfter)
 	return nil
 }
 
@@ -69,16 +104,11 @@ func (s *closeEchoServer) DidClose(_ context.Context, p protocol.DidCloseTextDoc
 	if s.behaviour == republishesOnClose {
 		answer = s.findings[uri]
 	}
-	if !s.async {
-		s.publish(uri, answer)
-		return nil
+	after := s.answerAfter
+	if after == 0 && s.async {
+		after = 5 * time.Millisecond
 	}
-	s.pending.Add(1)
-	go func() {
-		defer s.pending.Done()
-		time.Sleep(5 * time.Millisecond)
-		s.publish(uri, answer)
-	}()
+	s.send(uri, answer, nil, after)
 	return nil
 }
 

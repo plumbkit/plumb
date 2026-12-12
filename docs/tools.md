@@ -687,11 +687,13 @@ All usages of a symbol across the workspace, each with its source line.
 server for the request and closed again when the call ends: a server serves an
 open document from its in-memory copy, which a later write to the file does not
 update, so a document left open would make the next diagnostics answer about
-text that is no longer there. Where the server keeps documents open for its own
-queries (swift, zig, html, kotlin) the close is sent when the last call holding
-the document ends, and it drops a copy an earlier query had opened too. A server
-that clears a document when it is closed (pyright) does not leave the file
-looking clean: `diagnostics` verifies it again on its next call.
+text that is no longer there. Calls on one file overlap safely on every adapter:
+the close is sent when the last call holding the document ends, and where a
+server keeps documents open for its own queries (swift, zig, html, kotlin) a
+request in flight keeps its document open too, so a call by `symbol_name` is not
+left without the file it is asking about. A server that clears a document when it
+is closed (pyright) does not leave the file looking clean: `diagnostics` verifies
+it again on its next call, including a call made straight after this one.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either

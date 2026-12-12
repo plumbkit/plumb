@@ -183,12 +183,15 @@ func TestFindReferences_AnnouncesEachOpenAndCloseBeforeSendingIt(t *testing.T) {
 			},
 		},
 		{
-			// The didOpen failed, so the document is not open on the server: there is
-			// nothing to announce closing.
+			// The didOpen failed, but a transport finishes a write its caller gave up on,
+			// so the open may have reached the server. The adapter then closes it itself
+			// (the fake here is not one, so no didClose shows), and the cache is told
+			// that close is coming so the server's answer to it is not an analysis. The
+			// tool sends none of its own: it holds nothing.
 			name:   "the didOpen is refused",
 			client: &lifecycleLSP{openErr: errors.New("transport closed")},
 			args:   byPosition(uri),
-			want:   []string{"observer opened " + uri, "didOpen " + uri, "references " + uri},
+			want:   []string{"observer opened " + uri, "didOpen " + uri, "observer closed " + uri, "references " + uri},
 		},
 		{
 			name:   "the file cannot be read",

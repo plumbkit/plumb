@@ -110,6 +110,11 @@ func (t *FindReferences) WithDocumentObserver(docs DocumentObserver) *FindRefere
 	return t
 }
 
+// Documents returns the observer wired by WithDocumentObserver, nil when none is.
+// A registration test reads it: leaving the wiring out changes nothing a tool
+// call shows until a server clears a closed document and a file reads as clean.
+func (t *FindReferences) Documents() DocumentObserver { return t.docs }
+
 func (t *FindReferences) Name() string                 { return "find_references" }
 func (t *FindReferences) InputSchema() json.RawMessage { return findReferencesSchema }
 func (t *FindReferences) Description() string {

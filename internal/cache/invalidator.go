@@ -37,9 +37,14 @@ type Invalidator struct {
 	diagTimes map[string]time.Time             // last publishDiagnostics time per URI
 	subs      map[string][]chan struct{}       // WaitDiagnostics subscribers
 
-	// closed holds the documents plumb has closed on the server and whose answer to
-	// that close it has not yet seen. See DocumentClosed.
-	closed map[string]struct{}
+	// closes holds, per document, the closes plumb has sent and the server has not
+	// yet been heard to answer. See DocumentClosed.
+	closes map[string]closeGuard
+	// versioned is set once the server has published diagnostics carrying a document
+	// version. A server that does is one whose publish without a version is not an
+	// analysis of an open document. See DocumentClosed.
+	versioned bool
+	now       func() time.Time // time.Now; a test moves it past closeReplyWindow
 
 	// Pull-diagnostics state (see invalidator_pull.go), also guarded by diagsMu.
 	pullDiags     map[string][]protocol.Diagnostic // pull snapshot per URI
@@ -63,7 +68,8 @@ func NewInvalidator(c *Cache) *Invalidator {
 		cache:         c,
 		diags:         make(map[string][]protocol.Diagnostic),
 		diagTimes:     make(map[string]time.Time),
-		closed:        make(map[string]struct{}),
+		closes:        make(map[string]closeGuard),
+		now:           time.Now,
 		pullDiags:     make(map[string][]protocol.Diagnostic),
 		pullResultIDs: make(map[string]string),
 		pullTimes:     make(map[string]time.Time),
@@ -88,73 +94,12 @@ func (inv *Invalidator) Handle(method string, params json.RawMessage) {
 
 	inv.diagsMu.Lock()
 	defer inv.diagsMu.Unlock()
-	if !inv.answersCloseLocked(p.URI, p.Diagnostics) {
+	inv.versioned = inv.versioned || p.Version != nil
+	if !inv.answersCloseLocked(p) {
 		inv.diags[p.URI] = p.Diagnostics
 		inv.diagTimes[p.URI] = time.Now()
 	}
 	inv.wakeLocked(p.URI)
-}
-
-// DocumentOpened tells the Invalidator that plumb is about to send didOpen for
-// uri. It must be called BEFORE the notification goes out: the publish the open
-// provokes can arrive before the caller's next line runs, and it is an analysis
-// of the document that WaitDiagnostics is waiting for.
-//
-// It ends any close guard on uri (see DocumentClosed) and leaves what the server
-// has already said about the document alone: a server that analyses closed files
-// (gopls) has a report for it that stays good.
-func (inv *Invalidator) DocumentOpened(uri string) {
-	inv.diagsMu.Lock()
-	defer inv.diagsMu.Unlock()
-	delete(inv.closed, uri)
-}
-
-// DocumentClosed tells the Invalidator that plumb is about to send didClose for
-// uri. Like DocumentOpened it must be called BEFORE the notification goes out.
-//
-// A server that analyses only the documents that are open (pyright by default)
-// answers the close by clearing the document: an empty publishDiagnostics,
-// because nothing about it is open any more. That is not an analysis of the file,
-// yet Handle used to record it as one, and the diagnostics tool then answered
-// "tracked and clean" for a file with an error in it. So a close leaves the
-// document not tracked, which is the state that makes the diagnostics tool verify
-// it again (open, wait, close), and the first EMPTY publish for it afterwards is
-// taken as the server's answer to the close: it is not recorded. A publish with
-// diagnostics in it is recorded as usual, which is what a server that analyses
-// closed files (gopls) sends.
-//
-// Only the push snapshot is affected. A pull report answers a request plumb made
-// and is not withdrawn by a close.
-//
-// One gap remains, by design. If plumb reopens a document before the server has
-// answered the earlier close, DocumentOpened has already ended the guard (the
-// open's own publish must count), so the close's late answer is recorded as the
-// open's analysis. It takes two tool calls on the same file inside the server's
-// reply time; telling the two publishes apart would take a document version on
-// each open and each publish, which plumb neither sends nor reads.
-func (inv *Invalidator) DocumentClosed(uri string) {
-	inv.diagsMu.Lock()
-	defer inv.diagsMu.Unlock()
-	delete(inv.diags, uri)
-	delete(inv.diagTimes, uri)
-	inv.closed[uri] = struct{}{}
-}
-
-// answersCloseLocked reports whether a publish of diags for uri is the server's
-// answer to a didClose plumb sent, and when it is, drops the snapshot so the
-// document is not tracked: an answer that may sit behind a real publish (one the
-// close crossed on the wire) must not leave that publish standing as the
-// document's current state. A publish with diagnostics is never the answer and
-// leaves the guard armed for the empty one still to come. The caller must hold
-// diagsMu.
-func (inv *Invalidator) answersCloseLocked(uri string, diags []protocol.Diagnostic) bool {
-	if _, closed := inv.closed[uri]; !closed || len(diags) > 0 {
-		return false
-	}
-	delete(inv.closed, uri)
-	delete(inv.diags, uri)
-	delete(inv.diagTimes, uri)
-	return true
 }
 
 // wakeLocked wakes every waiter a publish for uri concerns: the ones waiting on

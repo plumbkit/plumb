@@ -29,8 +29,15 @@ type timedDiagnosticsSource interface {
 }
 
 // waitableDiagnosticsSource extends diagnosticsSource with on-demand analysis.
+//
+// It is also the DocumentObserver of the documents the tool opens for that
+// analysis, and requires it as part of the interface rather than discovering it:
+// the tool opens and closes a document under the very cache it then reads, and a
+// source that quietly lacked the observer would read a close's answer as an
+// analysis.
 type waitableDiagnosticsSource interface {
 	diagnosticsSource
+	DocumentObserver
 	WaitDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error)
 }
 
@@ -254,7 +261,8 @@ func (t *Diagnostics) singleURI(ctx context.Context, uri string) string {
 func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 	// Distinguish "analysed and clean" from "not analysed": a file the server has
 	// not reported on, or one plumb has since closed on it, has no answer to give.
-	if !t.inv.Tracked(uri) {
+	diags, tracked := t.trackedSnapshot(uri)
+	if !tracked {
 		if t.opener != nil {
 			return t.openAndWait(ctx, uri)
 		}
@@ -262,11 +270,23 @@ func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 		return fmt.Sprintf("File %s is not yet tracked by the language server. "+
 			"No LSP client is available to trigger analysis.", path)
 	}
-	diags := t.inv.Diagnostics(uri)
 	if len(diags) == 0 {
 		return "No issues found — file is tracked and clean."
 	}
 	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: diags}, t.routed)
+}
+
+// trackedSnapshot returns the cache's diagnostics for uri and whether the cache
+// holds an analysis of it. A call elsewhere that closes the document drops its
+// snapshot (cache.Invalidator.DocumentClosed), so the answer is read between two
+// checks that the document is tracked: a snapshot emptied by a close is never
+// returned as an empty, clean answer.
+func (t *Diagnostics) trackedSnapshot(uri string) ([]protocol.Diagnostic, bool) {
+	if !t.inv.Tracked(uri) {
+		return nil, false
+	}
+	diags := t.inv.Diagnostics(uri)
+	return diags, t.inv.Tracked(uri)
 }
 
 // openAndWait sends textDocument/didOpen for uri, waits up to 10 s for gopls
@@ -301,8 +321,7 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]prot
 	if err != nil {
 		return nil, fmt.Errorf("cannot read %s: %w", path, err)
 	}
-	docs := documentObserverOf(t.inv)
-	if openErr := openDocument(ctx, t.opener, docs, protocol.TextDocumentItem{
+	if openErr := openDocument(ctx, t.opener, t.inv, protocol.TextDocumentItem{
 		URI:        uri,
 		LanguageID: languageIDFromURI(uri),
 		Version:    1,
@@ -313,7 +332,7 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]prot
 	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	diags, waitErr := t.inv.WaitDiagnostics(waitCtx, uri)
-	closeDocument(ctx, t.opener, docs, uri)
+	closeDocument(ctx, t.opener, t.inv, uri)
 	if waitErr != nil {
 		return nil, fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
 	}

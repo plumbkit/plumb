@@ -21,7 +21,9 @@ import (
 // The 23 lsp.Client methods come from base.Adapter, which labels each error
 // "vscode-html-language-server <label>: <cause>". This package overrides the
 // per-document queries the server answers only for open documents (it has no
-// filesystem access) and DocumentSymbols, whose reply needs a union decode.
+// filesystem access), each holding the document open for the length of its
+// request (base.OpenTracker.Hold), and DocumentSymbols, whose reply needs a union
+// decode.
 // The rename and hierarchy prepares are NOT among them: the HTML server answers
 // those from the document it already holds.
 //
@@ -30,7 +32,7 @@ type Adapter struct {
 	*base.Adapter
 
 	// open is held as a NAMED field, never embedded: embedding it would promote
-	// Ensure and Refresh into this adapter's exported surface, which plumb
+	// Ensure, Hold and Refresh into this adapter's exported surface, which plumb
 	// resolves structurally (see the base package doc).
 	open *base.OpenTracker
 }
@@ -71,19 +73,6 @@ func (a *Adapter) DidChangeWatchedFiles(ctx context.Context, params protocol.Did
 	return a.Adapter.DidChangeWatchedFiles(ctx, params)
 }
 
-// DidOpen and DidClose open and close a document through the tracker, which
-// counts the callers holding it: a tool call that opens a document for its
-// requests and closes it again does not take it away from another call still
-// querying it, and the next query reopens one that was closed rather than
-// assuming it open: the server has no filesystem access to read it back itself.
-func (a *Adapter) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
-	return a.open.Open(ctx, params)
-}
-
-func (a *Adapter) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
-	return a.open.Close(ctx, params)
-}
-
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 // DocumentSymbols returns all symbols in the document.
@@ -95,9 +84,11 @@ func (a *Adapter) DidClose(ctx context.Context, params protocol.DidCloseTextDocu
 // DocumentSymbol | SymbolInformation union and map location.range → Range so
 // outlines carry real line numbers regardless of which shape the server sends.
 func (a *Adapter) DocumentSymbols(ctx context.Context, params protocol.DocumentSymbolParams) ([]protocol.DocumentSymbol, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	raw, err := base.CallRaw(ctx, a.Adapter, "documentSymbol", protocol.MethodDocumentSymbols, params)
 	if err != nil {
 		return nil, err
@@ -158,24 +149,30 @@ func htmlNodesToSymbols(nodes []htmlSymbolNode) []protocol.DocumentSymbol {
 // Unlike swift and zig this decodes a plain []Location: the HTML server answers
 // the array shape.
 func (a *Adapter) Definition(ctx context.Context, params protocol.DefinitionParams) ([]protocol.Location, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Definition(ctx, params)
 }
 
 // References returns all references to the symbol at pos.
 func (a *Adapter) References(ctx context.Context, params protocol.ReferenceParams) ([]protocol.Location, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.References(ctx, params)
 }
 
 // Hover returns hover information at pos.
 func (a *Adapter) Hover(ctx context.Context, params protocol.HoverParams) (*protocol.Hover, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Hover(ctx, params)
 }
