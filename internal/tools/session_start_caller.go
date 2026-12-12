@@ -97,6 +97,7 @@ func (t *SessionStart) forCall(ctx context.Context) *SessionStart {
 	if t.mailboxFor != nil {
 		c.mailboxFn = func() (bool, Inbox) { return t.mailboxFor(ctx) }
 	}
+	c.bindEpisodic(ctx)
 	return &c
 }
 

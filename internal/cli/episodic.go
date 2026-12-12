@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/plumbkit/plumb/internal/redact"
 	"github.com/plumbkit/plumb/internal/stats"
 	"github.com/plumbkit/plumb/internal/textfmt"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // episodicWriteTools are the tools that unconditionally mutate files; a call to
@@ -77,6 +80,50 @@ func (s *connSession) generateEpisodicSummary() {
 	s.writeGeneratedEpisodicMemory(ws, mcfg, summary, detail)
 }
 
+// latestEpisodic returns the most recent episodic summary for the workspace,
+// for the session_start "Last session" block, attributed to the caller in ctx.
+// The summary can be any session's in the workspace, so it is the caller's own
+// only when it was recorded under the caller's identity (ownsEpisodic). A name
+// match is not enough: names are display labels and recur. ok=false when
+// summaries are disabled or none exists.
+func (s *connSession) latestEpisodic(ctx context.Context, ws string) (tools.EpisodicSummary, bool) {
+	if !s.memoryConfig().GeneratedSummaries {
+		return tools.EpisodicSummary{}, false
+	}
+	ro, err := stats.SharedReadOnly()
+	if err != nil || ro == nil {
+		return tools.EpisodicSummary{}, false
+	}
+	e, ok, err := ro.LatestEpisodic(ws, s.view().namespace)
+	if err != nil || !ok || e.Summary == "" {
+		return tools.EpisodicSummary{}, false
+	}
+	return tools.EpisodicSummary{
+		Activity:    episodicActivity(e.Summary),
+		SessionName: e.SessionName,
+		At:          e.GeneratedAt,
+		Mine:        s.ownsEpisodic(ctx, e.SessionID),
+	}, true
+}
+
+// ownsEpisodic reports whether a summary recorded under producer is the caller's
+// in ctx. A summary is recorded under the CONNECTION's session ID, so the test is
+// the caller's mailbox identity, which follows the same rule: the connection's
+// ID for the owner wherever it is pinned (its roster row ID is only an alias),
+// a subagent's own row ID, and nothing for an unattributable caller. The aliases
+// add the predecessor the owner provably resumed, and nobody else's. So a
+// subagent is never handed its parent's summary as its own, and an empty
+// producer ID is nobody's.
+func (s *connSession) ownsEpisodic(ctx context.Context, producer string) bool {
+	if producer == "" {
+		return false
+	}
+	if producer == s.mailboxIDFor(ctx) {
+		return true
+	}
+	return slices.Contains(s.mailboxAliasesFor(ctx), producer)
+}
+
 func (s *connSession) writeGeneratedEpisodicMemory(ws string, mcfg config.MemoryConfig, summary string, detail episodicDetail) {
 	if len(detail.SourcePaths) == 0 {
 		return
@@ -84,7 +131,9 @@ func (s *connSession) writeGeneratedEpisodicMemory(ws string, mcfg config.Memory
 	now := time.Now().UTC()
 	name := fmt.Sprintf("episodic-%s-%s", now.Format("20060102-150405"), shortSessionID(s.sessionID()))
 	description := "Generated session summary"
-	body := summary + "\n"
+	// The memory is read later by any session in the workspace, so it names the
+	// session that did the work rather than addressing the reader.
+	body := episodicSubject(s.view().sessName) + " " + summary + "\n"
 	ix := s.memoryIndexLive()
 	err := memory.WriteGenerated(ix, ws, name, description, body, memory.Provenance{
 		Confidence:    memory.ConfidenceGenerated,
@@ -220,10 +269,30 @@ func episodicRelPath(workspace, raw string) string {
 	return filepath.ToSlash(rel)
 }
 
-// renderEpisodic formats the human-readable summary sentence from the tallies.
+// legacyEpisodicPrefix opened every summary stored before attribution: it was
+// written into the row, so it addressed whoever read it as the session that did
+// the work. Read paths strip it (episodicActivity).
+const legacyEpisodicPrefix = "In your last session you "
+
+// episodicActivity is a stored summary as a subject-less predicate, whether the
+// row was written before attribution (prefix stripped) or after.
+func episodicActivity(summary string) string {
+	return strings.TrimPrefix(summary, legacyEpisodicPrefix)
+}
+
+// episodicSubject names the session a generated memory describes.
+func episodicSubject(name string) string {
+	if name == "" {
+		return "A session"
+	}
+	return "Session " + name
+}
+
+// renderEpisodic formats the summary from the tallies as a predicate with no
+// subject ("modified `a.go` (1 write)."): who did it is decided where it is
+// read, against the reader's identity, not baked in here.
 func renderEpisodic(touched, symbols []string, readN, writeN int) string {
 	var sb strings.Builder
-	sb.WriteString("In your last session you ")
 	if len(touched) > 0 {
 		fmt.Fprintf(&sb, "modified %s", joinBackticked(touched, 4))
 		if writeN > 0 {
