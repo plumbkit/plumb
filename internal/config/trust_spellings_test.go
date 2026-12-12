@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -266,9 +267,10 @@ func TestTrust_AWorktreesOwnRecordUnderAnotherSpellingIsNotItsFamily(t *testing.
 	}
 }
 
-// A file that holds the directory under two spellings is searched through all of
-// them, not just the first: asked through the spelling whose own record does not
-// match, a grant that only the other spelling's record carries is still found.
+// A file that holds the directory under three spellings is searched through all
+// of them, not just the first, or the first other one: asked through the spelling
+// whose own record does not match, a grant that only the lexically last of the
+// others carries is still found.
 func TestTrust_AGrantIsFoundUnderAnySpellingTheFileHolds(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -278,10 +280,23 @@ func TestTrust_AGrantIsFoundUnderAnySpellingTheFileHolds(t *testing.T) {
 		{"records written before they did", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eachDirection(t, func(t *testing.T, f spellings, grantedAs, askedAs string) {
+			eachDirection(t, func(t *testing.T, f spellings, _, askedAs string) {
 				t.Helper()
+				extra := filepath.Join(t.TempDir(), "extra")
+				if err := os.Symlink(f.actual, extra); err != nil {
+					t.Fatal(err)
+				}
+				var others []string
+				for _, spelling := range []string{f.actual, f.link, extra} {
+					if spelling != askedAs {
+						others = append(others, canonRoot(spelling))
+					}
+				}
+				slices.Sort(others)
+				decoy, holder := others[0], others[1]
+
 				s := tempTrustStore(t)
-				trustForProject(t, s, grantedAs)
+				trustForProject(t, s, holder)
 				m, err := s.load()
 				if err != nil {
 					t.Fatal(err)
@@ -290,24 +305,34 @@ func TestTrust_AGrantIsFoundUnderAnySpellingTheFileHolds(t *testing.T) {
 				if tc.withTarget {
 					target = paths.Canonical(f.actual)
 				}
-				current := m[canonRoot(grantedAs)]
-				current.Target = target
-				m[canonRoot(grantedAs)] = current
-				// The spelling asked through comes first, and its record is for older
-				// content: only the second spelling's record matches what is on disk.
-				m[canonRoot(askedAs)] = trustRecord{Trusted: true, TaskHash: "older", PolicyHash: "older", Target: target}
+				matching := m[holder]
+				matching.Target = target
+				m[holder] = matching
+				// The records a lookup meets first are for older content: only the last
+				// spelling's record matches what is on disk.
+				older := trustRecord{Trusted: true, TaskHash: "older", PolicyHash: "older", Target: target}
+				m[canonRoot(askedAs)], m[decoy] = older, older
+
+				withoutHolder := maps.Clone(m)
+				delete(withoutHolder, holder)
+				if err := s.save(withoutHolder); err != nil {
+					t.Fatal(err)
+				}
+				if policyTrusted(t, s, askedAs) || tasksTrusted(t, s, askedAs) {
+					t.Fatal("control: the records for older content grant on their own")
+				}
 				if err := s.save(m); err != nil {
 					t.Fatal(err)
 				}
-				if keys := recordedKeys(t, s); len(keys) != 2 {
-					t.Fatalf("control: seeded records = %q, want one under each spelling", keys)
+				if keys := recordedKeys(t, s); len(keys) != 3 {
+					t.Fatalf("control: seeded records = %q, want one under each of three spellings", keys)
 				}
 
 				if !policyTrusted(t, s, askedAs) {
-					t.Error("the policy grant, held only under the second spelling, is not found")
+					t.Error("the policy grant, held only under the last spelling, is not found")
 				}
 				if !tasksTrusted(t, s, askedAs) {
-					t.Error("the task grant, held only under the second spelling, is not found")
+					t.Error("the task grant, held only under the last spelling, is not found")
 				}
 			})
 		})
