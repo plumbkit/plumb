@@ -270,15 +270,10 @@ var connectionClosureAllowed = map[string]string{
 	"topologyNotify.topologyStoreLive": "the connection's index, enqueued only for a path inside the connection's root",
 	"topologyNotify.inConnectionRoot":  "the guard that keeps the connection's index off any other project's path",
 	// The Xcode build-server state is the connection's project's.
-	"xcodeHintFn.acquiredLanguageName":  "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
-	"xcodeHintFn.workspace":             "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
-	"xcodeProofFn.acquiredLanguageName": "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
-	"xcodeProofFn.workspace":            "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
-	// daemon_info reports the connection (the serve process the agents share).
-	"WithLSPStatus.acquiredLanguageName": "daemon_info's documented exception: it reports the connection's language-server row to every caller (docs/isolation.md, known gaps)",
-	"WithLSPStatus.lspWarming":           "daemon_info's documented exception: the connection's language-server warm-up state",
-	"WithLSPStatus.lspDiagMode":          "daemon_info's documented exception: the connection's diagnostics mode",
-	"WithLSPStatus.routedLanguageNames":  "daemon_info's documented exception: the languages the connection's server has routed",
+	"xcodeHintFn.acquiredLanguageName":   "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
+	"xcodeHintFn.workspace":              "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
+	"xcodeProofFn.acquiredLanguageName":  "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
+	"xcodeProofFn.workspace":             "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
 	"WithToolProfile.resolveToolProfile": "the tool profile is per connection: tools/list is answered per connection, not per agent",
 	// session_start reports how the connection was linked to its conversation.
 	"WithLinkageState.externalID": "the connection's link to its conversation, reported as a fact of the connection, not of a project",
