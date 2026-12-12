@@ -191,8 +191,9 @@ func steppingClock() (now func() time.Time, advance func(time.Duration)) {
 
 func TestInvalidator_Reopened_ACloseNobodyAnsweredIsForgottenOnAServerWithoutVersions(t *testing.T) {
 	// sourcekit-lsp publishes no versions and never answers a close. A reopen a good
-	// while after the close must not have its clean analysis taken for an answer.
-	inv := newInv(t)
+	// while after the close must not have its clean analysis taken for an answer, which
+	// would hold it back for the ambiguity window as well.
+	inv := newInv(t).WithSettling(time.Millisecond, 5*time.Second)
 	now, advance := steppingClock()
 	inv.SetClock(now)
 	inv.DocumentClosed(docURI)
@@ -201,9 +202,10 @@ func TestInvalidator_Reopened_ACloseNobodyAnsweredIsForgottenOnAServerWithoutVer
 
 	pushDiagnostics(inv, docURI, nil)
 
-	if !inv.Tracked(docURI) {
-		t.Fatal("a clean analysis of a reopened document was swallowed as the answer to a close " +
-			"sent long before and never answered")
+	advance(10 * time.Millisecond) // past the quiet period; the ambiguity window is far longer
+	if got := waitFor(t, inv, 500*time.Millisecond); got != "0 diagnostics" {
+		t.Fatalf("WaitDiagnostics = %s for the clean analysis of a document reopened long after a close "+
+			"nobody answered, want the clean verdict without the ambiguity window", got)
 	}
 }
 
@@ -211,7 +213,7 @@ func TestInvalidator_Reopened_AForgottenCloseIsNotOwedAnAnswerWhenTheDocumentIsC
 	// The close nobody answered is forgotten at the reopen, not carried along: were it
 	// still owed, the next close would owe two answers, and the second would swallow
 	// the clean analysis of the document once it is opened a third time.
-	inv := newInv(t)
+	inv := newInv(t).WithSettling(time.Millisecond, 5*time.Second)
 	now, advance := steppingClock()
 	inv.SetClock(now)
 	inv.DocumentClosed(docURI) // never answered
@@ -223,16 +225,17 @@ func TestInvalidator_Reopened_AForgottenCloseIsNotOwedAnAnswerWhenTheDocumentIsC
 
 	pushDiagnostics(inv, docURI, nil) // the analysis of the document, clean
 
-	if !inv.Tracked(docURI) {
-		t.Fatal("the clean analysis of the reopened document was swallowed as a second answer " +
-			"to a close that was forgotten long ago")
+	advance(10 * time.Millisecond) // past the quiet period; the ambiguity window is far longer
+	if got := waitFor(t, inv, 500*time.Millisecond); got != "0 diagnostics" {
+		t.Fatalf("WaitDiagnostics = %s: the clean analysis of the reopened document was taken for a "+
+			"second answer, to a close that was forgotten long ago", got)
 	}
 }
 
 func TestInvalidator_Reopened_AGuardThatOutlivedTheWindowDoesNotSwallowALaterPublish(t *testing.T) {
 	// Reopened inside the window, but the server then says nothing until after it.
 	// What it says then is not the answer to a close that old.
-	inv := newInv(t)
+	inv := newInv(t).WithSettling(time.Millisecond, 5*time.Second)
 	now, advance := steppingClock()
 	inv.SetClock(now)
 	inv.DocumentClosed(docURI)
@@ -241,8 +244,10 @@ func TestInvalidator_Reopened_AGuardThatOutlivedTheWindowDoesNotSwallowALaterPub
 
 	pushDiagnostics(inv, docURI, nil)
 
-	if !inv.Tracked(docURI) {
-		t.Fatal("a publish long after the window was swallowed as the answer to the close")
+	advance(10 * time.Millisecond) // past the quiet period; the ambiguity window is far longer
+	if got := waitFor(t, inv, 500*time.Millisecond); got != "0 diagnostics" {
+		t.Fatalf("WaitDiagnostics = %s for a publish long after the window, want it believed: "+
+			"it is not the answer to a close that old", got)
 	}
 }
 
