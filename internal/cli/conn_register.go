@@ -222,16 +222,10 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			}
 		}).
 		WithPurpose(s.sessionPurpose).
-		WithLSPStatus(func() tools.LSPStatus {
-			warming, elapsed := s.lspWarming()
-			return tools.LSPStatus{
-				Language:        s.acquiredLanguageName(),
-				Warming:         warming,
-				Elapsed:         elapsed,
-				DiagnosticsMode: s.lspDiagMode(),
-				Routed:          s.routedLanguageNames(),
-			}
-		}).
+		// The caller's own server, not the connection's primary: a closure over the
+		// connection's accessors here told every agent on a shared serve the
+		// connection's language, warm-up and diagnostics mode.
+		WithLSPStatusFor(s.lspStatusFor).
 		WithToolProfile(func() (string, int, string) {
 			p, reason := s.resolveToolProfile()
 			return p, hiddenToolCount(srv, p), reason

@@ -9,6 +9,7 @@ import (
 	"maps"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // Newline-delimited JSON-RPC framing for the resilient serve proxy.
@@ -250,14 +251,18 @@ func serverInfoVersion(frame []byte) string {
 // version leads; when it differs from this proxy's compiled version the note
 // may also say so — a long-lived `plumb serve` keeps running the old binary
 // after a daemon upgrade, and the agent/user otherwise has no in-band signal
-// of that lag. warnMismatch selects that wording: the mismatch is harmless
-// (the proxy reconnected transparently and tools stay registered), so the
-// caller (annotateReconnect) passes true only once per daemon version per
-// proxy — repeating the clause on every reconnect is alarm fatigue — and the
-// suppressed form falls back to the plain note naming the daemon's version.
-// The clause itself reports the lag without prescribing an action an
-// autonomous agent cannot take. An unknown daemon version falls back to the
-// proxy's.
+// of that lag. warnMismatch selects that wording: the proxy reconnected
+// transparently and tools stay registered, so the caller (annotateReconnect)
+// passes true only once per daemon version per proxy — repeating the clause on
+// every reconnect is alarm fatigue — and the suppressed form falls back to the
+// plain note naming the daemon's version. An unknown daemon version falls back to
+// the proxy's.
+//
+// What the clause says depends on how far apart the two are (versionLagAdvice):
+// only a difference inside one release line is called harmless. A proxy a minor
+// release or more behind lacks the proxy-side routing and identity pieces the
+// daemon relies on, so it is told to restart the client, which is the one thing
+// that updates a serve.
 //
 // It carries its own leading blank line, and that is not cosmetic. The note
 // travels as a SEPARATE content item (injectReconnectNote appends one rather
@@ -277,8 +282,33 @@ func reconnectNoteText(daemonVersion, proxyVersion string, warnMismatch bool, ou
 		}
 		return fmt.Sprintf("\n\n# plumb-note: %s (daemon %s)%s", outcome.cause(), v, outcome.tail())
 	}
-	return fmt.Sprintf("\n\n# plumb-note: %s (daemon now %s; this serve proxy is still %s — the mismatch is harmless; restart `plumb serve` when convenient to match versions)%s",
-		outcome.cause(), daemonVersion, proxyVersion, outcome.tail())
+	return fmt.Sprintf("\n\n# plumb-note: %s (daemon now %s; this serve proxy is still %s — %s)%s",
+		outcome.cause(), daemonVersion, proxyVersion, versionLagAdvice(daemonVersion, proxyVersion), outcome.tail())
+}
+
+// versionLagAdvice is the clause of the reconnect note that says what a serve
+// proxy's version, against its daemon's, means for the user. The release line
+// (major.minor, tools.CompareReleaseLines) decides it:
+//
+//   - proxy on an older line: restart this client (tools.ProxyBehindAdvice). The
+//     0.40.0 release notes require it, and no daemon restart reaches a serve.
+//   - proxy on a newer line: the daemon is the old side, so `plumb restart`;
+//     restarting the client would change nothing.
+//   - the same line: a patch or build difference, which is harmless.
+//   - not comparable (a `dev` build, an unreadable version): nothing can be said
+//     to be harmless, so it says the two could not be compared.
+func versionLagAdvice(daemonVersion, proxyVersion string) string {
+	order, ok := tools.CompareReleaseLines(proxyVersion, daemonVersion)
+	switch {
+	case !ok:
+		return "the two versions could not be compared, so restart this client to match them"
+	case order < 0:
+		return "it is on an older release line than the daemon, so " + tools.ProxyBehindAdvice
+	case order > 0:
+		return "the daemon is on an older release line than this proxy; run `plumb restart` to bring it up to date"
+	default:
+		return "a patch-level difference within one release line, which is harmless; restart this client when convenient to match versions"
+	}
 }
 
 // reconnectOutcome is what the proxy actually OBSERVED across a reconnect: did

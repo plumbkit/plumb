@@ -70,11 +70,13 @@ func TestReconnectNoteText(t *testing.T) {
 	if !strings.Contains(fallback, "(daemon 1.2.3)") || strings.Contains(fallback, "serve proxy") {
 		t.Errorf("fallback note wrong: %q", fallback)
 	}
-	// Differing versions: daemon's version leads, proxy lag stated.
+	// Differing versions: daemon's version leads, proxy lag stated. What it
+	// tells the user by how far apart the two are is
+	// TestReconnectNoteText_VersionLag's.
 	differ := reconnectNoteText("2.0.0", "1.2.3", true, reconnectOutcome{})
 	if !strings.Contains(differ, "daemon now 2.0.0") ||
 		!strings.Contains(differ, "this serve proxy is still 1.2.3") ||
-		!strings.Contains(differ, "restart `plumb serve`") ||
+		!strings.Contains(differ, "restart this client") ||
 		strings.Contains(differ, "start a new client session") {
 		t.Errorf("differ note wrong: %q", differ)
 	}

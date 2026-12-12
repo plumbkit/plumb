@@ -41,6 +41,8 @@ func connectionStateAccessors(s *connSession) map[string]any {
 		"acquiredLanguageName":   s.acquiredLanguageName,
 		"acquiredLanguageLabels": s.acquiredLanguageLabels,
 		"routedLanguageNames":    s.routedLanguageNames,
+		"lspWarming":             s.lspWarming,
+		"lspDiagMode":            s.lspDiagMode,
 		"lspHomeSkipNote":        s.lspHomeSkipNote,
 		"pinProvenance":          s.pinProvenance,
 		// The connection's own identity: a peer addressed, a note authored or a

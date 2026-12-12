@@ -49,6 +49,12 @@
   string-encoded `edits` item that leaves `new_string` out, is refused where
   it used to delete the matched text. A flat `{file_path, take}` call is
   wrapped into `edits` like the text-edit shorthand.
+- **`plumb --version` and `plumb -v` print the version.** Both failed with
+  "unknown flag" while `plumb version` worked, which is the first thing a
+  script, a package manager's smoke test or a person at a prompt tries. The flag
+  prints exactly what `plumb version` does, banner on a terminal included, and
+  is local to the root command, so `plumb serve -v` and every other subcommand
+  still reject it (a daemon is still only ever `plumb daemon`).
 
 ### Fixed
 
@@ -65,6 +71,29 @@
   memory names the session that did the work instead of addressing its reader;
   memory files written before keep their old text. A summary still covers every
   agent on a connection, not only the one that reads it.
+- **`daemon_info`'s `lsp:` row is the caller's own.** On a `plumb serve` shared by
+  several conversations the row was read from the connection, so an agent pinned
+  to another project was told the connection's language, warm-up state,
+  diagnostics mode and routed languages: another project's, not its own. It now
+  reports the server of the project the caller is pinned to (`none attached`
+  until a call has started one there, as `session_start` also says), and the
+  routed languages, which belong to the connection, only to a caller on the
+  connection's own project. A call that carries no agent identity on such a
+  connection has no project to describe, so its row reads `unknown (this call
+  carries no agent identity)` rather than `none attached`. A single conversation
+  sees what it always did. The registration guard now also lists `lspWarming` and
+  `lspDiagMode`, and tests run the registered tool as each caller, because a
+  closure over the connection's accessors is invisible to the guard's walk.
+- **The reconnect note no longer calls a stale serve proxy harmless.** When a
+  daemon came back at a different version, the one-shot `plumb-note` said the
+  mismatch was harmless whatever the gap, so a proxy at 0.30.1 under a 0.40.0
+  daemon read as fine. A running `plumb serve` keeps the binary it started with,
+  and an old one lacks the proxy-side routing and identity the fixes depend on.
+  The note and `daemon_info`'s `proxy version:` row now tell the user to restart
+  the client to finish the upgrade whenever the proxy is on an older major.minor
+  line than the daemon. "Harmless" is kept for a patch-level difference inside one
+  line; a proxy ahead of its daemon is told to run `plumb restart`; a version
+  that cannot be compared (a `dev` build) is not called harmless either.
 
 ## 0.40.0 (2026-12-12)
 

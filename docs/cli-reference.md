@@ -3,10 +3,12 @@
 Every `plumb` command, argument, and flag. Run `plumb <command> --help` for the
 same information at the terminal.
 
-Plumb has **no global flags**. Daemon logging is controlled through
-[configuration](configuration.md) (`log_level`, `log_format`, `log_file`), the
-`PLUMB_LOG_*` environment variables, and — at runtime — the
-[`log-level`](#plumb-log-level) command.
+Plumb has **no global flags**: no flag is inherited by a subcommand. The one
+flag on the bare command is `plumb --version` (`-v`), which prints what
+[`plumb version`](#plumb-version) prints and is rejected by every subcommand.
+Daemon logging is controlled through [configuration](configuration.md)
+(`log_level`, `log_format`, `log_file`), the `PLUMB_LOG_*` environment
+variables, and — at runtime — the [`log-level`](#plumb-log-level) command.
 
 Many commands resolve the *workspace* by walking up from the given path (or the
 current directory) until they find a `.plumb/` marker, a language root marker
@@ -1481,6 +1483,10 @@ plumb version [--json]
 Print the plumb build version, the Go runtime version, and — when the binary
 carries one — the source commit it was built from. The build version is stamped
 at compile time (see [Versioning in AGENTS.md](../AGENTS.md)).
+
+`plumb --version` and `plumb -v` print exactly the human line `plumb version`
+prints. The flag belongs to the root command alone: `plumb serve -v` and every
+other subcommand reject it, and `--json` is `plumb version`'s.
 
 | Flag | Default | Effect |
 |---|---|---|

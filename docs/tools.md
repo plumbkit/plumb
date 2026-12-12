@@ -267,7 +267,13 @@ cannot read is `unknown`, never `unchanged`); live config-store state
 the config store only); the language-server pool (`lsp pool`: active and hibernated
 servers against an advisory target of 12, an estimated RSS against 6 GiB, and
 any language running over its `max_workspaces`); and this session's tool-call count plus its slowest calls
-(per-call durations from recorded stats).
+(per-call durations from recorded stats). The `lsp:` row is the caller's own: on a
+`plumb serve` shared by several conversations, an agent pinned to another project
+is shown that project's server (`none attached` until a call has started one), not
+the connection's, and the routed languages, which belong to the connection, only
+to a caller on the connection's own project. A call that carries no agent identity
+on such a connection has no project to describe, and the row says so
+(`unknown (this call carries no agent identity)`) rather than `none attached`.
 **Inputs:** none.
 
 `version` was merged into this tool: the old name still works as an
