@@ -56,11 +56,15 @@ func (f *fakeWriterLog) lastSince() string {
 	return f.since[len(f.since)-1]
 }
 
-// noDrops is a LastDropFn for a history writer that has never dropped a write.
-func noDrops(context.Context) (time.Time, bool) { return time.Time{}, true }
+// longRecording is a CoverageFn for a history that began a day before any read in
+// these tests, and has never dropped or pruned a write.
+func longRecording(context.Context, string) (history.Coverage, bool) {
+	return history.Coverage{Started: time.Now().Add(-24 * time.Hour)}, true
+}
 
 // attribDeps is a session's write dependencies with history "on" (a recorder that
-// discards), the given hook, and a writer that has never dropped a write.
+// discards), the given hook, and a history that has recorded for a day and lost
+// nothing.
 func attribDeps(ws string, hook WritersSinceFn) WriteDeps {
 	return WriteDeps{
 		Reads:          NewReadTracker(),
@@ -69,7 +73,7 @@ func attribDeps(ws string, hook WritersSinceFn) WriteDeps {
 		WorkspaceFn:    func(context.Context) string { return ws },
 		HistoryFn:      func(context.Context, history.Change) {},
 		WritersSinceFn: hook,
-		LastDropFn:     noDrops,
+		CoverageFn:     longRecording,
 	}
 }
 

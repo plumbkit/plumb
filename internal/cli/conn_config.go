@@ -130,6 +130,9 @@ func (s *connSession) applyProjectConfigIf(workspace string, stillTarget func(v 
 	if !applied {
 		return
 	}
+	// Attach, re-pin and reload all funnel through here: where history begins (or
+	// stops) for the project, so a read made before this is known to predate it.
+	s.historyStore.noteRecording(workspace, projectCfg.History.Enabled)
 	// The [lsp.<lang>] block is resolved by the pool, not held in the view: it
 	// decides which language servers this workspace may run, which is a
 	// daemon-wide pool question rather than a per-session one. Dropping the pool's

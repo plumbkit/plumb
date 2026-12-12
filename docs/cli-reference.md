@@ -1111,7 +1111,7 @@ Review the diffs of every file change plumb made on an agent's behalf. Changes a
     `  ⋯ unrecorded change (outside plumb's write tools)`
     If rows were dropped due to a queue overflow in that interval, it appends `; history dropped rows in this interval`.
 - **`plumb history show <seq | call_id>`**: displays the unified diff(s) and associated `stats.tool_calls` metadata (duration, success/failure, session). If call metadata is not available (e.g. from an older version of plumb), the diffs are still printed.
-- **`plumb history prune --before T`**: deletes write history entries older than `T`. Requires `--yes` in non-interactive mode. With `--vacuum`, reclaims file space with SQLite `VACUUM` (refused while the daemon is running to prevent database lock contention).
+- **`plumb history prune --before T`**: deletes write history entries older than `T`. Requires `--yes` in non-interactive mode. With `--vacuum`, reclaims file space with SQLite `VACUUM` (refused while the daemon is running to prevent database lock contention). It deletes in chunks, each its own short transaction, and waits a few milliseconds between them with the lock free so a running daemon's writer is not starved; an interrupt (Ctrl-C) stops it between chunks, keeping what it removed. A prune records, per project, the time of the newest change it removed (a *prune watermark*, kept in the `marks` table because the rows and the project's record may both be gone afterwards), so a stale-write refusal can say `cause: unknown (history pruned)` instead of blaming an editor for a write the prune erased. Only a prune by a plumb that keeps this watermark is accounted for: one run by an older build removes rows without raising it, and nothing in `history.db` shows a reader that it happened, so a refusal after it can still say `outside plumb`.
 
 ### Flags
 
@@ -1289,8 +1289,12 @@ keeps both because they disagree:
   and overwrite refusals) is *unproven*. One the history cannot speak for, because
   it predates the first recorded change, history was empty, a workspace was never
   recorded, or a write may have been dropped, is *unknown* and is never counted as
-  outside plumb. An older refusal does not record which version the agent had read,
-  so a peer's write before the window is not ruled out for *proven self*.
+  outside plumb. An older refusal does not record which version the agent had
+  read, so a peer's write before the window is not ruled out for *proven self*.
+  The report bounds history by its first recorded change, not by the start and
+  prune marks `history.db` keeps for each project, so it can still count as
+  outside plumb a refusal that stated `unknown (history begins after your read)`
+  or `unknown (history pruned)`; the stated causes tallied below show those.
 
 The report is a cross-tabulation of the two. Refusals recorded since attribution
 shipped also carry the cause the refusal itself stated (`cause: peer`, `self`,

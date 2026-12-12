@@ -273,6 +273,30 @@
   walk of the workspace's; the stats `logical_agent` column already held the agent.
   On a shared connection `[memory] generated_memory_keep` counts one memory per
   conversation.
+- **A stale-write refusal no longer says `outside plumb` about a plumb write
+  history cannot show.** The `cause:` line named an editor when the history chain
+  ran out, but a plumb write made before history began, or one a prune removed,
+  leaves no row and looks the same. `history.db` now records, per project, when
+  history began recording (again after it was switched off and on) and the
+  newest change a prune removed, in a new `marks` table. A read that predates the
+  start now answers `cause: unknown (history begins after your read)`, a prune
+  newer than the read `cause: unknown (history pruned)`, and a read whose time is
+  not recorded `cause: unknown (your read time is not recorded)`, since it can
+  rule out neither. A recorded peer write that reaches your read is still named,
+  and a change made while history was recording is still `outside plumb`. The
+  start is marked when history becomes active for a project (attach, re-pin or a
+  config reload) and keeps its time across a daemon restart; a prune raises the
+  watermark in the same transaction that deletes each chunk of rows, and waits a
+  few milliseconds between chunks with the lock free, so a busy daemon writer is
+  not starved by it, nor it by the writer; an interrupt stops it there. The table
+  is created on the next read-write open without moving the schema version, so
+  an older plumb still opens the file. A project's start is the moment this
+  plumb first saw it recording, so a read made before upgrading answers
+  `unknown (history begins after your read)` once, and a project with no start
+  mark answers `unknown (history unavailable)`. Only a prune by this plumb is
+  marked: one run by an older build raises no watermark and leaves nothing a
+  reader could use to tell, so a refusal after it can still say `outside
+  plumb`. `plumb stats collisions` is unchanged.
 
 ## 0.40.0 (2026-12-12)
 

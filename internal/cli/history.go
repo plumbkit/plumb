@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -493,7 +495,11 @@ func runHistoryPrune(_ *cobra.Command, _ []string) error {
 
 	ws := cliPath(historyFlagPruneWorkspace)
 
-	res, err := history.Prune(history.DBPath(), before, ws)
+	// An interrupt stops the prune between chunks, each of which is whole, rather than
+	// in the middle of one.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	res, err := history.Prune(ctx, history.DBPath(), before, ws)
 	if err != nil {
 		return fmt.Errorf("prune history: %w", err)
 	}

@@ -23,7 +23,7 @@ func TestPruneKeepsARevertWhoseAntecedentIsPruned(t *testing.T) {
 	s.Enqueue(cp)
 	_ = s.Close(context.Background())
 
-	res, err := Prune(dbPath, time.UnixMilli(2000), "")
+	res, err := Prune(t.Context(), dbPath, time.UnixMilli(2000), "")
 	if err != nil || res.Changes != 1 {
 		t.Fatalf("Prune = %+v, %v (FK must not abort: reverts_seq is ON DELETE SET NULL)", res, err)
 	}

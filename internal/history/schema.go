@@ -13,6 +13,11 @@ import (
 // SchemaVersion is history.db's PRAGMA user_version.
 //
 //	1 — workspaces, paths, changes, meta (spec §4)
+//
+// What was added to v1 afterwards (the foreign-key indexes, the marks table) is
+// additive, so it is created on every read-write open (additiveDDL) and never
+// moves the version: a file written before it still reads as v1, and an older
+// plumb keeps reading and writing it.
 const SchemaVersion = 1
 
 // ErrNewerSchema means history.db was written by a newer plumb. Recording is
@@ -66,7 +71,12 @@ CREATE INDEX IF NOT EXISTS idx_ch_sess_ts ON changes(session_id, ts_ms);
 CREATE INDEX IF NOT EXISTS idx_ch_call    ON changes(call_id);
 CREATE INDEX IF NOT EXISTS idx_ch_ts_seq  ON changes(ts_ms, seq);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-` + fkIndexes
+` + additiveDDL
+
+// additiveDDL is every object a v1 file written by an earlier build may lack.
+// Each statement is idempotent, so a read-write open runs all of it, on a fresh
+// file and an old one alike.
+const additiveDDL = fkIndexes + marksDDL
 
 // fkIndexes index the two columns that REFERENCE changes. With foreign keys on,
 // deleting a change scans for rows pointing at it; without these, prune is
@@ -79,8 +89,9 @@ CREATE INDEX IF NOT EXISTS idx_ch_reverts ON changes(reverts_seq);
 CREATE INDEX IF NOT EXISTS idx_ch_from    ON changes(from_path_id);
 `
 
-// initSchema creates the schema on a fresh database and stamps v1; accepts v1;
-// refuses anything newer with ErrNewerSchema.
+// initSchema creates the schema on a fresh database and stamps v1; accepts v1,
+// adding the additive objects an older v1 file lacks; refuses anything newer with
+// ErrNewerSchema.
 func initSchema(db *sql.DB) error {
 	v, err := sqlitex.Version(db)
 	if err != nil {
@@ -90,8 +101,8 @@ func initSchema(db *sql.DB) error {
 		return fmt.Errorf("%w (file v%d, this plumb v%d)", ErrNewerSchema, v, SchemaVersion)
 	}
 	if v == SchemaVersion {
-		if _, err := db.Exec(fkIndexes); err != nil {
-			return fmt.Errorf("history: create foreign-key indexes: %w", err)
+		if _, err := db.Exec(additiveDDL); err != nil {
+			return fmt.Errorf("history: add the additive schema objects: %w", err)
 		}
 		return nil
 	}

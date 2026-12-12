@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/history"
 )
 
 // A read restored after a restart has no recorded time, so its held time falls back
@@ -40,12 +42,12 @@ func TestHeldSince(t *testing.T) {
 			}
 		})
 	}
-	if !dropMayHideWrite(now, readEntry{mtime: future}.heldSince()) {
+	if !lossMayHideWrite(now, readEntry{mtime: future}.heldSince()) {
 		t.Error("a drop after a read held under a future mtime must be treated as possibly hiding a write")
 	}
 }
 
-func TestDropMayHideWrite(t *testing.T) {
+func TestLossMayHideWrite(t *testing.T) {
 	held := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name         string
@@ -56,16 +58,16 @@ func TestDropMayHideWrite(t *testing.T) {
 		{"never dropped, read time unknown", time.Time{}, time.Time{}, false},
 		{"dropped, read time unknown", held.Add(-time.Hour), time.Time{}, true},
 		{"dropped well before the read", held.Add(-time.Second), held, false},
-		{"dropped just past the clock slack before the read", held.Add(-dropClockSlack - time.Millisecond), held, false},
-		{"dropped exactly the clock slack before the read", held.Add(-dropClockSlack), held, true},
-		{"dropped within the slack of the read", held.Add(-dropClockSlack / 2), held, true},
+		{"dropped just past the clock slack before the read", held.Add(-historyClockSlack - time.Millisecond), held, false},
+		{"dropped exactly the clock slack before the read", held.Add(-historyClockSlack), held, true},
+		{"dropped within the slack of the read", held.Add(-historyClockSlack / 2), held, true},
 		{"dropped at the instant of the read", held, held, true},
 		{"dropped after the read", held.Add(time.Second), held, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := dropMayHideWrite(tc.dropped, tc.hld); got != tc.want {
-				t.Errorf("dropMayHideWrite(%v, %v) = %v, want %v", tc.dropped, tc.hld, got, tc.want)
+			if got := lossMayHideWrite(tc.dropped, tc.hld); got != tc.want {
+				t.Errorf("lossMayHideWrite(%v, %v) = %v, want %v", tc.dropped, tc.hld, got, tc.want)
 			}
 		})
 	}
@@ -76,7 +78,7 @@ type dropRig struct {
 	deps  WriteDeps
 	path  string
 	mtime string
-	asked atomic.Int32 // how many times the drop time was asked for
+	asked atomic.Int32 // how many times the coverage was asked for
 }
 
 // newDropRig reads a file, then changes it. With peer, the history holds the peer's
@@ -93,9 +95,9 @@ func newDropRig(t *testing.T, peer bool, dropped time.Time) *dropRig {
 	if peer {
 		h.rows = []Writer{{Seq: 9, Name: "otter-7", AtUnix: time.Now().UnixMilli(), BeforeSHA: s1, AfterSHA: s2}}
 	}
-	r.deps.LastDropFn = func(context.Context) (time.Time, bool) {
+	r.deps.CoverageFn = func(context.Context, string) (history.Coverage, bool) {
 		r.asked.Add(1)
-		return dropped, true
+		return history.Coverage{Started: time.Now().Add(-24 * time.Hour), LastDrop: dropped}, true
 	}
 	return r
 }
@@ -122,7 +124,7 @@ func TestStaleAttribution_DroppedWriteIsUnknownNotOutside(t *testing.T) {
 			t.Errorf("a drop since the read is unknown, not outside plumb: %s", got)
 		}
 		if r.asked.Load() != 1 {
-			t.Errorf("the drop time was asked %d times, want once", r.asked.Load())
+			t.Errorf("the coverage was asked %d times, want once", r.asked.Load())
 		}
 	})
 	t.Run("control: no drop at all is outside plumb", func(t *testing.T) {
@@ -145,10 +147,11 @@ func TestStaleAttribution_DroppedWriteIsUnknownNotOutside(t *testing.T) {
 		if !strings.Contains(got, droppedUnknown) {
 			t.Errorf("a drop cannot be ruled out without a read time: %s", got)
 		}
-		// Control: with no drop to rule out, the same unknown read time is outside plumb.
+		// With no drop the read time still matters: history began a day ago, but a
+		// version held at an unknown time may predate it (stale_coverage_test.go).
 		got = newDropRig(t, false, time.Time{}).refuse(t, token)
-		if !strings.Contains(got, "cause: outside plumb") {
-			t.Errorf("control: no drop, so the read time does not matter: %s", got)
+		if !strings.Contains(got, "cause: unknown (your read time is not recorded)") {
+			t.Errorf("no drop, but an unknown read time cannot be ruled out either: %s", got)
 		}
 	})
 	t.Run("a recorded peer write stands over a drop, and the drop is never asked", func(t *testing.T) {
@@ -158,24 +161,24 @@ func TestStaleAttribution_DroppedWriteIsUnknownNotOutside(t *testing.T) {
 			t.Errorf("a chain that reaches the read is positive evidence: %s", got)
 		}
 		if r.asked.Load() != 0 {
-			t.Errorf("only an outside verdict needs the drop time, but it was asked %d times", r.asked.Load())
+			t.Errorf("only an outside verdict needs the coverage, but it was asked %d times", r.asked.Load())
 		}
 	})
 
 	cannotVouch := []struct {
 		name   string
-		hook   LastDropFn
+		hook   CoverageFn
 		panics bool
 	}{
 		{"an unwired hook", nil, false},
-		{"a hook that cannot read", func(context.Context) (time.Time, bool) { return time.Time{}, false }, false},
-		{"a hook that panics", func(context.Context) (time.Time, bool) { panic("history exploded") }, true},
+		{"a hook that cannot read", func(context.Context, string) (history.Coverage, bool) { return history.Coverage{}, false }, false},
+		{"a hook that panics", func(context.Context, string) (history.Coverage, bool) { panic("history exploded") }, true},
 	}
 	for _, tc := range cannotVouch {
 		t.Run(tc.name+" cannot vouch", func(t *testing.T) {
 			logs := captureSlog(t)
 			r := newDropRig(t, false, time.Time{})
-			r.deps.LastDropFn = tc.hook
+			r.deps.CoverageFn = tc.hook
 			got := r.refuse(t, nil)
 			if !strings.Contains(got, "cause: unknown (history unavailable)") || strings.Contains(got, "outside plumb") {
 				t.Errorf("unknown, never outside plumb: %s", got)

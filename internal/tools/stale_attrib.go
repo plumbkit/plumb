@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -44,20 +45,21 @@ import (
 // abandons it past that. It runs only on a refusal path.
 type WritersSinceFn func(ctx context.Context, path, sinceSHA string) (writers []Writer, ok bool)
 
-// LastDropFn reports when the history writer last dropped a write it could not
-// keep (the zero Time if it never has), and false when that cannot be read.
+// CoverageFn reports how far history can vouch for the project path lies in, and
+// false when that cannot be read: when history began recording there, when its
+// writer last dropped a write it could not keep, and the newest row a prune removed.
 //
-// A dropped write leaves no row, so a chain with no row accounting for the change
-// proves nothing about it: the newest write may be the one that was dropped. The
-// classifier asks only before it would call a change "outside plumb", and only a
-// drop at or after the moment the caller held its version can matter. Like
-// WritersSinceFn it runs on a refusal path only, under staleLookupBudget.
-type LastDropFn func(ctx context.Context) (dropped time.Time, ok bool)
+// A write that was never recorded, dropped or pruned leaves no row, so a chain with
+// no row accounting for the change proves nothing about it: the missing write may be
+// plumb's own. The classifier asks only before it would call a change "outside
+// plumb", and only a loss at or after the moment the caller held its version can
+// matter. Like WritersSinceFn it runs on a refusal path only, under staleLookupBudget.
+type CoverageFn func(ctx context.Context, path string) (cov history.Coverage, ok bool)
 
-// dropClockSlack is how far a drop time may be understated and still compare
-// safely: history.db keeps whole milliseconds, so a persisted drop is the floor of
-// the moment it happened.
-const dropClockSlack = time.Millisecond
+// historyClockSlack is how far a time kept in history.db may be understated and
+// still compare safely: it keeps whole milliseconds, so a persisted drop, start or
+// prune is the floor of the moment it happened.
+const historyClockSlack = time.Millisecond
 
 // staleLookupBudget bounds one history lookup. A refusal is rare and the lookup
 // is a read-only query against a local file, so this is generous; past it the
@@ -175,39 +177,61 @@ func (d WriteDeps) classifyStale(ctx context.Context, path string, ev staleEvide
 		return unknownVerdict("history off")
 	}
 	rows, ok := d.lookupWriters(ctx, path, start.sha)
-	return d.vouchedOutside(ctx, classifyChain(rows, ok, start.sha, cur), start.held)
+	return d.vouchedOutside(ctx, path, classifyChain(rows, ok, start.sha, cur), start.held)
 }
 
-// vouchedOutside keeps an "outside plumb" verdict only when no write could have been
-// dropped since the caller held its version. A chain that ends short of the current
-// content looks the same whether an editor changed the file or the history writer
-// dropped the newest plumb write (no later row carries a gap flag then), so the
-// writer's last drop decides: a drop at or after held, a drop with held unknown, or
-// a drop time that cannot be read, is unknown. Any other verdict stands as it is: a
-// chain that reaches the caller's version is positive evidence, and so is an unknown.
-func (d WriteDeps) vouchedOutside(ctx context.Context, v staleVerdict, held time.Time) staleVerdict {
+// vouchedOutside keeps an "outside plumb" verdict only when history was recording
+// the whole time since the caller held its version and has lost nothing since. A
+// chain that ends short of the current content looks the same whether an editor
+// changed the file or a plumb write left no row: history had not begun (or was off
+// for a while) when it was made, the writer dropped it, or a prune removed it. So the
+// project's coverage decides (historyGap), and a coverage that cannot be read is
+// unknown too. Any other verdict stands as it is: a chain that reaches the caller's
+// version is positive evidence, and so is an unknown.
+func (d WriteDeps) vouchedOutside(ctx context.Context, path string, v staleVerdict, held time.Time) staleVerdict {
 	if v.cause != causeOutside {
 		return v
 	}
-	dropped, ok := d.lookupLastDrop(ctx)
-	switch {
-	case !ok:
+	cov, ok := d.lookupCoverage(ctx, path)
+	if !ok {
 		return unknownVerdict("history unavailable")
-	case dropMayHideWrite(dropped, held):
-		return unknownVerdict("history dropped a write")
+	}
+	if reason := historyGap(cov, held); reason != "" {
+		return unknownVerdict(reason)
 	}
 	return v
 }
 
-// dropMayHideWrite reports whether a drop at dropped may have lost a write made
-// after the caller held its version at held. A drop that happened before the caller
-// held it lost a write the version already contains. An unknown held is the zero
-// Time, which no real drop precedes, so it can never rule a drop out.
-func dropMayHideWrite(dropped, held time.Time) bool {
-	if dropped.IsZero() {
+// historyGap names the first way history may be missing a plumb write made after
+// the caller held its version at held, or "" when it cannot be. A loss with a known
+// time (a prune, a drop) is named before the start, because it is the one thing that
+// is certain to have happened. An unknown held (the zero Time) can rule out neither a
+// loss nor a late start, and is said so rather than called one of them.
+func historyGap(cov history.Coverage, held time.Time) string {
+	switch {
+	case cov.Started.IsZero():
+		return "history unavailable" // no start recorded: nothing says history was recording at all
+	case lossMayHideWrite(cov.PrunedThrough, held):
+		return "history pruned"
+	case lossMayHideWrite(cov.LastDrop, held):
+		return "history dropped a write"
+	case held.IsZero():
+		return "your read time is not recorded"
+	case held.Before(cov.Started.Add(historyClockSlack)):
+		return "history begins after your read"
+	}
+	return ""
+}
+
+// lossMayHideWrite reports whether a loss at lost (a drop or a prune) may have taken
+// a write made after the caller held its version at held. A loss that happened
+// before the caller held it took a write the version already contains. An unknown
+// held is the zero Time, which no real loss precedes, so it can never rule one out.
+func lossMayHideWrite(lost, held time.Time) bool {
+	if lost.IsZero() {
 		return false
 	}
-	return !dropped.Add(dropClockSlack).Before(held)
+	return !lost.Add(historyClockSlack).Before(held)
 }
 
 // unchangedVerdict handles a refusal whose content equals the version the caller
@@ -239,12 +263,14 @@ func (d WriteDeps) lookupWriters(ctx context.Context, path, since string) ([]Wri
 	})
 }
 
-// lookupLastDrop runs LastDropFn the same way. An unwired hook cannot vouch.
-func (d WriteDeps) lookupLastDrop(ctx context.Context) (time.Time, bool) {
-	if d.LastDropFn == nil {
-		return time.Time{}, false
+// lookupCoverage runs CoverageFn the same way. An unwired hook cannot vouch.
+func (d WriteDeps) lookupCoverage(ctx context.Context, path string) (history.Coverage, bool) {
+	if d.CoverageFn == nil {
+		return history.Coverage{}, false
 	}
-	return boundedLookup(ctx, d.LastDropFn)
+	return boundedLookup(ctx, func(ctx context.Context) (history.Coverage, bool) {
+		return d.CoverageFn(ctx, path)
+	})
 }
 
 // boundedLookup runs fn under staleLookupBudget off the caller's goroutine. It is

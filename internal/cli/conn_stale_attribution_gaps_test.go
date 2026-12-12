@@ -212,42 +212,47 @@ func TestStaleAttribution_DroppedNewestWriteIsUnknown(t *testing.T) {
 	})
 }
 
-// historyLastDrop is the later of the store's own record and history.db's, and false
-// when there is no store to ask.
-func TestHistoryLastDrop(t *testing.T) {
+// historyCoverage's LastDrop is the later of the store's own record and history.db's,
+// and it says false when there is no store or no readable file to ask.
+func TestHistoryCoverage(t *testing.T) {
+	ctx := context.Background()
+	coverage := func(rig *attribRig, s *connSession) (history.Coverage, bool) {
+		return s.historyCoverage(ctx, filepath.Join(rig.root, "f"))
+	}
 	t.Run("no store cannot say", func(t *testing.T) {
-		s := newAttribRig(t).session("a")
+		rig := newAttribRig(t)
+		s := rig.session("a")
 		s.historyStore = nil
-		if d, ok := s.historyLastDrop(context.Background()); ok || !d.IsZero() {
-			t.Fatalf("got (%v, %v), want (zero, false)", d, ok)
+		if cov, ok := coverage(rig, s); ok || cov != (history.Coverage{}) {
+			t.Fatalf("got (%v, %v), want (zero, false)", cov, ok)
 		}
 	})
 	t.Run("a store that has dropped nothing says so", func(t *testing.T) {
 		rig := newAttribRig(t)
 		rig.hs.store() // open history.db
-		if d, ok := rig.session("a").historyLastDrop(context.Background()); !ok || !d.IsZero() {
-			t.Fatalf("got (%v, %v), want (zero, true)", d, ok)
+		if cov, ok := coverage(rig, rig.session("a")); !ok || !cov.LastDrop.IsZero() {
+			t.Fatalf("got (%v, %v), want no drop and true", cov, ok)
 		}
 	})
 	t.Run("a history.db that is gone cannot say", func(t *testing.T) {
 		rig := newAttribRig(t)
 		rig.hs.store() // open history.db
 		s := rig.session("a")
-		if _, ok := s.historyLastDrop(context.Background()); !ok {
+		if _, ok := coverage(rig, s); !ok {
 			t.Fatal("control: a present history.db answers")
 		}
 		if err := os.Remove(history.DBPath()); err != nil {
 			t.Fatal(err)
 		}
-		if d, ok := s.historyLastDrop(context.Background()); ok || !d.IsZero() {
-			t.Fatalf("got (%v, %v), want (zero, false): the file that records drops is gone", d, ok)
+		if cov, ok := coverage(rig, s); ok || cov != (history.Coverage{}) {
+			t.Fatalf("got (%v, %v), want (zero, false): the file that records drops is gone", cov, ok)
 		}
 	})
 	t.Run("a history.db that cannot be read cannot say", func(t *testing.T) {
 		rig := newAttribRig(t)
 		rig.hs.store() // open history.db
 		s := rig.session("a")
-		if _, ok := s.historyLastDrop(context.Background()); !ok {
+		if _, ok := coverage(rig, s); !ok {
 			t.Fatal("control: a readable history.db answers")
 		}
 		db, err := sqlitex.Open(history.DBPath(), sqlitex.Options{MaxOpenConns: 1})
@@ -258,8 +263,8 @@ func TestHistoryLastDrop(t *testing.T) {
 		if _, err := db.Exec("DROP TABLE changes"); err != nil {
 			t.Fatalf("break history.db: %v", err)
 		}
-		if d, ok := s.historyLastDrop(context.Background()); ok || !d.IsZero() {
-			t.Fatalf("got (%v, %v), want (zero, false): a drop that cannot be read cannot be ruled out", d, ok)
+		if cov, ok := coverage(rig, s); ok || cov != (history.Coverage{}) {
+			t.Fatalf("got (%v, %v), want (zero, false): a drop that cannot be read cannot be ruled out", cov, ok)
 		}
 	})
 	t.Run("a drop the store has not yet persisted is still reported", func(t *testing.T) {
@@ -276,9 +281,9 @@ func TestHistoryLastDrop(t *testing.T) {
 		}
 		// Nothing has been flushed, so history.db knows of no drop: the answer can only
 		// come from the store itself.
-		d, ok := rig.session("a").historyLastDrop(context.Background())
-		if !ok || !d.Equal(mem) {
-			t.Fatalf("got (%v, %v), want the store's own drop %v", d, ok, mem)
+		cov, ok := coverage(rig, rig.session("a"))
+		if !ok || !cov.LastDrop.Equal(mem) {
+			t.Fatalf("got (%v, %v), want the store's own drop %v", cov, ok, mem)
 		}
 	})
 }

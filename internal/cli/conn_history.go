@@ -99,32 +99,33 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 	return writersFromEntries(entries, sinceSHA, sid, agent, writersLookback)
 }
 
-// historyLastDrop is WriteDeps.LastDropFn: when the history writer last dropped a
-// write, the later of this process's own record of it and the one history.db holds
-// (a drop in an earlier run, or a batch the writer lost). It reports false when the
-// store or the file cannot be read, because a caller that cannot see the drops
-// cannot say none happened.
-func (s *connSession) historyLastDrop(context.Context) (time.Time, bool) {
+// historyCoverage is WriteDeps.CoverageFn: how far history.db can vouch for the
+// project path lies in. LastDrop is the later of this process's own record of a
+// dropped write and the one history.db holds (a drop in an earlier run, or a batch
+// the writer lost); Started and PrunedThrough are the project's marks. It reports
+// false when the store or the file cannot be read, because a caller that cannot see
+// the losses cannot say there were none.
+func (s *connSession) historyCoverage(ctx context.Context, path string) (history.Coverage, bool) {
 	if s == nil {
-		return time.Time{}, false
+		return history.Coverage{}, false
 	}
 	store := s.historyStore.store() // nil-safe: no store is no answer
 	if store == nil {
-		return time.Time{}, false
+		return history.Coverage{}, false
 	}
 	r, err := history.OpenReadOnly()
 	if err != nil || r == nil {
-		return time.Time{}, false
+		return history.Coverage{}, false
 	}
 	defer r.Close()
-	cov, err := r.Coverage()
+	cov, err := r.CoverageOf(s.historyRootFor(ctx, path))
 	if err != nil {
-		return time.Time{}, false
+		return history.Coverage{}, false
 	}
 	if mem := store.LastDrop(); mem.After(cov.LastDrop) {
-		return mem, true
+		cov.LastDrop = mem
 	}
-	return cov.LastDrop, true
+	return cov, true
 }
 
 // writersFlushBudget bounds the wait for the history writer to commit what is
@@ -289,7 +290,11 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 	}
 }
 
-// historyConfigFor is the [history] config of the project a write LANDED in.
+// historyConfigFor is the [history] config of the project a write LANDED in, and
+// notes whether it is recording in history.db's marks (historyStore.noteRecording):
+// every caller has just learnt it, and a project first seen here is marked as
+// beginning now, so a read made before it is never taken to be covered.
+//
 // The connection's view describes only the project it was loaded for, so a write
 // into another root — an agent pinned elsewhere on a shared connection, or an
 // absolute path into a sibling project — would otherwise be classified by the
@@ -298,6 +303,13 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 // other root is loaded from disk, and an unreadable project config falls back to
 // the GLOBAL config, never to the connection's project.
 func (s *connSession) historyConfigFor(root string) config.HistoryConfig {
+	cfg := s.projectHistoryConfig(root)
+	s.historyStore.noteRecording(root, cfg.Enabled)
+	return cfg
+}
+
+// projectHistoryConfig resolves historyConfigFor's answer.
+func (s *connSession) projectHistoryConfig(root string) config.HistoryConfig {
 	v := s.view()
 	if root == "" || root == v.configRoot || (v.configRoot == "" && root == v.acquiredRoot) {
 		return v.history
