@@ -297,7 +297,7 @@ func TestDiagLedger_StampAndReset(t *testing.T) {
 		t.Error("an entry with no stamp is never trusted")
 	}
 	l.recordUnconfirmed("file:///b.go", nil, left, true)
-	ResetForWorkspaceMove(NewReadTracker(), NewWriteTracker(), NewUndoStore(), l)
+	ResetForWorkspaceMove(t.TempDir(), NewReadTracker(), NewWriteTracker(), NewUndoStore(), l)
 	if _, _, ok := l.pending("file:///b.go", left); ok {
 		t.Error("a workspace move forgets every owed entry")
 	}

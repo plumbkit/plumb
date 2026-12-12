@@ -10,6 +10,46 @@ import (
 	"time"
 )
 
+// verifyExpectedMtime is the expected_mtime half of verifyExpectedVersion: the
+// file has moved on from the read the caller names when its mtime differs, unless
+// the bytes are the ones that read saw (sameBytesAsRead), or when the mtime is the
+// same but the content is not (changedAtSameMtime, checked only when the caller
+// passed no expected_sha to say otherwise).
+func verifyExpectedMtime(tool, path, expectedMtime, expectedSha string, currentMtime time.Time, reads *ReadTracker, att staleAttrib) error {
+	want, err := time.Parse(time.RFC3339Nano, expectedMtime)
+	if err != nil {
+		return badArgument(fmt.Errorf("%s: expected_mtime is not RFC3339Nano: %w", tool, err))
+	}
+	if !currentMtime.Equal(want) {
+		cur, _ := fileSHA256(path)
+		if !sameBytesAsRead(reads, path, want, expectedSha, cur) {
+			return staleRead(fmt.Errorf(
+				"%s: file %q was modified since you read it\n"+
+					"  expected_mtime: %s\n"+
+					"  current mtime:  %s\n"+
+					"%s"+
+					"%s"+
+					"  Re-read the file and try again",
+				tool, path, want.Format(time.RFC3339Nano), currentMtime.Format(time.RFC3339Nano),
+				shaLine(cur), causeLines(att, path, staleEvidence{tokenMtime: want, tokenSHA: expectedSha, curSHA: cur})))
+		}
+	} else if expectedSha == "" {
+		if readSha, cur, changed := changedAtSameMtime(reads, path, want); changed {
+			return staleRead(fmt.Errorf(
+				"%s: file %q was modified since you read it (same mtime, different content)\n"+
+					"  expected_mtime:  %s\n"+
+					"  read sha256:     %s\n"+
+					"  current sha256:  %s\n"+
+					"%s"+
+					"  Re-read the file and try again",
+				tool, path, want.Format(time.RFC3339Nano), readSha, cur,
+				causeLines(att, path, staleEvidence{tokenMtime: want, curSHA: cur})))
+		}
+	}
+
+	return nil
+}
+
 // verifyExpectedVersion enforces the optional optimistic-concurrency guards
 // (expected_mtime / expected_sha) that a caller may pass from a prior read_file
 // header. Empty values are skipped. tool names the calling tool for the error
@@ -39,34 +79,8 @@ func verifyExpectedVersion(tool, path, expectedMtime, expectedSha string, reads 
 	currentMtime := info.ModTime()
 
 	if expectedMtime != "" {
-		want, err := time.Parse(time.RFC3339Nano, expectedMtime)
-		if err != nil {
-			return badArgument(fmt.Errorf("%s: expected_mtime is not RFC3339Nano: %w", tool, err))
-		}
-		if !currentMtime.Equal(want) {
-			cur, _ := fileSHA256(path)
-			return staleRead(fmt.Errorf(
-				"%s: file %q was modified since you read it\n"+
-					"  expected_mtime: %s\n"+
-					"  current mtime:  %s\n"+
-					"%s"+
-					"%s"+
-					"  Re-read the file and try again",
-				tool, path, want.Format(time.RFC3339Nano), currentMtime.Format(time.RFC3339Nano),
-				shaLine(cur), causeLines(att, path, staleEvidence{tokenMtime: want, tokenSHA: expectedSha, curSHA: cur})))
-		}
-		if expectedSha == "" {
-			if readSha, cur, changed := changedAtSameMtime(reads, path, want); changed {
-				return staleRead(fmt.Errorf(
-					"%s: file %q was modified since you read it (same mtime, different content)\n"+
-						"  expected_mtime:  %s\n"+
-						"  read sha256:     %s\n"+
-						"  current sha256:  %s\n"+
-						"%s"+
-						"  Re-read the file and try again",
-					tool, path, want.Format(time.RFC3339Nano), readSha, cur,
-					causeLines(att, path, staleEvidence{tokenMtime: want, curSHA: cur})))
-			}
+		if err := verifyExpectedMtime(tool, path, expectedMtime, expectedSha, currentMtime, reads, att); err != nil {
+			return err
 		}
 	}
 	if expectedSha != "" {
@@ -109,6 +123,29 @@ func causeLines(att staleAttrib, path string, ev staleEvidence) string {
 	return ""
 }
 
+// sameBytesAsRead reports whether a file whose mtime no longer matches the caller's
+// expected_mtime token still holds the bytes the caller read, so the mismatch is a
+// timestamp and not a change. mutation_test restores the file it mutated by writing
+// the original bytes back, which advances the mtime on purpose (a build cache keyed
+// on mtime must see the restore as a change); a formatter or `touch` does the same.
+// Refusing that as "modified since you read it" sent the caller to re-read a file
+// that had not changed.
+//
+// The proof is the caller's own expected_sha when it passed one, else the SHA this
+// session recorded when it read the file AT that mtime. A token with neither behind
+// it proves nothing and keeps the refusal. cur is the file's current SHA-256, "" when
+// it could not be read.
+func sameBytesAsRead(reads *ReadTracker, path string, want time.Time, expectedSha, cur string) bool {
+	if cur == "" {
+		return false
+	}
+	if expectedSha != "" {
+		return cur == expectedSha
+	}
+	entry, ok := reads.recorded(path)
+	return ok && entry.sha == cur && entry.mtime.Equal(want)
+}
+
 // changedAtSameMtime reports whether path's content differs from what this
 // session read at mtime want: the check behind an expected_mtime that matches.
 // An equal mtime does not prove equal content — a coarse timestamp clock (ext4
@@ -135,11 +172,11 @@ func changedAtSameMtime(reads *ReadTracker, path string, want time.Time) (readSh
 // peer agent or a human edited it after this session's last read, with no
 // explicit expected_mtime/expected_sha guard to catch it.
 //
-// mtime is the cheap first signal: if it has advanced the file definitely
-// changed and no hashing is needed. When the mtime did NOT advance the content
-// can still differ (a same-tick write, or a tool that preserves mtime), so the
-// recorded read SHA is compared as the authoritative check. Hashing therefore
-// happens only in the ambiguous case, keeping the common write hash-free.
+// The recorded read SHA is the authority when there is one: a mtime that advanced
+// over the very bytes that were read (a mutate-and-restore, a formatter's no-op
+// rewrite, `touch`) is no change, and a mtime that did NOT advance can still hide
+// one (a same-tick write, or a tool that preserves mtime). With no SHA recorded the
+// mtime is all there is: advanced means changed.
 //
 // It returns false when the file was never read this session (so creating or
 // blind-writing a brand-new file is never flagged), when reads is nil, on a
@@ -156,15 +193,13 @@ func changedSinceSessionRead(reads *ReadTracker, path string) bool {
 	if err != nil {
 		return false
 	}
-	if info.ModTime().After(entry.mtime) {
-		return true // mtime advanced — definitely changed; no hash needed
-	}
+	advanced := info.ModTime().After(entry.mtime)
 	if entry.sha == "" {
-		return false // no recorded SHA to fall back on; trust the mtime verdict
+		return advanced // no recorded SHA to fall back on; trust the mtime verdict
 	}
 	current, err := fileSHA256(path)
 	if err != nil {
-		return false
+		return advanced
 	}
 	return current != entry.sha
 }

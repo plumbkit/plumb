@@ -19,8 +19,10 @@ func strictEnabled(fn StrictModeFn) bool {
 
 // requireStrictRead enforces strict mode's read-before-write contract for a
 // write by tool to path: the file must have been read in this daemon session and
-// must not have changed since. Callers check strictEnabled first; this function
-// assumes strict mode is on.
+// must not have changed since: its mtime is the one recorded, or, where the mtime
+// has moved, its bytes are the ones read (a mutate-and-restore or a no-op rewrite
+// advances the mtime and changes nothing). Callers check strictEnabled first; this
+// function assumes strict mode is on.
 //
 // A nil ReadTracker fails closed (Mtime returns the zero time), which is the
 // right answer for a safety knob that was explicitly switched on: a session with
@@ -46,7 +48,7 @@ func requireStrictRead(reads *ReadTracker, tool, path string, att staleAttrib) e
 	if err != nil {
 		return fmt.Errorf("%s: stat %q: %w", tool, path, err)
 	}
-	if !info.ModTime().Equal(recorded) {
+	if !info.ModTime().Equal(recorded) && !reads.holdsRecordedBytes(path) {
 		return staleRead(fmt.Errorf(
 			"%s: strict mode: %q has changed since you read it\n"+
 				"  recorded mtime: %s\n"+

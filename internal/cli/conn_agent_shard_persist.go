@@ -116,6 +116,6 @@ func (s *connSession) moveAgentShardLocked(sh *agentShard, prev, root, language 
 	if root == prev {
 		return false, nil
 	}
-	tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
+	tools.ResetForWorkspaceMove(root, sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 	return true, nil
 }

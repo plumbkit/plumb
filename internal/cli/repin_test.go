@@ -330,6 +330,44 @@ func TestRepinWorkspace_ResetsTrackers(t *testing.T) {
 	}
 }
 
+// TestRepinWorkspace_KeepsOwnWritesInsideTheNewRoot is the other half of the reset
+// above: a re-pin onto a directory INSIDE the old root (an agent that wrote into a
+// worktree from the repository root, then pinned onto the worktree) leaves the
+// files plumb wrote there recorded. Forgetting them made the dirty-guard refuse the
+// agent's own work as uncommitted changes.
+func TestRepinWorkspace_KeepsOwnWritesInsideTheNewRoot(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	store := config.NewStore(config.Defaults())
+	pool := detectTestPool()
+
+	rootA := freshTempDir(t)
+	mustGitDir(t, rootA)
+	worktree := filepath.Join(rootA, "wt")
+	if err := os.MkdirAll(worktree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustGitDir(t, worktree)
+
+	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
+	defer s.close()
+	s.attachWorkspace(context.Background(), "file://"+rootA)
+
+	inside := filepath.Join(worktree, "mine.go")
+	outside := filepath.Join(rootA, "elsewhere.go")
+	s.writeTracker.Record(inside)
+	s.writeTracker.Record(outside)
+
+	if _, err := s.repinWorkspace(context.Background(), worktree, "", false, false); err != nil {
+		t.Fatalf("repin: %v", err)
+	}
+	if !s.writeTracker.Wrote(inside) {
+		t.Error("a file plumb wrote inside the new root must stay exempt from the dirty-guard")
+	}
+	if s.writeTracker.Wrote(outside) {
+		t.Error("a write outside the new root must be forgotten")
+	}
+}
+
 // TestOnRootsChanged_RepinsOnChange covers the roots/list_changed path: the
 // first reported root pins the connection, a later *different* root re-pins it
 // (an editor switching folders), and an empty root leaves the current pin

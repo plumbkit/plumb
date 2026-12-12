@@ -170,3 +170,56 @@ func hasWarning(warnings []string, sub string) bool {
 	}
 	return false
 }
+
+// editLikeDirtySchema is editLikeSchema plus the top-level dirty_ok edit_file
+// declares: a guard-lifting flag that, unlike expected_mtime, must never travel.
+const editLikeDirtySchema = `{
+  "type":"object",
+  "properties":{
+    "file_path":{"type":"string"},
+    "edits":{"type":"array","items":{"type":"object",
+      "properties":{"old_string":{"type":"string"},"new_string":{"type":"string"}},
+      "required":["new_string"],"additionalProperties":false}},
+    "dirty_ok":{"type":"boolean"},
+    "confirm":{"type":"boolean"},
+    "expected_mtime":{"type":"string"}
+  },
+  "required":["file_path","edits"],
+  "additionalProperties":false
+}`
+
+// A guard-lifting flag written inside an edits[] item was moved to the top level,
+// where it overrode the guard for the whole call: consent granted by the relocation,
+// not by the caller. It is refused now, and the refusal says where the flag goes.
+func TestRelocate_GuardLiftingFlagIsNeverHoisted(t *testing.T) {
+	sh := mustShape(t, editLikeDirtySchema)
+	for _, flag := range []string{"dirty_ok", "confirm"} {
+		t.Run(flag, func(t *testing.T) {
+			_, _, err := resolveArgs(sh, json.RawMessage(
+				`{"file_path":"/x","edits":[{"new_string":"b","`+flag+`":true}]}`), "edit_like")
+			if err == nil {
+				t.Fatalf("%s inside an edits[] item must be refused, not moved up", flag)
+			}
+			for _, want := range []string{`edits[].` + flag, "top level", "whole call"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal should mention %q, got: %v", want, err)
+				}
+			}
+		})
+	}
+}
+
+// The same flag at the top level is untouched, and a different misplaced parameter
+// (expected_mtime ADDS a guard) is still hoisted: the exclusion is about guards
+// switched off, not about relocation.
+func TestRelocate_GuardLiftingExclusionIsNarrow(t *testing.T) {
+	obj, _ := resolveOK(t, editLikeDirtySchema, `{"file_path":"/x","edits":[{"new_string":"b"}],"dirty_ok":true}`)
+	if obj["dirty_ok"] != true {
+		t.Errorf("a top-level dirty_ok must pass through, got %#v", obj["dirty_ok"])
+	}
+	obj, warnings := resolveOK(t, editLikeDirtySchema,
+		`{"file_path":"/x","edits":[{"new_string":"b","expected_mtime":"2026-01-01T00:00:00Z"}]}`)
+	if obj["expected_mtime"] == nil || !hasWarning(warnings, "moved") {
+		t.Errorf("expected_mtime must still be hoisted, got %#v %v", obj["expected_mtime"], warnings)
+	}
+}

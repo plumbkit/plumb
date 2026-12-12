@@ -82,7 +82,7 @@ func (s *connSession) followConnectionShards(prevRoot, mover string) (followed [
 			s.clearDeclarationRefused(sh.id)
 		}
 		sh.policy = s.buildAgentPolicy(sh.root, sh.language, sh.prov)
-		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
+		tools.ResetForWorkspaceMove(sh.root, sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 		// Copy what the call below needs while the lock is still held.
 		// shardsMu does not exclude repinAgent — that takes sh.mu alone — so
 		// reading sh.root after the unlock would race a concurrent per-agent

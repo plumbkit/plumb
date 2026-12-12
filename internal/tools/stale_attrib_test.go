@@ -359,7 +359,8 @@ func TestStaleAttribution_GuardsCarryTheCause(t *testing.T) {
 }
 
 // A token older than the caller's own later read or write is "self", and the
-// content is unchanged, so no chain is walked; a bare timestamp move is "touched".
+// content is unchanged, so no chain is walked. A bare timestamp move over the bytes
+// the caller read is not refused at all (see identical_rewrite_guard_test.go).
 func TestStaleAttribution_UnchangedContent(t *testing.T) {
 	ws, path := newAttribFile(t, "alpha\nbeta\n")
 	h := &fakeWriterLog{ok: true}
@@ -399,8 +400,10 @@ func TestStaleAttribution_UnchangedContent(t *testing.T) {
 	}
 
 	// Touched: the token is the tracker's own state, the content is byte-identical,
-	// only the mtime moved.
-	_, sNow := readAs(t, deps, path)
+	// only the mtime moved. That used to be refused with "cause: touched"; the bytes
+	// are the ones the caller read, so nothing was changed under it and the edit goes
+	// through, with no history lookup.
+	readAs(t, deps, path)
 	info, _ := os.Stat(path)
 	mNow := info.ModTime().Format(time.RFC3339Nano)
 	future := time.Now().Add(time.Hour)
@@ -408,14 +411,12 @@ func TestStaleAttribution_UnchangedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	callsBefore := h.calls.Load()
-	_, err = editWithToken(deps, path, "beta", "gamma", map[string]any{"expected_mtime": mNow})
-	if err == nil || !strings.Contains(err.Error(), "cause: touched") {
-		t.Fatalf("a timestamp-only change must be touched: %v", err)
+	if _, err = editWithToken(deps, path, "beta", "gamma", map[string]any{"expected_mtime": mNow}); err != nil {
+		t.Fatalf("a timestamp-only change over the bytes read must not be refused: %v", err)
 	}
 	if h.calls.Load() != callsBefore {
-		t.Error("an unchanged-content refusal needs no history")
+		t.Error("an accepted edit needs no history lookup")
 	}
-	_ = sNow
 }
 
 // History off is "unknown (history off)", never "outside plumb"; turning it on

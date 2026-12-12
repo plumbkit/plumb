@@ -180,6 +180,18 @@ func (r *ReadTracker) recorded(path string) (readEntry, bool) {
 	return e, ok
 }
 
+// holdsRecordedBytes reports whether path still holds the bytes this tracker last
+// recorded a read of, judged by SHA-256 rather than mtime. False when the path was
+// never read, no SHA was recorded, or the file cannot be hashed. nil-safe.
+func (r *ReadTracker) holdsRecordedBytes(path string) bool {
+	entry, ok := r.recorded(path)
+	if !ok || entry.sha == "" {
+		return false
+	}
+	cur, err := fileSHA256(path)
+	return err == nil && cur == entry.sha
+}
+
 // Records snapshots every recorded read. It exists so a connection's reads can
 // seed the shard of the agent that made them when the connection turns shared:
 // the connection-level tracker persists under the empty agent id, so a fresh

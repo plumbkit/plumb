@@ -48,6 +48,9 @@ func unknownDetail(sh *shape, obj map[string]any, key string, synth aliasSynth) 
 	if hint := placementHint(sh, baseName(key)); hint != "" {
 		return hint
 	}
+	if hint := misplacedFlagHint(key); hint != "" {
+		return hint
+	}
 	if suggestion := closest(baseName(key), sh.order); suggestion != "" {
 		return fmt.Sprintf("; did you mean %q?", suggestion)
 	}
@@ -75,6 +78,21 @@ func placementHint(sh *shape, key string) string {
 			key, arrKey, minimalNestedExample(arrKey, child, key))
 	}
 	return ""
+}
+
+// misplacedFlagHint is placementHint's mirror for a guard-lifting flag found INSIDE
+// an array item (edits[].dirty_ok): it belongs once at the top level of the call,
+// where it covers the whole call and the caller can see that it does. relocateMisplaced
+// will not move such a flag for the caller (see guardLiftingParams), so this message
+// is what tells them where it goes. Returns "" for any other key, and for a flag
+// already at the top level.
+func misplacedFlagHint(key string) string {
+	parent := parentPath(key)
+	if parent == "" || !guardLiftingParams[baseName(key)] {
+		return ""
+	}
+	return fmt.Sprintf(": %q is a parameter of the whole call, not a field of a %s item — pass it once at the top level, beside the %s array",
+		baseName(key), parent, strings.TrimSuffix(parent, "[]"))
 }
 
 // minimalNestedExample renders a minimal VALID JSON shape for the array-of-

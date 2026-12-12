@@ -65,9 +65,29 @@ func hoistFromArrayChildren(sh *shape, obj map[string]any, warnings *[]string) b
 	return changed
 }
 
+// guardLiftingParams are the call-level parameters that switch a safety guard off
+// (dirty_ok over the uncommitted-changes guard, confirm over a destructive
+// operation's confirmation, reconcile and overwrite_changed over the stale-read
+// guards, and the like). They are never hoisted out of an array item: an override
+// the caller wrote inside an item has no defined scope, and moving it up to cover the
+// whole call would grant consent for more than was written. The call is refused with
+// a hint naming the top level instead (see misplacedFlagHint), which costs one
+// re-send. expected_mtime and expected_sha are not here: hoisting them ADDS a guard.
+var guardLiftingParams = map[string]bool{
+	"dirty_ok":          true,
+	"confirm":           true,
+	"force":             true,
+	"reconcile":         true,
+	"overwrite_changed": true,
+	"allow_dir":         true,
+}
+
 // hoistable reports whether key (found in an array element) is unknown there but
 // is an eligible top-level parameter to move up to.
 func hoistable(key string, parent, elem *shape, obj map[string]any) bool {
+	if guardLiftingParams[key] {
+		return false
+	}
 	if _, known := elem.props[key]; known {
 		return false
 	}
