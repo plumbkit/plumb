@@ -152,6 +152,9 @@ func runGit(ctx context.Context, repo, sub string, argv []string, tier gitTier, 
 	// further non-read op on the repository until it finishes: queued behind the
 	// per-repo lock, such an op would outlive its own call exactly as the first
 	// one did. Reads carry the note and run.
+	if tier == tierRead {
+		joinGitBackground(ctx, repoRoot, child.JoinBackground)
+	}
 	notice, ack := gitBackgroundNotice(repoRoot, sessKey)
 	if tier != tierRead {
 		if err := refuseWhileGitBackground(repoRoot, sub); err != nil {
