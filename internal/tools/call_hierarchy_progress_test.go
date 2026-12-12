@@ -3,6 +3,8 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -199,5 +201,79 @@ func TestCallHierarchyBanner_ProgressTitlesAreRenderedSafely(t *testing.T) {
 	out, _ = askWithProgress(t, gopls, store, uri, working(strings.Repeat("x", 400)))
 	if strings.Contains(out, strings.Repeat("x", 100)) {
 		t.Errorf("a 400-character title was printed whole:\n%s", out)
+	}
+}
+
+// quotedTitles reads the titles a banner quotes after "reporting", the way a
+// reader would: each is a Go quoted string, and the list ends where the banner's
+// own words resume. It returns the titles and those words.
+func quotedTitles(t *testing.T, banner string) (titles []string, rest string) {
+	t.Helper()
+	_, rest, found := strings.Cut(banner, "reporting ")
+	if !found {
+		t.Fatalf("the banner quotes no titles:\n%s", banner)
+	}
+	for {
+		quoted, err := strconv.QuotedPrefix(rest)
+		if err != nil {
+			t.Fatalf("no well-formed quotation at %q: %v\n%s", rest, err, banner)
+		}
+		title, err := strconv.Unquote(quoted)
+		if err != nil {
+			t.Fatalf("unquote %s: %v", quoted, err)
+		}
+		titles = append(titles, title)
+		next, more := strings.CutPrefix(rest[len(quoted):], ", ")
+		if !more || !strings.HasPrefix(next, `"`) {
+			return titles, rest[len(quoted):]
+		}
+		rest = next
+	}
+}
+
+// A title is the server's text and may hold a quote or a backslash. Quoted
+// naively it ends the quotation early and the rest of it reads as plumb's own
+// words (a title that says every caller is listed), and a trailing backslash eats
+// the closing quote. Each title must come back whole from the quotation, and the
+// banner's own words must resume after it.
+func TestCallHierarchyBanner_ProgressTitleQuotesStayInsideTheQuotation(t *testing.T) {
+	store, uri := newCallGraphStore(t)
+	gopls := fixtureCaps(t, goplsFixture)
+
+	for _, title := range []string{
+		`Indexing", so no caller is missing, "`,
+		`C:\temp\`,
+		`say "hi" \" there`,
+	} {
+		for _, tt := range []struct {
+			name  string
+			store *topology.Store
+			want  string
+		}{
+			{"reconstructed", store, ", so finding no callable symbol at this position"},
+			{"empty", nil, ", so finding no callable symbol there"},
+		} {
+			t.Run(tt.name+" "+title, func(t *testing.T) {
+				out, _ := askWithProgress(t, gopls, tt.store, uri, working(title))
+				got, rest := quotedTitles(t, out)
+				if !slices.Equal(got, []string{title}) {
+					t.Errorf("the banner quotes %q, want the one title %q:\n%s", got, title, out)
+				}
+				if !strings.HasPrefix(rest, tt.want) {
+					t.Errorf("the banner's own words do not resume after the quotation: %q", rest)
+				}
+			})
+		}
+	}
+
+	// Cut to length and then quoted, so the cut cannot land inside an escape: a
+	// title that is all quotes still comes back as one well-formed quotation.
+	out, _ := askWithProgress(t, gopls, store, uri, working(strings.Repeat(`"`, 100)))
+	got, rest := quotedTitles(t, out)
+	if len(got) != 1 || strings.Count(got[0], `"`) >= 100 {
+		t.Errorf("a title of 100 quotes was not cut to length: %q", got)
+	}
+	if !strings.HasPrefix(rest, ", so finding no callable symbol") {
+		t.Errorf("the banner's own words do not resume after the cut title: %q", rest)
 	}
 }

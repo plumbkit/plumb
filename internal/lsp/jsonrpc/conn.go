@@ -454,44 +454,6 @@ func (c *Conn) readLoop(r *bufio.Reader) {
 	}
 }
 
-func (c *Conn) dispatch(msg wireMessage) {
-	// A message has an ID when it is either a response to one of our calls or a
-	// server-initiated request. The spec allows string or integer IDs; we store
-	// the raw JSON as the map key so both forms round-trip without conversion.
-	if len(msg.ID) > 0 && string(msg.ID) != "null" {
-		// A message with a method is a request, whatever its ID: the server numbers
-		// its requests in its own ID space, which overlaps ours (gopls's second
-		// request to the client is ID 2, as is the client's second call). Matching
-		// on the ID first would hand that request to the pending call as its
-		// answer and leave the request unanswered. Handle it in a goroutine so the
-		// read loop can keep draining the wire.
-		if msg.Method != "" {
-			go c.handleServerRequest(msg)
-			return
-		}
-		if v, ok := c.pending.Load(string(msg.ID)); ok {
-			p := v.(*pending)
-			select {
-			case p.ch <- msg:
-			case <-p.ctx.Done():
-			case <-c.done:
-			}
-		}
-		return
-	}
-	// Server-initiated notification.
-	if msg.Method == "" {
-		return
-	}
-	// Queue for in-order, single-goroutine delivery. Spawning a goroutine per
-	// notification raced: an out-of-order publishDiagnostics for a URI could leave
-	// the stale set winning, and a flood spawned unbounded goroutines.
-	select {
-	case c.notifyQ <- notifyItem{method: msg.Method, params: msg.Params}:
-	case <-c.done:
-	}
-}
-
 // notifyLoop delivers queued server notifications to the registered handler one
 // at a time, in the order they arrived on the wire. A single delivery goroutine
 // (rather than one per notification) preserves ordering — critical for

@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
@@ -172,7 +173,9 @@ const (
 // quoted, the first few listed and the rest counted, or "" for none. A title is
 // scrubbed for the terminal, cut to a length, and has its parentheses turned to
 // brackets: the reconstructed banner holds its cause in one parenthesis, and one
-// inside it reads as two asides.
+// inside it reads as two asides. The quoting is Go's, so a quote or a backslash in
+// a title is escaped and cannot end the quotation early to pass the rest off as
+// plumb's own words.
 func renderProgressTitles(titles []string) string {
 	if len(titles) == 0 {
 		return ""
@@ -183,7 +186,7 @@ func renderProgressTitles(titles []string) string {
 	}
 	quoted := make([]string, len(shown))
 	for i, title := range shown {
-		quoted[i] = `"` + safeProgressTitle(title) + `"`
+		quoted[i] = strconv.Quote(safeProgressTitle(title))
 	}
 	out := strings.Join(quoted, ", ")
 	if rest > 0 {
@@ -192,6 +195,8 @@ func renderProgressTitles(titles []string) string {
 	return out
 }
 
+// safeProgressTitle is a title scrubbed, bracketed and cut, and not yet quoted:
+// quoting after the cut keeps the cut from landing inside an escape.
 func safeProgressTitle(title string) string {
 	return textfmt.Ellipsis(strings.Map(func(r rune) rune {
 		switch r {

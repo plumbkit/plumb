@@ -106,15 +106,19 @@
 - **`call_hierarchy` says when the server is still indexing.** The handshake
   now advertises `window.workDoneProgress`, plumb answers a server's
   `window/workDoneProgress/create` request (gopls, jdtls, kotlin-lsp,
-  rust-analyzer and sourcekit-lsp send it before they report progress), and the
-  pool tracks each server's `$/progress` begin, report and end per token
-  and per server process, forgetting it when the process is replaced. When a
-  server that declared call hierarchy resolves no item while it reports work in
-  progress, the note says it "is still indexing" and quotes the titles the server
-  gave (`"Indexing"`, `"Roots Scanned"`), up to three, scrubbed for the terminal
-  and cut to length. A server that reports none keeps the honest caveat that
-  plumb cannot rule indexing out, now worded as what it is: pyright, zls,
-  typescript-language-server and the HTML server send no progress at all.
+  rust-analyzer, sourcekit-lsp and typescript-language-server send it before
+  they report progress), and the pool tracks each server's `$/progress` begin,
+  report and end per token and per server process, forgetting it when the
+  process is replaced. When a server that declared call hierarchy resolves no
+  item while it reports work in progress, the note says it "is still indexing"
+  and quotes the titles the server gave (`"Indexing"`, `"Roots Scanned"`), up to
+  three, scrubbed for the terminal, cut to length and quoted so a title that
+  carries a quote or a backslash cannot break the note. Work that has made no
+  report for two minutes no longer counts, so a token a server abandoned does not
+  keep the note claiming indexing. A server that reports none keeps the honest
+  caveat that plumb cannot rule indexing out, now worded as what it is: pyright,
+  zls and the HTML server send no progress at all, and
+  typescript-language-server reports only its first load of a project.
   rust-analyzer's `cargo check`, which it reports after every save and which does
   not stop it answering, is not counted. A conformance row now fails an adapter
   whose handshake lacks either capability or that leaves a `create` request
@@ -132,8 +136,13 @@
   advertised work-done progress, because its `window/workDoneProgress/create`
   moved `client/registerCapability` onto the ID of the client's second call:
   `documentSymbol` returned nothing and a pull diagnostic hung for the whole
-  deadline. A message with a method is now always a request. The write-stall
-  watchdog also reads its timeout once, before the write begins.
+  deadline. A message with a method is now always a request, unless it also
+  carries a result or an error: that is neither a request nor a response, and it
+  is now logged and read as the response to the call its ID names, so a server
+  that stamps its method onto a reply no longer leaves the call waiting until its
+  deadline. A message with a method and a result that names no waiting call is
+  still answered as a request. The write-stall watchdog also reads its timeout
+  once, before the write begins.
 - **`typescript-language-server` now declares call hierarchy to plumb.** It
   declares `callHierarchyProvider` only to a client that advertises
   `textDocument.callHierarchy`, though it answers `prepareCallHierarchy` either

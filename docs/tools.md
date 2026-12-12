@@ -704,11 +704,12 @@ declared it but resolved nothing is said to have found no callable symbol, or no
 to have finished indexing. Where the server reports work-done progress (plumb
 answers its `window/workDoneProgress/create` request and tracks `$/progress` per
 server) the note says `still indexing` and quotes the titles the server gave, such
-as `"Indexing"`; where it reports none the note says so and cannot rule indexing
-out, because a server only reports what it chooses to (pyright, zls,
-typescript-language-server and the HTML server send no progress at all, and
-rust-analyzer's `cargo check` is not counted, since it does not stop it
-answering). The declaration and the progress are looked up only where a note
+as `"Indexing"`; work that has made no report for two minutes no longer counts.
+Where it reports none the note says so and cannot rule indexing out, because a
+server only reports what it chooses to (pyright, zls and the HTML server send no
+progress at all, typescript-language-server reports only the first load of a
+project, and rust-analyzer's `cargo check` is not counted, since it does not stop
+it answering). The declaration and the progress are looked up only where a note
 prints them, because on the daemon's routing proxy the lookup can start the
 server that owns the file.
 Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.

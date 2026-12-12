@@ -509,8 +509,10 @@ func (c *Caller) RegisterWatcher(ctx context.Context) error {
 
 // WorkDoneProgressCreate simulates the window/workDoneProgress/create request a
 // server sends a client whose handshake advertised window.workDoneProgress, as
-// rust-analyzer, gopls, pyright and sourcekit-lsp do, and returns the adapter's
-// answer: nil for the empty success a server needs before it reports on token.
+// rust-analyzer, gopls, jdtls, kotlin-lsp, sourcekit-lsp and
+// typescript-language-server do (pyright, zls and the HTML server send none),
+// and returns the adapter's answer: nil for the empty success a server needs
+// before it reports on token.
 func (c *Caller) WorkDoneProgressCreate(ctx context.Context, token string) error {
 	params, err := json.Marshal(map[string]string{"token": token})
 	if err != nil {

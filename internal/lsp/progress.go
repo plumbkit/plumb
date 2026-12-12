@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
@@ -14,6 +15,15 @@ import (
 // otherwise grow the map without limit; past this the oldest is forgotten, which
 // can only make plumb say less about what the server is doing, never more.
 const maxTrackedProgress = 32
+
+// progressStaleAfter is how long a token may go without a begin or a report
+// before it no longer counts as work in progress. A server that reports at all
+// reports every few seconds while it works, so two minutes of silence means the
+// work is over, abandoned or wedged, and a banner that went on saying "still
+// indexing" for it would send the reader back to retry for nothing. Silence is
+// not an end: a later report revives the token, and only an end, Reset or the
+// maxTrackedProgress bound forgets it.
+const progressStaleAfter = 2 * time.Minute
 
 // untitledProgress names a begin that carried no title, which the spec requires.
 const untitledProgress = "untitled progress"
@@ -36,7 +46,8 @@ type WorkItem struct {
 	Message    string
 	Percentage *uint32
 
-	seq uint64 // arrival order, so Active reads oldest first and eviction knows who is oldest
+	seq  uint64    // arrival order, so Active reads oldest first and eviction knows who is oldest
+	seen time.Time // when the server last began or reported it, for progressStaleAfter
 }
 
 // ProgressTracker records the work-done progress ($/progress) one language server
@@ -56,6 +67,18 @@ type ProgressTracker struct {
 	mu     sync.Mutex
 	seq    uint64
 	active map[string]WorkItem // keyed by the token's raw JSON, so 1 and "1" are two tokens
+
+	// now is the clock, nil for time.Now. A test sets it before the tracker is
+	// shared, to move time without sleeping.
+	now func() time.Time
+}
+
+// clock reads the tracker's clock.
+func (p *ProgressTracker) clock() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
 }
 
 // Handle is a notification handler (the shape lsp.Client.Subscribe takes). It
@@ -67,8 +90,9 @@ type ProgressTracker struct {
 // no title, and plumb claims nothing it cannot name. A begin for a token already
 // active restarts it. Notifications reach Handle in wire order, so an end that
 // arrives before its begin is a server bug, and the begin that follows it is
-// tracked as active. What bounds a token that never ends is maxTrackedProgress,
-// and Reset when the server process is replaced.
+// tracked as active. What bounds a token that never ends is progressStaleAfter
+// (it stops counting), then maxTrackedProgress (it is forgotten), and Reset when
+// the server process is replaced.
 func (p *ProgressTracker) Handle(method string, params json.RawMessage) {
 	if method != protocol.MethodProgress {
 		return
@@ -86,14 +110,15 @@ func (p *ProgressTracker) Handle(method string, params json.RawMessage) {
 		return
 	}
 
+	now := p.clock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch v.Kind {
 	case protocol.WorkDoneProgressBegin:
-		p.beginLocked(key, v)
+		p.beginLocked(key, v, now)
 	case protocol.WorkDoneProgressReport:
 		if item, ok := p.active[key]; ok {
-			item.Message, item.Percentage = v.Message, v.Percentage
+			item.Message, item.Percentage, item.seen = v.Message, v.Percentage, now
 			p.active[key] = item
 		}
 	case protocol.WorkDoneProgressEnd:
@@ -103,7 +128,7 @@ func (p *ProgressTracker) Handle(method string, params json.RawMessage) {
 
 // beginLocked records a begin, evicting the oldest unfinished token when the
 // tracker is full. Caller holds p.mu.
-func (p *ProgressTracker) beginLocked(key string, v protocol.WorkDoneProgressValue) {
+func (p *ProgressTracker) beginLocked(key string, v protocol.WorkDoneProgressValue, now time.Time) {
 	if p.active == nil {
 		p.active = make(map[string]WorkItem)
 	}
@@ -122,16 +147,19 @@ func (p *ProgressTracker) beginLocked(key string, v protocol.WorkDoneProgressVal
 		title = untitledProgress
 	}
 	p.seq++
-	p.active[key] = WorkItem{Title: title, Message: v.Message, Percentage: v.Percentage, seq: p.seq}
+	p.active[key] = WorkItem{Title: title, Message: v.Message, Percentage: v.Percentage, seq: p.seq, seen: now}
 }
 
-// Active returns the work the server has begun and not ended, oldest first. The
-// slice is the caller's.
+// Active returns the work the server has begun and not ended and has reported on
+// within progressStaleAfter, oldest first. The slice is the caller's.
 func (p *ProgressTracker) Active() []WorkItem {
+	now := p.clock()
 	p.mu.Lock()
 	out := make([]WorkItem, 0, len(p.active))
 	for _, item := range p.active {
-		out = append(out, item)
+		if now.Sub(item.seen) < progressStaleAfter {
+			out = append(out, item)
+		}
 	}
 	p.mu.Unlock()
 	slices.SortFunc(out, func(a, b WorkItem) int {
