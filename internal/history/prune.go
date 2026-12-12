@@ -65,12 +65,20 @@ func chunkScope(where string) string {
 	return `seq IN (SELECT seq FROM changes WHERE ` + where + ` ORDER BY ts_ms, seq LIMIT ?)`
 }
 
+// pruneHooks are seams for tests that must act at an exact point of a chunk, which
+// no amount of racing a real writer reaches reliably. The zero value, which is what
+// Prune uses, does nothing.
+type pruneHooks struct {
+	mid   func() // inside a chunk's transaction, after its mark and before its delete
+	after func() // after a chunk has committed, no lock held
+}
+
 // deleteChunk deletes up to chunk of the rows in scope and raises their roots'
 // watermarks, in one transaction. Its first statement writes, so the write lock is
 // held from the start and both statements see the same rows: a row stamped inside
 // the scope that a writer commits meanwhile is either in this chunk, marked, or
 // in the next one, marked then.
-func deleteChunk(db *sql.DB, where string, args []any, chunk int) (int64, error) {
+func deleteChunk(db *sql.DB, where string, args []any, chunk int, hooks pruneHooks) (int64, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, fmt.Errorf("history: prune: %w", err)
@@ -81,6 +89,9 @@ func deleteChunk(db *sql.DB, where string, args []any, chunk int) (int64, error)
 	if err := markPruned(tx, sel, args); err != nil {
 		return 0, err
 	}
+	if hooks.mid != nil {
+		hooks.mid()
+	}
 	//nolint:gosec // G202: sel is a fixed fragment from chunkScope; values are bound
 	r, err := tx.Exec(`DELETE FROM changes WHERE `+sel, args...)
 	if err != nil {
@@ -89,6 +100,9 @@ func deleteChunk(db *sql.DB, where string, args []any, chunk int) (int64, error)
 	n, _ := r.RowsAffected()
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("history: prune: %w", err)
+	}
+	if hooks.after != nil {
+		hooks.after()
 	}
 	return n, nil
 }
@@ -99,10 +113,15 @@ func deleteChunk(db *sql.DB, where string, args []any, chunk int) (int64, error)
 // everything that happened, and a prune cut short is exactly as marked as it is
 // deleted.
 func prune(db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
+	return pruneWith(db, before, workspace, chunk, pruneHooks{})
+}
+
+// pruneWith is prune with seams (pruneHooks).
+func pruneWith(db *sql.DB, before time.Time, workspace string, chunk int, hooks pruneHooks) (PruneResult, error) {
 	var res PruneResult
 	where, args := pruneScope(before, workspace)
 	for {
-		n, err := deleteChunk(db, where, args, chunk)
+		n, err := deleteChunk(db, where, args, chunk, hooks)
 		if err != nil {
 			return res, err
 		}

@@ -439,14 +439,14 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 		where, args := pruneScope(time.UnixMilli(5000), "")
 		// In sequence order the scope holds A@1000, A@2000 and B@3000.
 		for _, step := range []struct{ a, b int64 }{{1000, 0}, {2000, 0}, {2000, 3000}} {
-			if n, err := deleteChunk(db, where, args, 1); err != nil || n != 1 {
+			if n, err := deleteChunk(db, where, args, 1, pruneHooks{}); err != nil || n != 1 {
 				t.Fatalf("deleteChunk = %d, %v; want one row", n, err)
 			}
 			if a, b := ms(coverageOf(t, p, wsA)), ms(coverageOf(t, p, wsB)); a != step.a || b != step.b {
 				t.Errorf("watermarks (A, B) = (%d, %d), want (%d, %d)", a, b, step.a, step.b)
 			}
 		}
-		if n, err := deleteChunk(db, where, args, 1); err != nil || n != 0 {
+		if n, err := deleteChunk(db, where, args, 1, pruneHooks{}); err != nil || n != 0 {
 			t.Fatalf("a chunk past the scope = %d, %v; want nothing", n, err)
 		}
 		if a, b := ms(coverageOf(t, p, wsA)), ms(coverageOf(t, p, wsB)); a != 2000 || b != 3000 {
