@@ -180,13 +180,20 @@ func (r *ReadTracker) recorded(path string) (readEntry, bool) {
 	return e, ok
 }
 
-// holdsRecordedBytes reports whether path still holds the bytes this tracker last
-// recorded a read of, judged by SHA-256 rather than mtime. False when the path was
-// never read, no SHA was recorded, or the file cannot be hashed. nil-safe.
-func (r *ReadTracker) holdsRecordedBytes(path string) bool {
+// unchangedSinceRead reports whether path is as this tracker last saw it, given the
+// file's current mtime. When a SHA was recorded the bytes decide, whatever the mtime
+// says: a rewrite of the same bytes advances the mtime and changes nothing (a
+// mutate-and-restore, a formatter, touch), and a write that restores the old mtime
+// (cp -p, rsync -t, two writes in one tick of a coarse clock) changes the bytes and
+// nothing else. With no SHA the mtime is all there is. False when the path was never
+// read or its bytes cannot be hashed. nil-safe.
+func (r *ReadTracker) unchangedSinceRead(path string, mtime time.Time) bool {
 	entry, ok := r.recorded(path)
-	if !ok || entry.sha == "" {
+	if !ok {
 		return false
+	}
+	if entry.sha == "" {
+		return mtime.Equal(entry.mtime)
 	}
 	cur, err := fileSHA256(path)
 	return err == nil && cur == entry.sha

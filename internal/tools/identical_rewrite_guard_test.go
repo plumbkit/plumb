@@ -148,3 +148,130 @@ func TestStrictRead_AcceptsAByteIdenticalRewrite(t *testing.T) {
 		t.Fatalf("strict mode must still refuse changed bytes, got: %v", err)
 	}
 }
+
+// The other half of judging by content: a write that puts the old mtime back over
+// different bytes (cp -p, rsync -t, or a coarse clock that gives two writes one tick)
+// leaves the mtime equal and the file changed. Strict mode took the equal mtime as
+// proof the file was unchanged and let the edit through, over text the caller had
+// never seen.
+func TestStrictRead_RefusesChangedBytesUnderARestoredMtime(t *testing.T) {
+	deps, path := identicalRewriteFixture(t)
+	deps.Strict = func() bool { return true }
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewReadFile(deps.Reads).Execute(context.Background(), mustJSON(map[string]any{"file_path": path})); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("alpha\nbeta (peer)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = editFileAs(deps, path, "beta (peer)", "BETA", nil)
+	if err == nil || !strings.Contains(err.Error(), "has changed since you read it") {
+		t.Fatalf("strict mode must refuse bytes that changed under an unchanged mtime, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "mtime is unchanged") {
+		t.Errorf("an equal mtime on both sides would read as a contradiction; the refusal should say the content differs:\n%v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "alpha\nbeta (peer)\n" {
+		t.Errorf("a refused edit must leave the file alone: %q", got)
+	}
+}
+
+// With no SHA recorded for the read (a record restored from before shas were kept),
+// the mtime is all there is to compare: equal is unchanged, anything else is not.
+// With one, the bytes decide whatever the mtime says.
+func TestReadTracker_UnchangedSinceRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(path, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(path)
+	mtime := info.ModTime()
+	sha, err := fileSHA256(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := mtime.Add(time.Hour)
+
+	for _, tc := range []struct {
+		name     string
+		recorded time.Time
+		sha      string
+		want     bool
+	}{
+		{"mtime and bytes as read", mtime, sha, true},
+		{"mtime moved, bytes as read", other, sha, true},
+		{"mtime as read, bytes differ", mtime, "0000", false},
+		{"mtime moved, bytes differ", other, "0000", false},
+		{"no sha, mtime as read", mtime, "", true},
+		{"no sha, mtime moved", other, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads := NewReadTracker()
+			reads.Record(path, tc.recorded, tc.sha)
+			if got := reads.unchangedSinceRead(path, mtime); got != tc.want {
+				t.Errorf("unchangedSinceRead = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if NewReadTracker().unchangedSinceRead(path, mtime) {
+		t.Error("a file never read cannot be unchanged since the read")
+	}
+}
+
+// A recorded SHA vouches for the read it belongs to and no other. A token from some
+// other moment (an older version, a read this session never made) names a version the
+// session holds no record of, so bytes that match the session's own read prove nothing
+// about what that caller saw: the refusal stands.
+func TestEditFile_ExpectedMtimeFromAnotherVersionIsRefusedWhateverTheBytes(t *testing.T) {
+	deps, path := identicalRewriteFixture(t)
+	readAndRewrite(t, deps, path, "alpha\nbeta\n") // the session's own read now matches the bytes on disk
+	other := time.Now().Add(-48 * time.Hour).Format(time.RFC3339Nano)
+
+	_, err := editFileAs(deps, path, "beta", "BETA", map[string]any{"expected_mtime": other})
+	if err == nil || !strings.Contains(err.Error(), "modified since you read it") {
+		t.Fatalf("a token the session's read does not carry must be refused, got: %v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "alpha\nbeta\n" {
+		t.Errorf("a refused edit must leave the file alone: %q", got)
+	}
+}
+
+// A read that recorded no SHA leaves the mtime as the only evidence: moved on means
+// changed. A recorded SHA of the same bytes overrules the same movement.
+func TestChangedSinceSessionRead_WithoutARecordedShaTheMtimeDecides(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(path, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(path)
+	readAt := info.ModTime()
+	sha, err := fileSHA256(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := NewReadTracker()
+	reads.Record(path, readAt, "")
+
+	if changedSinceSessionRead(reads, path) {
+		t.Fatal("a file whose mtime is the one read is unchanged")
+	}
+	later := readAt.Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if !changedSinceSessionRead(reads, path) {
+		t.Error("with no SHA recorded, an mtime that moved on is the only evidence there is: the file changed")
+	}
+
+	reads.Record(path, readAt, sha)
+	if changedSinceSessionRead(reads, path) {
+		t.Error("with the SHA recorded, the same movement over the same bytes is no change")
+	}
+}
