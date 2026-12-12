@@ -1,0 +1,101 @@
+package cli
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/stats"
+)
+
+// episodicSession is a session attached to a fresh workspace, with generated
+// summaries on (the default), against a private stats DB.
+func episodicSession(t *testing.T) (*connSession, string) {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	ws := t.TempDir()
+	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), newStatsStore(), nil, newSharedBudgets())
+	t.Cleanup(s.close)
+	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
+	return s, ws
+}
+
+// recordEpisodic stores one summary row and flushes it.
+func recordEpisodic(t *testing.T, e stats.Episodic) {
+	t.Helper()
+	w := newStatsStore()
+	w.RecordEpisodic(e)
+	w.Close()
+}
+
+// TestLatestEpisodic_AnotherSessionsWorkIsNotTheCallers is the reported case: a
+// brand-new conversation's session_start said "In your last session you
+// modified …" about another session's three-week-old summary, because the block
+// shows the newest summary ANY session left in the workspace and the row had
+// the second person baked in.
+func TestLatestEpisodic_AnotherSessionsWorkIsNotTheCallers(t *testing.T) {
+	s, ws := episodicSession(t)
+	// A row as plumb stored it before attribution: the old prefix is in the text.
+	recordEpisodic(t, stats.Episodic{
+		Workspace: ws, SessionID: "tall-otter-id", SessionName: "tall-otter",
+		Summary:     legacyEpisodicPrefix + "modified `collection.go` (3 writes).",
+		GeneratedAt: time.Now().Add(-22 * 24 * time.Hour),
+	})
+
+	got, ok := s.latestEpisodic(context.Background(), ws)
+	if !ok {
+		t.Fatal("control: the stored summary was not found")
+	}
+	if got.Mine {
+		t.Error("another session's summary was attributed to the caller")
+	}
+	if got.SessionName != "tall-otter" {
+		t.Errorf("SessionName = %q, want the producing session's", got.SessionName)
+	}
+	if got.Activity != "modified `collection.go` (3 writes)." {
+		t.Errorf("the pre-attribution prefix was not stripped: %q", got.Activity)
+	}
+	if got.At.IsZero() {
+		t.Error("the summary's time was dropped, so its age cannot be shown")
+	}
+}
+
+// TestLatestEpisodic_TheCallersOwnWorkIsTheCallers: the control for the test
+// above, both ways a summary is provably the caller's: its own session ID, and
+// the predecessor it came back as.
+func TestLatestEpisodic_TheCallersOwnWorkIsTheCallers(t *testing.T) {
+	t.Run("its own session ID", func(t *testing.T) {
+		s, ws := episodicSession(t)
+		recordEpisodic(t, stats.Episodic{Workspace: ws, SessionID: s.sessionID(), Summary: "modified `a.go` (1 write).", GeneratedAt: time.Now()})
+		if got, ok := s.latestEpisodic(context.Background(), ws); !ok || !got.Mine {
+			t.Fatalf("the caller's own summary was not attributed to it: ok=%v %+v", ok, got)
+		}
+	})
+	t.Run("a predecessor it provably resumed", func(t *testing.T) {
+		s, ws := episodicSession(t)
+		s.mutate(func(v *sessionView) { v.inheritedSessionIDs = []string{"predecessor-id"} })
+		recordEpisodic(t, stats.Episodic{Workspace: ws, SessionID: "predecessor-id", Summary: "modified `a.go` (1 write).", GeneratedAt: time.Now()})
+		if got, ok := s.latestEpisodic(context.Background(), ws); !ok || !got.Mine {
+			t.Fatalf("the resumed predecessor's summary was not attributed to the caller: ok=%v %+v", ok, got)
+		}
+	})
+	t.Run("an empty producer ID is nobody's", func(t *testing.T) {
+		s, _ := episodicSession(t)
+		if s.ownsEpisodic(context.Background(), "") {
+			t.Fatal("a summary with no producer ID was attributed to the caller")
+		}
+	})
+}
+
+// TestRenderEpisodic_HasNoSubject: the stored text says what was done, not who
+// did it, so no reader is addressed as the session that did the work.
+func TestRenderEpisodic_HasNoSubject(t *testing.T) {
+	got := renderEpisodic([]string{"a.go"}, nil, 0, 1)
+	if got != "modified `a.go` (1 write)." {
+		t.Errorf("renderEpisodic = %q", got)
+	}
+	if episodicActivity(got) != got {
+		t.Error("a current summary must pass through episodicActivity unchanged")
+	}
+}

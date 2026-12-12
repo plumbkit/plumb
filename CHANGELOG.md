@@ -50,6 +50,20 @@
   it used to delete the matched text. A flat `{file_path, take}` call is
   wrapped into `edits` like the text-edit shorthand.
 
+### Fixed
+
+- **`session_start`'s "Last session" no longer hands another session's work to
+  the caller.** The block shows the newest summary any session left in the
+  workspace, and every summary opened "In your last session you …", so a
+  brand-new conversation was told another session's weeks-old, uncommitted
+  work was its own. It now says "your" only when the summary was produced by
+  the caller or by the session it provably resumed; any other is named, with
+  its age ("Session tall-otter (22 days ago), not you, modified …"), and one
+  that only shares the caller's name is said to be unconfirmed. Summaries
+  stored by earlier versions are reworded the same way, and the generated
+  `episodic-*` memory names the session that did the work instead of
+  addressing its reader.
+
 ## 0.40.0 (2026-12-12)
 
 A security release. On a `plumb serve` shared by several conversations (Claude

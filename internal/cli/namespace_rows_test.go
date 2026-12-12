@@ -278,8 +278,8 @@ func TestLatestEpisodic_IsTheNamespaces(t *testing.T) {
 	w.RecordEpisodic(stats.Episodic{Workspace: root, SessionID: "d", Summary: "default work", GeneratedAt: time.Now()})
 	w.RecordEpisodic(stats.Episodic{Namespace: ns.ID, Workspace: root, SessionID: "n", Summary: "e2e work", GeneratedAt: time.Now().Add(-time.Hour)})
 	w.Close()
-	if got, ok := s.latestEpisodic(root); !ok || got != "e2e work" {
-		t.Fatalf("a namespaced session's last-session summary = %q, want its own namespace's", got)
+	if got, ok := s.latestEpisodic(context.Background(), root); !ok || got.Activity != "e2e work" {
+		t.Fatalf("a namespaced session's last-session summary = %q, want its own namespace's", got.Activity)
 	}
 }
 

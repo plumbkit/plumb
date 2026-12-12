@@ -118,7 +118,8 @@ type SessionStart struct {
 	pinConflict    func(requested string)                                                                                  // may be nil; records a same-connection workspace switch attempt
 	repin          func(ctx context.Context, workspace, language string, force, connectionScope bool) (RepinReport, error) // may be nil; re-pins to an explicit workspace, optionally forcing a primary language, and reports which pin moved; force overrides the sticky-pin guard
 	unpinnedFn     func(ctx context.Context) error                                                                         // may be nil; refuses a caller that must name its workspace (WithUnpinned)
-	episodicFn     func(ws string) (string, bool)                                                                          // may be nil; returns the last episodic summary for the workspace
+	episodicFor    func(ctx context.Context, ws string) (EpisodicSummary, bool)                                            // may be nil; the last episodic summary for the workspace, attributed to the caller in ctx (WithEpisodic)
+	episodicFn     func(ws string) (EpisodicSummary, bool)                                                                 // episodicFor bound to this call's caller (bindEpisodic); nil when unwired
 	toolProfile    func() (profile string, hidden int, reason string)                                                      // may be nil; the resolved tool profile, count of tools hidden from tools/list, and the resolution reason
 	lspServerFn    func(ws string) (language string, started bool)                                                         // may be nil; the language whose server serves ws, and whether it has started
 	lspWarmingFn   func(ws string) (bool, time.Duration)                                                                   // may be nil; reports whether the LSP serving ws is still warming + elapsed
@@ -231,13 +232,6 @@ func (t *SessionStart) WithSurcharge(fn func() (bytes int, tokens int, toolCount
 	return t
 }
 
-// WithEpisodic wires an accessor for the most recent episodic summary, surfaced
-// as a "Last session" block. Nil-safe: unset or returning ok=false omits it.
-func (t *SessionStart) WithEpisodic(fn func(ws string) (string, bool)) *SessionStart {
-	t.episodicFn = fn
-	return t
-}
-
 // WithTopology wires the topology store accessor so session_start can lead its
 // tool guidance with topology (the Map) when the index is active for the
 // workspace. Nil-safe: when unset or returning nil, the guidance falls back to
@@ -250,21 +244,6 @@ func (t *SessionStart) WithTopology(fn topologyStoreFn) *SessionStart {
 // topologyActive reports whether a topology store is wired and live.
 func (t *SessionStart) topologyActive() bool {
 	return t.topoStore() != nil
-}
-
-// writeSessionEpisodic appends a compact "Last session" block summarising the
-// previous idle session's activity, when one is available.
-func (t *SessionStart) writeSessionEpisodic(sb *strings.Builder, ws string) {
-	if t.episodicFn == nil {
-		return
-	}
-	text, ok := t.episodicFn(ws)
-	if !ok || text == "" {
-		return
-	}
-	sb.WriteString("\n## Last session\n\n")
-	sb.WriteString(text)
-	sb.WriteString("\n")
 }
 
 // WithLSPLanguage wires an accessor for the LSP language actually attached to

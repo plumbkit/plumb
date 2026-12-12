@@ -144,6 +144,7 @@ func (t *SessionStart) bindCaller(ctx context.Context) {
 	if topo := t.topo; topo != nil {
 		t.topoNow = func() *topology.Store { return topo(ctx) }
 	}
+	t.bindEpisodic(ctx)
 	s := t.callerScope
 	if s.GitPolicy != nil {
 		t.gitPolicyFn = func() GitPolicy { return s.GitPolicy(ctx) }
