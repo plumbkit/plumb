@@ -250,10 +250,9 @@ func (s *TrustStore) SetTrustedForProject(root string, cmds []TaskCommandSpec, s
 	}
 	spellings := trustSpellings(m, root)
 	key := recordKey(spellings, root)
-	for _, other := range spellings {
-		if other != key {
-			delete(m, other)
-		}
+	// Every spelling goes, the one being written included: it is set again below.
+	for _, spelling := range spellings {
+		delete(m, spelling)
 	}
 	m[key] = trustRecord{
 		Trusted:    true,
