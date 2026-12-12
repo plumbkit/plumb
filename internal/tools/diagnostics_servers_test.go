@@ -331,3 +331,26 @@ func TestDiagnostics_ATrackedEmptyReportClosedWhileSettlingIsVerifiedAfresh(t *t
 		t.Fatalf("diagnostics took %v: the call waited for a report a close had dropped", took)
 	}
 }
+
+// TestDiagnostics_ATrackedEmptyReportThatCannotSettleInTimeIsNotClean is a call that
+// runs out of time while an empty report is still being held back: the server may
+// yet publish the errors, so what the call has is not a clean verdict, and it must not
+// say so merely because the file is still tracked.
+func TestDiagnostics_ATrackedEmptyReportThatCannotSettleInTimeIsNotClean(t *testing.T) {
+	path := pythonFile(t, "m.py")
+	srv, inv := newCloseEchoServer(t, clearsOnClose, false, path)
+	inv.WithSettling(time.Minute, time.Minute)
+	publishVersioned(t, inv, path, nil)
+	raw, err := json.Marshal(map[string]any{"uri": path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+
+	out, _ := tools.NewDiagnosticsWithOpener(inv, srv).Execute(ctx, raw)
+
+	if strings.Contains(out, "No issues") {
+		t.Fatalf("diagnostics = %q: an empty report the server had not finished with was given as clean", out)
+	}
+}
