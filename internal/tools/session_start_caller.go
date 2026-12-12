@@ -97,6 +97,7 @@ func (t *SessionStart) forCall(ctx context.Context) *SessionStart {
 	if t.mailboxFor != nil {
 		c.mailboxFn = func() (bool, Inbox) { return t.mailboxFor(ctx) }
 	}
+	c.bindEpisodic(ctx)
 	return &c
 }
 
@@ -144,7 +145,6 @@ func (t *SessionStart) bindCaller(ctx context.Context) {
 	if topo := t.topo; topo != nil {
 		t.topoNow = func() *topology.Store { return topo(ctx) }
 	}
-	t.bindEpisodic(ctx)
 	s := t.callerScope
 	if s.GitPolicy != nil {
 		t.gitPolicyFn = func() GitPolicy { return s.GitPolicy(ctx) }

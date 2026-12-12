@@ -75,14 +75,14 @@ func TestRenderEpisodicSummary_OnlyTheCallersOwnIsYours(t *testing.T) {
 			name:   "a shared name is a hint, not proof",
 			e:      EpisodicSummary{Activity: act, SessionName: "teal-mink", At: now.Add(-90 * time.Minute)},
 			caller: "teal-mink",
-			want:   "A session also named teal-mink (1 hour ago) modified `collection.go` (3 writes). plumb cannot confirm it was you.",
+			want:   "A session also named teal-mink (1 hour ago) modified `collection.go` (3 writes). It may have been you, but plumb cannot confirm it.",
 			never:  []string{"your last session"},
 		},
 		{
 			name:   "control: the caller's own summary is worded as its own",
 			e:      EpisodicSummary{Activity: act, SessionName: "teal-mink", At: now.Add(-2 * 24 * time.Hour), Mine: true},
 			caller: "teal-mink",
-			want:   "In your last session (2 days ago) you modified `collection.go` (3 writes).",
+			want:   "In your last session, 2 days ago, you modified `collection.go` (3 writes).",
 		},
 		{
 			name: "control: an own summary with no time",
@@ -161,5 +161,29 @@ func TestSessionStart_EpisodicIsAskedForTheCaller(t *testing.T) {
 	}
 	if strings.Contains(other, "In your last session") || !strings.Contains(other, "Session owner-name, not you,") {
 		t.Errorf("another caller was handed the owner's summary as its own:\n%s", other)
+	}
+}
+
+// TestSessionStart_EpisodicIgnoresATypedSessionID: "yours" is an identity claim,
+// so it is decided on the identity the call ARRIVED with, as the Session line and
+// the mailbox are, never on a session_id the call merely typed. An unstamped call
+// that types the owner's id must not be told the owner's work is its own.
+func TestSessionStart_EpisodicIgnoresATypedSessionID(t *testing.T) {
+	var asked []string
+	tool := NewSessionStart(func(context.Context) string { return t.TempDir() }, nil, nil, nil, func() string { return "" }, nil).
+		WithDeclaredAgent(func(ctx context.Context, id string) context.Context { return mcp.WithLogicalAgent(ctx, id) }).
+		WithEpisodic(func(ctx context.Context, _ string) (EpisodicSummary, bool) {
+			asked = append(asked, mcp.LogicalAgentFromCtx(ctx))
+			return EpisodicSummary{Activity: "modified `a.go` (1 write).", Mine: mcp.LogicalAgentFromCtx(ctx) == "owner"}, true
+		})
+	out, err := tool.Execute(context.Background(), []byte(`{"session_id":"owner"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "" {
+		t.Fatalf("the accessor was asked as %q, want the call's own (unstamped) identity", asked)
+	}
+	if strings.Contains(out, "In your last session") {
+		t.Errorf("a typed session_id made the owner's summary the caller's:\n%s", out)
 	}
 }

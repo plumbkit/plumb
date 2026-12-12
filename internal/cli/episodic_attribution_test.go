@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
@@ -95,6 +96,48 @@ func TestLatestEpisodic_TheCallersOwnWorkIsTheCallers(t *testing.T) {
 			t.Fatal("a summary with no producer ID was attributed to a caller with no ID")
 		}
 	})
+}
+
+// TestOwnsEpisodic_OnASharedConnection: a summary is recorded under the
+// CONNECTION's session ID, so on a connection several agents share, "yours" has
+// to be decided on each caller's own identity. Reading the connection-level
+// identity instead would hand a subagent its parent's summary, and the
+// predecessor its parent resumed, as its own.
+func TestOwnsEpisodic_OnASharedConnection(t *testing.T) {
+	s := newIdentitySession(t)
+	session.SetExternalID(s.sessionID(), "conv")
+	s.inheritSessionID("pred-1")
+	s.recordLogicalAgentCall("conv")
+	s.recordLogicalAgentCall("conv/agent-1")
+	connSummary, predSummary := s.sessionID(), "pred-1"
+
+	owner, sub, anon := stampedCtx("conv"), stampedCtx("conv/agent-1"), stampedCtx("")
+	// Controls: the subagent has an identity of its own, and the anonymous caller
+	// has none, so neither case is decided by an empty ID.
+	if id := s.sessionIDFor(sub); id == "" || id == connSummary {
+		t.Fatalf("control: the subagent's session ID is %q, want one of its own", id)
+	}
+	if id := s.sessionIDFor(anon); id != "" {
+		t.Fatalf("control: the anonymous caller has session ID %q, want none (a shared connection)", id)
+	}
+
+	for _, c := range []struct {
+		name     string
+		ctx      context.Context
+		producer string
+		want     bool
+	}{
+		{"the owner's own summary", owner, connSummary, true},
+		{"the predecessor the owner resumed", owner, predSummary, true},
+		{"a subagent is not its parent", sub, connSummary, false},
+		{"a subagent did not resume its parent's predecessor", sub, predSummary, false},
+		{"an anonymous caller is not the owner", anon, connSummary, false},
+		{"an anonymous caller resumed nothing", anon, predSummary, false},
+	} {
+		if got := s.ownsEpisodic(c.ctx, c.producer); got != c.want {
+			t.Errorf("%s: ownsEpisodic = %v, want %v", c.name, got, c.want)
+		}
+	}
 }
 
 // TestRenderEpisodic_HasNoSubject: the stored text says what was done, not who

@@ -83,10 +83,9 @@ func (s *connSession) generateEpisodicSummary() {
 // latestEpisodic returns the most recent episodic summary for the workspace,
 // for the session_start "Last session" block, attributed to the caller in ctx.
 // The summary can be any session's in the workspace, so it is the caller's own
-// only when the session that produced it is the caller's (sessionIDFor) or one
-// the caller provably resumed (inheritedSessionIDsFor). A name match is not
-// enough: names are display labels and recur. ok=false when summaries are
-// disabled or none exists.
+// only when it was recorded under the caller's identity (ownsEpisodic). A name
+// match is not enough: names are display labels and recur. ok=false when
+// summaries are disabled or none exists.
 func (s *connSession) latestEpisodic(ctx context.Context, ws string) (tools.EpisodicSummary, bool) {
 	if !s.memoryConfig().GeneratedSummaries {
 		return tools.EpisodicSummary{}, false
@@ -107,16 +106,22 @@ func (s *connSession) latestEpisodic(ctx context.Context, ws string) (tools.Epis
 	}, true
 }
 
-// ownsEpisodic reports whether the session that produced a summary is the
-// caller in ctx or one it provably resumed. An empty producer ID is nobody's.
+// ownsEpisodic reports whether a summary recorded under producer is the caller's
+// in ctx. A summary is recorded under the CONNECTION's session ID, so the test is
+// the caller's mailbox identity, which follows the same rule: the connection's
+// ID for the owner wherever it is pinned (its roster row ID is only an alias),
+// a subagent's own row ID, and nothing for an unattributable caller. The aliases
+// add the predecessor the owner provably resumed, and nobody else's. So a
+// subagent is never handed its parent's summary as its own, and an empty
+// producer ID is nobody's.
 func (s *connSession) ownsEpisodic(ctx context.Context, producer string) bool {
 	if producer == "" {
 		return false
 	}
-	if producer == s.sessionIDFor(ctx) {
+	if producer == s.mailboxIDFor(ctx) {
 		return true
 	}
-	return slices.Contains(s.inheritedSessionIDsFor(ctx), producer)
+	return slices.Contains(s.mailboxAliasesFor(ctx), producer)
 }
 
 func (s *connSession) writeGeneratedEpisodicMemory(ws string, mcfg config.MemoryConfig, summary string, detail episodicDetail) {

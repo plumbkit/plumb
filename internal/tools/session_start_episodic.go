@@ -40,7 +40,9 @@ func (t *SessionStart) WithEpisodic(fn func(ctx context.Context, ws string) (Epi
 }
 
 // bindEpisodic binds the episodic accessor on a per-call copy to the caller in
-// ctx. Run from bindCaller only.
+// ctx. Run from forCall only, with the PER-CALL ctx, like the self accessors and
+// the mailbox: whether a summary is "yours" is an identity claim, and a
+// session_id the call merely typed is not an identity (see execute).
 func (t *SessionStart) bindEpisodic(ctx context.Context) {
 	if fn := t.episodicFor; fn != nil {
 		t.episodicFn = func(ws string) (EpisodicSummary, bool) { return fn(ctx, ws) }
@@ -80,7 +82,7 @@ func renderEpisodicSummary(e EpisodicSummary, caller string, now time.Time) stri
 		if age == "" {
 			return "In your last session you " + e.Activity
 		}
-		return fmt.Sprintf("In your last session (%s) you %s", age, e.Activity)
+		return fmt.Sprintf("In your last session, %s, you %s", age, e.Activity)
 	}
 	when := ""
 	if age != "" {
@@ -88,7 +90,7 @@ func renderEpisodicSummary(e EpisodicSummary, caller string, now time.Time) stri
 	}
 	switch {
 	case e.SessionName != "" && e.SessionName == caller:
-		return fmt.Sprintf("A session also named %s%s %s plumb cannot confirm it was you.",
+		return fmt.Sprintf("A session also named %s%s %s It may have been you, but plumb cannot confirm it.",
 			e.SessionName, when, e.Activity)
 	case e.SessionName != "":
 		return fmt.Sprintf("Session %s%s, not you, %s", e.SessionName, when, e.Activity)
