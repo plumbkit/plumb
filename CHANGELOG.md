@@ -91,6 +91,12 @@
   peer's, and on a shared connection the hint skipped the owner's claim for
   every agent, and showed a second agent its own. Both now filter by the
   caller's mailbox ID.
+- **`topology_status` no longer labels your index with another workspace's
+  name.** Given an explicit `workspace`, the report printed that workspace as
+  its label over the figures of the caller's own index, so asking about another
+  project read as a report on it. The report is now always labelled with the
+  root its index really covers, and a `workspace` that names a different one
+  adds a note saying the figures are not that workspace's.
 
 ## 0.40.0 (2026-12-12)
 
