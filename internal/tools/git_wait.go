@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/plumbkit/plumb/internal/mcp"
 )
 
 // git_wait.go is how a caller waits on a git write that outlived its call, and how a
@@ -24,35 +22,12 @@ import (
 // default). A var only so a test can shorten it.
 var gitHeartbeat = 15 * time.Second
 
-// beatWhileWaiting reports progress every gitHeartbeat until stop is called, so a
-// client that treats progress as activity does not drop a call that is waiting on
-// purpose. what names what is being waited for and since when it has been running.
-// Without a progress token it does nothing. stop returns once no heartbeat can
-// still be sent.
+// beatWhileWaiting reports progress every gitHeartbeat until stop is called (see
+// heartbeat). what names what is being waited for and since when it has been running.
 func beatWhileWaiting(ctx context.Context, what string, since time.Time) (stop func()) {
-	if !mcp.HasProgress(ctx) {
-		return func() {}
-	}
-	quit, finished := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(finished)
-		tick := time.NewTicker(gitHeartbeat)
-		defer tick.Stop()
-		for beat := 1.0; ; beat++ {
-			select {
-			case <-quit:
-				return
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				mcp.ReportProgress(ctx, beat, 0, fmt.Sprintf("%s (%s so far)", what, roughDuration(time.Since(since))))
-			}
-		}
-	}()
-	return func() {
-		close(quit)
-		<-finished
-	}
+	return heartbeat(ctx, gitHeartbeat, func(k int) (float64, float64, string) {
+		return float64(k), 0, fmt.Sprintf("%s (%s so far)", what, roughDuration(time.Since(since)))
+	})
 }
 
 // joinGitBackground waits for the write left running in the background on repoRoot,

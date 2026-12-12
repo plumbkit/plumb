@@ -114,31 +114,11 @@ func enterStep(ctx context.Context, step string) (done func()) {
 	base, total := float64(index+1), float64(2*(h.mutants+1))
 	msg := fmt.Sprintf("mutation_test: %s, %s", what, step)
 	mcp.ReportProgress(ctx, base, total, msg)
-	if !mcp.HasProgress(ctx) {
-		return func() {}
-	}
-	stop, finished := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(finished)
-		start := time.Now()
-		tick := time.NewTicker(mutationHeartbeat)
-		defer tick.Stop()
-		for k := 1; ; k++ {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				climb := 0.9 * (1 - 1/float64(k+1)) // 0.45, 0.6, 0.675, … < 0.9
-				mcp.ReportProgress(ctx, base+climb, total, fmt.Sprintf("%s, still running (%s)", msg, roughDuration(time.Since(start))))
-			}
-		}
-	}()
-	return func() {
-		close(stop)
-		<-finished
-	}
+	start := time.Now()
+	return heartbeat(ctx, mutationHeartbeat, func(k int) (float64, float64, string) {
+		climb := 0.9 * (1 - 1/float64(k+1)) // 0.45, 0.6, 0.675, … < 0.9
+		return base + climb, total, fmt.Sprintf("%s, still running (%s)", msg, roughDuration(time.Since(start)))
+	})
 }
 
 // snapshot reports the holder and whether the slot is held.
