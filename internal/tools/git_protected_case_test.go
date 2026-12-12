@@ -25,8 +25,10 @@ func caseRepo(t *testing.T, branch, ignoreCase string) string {
 		gwGit(t, repo, "config", kv[0], kv[1])
 	}
 	// git init on a case-insensitive file system writes core.ignoreCase itself, so
-	// the setting is always forced, never left to the host.
+	// the setting is always forced, never left to the host. Unsetting a key that is
+	// absent exits 5 (a Linux init writes none), so it is set first and then unset.
 	if ignoreCase == "" {
+		gwGit(t, repo, "config", "core.ignoreCase", "true")
 		gwGit(t, repo, "config", "--unset", "core.ignoreCase")
 	} else {
 		gwGit(t, repo, "config", "core.ignoreCase", ignoreCase)
