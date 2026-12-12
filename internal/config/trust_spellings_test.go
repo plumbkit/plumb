@@ -189,6 +189,44 @@ func TestTrust_ARegrantThroughAnotherSpellingReplacesTheRecord(t *testing.T) {
 	})
 }
 
+// A file that already holds the directory under both spellings (written by a
+// version that did not know they were one, or by hand) is left with one record by
+// the next grant: the record under the other spelling approved the content the
+// grant replaces, and would approve it again when that content is put back.
+func TestTrust_ARegrantDropsAStaleRecordUnderTheOtherSpelling(t *testing.T) {
+	eachDirection(t, func(t *testing.T, f spellings, grantedAs, askedAs string) {
+		t.Helper()
+		s := tempTrustStore(t)
+		trustForProject(t, s, grantedAs)
+		m, err := s.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m[canonRoot(askedAs)] = m[canonRoot(grantedAs)]
+		if err := s.save(m); err != nil {
+			t.Fatal(err)
+		}
+		// Control: the file holds both spellings, so the one-record result below is the
+		// grant's doing.
+		if got := recordedKeys(t, s); len(got) != 2 {
+			t.Fatalf("control: seeded records = %q, want one under each spelling", got)
+		}
+
+		writeProjectConfig(t, f.actual, otherConfig)
+		trustForProject(t, s, grantedAs)
+		if got := recordedKeys(t, s); !slices.Equal(got, []string{canonRoot(grantedAs)}) {
+			t.Errorf("records = %q, want only %q after the re-grant", got, canonRoot(grantedAs))
+		}
+
+		writeProjectConfig(t, f.actual, worktreeTrustConfig)
+		for _, spelling := range []string{f.actual, f.link} {
+			if policyTrusted(t, s, spelling) || tasksTrusted(t, s, spelling) {
+				t.Errorf("the content the re-grant replaced is trusted again through %s", spelling)
+			}
+		}
+	})
+}
+
 // The coarse flag is set on the record the directory already has, keeping the
 // hashes bound to it, not on a second record under the other spelling.
 func TestTrust_ACoarseGrantThroughAnotherSpellingChangesTheRecordInPlace(t *testing.T) {
