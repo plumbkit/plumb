@@ -231,6 +231,35 @@ func TestRelocate_GuardLiftingFlagTheToolDoesNotDeclareIsNotAccepted(t *testing.
 	}
 }
 
+// The flag belongs at the top level of the call whatever the nesting of the array it
+// was found in, so the check is the top level's declaration and not the array's own
+// enclosing object's: here dirty_ok is declared at the top and not inside opts, and
+// the advice is still to put it at the top.
+func TestRelocate_GuardLiftingFlagInANestedArrayGoesToTheTopLevel(t *testing.T) {
+	const nested = `{
+  "type":"object",
+  "properties":{
+    "dirty_ok":{"type":"boolean"},
+    "opts":{"type":"object","properties":{
+      "edits":{"type":"array","items":{"type":"object",
+        "properties":{"new_string":{"type":"string"}},"additionalProperties":false}}},
+      "additionalProperties":false}
+  },
+  "additionalProperties":false
+}`
+	sh := mustShape(t, nested)
+	_, _, err := resolveArgs(sh, json.RawMessage(`{"opts":{"edits":[{"new_string":"b","dirty_ok":true}]}}`), "nested")
+	if err == nil {
+		t.Fatal("a flag inside a nested array item must be refused")
+	}
+	if !strings.Contains(err.Error(), "pass it once at the top level") || strings.Contains(err.Error(), "does not accept") {
+		t.Errorf("the top level declares dirty_ok, so the advice is to pass it there: %v", err)
+	}
+	if strings.Contains(err.Error(), "beside the") {
+		t.Errorf("the array is not a top-level parameter, so it cannot be named as the neighbour: %v", err)
+	}
+}
+
 // The same flag at the top level is untouched, and a different misplaced parameter
 // (expected_mtime ADDS a guard) is still hoisted: the exclusion is about guards
 // switched off, not about relocation.

@@ -96,12 +96,15 @@ func misplacedFlagHint(sh *shape, key string) string {
 	if parent == "" || !guardLiftingParams[flag] {
 		return ""
 	}
-	items := parent // "edits[]": the array the flag was found in
-	if sh.parent == nil || sh.parent.parent != nil || !sh.parent.declares(flag) {
-		return fmt.Sprintf(": this tool does not accept %q, in %s items or at the top level", flag, items)
+	root := sh.root()
+	if !root.declares(flag) {
+		return fmt.Sprintf(": this tool does not accept %q, in %s items or at the top level", flag, parent)
 	}
-	return fmt.Sprintf(": %q is a parameter of the whole call, not a field of %s items — pass it once at the top level, beside the %s array",
-		flag, items, strings.TrimSuffix(parent, "[]"))
+	where := "at the top level"
+	if sh.parent == root { // "beside" names the array only when the array is a top-level parameter
+		where += ", beside the " + strings.TrimSuffix(parent, "[]") + " array"
+	}
+	return fmt.Sprintf(": %q is a parameter of the whole call, not a field of %s items — pass it once %s", flag, parent, where)
 }
 
 // minimalNestedExample renders a minimal VALID JSON shape for the array-of-
@@ -159,6 +162,14 @@ func nestedExampleFields(child *shape, key string) []string {
 var soloItemKeys = map[string][]string{
 	"take":     {"take"},
 	"conflict": {"conflict", "take"},
+}
+
+// root is the top level of the tool's arguments, which sh is nested under.
+func (sh *shape) root() *shape {
+	for sh.parent != nil {
+		sh = sh.parent
+	}
+	return sh
 }
 
 // declares reports whether sh declares the parameter key.
