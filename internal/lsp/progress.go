@@ -1,0 +1,168 @@
+package lsp
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/plumbkit/plumb/internal/lsp/protocol"
+)
+
+// maxTrackedProgress bounds how many unfinished work-done tokens one server can
+// make the tracker hold. A server that begins work and never ends it would
+// otherwise grow the map without limit; past this the oldest is forgotten, which
+// can only make plumb say less about what the server is doing, never more.
+const maxTrackedProgress = 32
+
+// untitledProgress names a begin that carried no title, which the spec requires.
+const untitledProgress = "untitled progress"
+
+// backgroundCheckPrefix is how rust-analyzer's progress token for its `cargo check`
+// begins, as the token's raw JSON (a string, so quoted). That run follows every
+// save and says nothing about whether the server can answer a query, so counting
+// it would have a banner call a ready server "still indexing" for as long as the
+// build ran. The server's own indexing and loading work is under other tokens
+// (rustAnalyzer/cachePriming, rustAnalyzer/Fetching, and so on).
+const backgroundCheckPrefix = `"rust-analyzer/flycheck/`
+
+// WorkItem is one piece of work-done progress a language server has begun and not
+// yet ended.
+type WorkItem struct {
+	// Title is what the server called the work when it began it ("Indexing",
+	// "Roots Scanned", "Loading packages"): its own words, not plumb's.
+	Title string
+	// Message and Percentage are the latest report's, when it carried them.
+	Message    string
+	Percentage *uint32
+
+	seq uint64 // arrival order, so Active reads oldest first and eviction knows who is oldest
+}
+
+// ProgressTracker records the work-done progress ($/progress) one language server
+// reports, so a tool can tell that a declaring server's empty answer may be
+// because the server is still indexing. A server reports progress only to a client
+// that advertises window.workDoneProgress, which plumb's handshake now does.
+//
+// It is state about one server process: Reset it when the process is replaced, or
+// a token the old process never ended would read as work in progress for ever.
+// Handle is installed with lsp.Client.Subscribe before Initialize, so the begin a
+// server sends right after `initialized` is not missed.
+//
+// Concurrency: safe for concurrent use. Handle runs on the connection's single
+// notification goroutine; Active, Titles and Reset are called from tool
+// goroutines. The zero value is ready to use.
+type ProgressTracker struct {
+	mu     sync.Mutex
+	seq    uint64
+	active map[string]WorkItem // keyed by the token's raw JSON, so 1 and "1" are two tokens
+}
+
+// Handle is a notification handler (the shape lsp.Client.Subscribe takes). It
+// acts only on $/progress carrying work-done progress and ignores everything
+// else, so subscribing it beside the diagnostics handlers is harmless. It also
+// ignores a build check that is not indexing (backgroundCheckPrefix).
+//
+// A report or end for a token that never began is ignored: with no begin there is
+// no title, and plumb claims nothing it cannot name. A begin for a token already
+// active restarts it. Notifications reach Handle in wire order, so an end that
+// arrives before its begin is a server bug, and the begin that follows it is
+// tracked as active. What bounds a token that never ends is maxTrackedProgress,
+// and Reset when the server process is replaced.
+func (p *ProgressTracker) Handle(method string, params json.RawMessage) {
+	if method != protocol.MethodProgress {
+		return
+	}
+	var pp protocol.ProgressParams
+	if json.Unmarshal(params, &pp) != nil || len(pp.Token) == 0 {
+		return
+	}
+	var v protocol.WorkDoneProgressValue
+	if json.Unmarshal(pp.Value, &v) != nil {
+		return // a partial result, which plumb never asks for, is an array or object of another shape
+	}
+	key := string(pp.Token)
+	if strings.HasPrefix(key, backgroundCheckPrefix) {
+		return
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch v.Kind {
+	case protocol.WorkDoneProgressBegin:
+		p.beginLocked(key, v)
+	case protocol.WorkDoneProgressReport:
+		if item, ok := p.active[key]; ok {
+			item.Message, item.Percentage = v.Message, v.Percentage
+			p.active[key] = item
+		}
+	case protocol.WorkDoneProgressEnd:
+		delete(p.active, key)
+	}
+}
+
+// beginLocked records a begin, evicting the oldest unfinished token when the
+// tracker is full. Caller holds p.mu.
+func (p *ProgressTracker) beginLocked(key string, v protocol.WorkDoneProgressValue) {
+	if p.active == nil {
+		p.active = make(map[string]WorkItem)
+	}
+	if _, restart := p.active[key]; !restart && len(p.active) >= maxTrackedProgress {
+		oldest, found := "", false
+		var oldestSeq uint64
+		for k, item := range p.active {
+			if !found || item.seq < oldestSeq {
+				oldest, oldestSeq, found = k, item.seq, true
+			}
+		}
+		delete(p.active, oldest)
+	}
+	title := v.Title
+	if title == "" {
+		title = untitledProgress
+	}
+	p.seq++
+	p.active[key] = WorkItem{Title: title, Message: v.Message, Percentage: v.Percentage, seq: p.seq}
+}
+
+// Active returns the work the server has begun and not ended, oldest first. The
+// slice is the caller's.
+func (p *ProgressTracker) Active() []WorkItem {
+	p.mu.Lock()
+	out := make([]WorkItem, 0, len(p.active))
+	for _, item := range p.active {
+		out = append(out, item)
+	}
+	p.mu.Unlock()
+	slices.SortFunc(out, func(a, b WorkItem) int {
+		switch {
+		case a.seq < b.seq:
+			return -1
+		case a.seq > b.seq:
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+// Titles returns the distinct titles of the work in progress, oldest first, or
+// nil when the server is reporting none. It is what a banner names as evidence.
+func (p *ProgressTracker) Titles() []string {
+	var titles []string
+	for _, item := range p.Active() {
+		if !slices.Contains(titles, item.Title) {
+			titles = append(titles, item.Title)
+		}
+	}
+	return titles
+}
+
+// Reset forgets every token. Call it when the server process behind the tracker
+// is replaced: the new process has begun nothing, and the old one will never end
+// what it began.
+func (p *ProgressTracker) Reset() {
+	p.mu.Lock()
+	clear(p.active)
+	p.mu.Unlock()
+}

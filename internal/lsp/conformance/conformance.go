@@ -108,6 +108,8 @@ func RunConformance(t *testing.T, factory Factory, initParams InitParamsFactory,
 	}
 
 	t.Run("lifecycle", func(t *testing.T) { runLifecycleSubtest(t, s, newAdapter) })
+	t.Run("handshake capabilities", func(t *testing.T) { runHandshakeCapabilitiesSubtest(t, s, newAdapter) })
+	t.Run("work-done progress", func(t *testing.T) { runWorkDoneProgressSubtest(t, s, newAdapter) })
 	t.Run("document lifecycle and queries", func(t *testing.T) { runDocumentQueriesSubtest(t, s, newAdapter) })
 	t.Run("push baseline", func(t *testing.T) { runPushBaselineSubtest(t, s, newAdapter) })
 	t.Run("pull-only", func(t *testing.T) { runPullOnlySubtest(t, s, newAdapter) })
@@ -130,6 +132,84 @@ func runLifecycleSubtest(t *testing.T, s lsptest.Scenario, newAdapter adapterFac
 	}
 	if err := adapter.Exit(ctx); err != nil {
 		t.Fatalf("Exit: %v", err)
+	}
+}
+
+// runHandshakeCapabilitiesSubtest proves the initialize request the adapter
+// actually sent advertises the two client capabilities that change what every
+// server tells plumb: textDocument.callHierarchy (typescript-language-server
+// declares callHierarchyProvider only to a client that has it) and
+// window.workDoneProgress (rust-analyzer reports no progress without it). It reads
+// the wire form of the recorded request, not the adapter's params struct, so an
+// adapter that builds its own capabilities and leaves one out fails here. Runs in
+// every diagnostics mode: pull swaps the capabilities, and the swap must keep both.
+func runHandshakeCapabilitiesSubtest(t *testing.T, s lsptest.Scenario, newAdapter adapterFactory) {
+	t.Helper()
+	_, server, _ := newAdapter(t, s)
+	var req *jsonrpc.RecordedCall
+	for _, c := range server.Calls() {
+		if c.Method == protocol.MethodInitialize {
+			req = &c
+			break
+		}
+	}
+	if req == nil {
+		t.Fatal("the adapter sent no initialize request")
+	}
+	var wire struct {
+		Capabilities struct {
+			TextDocument struct {
+				CallHierarchy *struct {
+					DynamicRegistration *bool `json:"dynamicRegistration"`
+				} `json:"callHierarchy"`
+			} `json:"textDocument"`
+			Window struct {
+				WorkDoneProgress bool `json:"workDoneProgress"`
+			} `json:"window"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(req.Params, &wire); err != nil {
+		t.Fatalf("initialize params do not decode: %v", err)
+	}
+	ch := wire.Capabilities.TextDocument.CallHierarchy
+	if ch == nil {
+		t.Error("the handshake does not advertise textDocument.callHierarchy: typescript-language-server then declares no call hierarchy")
+	} else if ch.DynamicRegistration == nil || *ch.DynamicRegistration {
+		t.Errorf("textDocument.callHierarchy.dynamicRegistration = %v, want an explicit false: plumb answers no registration for it", ch.DynamicRegistration)
+	}
+	if !wire.Capabilities.Window.WorkDoneProgress {
+		t.Error("the handshake does not advertise window.workDoneProgress: rust-analyzer then reports no progress")
+	}
+}
+
+// runWorkDoneProgressSubtest proves an adapter does what a server that was told
+// the client accepts work-done progress needs of it. The server's
+// window/workDoneProgress/create must be answered with a success (an unanswered
+// or refused request can stall the server, or make it drop the progress it meant
+// to report), and the $/progress notifications that follow must reach a
+// subscriber, where lsp.ProgressTracker turns them into "this server is still
+// working". Runs unconditionally: every adapter, in every mode, handles it alike.
+func runWorkDoneProgressSubtest(t *testing.T, s lsptest.Scenario, newAdapter adapterFactory) {
+	t.Helper()
+	adapter, server, ctx := newAdapter(t, s)
+	var tracker lsp.ProgressTracker
+	unsubscribe := adapter.Subscribe(tracker.Handle)
+	defer unsubscribe()
+
+	if err := server.WorkDoneProgressCreate(ctx, "conformance/indexing"); err != nil {
+		t.Fatalf("the server's window/workDoneProgress/create was not answered with a success: %v", err)
+	}
+	if err := server.Progress(`"conformance/indexing"`, `{"kind":"begin","title":"Indexing"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracker.Titles(); len(got) != 1 || got[0] != "Indexing" {
+		t.Fatalf("after the server's begin, active work = %q, want [Indexing]: the adapter does not deliver $/progress to its subscribers", got)
+	}
+	if err := server.Progress(`"conformance/indexing"`, `{"kind":"end"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracker.Titles(); got != nil {
+		t.Fatalf("after the server's end, active work = %q, want none", got)
 	}
 }
 

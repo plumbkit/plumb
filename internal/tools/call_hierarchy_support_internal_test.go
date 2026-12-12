@@ -13,8 +13,8 @@ import (
 // gets as far as classifying the answer.
 func TestCallHierarchySupport_NothingToAskMakesNoClaim(t *testing.T) {
 	var tool CallHierarchy
-	if got := tool.support(context.Background(), "file:///w/main.go", nil); got != callHierarchyUnknown {
-		t.Errorf("no client and no lookup: support = %v, want unknown", got)
+	if got := tool.support(context.Background(), "file:///w/main.go", nil); got.support != callHierarchyUnknown {
+		t.Errorf("no client and no lookup: support = %v, want unknown", got.support)
 	}
 
 	// The control, in the other direction: the same tool with a lookup wired
@@ -22,7 +22,7 @@ func TestCallHierarchySupport_NothingToAskMakesNoClaim(t *testing.T) {
 	// first case quiet and not a blanket "unknown".
 	declares := &protocol.ServerCapabilities{CallHierarchyProvider: &protocol.BoolOrOptions{Enabled: true}}
 	tool.WithCapabilities(func(context.Context, string) *protocol.ServerCapabilities { return declares })
-	if got := tool.support(context.Background(), "file:///w/main.go", nil); got != callHierarchyDeclared {
-		t.Errorf("lookup wired: support = %v, want declared", got)
+	if got := tool.support(context.Background(), "file:///w/main.go", nil); got.support != callHierarchyDeclared {
+		t.Errorf("lookup wired: support = %v, want declared", got.support)
 	}
 }

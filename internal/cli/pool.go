@@ -226,6 +226,7 @@ type poolEntry struct {
 	cache    *cache.Cache
 	sup      *lsp.Supervisor
 	watcher  *lspFSWatcher
+	progress lsp.ProgressTracker // work-done progress the server reports; see pool_progress.go
 
 	// state is the hibernation lifecycle (poolActive / poolHibernating /
 	// poolHibernated). Guarded by workspacePool.mu. The activity timestamp that
@@ -552,6 +553,7 @@ func (p *workspacePool) poolOnStart(e *poolEntry, rootURI string, lspCfg config.
 		requested := resolveRequestedDiagnosticsMode(lspCfg.Diagnostics, e.language)
 		ad.Subscribe(e.inv.Handle)
 		ad.Subscribe(p.diagnosticsHybridFlip(e))
+		watchProgress(e, ad)
 		if _, err := ad.Initialize(startCtx, initParamsFor(ad, e.language, rootURI, requested, lspCfg)); err != nil {
 			return fmt.Errorf("initialize: %w", err)
 		}

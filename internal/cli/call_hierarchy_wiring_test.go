@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
@@ -50,5 +52,47 @@ func TestCallHierarchyWiring_ReadsTheServerOwningTheFile(t *testing.T) {
 	// answer with the primary's here.
 	if got := probe.CapabilitiesFor(ctx, "file://"+filepath.Join(rootB, "main.go")); got != silent {
 		t.Errorf("a file in the other project: capabilities = %p, want that server's %p (the primary's is %p)", got, silent, declaring)
+	}
+}
+
+// The same, for what the server reports it is doing. The registered tool must ask
+// the progress of the server that owns the file it was queried about: a monorepo's
+// second server is not still indexing because the first one is, and a banner that
+// said so would send the caller to re-run a query that has already finished. Both
+// servers declare call hierarchy and resolve no item, so the progress is the only
+// thing that tells the two answers apart.
+func TestCallHierarchyWiring_AsksTheProgressOfTheServerOwningTheFile(t *testing.T) {
+	s, srv := buildTestConnSession(t)
+	rootA, rootB := setupTwoProjects(t)
+	declaring := &protocol.ServerCapabilities{CallHierarchyProvider: &protocol.BoolOrOptions{Enabled: true}}
+	installEntry(s.pool, rootA, &capsStubClient{caps: declaring})
+	installEntry(s.pool, rootB, &capsStubClient{caps: declaring})
+	s.pool.entries[poolKey{rootA, "go"}].progress.Handle(protocol.MethodProgress,
+		progressRaw(t, "a", `{"kind":"begin","title":"Indexing"}`))
+	s.sessionProxy.setPrimary(rootA, "go", s.pool.entries[poolKey{rootA, "go"}].proxy)
+	s.sessionProxy.setBoundaryGuard(func(context.Context, string) error { return nil })
+
+	tool, ok := srv.Lookup("call_hierarchy")
+	if !ok {
+		t.Fatal("call_hierarchy is not registered")
+	}
+	ask := func(root string) string {
+		t.Helper()
+		args, err := json.Marshal(map[string]any{"uri": "file://" + filepath.Join(root, "main.go"), "line": 0, "character": 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := tool.Execute(context.Background(), args)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		return out
+	}
+
+	if out := ask(rootA); !strings.Contains(out, "still indexing") || !strings.Contains(out, `"Indexing"`) {
+		t.Errorf("a file in the project whose server reports Indexing: want it named as still indexing, got:\n%s", out)
+	}
+	if out := ask(rootB); strings.Contains(out, "still indexing") || !strings.Contains(out, "has not finished indexing") {
+		t.Errorf("a file in the other project, whose server reports nothing: want the plain caveat and no indexing claim, got:\n%s", out)
 	}
 }

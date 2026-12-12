@@ -96,6 +96,8 @@ var capAllowList = map[string]string{
 	"maxMyersDistance":         "aliases the diff algorithm's work bound; past it the change is described as a whole-file replacement, which the diff echo then cuts at maxDiffLines (row 14)",
 	"maxPeerIntentBodyRunes":   "each peer intent quoted in a git advisory is ellipsised where it was cut",
 	"maxPeerIntentWarnings":    "the git advisory quotes the first three matching peer intents and ends \"… and N more peer intent claim(s)\"",
+	"maxProgressTitleRunes":    "one server-chosen work title quoted in call_hierarchy's still-indexing note, ellipsised where it was cut (textfmt.Ellipsis)",
+	"maxProgressTitles":        "the still-indexing note in call_hierarchy quotes the first three work titles the server reported and ends \"and N more\" beside the list it cuts",
 	"maxSubmoduleDepth":        "bounds the climb through nested superprojects; past it the probe's reason reads \"submodules nested more than 16 deep\"",
 	"maxSymbolSuggestions":     "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
 	"maxTaskTargets":           "a run_task target with more words is refused with an error naming the maximum; nothing is cut",

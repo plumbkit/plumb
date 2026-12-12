@@ -355,6 +355,10 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 		return errors.New("jsonrpc: connection closed")
 	default:
 	}
+	// Read once, before the write can complete: a caller that sees the write land
+	// must not still be reading the variable, and the log and error below then name
+	// the value the timer used.
+	stall := writeStallTimeout
 	errc := make(chan error, 1)
 	go func() {
 		if trackNotify {
@@ -363,7 +367,7 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 		}
 		errc <- c.send(msg)
 	}()
-	timer := time.NewTimer(writeStallTimeout)
+	timer := time.NewTimer(stall)
 	defer timer.Stop()
 	select {
 	case err := <-errc:
@@ -373,9 +377,9 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 	case <-c.done:
 		return errors.New("jsonrpc: connection closed")
 	case <-timer.C:
-		slog.Warn("jsonrpc: write stalled — closing connection", "method", msg.Method, "timeout", writeStallTimeout)
+		slog.Warn("jsonrpc: write stalled — closing connection", "method", msg.Method, "timeout", stall)
 		_ = c.Close()
-		return fmt.Errorf("jsonrpc: write stalled after %s, connection closed", writeStallTimeout)
+		return fmt.Errorf("jsonrpc: write stalled after %s, connection closed", stall)
 	}
 }
 
@@ -455,6 +459,16 @@ func (c *Conn) dispatch(msg wireMessage) {
 	// server-initiated request. The spec allows string or integer IDs; we store
 	// the raw JSON as the map key so both forms round-trip without conversion.
 	if len(msg.ID) > 0 && string(msg.ID) != "null" {
+		// A message with a method is a request, whatever its ID: the server numbers
+		// its requests in its own ID space, which overlaps ours (gopls's second
+		// request to the client is ID 2, as is the client's second call). Matching
+		// on the ID first would hand that request to the pending call as its
+		// answer and leave the request unanswered. Handle it in a goroutine so the
+		// read loop can keep draining the wire.
+		if msg.Method != "" {
+			go c.handleServerRequest(msg)
+			return
+		}
 		if v, ok := c.pending.Load(string(msg.ID)); ok {
 			p := v.(*pending)
 			select {
@@ -462,12 +476,6 @@ func (c *Conn) dispatch(msg wireMessage) {
 			case <-p.ctx.Done():
 			case <-c.done:
 			}
-			return
-		}
-		// Server-initiated request — handle in a goroutine so the read loop
-		// can keep draining the wire.
-		if msg.Method != "" {
-			go c.handleServerRequest(msg)
 		}
 		return
 	}

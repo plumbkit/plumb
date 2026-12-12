@@ -103,9 +103,46 @@
   content a response withholds (`[history] sensitive_globs`) the hint gives the
   line numbers and a corrected `old_string` as the retry, not `edit_file`'s
   line-range mode, which `mutation_test` does not have.
+- **`call_hierarchy` says when the server is still indexing.** The handshake
+  now advertises `window.workDoneProgress`, plumb answers a server's
+  `window/workDoneProgress/create` request (gopls, jdtls, kotlin-lsp,
+  rust-analyzer and sourcekit-lsp send it before they report progress), and the
+  pool tracks each server's `$/progress` begin, report and end per token
+  and per server process, forgetting it when the process is replaced. When a
+  server that declared call hierarchy resolves no item while it reports work in
+  progress, the note says it "is still indexing" and quotes the titles the server
+  gave (`"Indexing"`, `"Roots Scanned"`), up to three, scrubbed for the terminal
+  and cut to length. A server that reports none keeps the honest caveat that
+  plumb cannot rule indexing out, now worded as what it is: pyright, zls,
+  typescript-language-server and the HTML server send no progress at all.
+  rust-analyzer's `cargo check`, which it reports after every save and which does
+  not stop it answering, is not counted. A conformance row now fails an adapter
+  whose handshake lacks either capability or that leaves a `create` request
+  unanswered, and the `initialize` fixtures were re-recorded against the new
+  handshake.
 
 ### Fixed
 
+- **A server's request that shared an ID with a pending call was taken for
+  that call's response.** The server numbers its requests to the client in its
+  own ID space, which overlaps the client's, and the JSON-RPC connection matched
+  an incoming message to a pending call by ID before it looked at the method. The
+  request was never answered and the call returned an empty result, then every
+  later call to that server stalled. gopls tripped it as soon as the handshake
+  advertised work-done progress, because its `window/workDoneProgress/create`
+  moved `client/registerCapability` onto the ID of the client's second call:
+  `documentSymbol` returned nothing and a pull diagnostic hung for the whole
+  deadline. A message with a method is now always a request. The write-stall
+  watchdog also reads its timeout once, before the write begins.
+- **`typescript-language-server` now declares call hierarchy to plumb.** It
+  declares `callHierarchyProvider` only to a client that advertises
+  `textDocument.callHierarchy`, though it answers `prepareCallHierarchy` either
+  way, so while plumb's handshake advertised none the `call_hierarchy` note had
+  no declaration to read for it. The handshake now advertises it (not
+  dynamically registered, as plumb reads no `client/registerCapability` for it),
+  the recorded fixture declares it, and the note's wording for a server that
+  declared nothing names this server as the example of why a missing declaration
+  is not proof.
 - **The dirty guard recognises a file whose name git quotes.** The guard read
   `git status --porcelain`, which prints a name with a space, a quote, a
   backslash or a non-ASCII character in double quotes with octal escapes, and it

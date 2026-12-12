@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -475,18 +476,65 @@ func (c *Caller) PushDiagnostics() error {
 	return nil
 }
 
-// RegisterWatcher simulates the dynamic watcher request used by Kotlin and
-// several other servers and returns the adapter's response.
-func (c *Caller) RegisterWatcher(ctx context.Context) error {
+// serverRequest delivers a server-initiated request to the adapter's request
+// handler and returns the handler's answer. A handler that does not answer before
+// ctx ends is reported as such, not waited on for ever: a real server blocks on
+// an unanswered request, and a conformance run must name that rather than hang.
+func (c *Caller) serverRequest(ctx context.Context, method string, params json.RawMessage) error {
 	c.mu.Lock()
 	fn := c.onRequest
 	c.mu.Unlock()
 	if fn == nil {
 		return errors.New("lsptest: adapter did not install a request handler")
 	}
+	answered := make(chan error, 1)
+	go func() {
+		_, err := fn(ctx, method, params)
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("lsptest: the adapter never answered the server's %s request: %w", method, ctx.Err())
+	}
+}
+
+// RegisterWatcher simulates the dynamic watcher request used by Kotlin and
+// several other servers and returns the adapter's response.
+func (c *Caller) RegisterWatcher(ctx context.Context) error {
 	params := json.RawMessage(`{"registrations":[{"id":"watch-1","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":"**/*.kt"}]}}]}`)
-	_, err := fn(ctx, protocol.MethodRegisterCapability, params)
-	return err
+	return c.serverRequest(ctx, protocol.MethodRegisterCapability, params)
+}
+
+// WorkDoneProgressCreate simulates the window/workDoneProgress/create request a
+// server sends a client whose handshake advertised window.workDoneProgress, as
+// rust-analyzer, gopls, pyright and sourcekit-lsp do, and returns the adapter's
+// answer: nil for the empty success a server needs before it reports on token.
+func (c *Caller) WorkDoneProgressCreate(ctx context.Context, token string) error {
+	params, err := json.Marshal(map[string]string{"token": token})
+	if err != nil {
+		return err
+	}
+	return c.serverRequest(ctx, protocol.MethodWorkDoneProgressCreate, params)
+}
+
+// Progress delivers one $/progress notification for token to the adapter's
+// subscribers, the way a server reports work-done progress. value is the raw JSON
+// of the begin, report or end.
+func (c *Caller) Progress(token, value string) error {
+	c.mu.Lock()
+	fn := c.onNotify
+	c.mu.Unlock()
+	if fn == nil {
+		return errors.New("lsptest: adapter did not install a notification handler")
+	}
+	params, err := json.Marshal(protocol.ProgressParams{Token: json.RawMessage(token), Value: json.RawMessage(value)})
+	if err != nil {
+		return err
+	}
+	fn(protocol.MethodProgress, params)
+	return nil
 }
 
 // Refresh simulates a server-initiated workspace/diagnostic/refresh request —
@@ -506,12 +554,5 @@ func (c *Caller) RegisterWatcher(ctx context.Context) error {
 // method, with a proper method-not-found — which is exactly the fallback
 // wrapServerRequest itself uses for every method it does not intercept.
 func (c *Caller) Refresh(ctx context.Context) error {
-	c.mu.Lock()
-	fn := c.onRequest
-	c.mu.Unlock()
-	if fn == nil {
-		return errors.New("lsptest: adapter did not install a request handler")
-	}
-	_, err := fn(ctx, protocol.MethodWorkspaceDiagnosticRefresh, json.RawMessage(`null`))
-	return err
+	return c.serverRequest(ctx, protocol.MethodWorkspaceDiagnosticRefresh, json.RawMessage(`null`))
 }
