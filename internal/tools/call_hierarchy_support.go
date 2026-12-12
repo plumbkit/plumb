@@ -10,14 +10,18 @@ import (
 // uri, or nil when that server has not completed its handshake. A client that
 // fronts several servers (the daemon's routing proxy) needs it, because
 // lsp.Client.Capabilities answers for the connection's primary server, which is
-// the wrong one for a file another language owns.
+// the wrong one for a file another language owns. A call is not free: on the
+// routing proxy it can start the server that owns uri and wait for its handshake,
+// so a tool asks only where it prints the answer.
 type CapabilitiesFn = func(ctx context.Context, uri string) *protocol.ServerCapabilities
 
 // callHierarchySupport is what the language server's own initialize result says
 // about call hierarchy. It is declared evidence, not observed behaviour: a server
-// can answer a request it never declared (typescript-language-server does while
-// plumb's handshake leaves callHierarchy undeclared), so "undeclared" is worded
-// as exactly that.
+// can answer a request it never declared (typescript-language-server does: it
+// declares nothing under plumb's handshake, which advertises no call hierarchy
+// client capability, and still answers prepareCallHierarchy), so "undeclared" is
+// worded as exactly that and never as "does not offer". There is no
+// client/registerCapability to read instead: it sends none for call hierarchy.
 type callHierarchySupport int
 
 const (
@@ -26,9 +30,12 @@ const (
 	// anything), or failed the request instead of answering it.
 	callHierarchyUnknown callHierarchySupport = iota
 	// callHierarchyDeclared: the server declared callHierarchyProvider, so an
-	// empty answer means it found no callable symbol at the position.
+	// empty answer means it found no callable symbol at the position, or had not
+	// finished indexing: rust-analyzer, kotlin-lsp and jdtls can answer empty while
+	// they load, and plumb does not track their progress.
 	callHierarchyDeclared
-	// callHierarchyUndeclared: the server declared no callHierarchyProvider.
+	// callHierarchyUndeclared: the server declared no callHierarchyProvider. That
+	// is a fact about its handshake, not proof it cannot answer.
 	callHierarchyUndeclared
 )
 
@@ -76,16 +83,28 @@ func (t *CallHierarchy) support(ctx context.Context, uri string, prepareErr erro
 	return callHierarchyDeclared
 }
 
+// Wording the two declared states share, so the banner and the empty answer say
+// the same thing and a change to one cannot leave the other behind.
+const (
+	// undeclaredClaim says what the handshake showed and what that does not prove.
+	// The one server measured to answer call hierarchy without declaring it is named,
+	// so the caveat is evidence and not a hedge.
+	undeclaredClaim = "this language server declared no call hierarchy (typescript-language-server answers it without declaring it, so that is not proof this one lacks it)"
+	// indexingCaveat qualifies "found no callable symbol": a declaring server may
+	// answer empty while it indexes, and plumb has no view of that.
+	indexingCaveat = "or has not finished indexing, which plumb cannot see: re-run if the project has just opened"
+)
+
 // reconstructedCause is the clause of the reconstructed banner that says why the
 // language server's own hierarchy was not used. It claims only what the support
-// state backs: "does not offer" needs a declaration that says so, and "no callable
-// symbol" needs a declared server that answered.
+// state backs: "declared no call hierarchy" needs a handshake that says so, and
+// "no callable symbol" needs a declared server that answered.
 func (s callHierarchySupport) reconstructedCause() string {
 	switch s {
 	case callHierarchyUndeclared:
-		return "this language server does not offer call hierarchy (declared absent)"
+		return undeclaredClaim
 	case callHierarchyDeclared:
-		return "the language server declares call hierarchy but found no callable symbol at this position"
+		return "the language server declares call hierarchy but found no callable symbol at this position (" + indexingCaveat + ")"
 	default:
 		return "no call hierarchy item came back from the language server"
 	}
@@ -98,9 +117,9 @@ func (s callHierarchySupport) emptyResult() string {
 	const lead = "No call hierarchy item found at the given position"
 	switch s {
 	case callHierarchyUndeclared:
-		return lead + ": this language server does not offer call hierarchy (declared absent)."
+		return lead + ": " + undeclaredClaim + "."
 	case callHierarchyDeclared:
-		return lead + ": the language server declares call hierarchy but found no callable symbol there."
+		return lead + ": the language server declares call hierarchy but found no callable symbol there (" + indexingCaveat + ")."
 	default:
 		return lead + "."
 	}

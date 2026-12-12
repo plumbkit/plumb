@@ -112,6 +112,7 @@ func TestLead_ClampsNumbersThatCannotBeTrue(t *testing.T) {
 		{"more bytes shown than exist is the whole", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 5000, TotalBytes: 2048}, "(2.0 KiB of 2.0 KiB)"},
 		{"no total size, no size parenthesis", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 5000}, "1 of 2 hits shown. More"},
 		{"a size beside a total size", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: 512, TotalBytes: 2048}, "(512 B of 2.0 KiB)"},
+		{"a negative shown size is zero bytes", Cut{Unit: "hits", Shown: 1, Total: 2, ShownBytes: -512, TotalBytes: 2048}, "(0 B of 2.0 KiB)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,7 +156,12 @@ func TestTail_RepeatsOnlyTheRemedy(t *testing.T) {
 		{"a kept copy with sizes", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: 9728, TotalBytes: 22835}, "# plumb-more: more:k7f3a2 holds 12.8 KiB more."},
 		{"a kept copy of unknown size", Cut{Unit: "hits", Handle: "more:k7f3a2"}, "# plumb-more: more:k7f3a2 holds the rest."},
 		{"a kept copy of no more than was shown", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: 900, TotalBytes: 900}, "# plumb-more: more:k7f3a2 holds the rest."},
-		{"a negative shown size counts as none", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: -5, TotalBytes: 2048}, "# plumb-more: more:k7f3a2 holds 2.0 KiB more."},
+		// Sized so the unclamped figure reads differently: 2048 - (-1024) is 3.0 KiB, which
+		// a clamp that was dropped would print; a shortfall of 5 bytes rounds to the same
+		// 2.0 KiB either way and proved nothing.
+		{"a negative shown size counts as none", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: -1024, TotalBytes: 2048}, "# plumb-more: more:k7f3a2 holds 2.0 KiB more."},
+		{"a shown size equal to the total leaves nothing more", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: 2048, TotalBytes: 2048}, "# plumb-more: more:k7f3a2 holds the rest."},
+		{"one byte unshown is a byte more", Cut{Unit: "hits", Handle: "more:k7f3a2", ShownBytes: 2047, TotalBytes: 2048}, "# plumb-more: more:k7f3a2 holds 1 B more."},
 		{"the old remedy", Cut{Unit: "hits", Regrow: "max_results=N", Narrow: []string{"glob"}}, "# plumb-more: none kept; re-run with max_results=N."},
 		{"narrowing only", Cut{Unit: "hits", Narrow: []string{"glob", "path"}}, "# plumb-more: none kept; narrow with glob, path."},
 		{"nothing to offer", Cut{Unit: "hits"}, "# plumb-more: none kept."},

@@ -58,6 +58,65 @@
 
 ### Fixed
 
+- **A page that fits exactly is no longer reported as cut, and a cut one says
+  what it knows.** `write_history` called any full page cut, whatever followed
+  it, and counted a row it had never seen ("20 of 21+ changes shown"). It now
+  asks for one row past the page, so the notice, the `next page offset=N` line
+  and the "+" on the count appear only when a further row exists, and a page that
+  holds exactly the rest carries none. The footer now reads "more exist", not
+  "more may exist". `find_files` with `sort_by` `size` or `modified` walks up to
+  5,000 matches before it ranks, and past that its notice said the walk "stopped
+  at max_results" and pointed at `max_results`, which cannot help; it now says
+  the ranking covers only the first 5,000 matches found and points at a narrower
+  `pattern` or `path`.
+- **Two cut notices read as sentences.** The reachability notice said "More: none
+  kept; re-run with none kept: ask for less (...)" and the staged-summary one
+  "re-run with git with ..."; they now say "re-run with a narrower call" and "re-run
+  with the git tool: subcommand=diff, ...". The cut-site audit now fails a notice
+  that repeats the words the grammar puts around its remedy, and
+  `answer.Cut.Regrow` documents that it reads after "re-run with".
+- **The cut-site audit sees every cap.** Its guard matched constants by a name
+  holding "max", so `reachabilitySampleLimit`, `findFilesSortScanCap`,
+  `contextMaxBytesCap`, `maxPerCategory`, `collabNoteBodyCap` and others were
+  never audited. It now also matches names ending in `Limit` or `Cap` and names
+  opening with `max`; each of the 36 caps it newly found is in a row of the audit
+  or allow-listed with what the reader sees at the cut. Two of them were cuts the
+  audit had no row for (`check_messages` handing over three notes a call, the
+  `find_files` scan cap) and have rows now. The `search_in_files` rows run through
+  the tool, with the deadline row driven by a context that expires mid-walk, and
+  `topology_routes`' name-match candidates, `workspace_search`'s docs and its
+  memories are each overflowed alone, which the audit's shared fixtures could not
+  see. The context pack stays footer-only: no shared room accounting exists for
+  it to reserve a leading line from, and its audit row now says so exactly. The
+  dropped-line count of `run_task` output is documented as the lines dropped
+  whole, and tested.
+- **`call_hierarchy` asks for the server's declaration only where it prints it.**
+  The lookup is not free on the routing proxy: for a file whose server is not
+  running it starts one, and for one whose first start failed it respawns it and
+  waits up to the start grace, though the doc said it never blocked. It ran first
+  on every path that found no item, then its answer was thrown away on a failed
+  request, a missed position, an unresolved symbol and a type. It now runs only in
+  the reconstructed banner and the empty answer, and its doc says what it costs.
+- **`call_hierarchy` no longer says a server "does not offer" call hierarchy.** A
+  server that declared none is now said to have declared none, with the evidence
+  that this is not proof it lacks it: `typescript-language-server` answers the
+  request while declaring nothing, because plumb's handshake advertises no
+  call-hierarchy client capability (it declares the provider statically to a
+  client that does, and sends no `client/registerCapability` for it, so there is
+  no registration to read). A server that declared it but resolved no item is said
+  to have found no callable symbol, or not to have finished indexing, which plumb
+  cannot see: rust-analyzer sends no progress to a client that does not advertise
+  work-done progress, so tracking it means changing the handshake of every
+  language server.
+- **`diagnostics` no longer calls a file nothing confirmed checking "not
+  checked", or clean.** A `pom.xml`, a `tsconfig.json` or `jsconfig.json`, and
+  C, C++ and Objective-C files belong to a language with no adapter but go to the
+  project's own server (`jdtls`, `typescript-language-server`, `sourcekit-lsp`).
+  The verdict listed them as "not checked", which is false of a file a server
+  reads, and the alternative, clean, is false too: `typescript-language-server`
+  publishes nothing for a broken `tsconfig.json`. They are now listed apart as
+  `unconfirmed`, naming the server and saying plumb cannot tell whether it checks
+  them. Every other verdict is unchanged.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

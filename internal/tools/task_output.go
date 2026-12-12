@@ -141,10 +141,11 @@ func capTaskOutput(s string) string {
 }
 
 // capTaskOutputCounted is capTaskOutput plus how many lines of s the caps
-// dropped, which a report states in its leading notice. When both caps fire the
-// byte cap counts the line cap's marker lines among those it drops, so the figure
-// can run a line or two high; it is never low, so a notice built from it never
-// claims more was shown than was.
+// dropped, which a report states in its leading notice. The figure is the lines
+// of s absent from the result altogether: a line either cap kept in part is not
+// in it. When both caps fire the byte cap also counts the line cap's marker lines
+// among those it drops (up to two), so the figure can run a line or two high; it
+// is never low, so a notice built from it never claims more was shown than was.
 func capTaskOutputCounted(s string) (string, int) {
 	capped, omitted := capTaskLinesCounted(s, maxTaskLines)
 	capped, dropped := capTaskBytesCounted(capped)
@@ -249,12 +250,15 @@ func explainsFailure(out string) bool {
 var bareFailVerdict = regexp.MustCompile(`^FAIL(\s|$)`)
 
 // capTaskBytesCounted bounds s to maxTaskBytes, keeping a fifth from the head and
-// the rest from the tail, and returns the number of line breaks in the part it
-// dropped, which is how many lines it lost: it keeps whole lines at both ends
-// where it can, so the dropped middle is the lines between them. It cuts at a
-// line boundary when one is available and at a rune boundary otherwise, so the
-// result is always valid UTF-8 for valid input and the final line always
-// survives (in part, if it alone is over budget).
+// the rest from the tail, and returns how many lines it dropped whole. That is
+// the line breaks in the dropped middle less one: the middle opens with the break
+// that ends the head's last line, and each line dropped whole adds the break that
+// ends it. A cut that falls inside a line backs up to a line break, so that line
+// is dropped whole and counted; only a line with no break to back up to (one line
+// over its own budget) is kept in part, and that one is not counted. Where there
+// is no break, it cuts at a rune boundary instead, so the result is always valid
+// UTF-8 for valid input and the final line always survives (in part, if it alone
+// is over budget).
 func capTaskBytesCounted(s string) (string, int) {
 	if len(s) <= maxTaskBytes {
 		return s, 0

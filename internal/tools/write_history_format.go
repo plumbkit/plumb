@@ -42,13 +42,14 @@ func formatListResult(res writeHistoryResult) string {
 		}
 	}
 	var cut answer.Cut
-	if res.Limit > 0 && len(res.Entries) == res.Limit {
-		fmt.Fprintf(&sb, "\n… more may exist: next page offset=%d\n", res.Offset+len(res.Entries))
-		// A full page is all that is known: whether a further row exists is not, so
-		// the total is a floor and the notice says more MAY exist by counting one.
+	if res.More {
+		fmt.Fprintf(&sb, "\n… more exist: next page offset=%d\n", res.Offset+len(res.Entries))
+		// The query fetched one row past the page, so at least one more exists and
+		// the total is a floor of one more than shown, not a guess at it. A page that
+		// is exactly full with nothing after it has no notice, because nothing is cut.
 		cut = answer.Cut{
 			Unit: "changes", Shown: len(res.Entries), Total: len(res.Entries) + 1, TotalIsFloor: true,
-			Cause:  "the page is full",
+			Cause:  "more changes match than the page holds",
 			Regrow: fmt.Sprintf("offset=%d", res.Offset+len(res.Entries)),
 			Narrow: []string{"file", "tool", "session"},
 		}

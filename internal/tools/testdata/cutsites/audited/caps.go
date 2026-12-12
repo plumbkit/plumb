@@ -5,5 +5,6 @@ package audited
 
 const maxFooResults = 10
 
-// notACap has a name the guard does not read as a cap, so it is never reported.
-const retryLimit = 3
+// retryCount has a name the guard does not read as a cap (it ends in neither a
+// unit nor Limit or Cap, and does not open with max), so it is never reported.
+const retryCount = 3
