@@ -166,26 +166,28 @@ func (s *connSession) peerHint(args []byte, ws string) string {
 		return ""
 	}
 	block := fmt.Sprintf(
-		"\n\n[Peer: session %s edited this file %s ago — consider file_status before editing.]",
+		"\n\n[Peer: session %s edited this file %s — consider file_status before editing.]",
 		pw.session, humaniseSince(now.Sub(pw.at)),
 	)
 	return textfmt.ClampBytes(block, ccfg.HintBudgetBytes)
 }
 
-// humaniseSince renders a positive duration as a compact age ("just now",
-// "3 min", "2 h", "1 day"). Kept local to the peer-hint block wording; reuses
-// the package-level plural helper.
+// humaniseSince renders a positive duration as a compact age that reads as a
+// phrase on its own ("just now", "3 mins ago", "2 h ago", "1 day ago"), so a
+// caller never has to append "ago" to a sentence that already ends in "now".
+// Kept local to the peer-hint block wording; reuses the package-level plural
+// helper.
 func humaniseSince(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "just now"
 	case d < time.Hour:
 		n := int(d.Minutes())
-		return fmt.Sprintf("%d min%s", n, textfmt.Plural(n, "", "s"))
+		return fmt.Sprintf("%d min%s ago", n, textfmt.Plural(n, "", "s"))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d h", int(d.Hours()))
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
 	default:
 		n := int(d.Hours() / 24)
-		return fmt.Sprintf("%d day%s", n, textfmt.Plural(n, "", "s"))
+		return fmt.Sprintf("%d day%s ago", n, textfmt.Plural(n, "", "s"))
 	}
 }

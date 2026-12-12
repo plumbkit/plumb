@@ -94,7 +94,11 @@
   workspace the connection is not pinned to, so the owner saw its own claim as a
   peer's, and on a shared connection the hint skipped the owner's claim for
   every agent, and showed a second agent its own. Both now filter by the
-  caller's mailbox ID.
+  caller's mailbox ID. The hint also kept showing a subagent its own claim while
+  its roster row was catching up with a move (the inbox has no address for it
+  then), and read "declared just now ago"; it now knows the caller as share_intent
+  did, and looks the caller up only when an intent covers the file. The same
+  wording is fixed in the peer-write hint ("edited this file just now").
 - **`topology_status` no longer labels your index with another workspace's
   name.** Given an explicit `workspace`, the report printed that workspace as
   its label over the figures of the caller's own index, so asking about another

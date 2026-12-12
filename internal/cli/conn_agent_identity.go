@@ -96,6 +96,23 @@ type callerIdentity struct {
 // that row is what the workspace's roster lists and so what peers there address, so
 // it is the identity the owner answers to there (conn_agent_roster.go).
 func (s *connSession) identityFor(ctx context.Context) callerIdentity {
+	return s.callerIdentity(ctx, true)
+}
+
+// knownIdentityFor is identityFor WITHOUT giving a non-owner a row it does not
+// have: the identity an agent already answers to, for a path that only reads it
+// (the hint that rides a tool result must not register every subagent that merely
+// ran a tool). An agent with no row has no identity here, and so has filed
+// nothing. Unlike mailboxRecipient it does not require the row's folder to match
+// the agent's root, so it names the agent while its row is catching up with a
+// move, which is when the identity its intents were filed under still stands.
+func (s *connSession) knownIdentityFor(ctx context.Context) callerIdentity {
+	return s.callerIdentity(ctx, false)
+}
+
+// callerIdentity is the body of identityFor and knownIdentityFor: register says
+// whether a non-owner without a row is given one.
+func (s *connSession) callerIdentity(ctx context.Context, register bool) callerIdentity {
 	sh, owner := s.callerFor(ctx)
 	if sh == nil {
 		if owner {
@@ -103,7 +120,7 @@ func (s *connSession) identityFor(ctx context.Context) callerIdentity {
 		}
 		return callerIdentity{}
 	}
-	if !owner {
+	if register && !owner {
 		s.ensureAgentRow(sh)
 	}
 	sh.mu.RLock()
@@ -194,6 +211,14 @@ func (s *connSession) mailboxIdentityOf(owner bool, rowID string, inherited []st
 // bound and claimed under. "" for a caller with no identity of its own.
 func (s *connSession) mailboxIDFor(ctx context.Context) string {
 	who := s.identityFor(ctx)
+	id, _ := s.mailboxIdentityOf(who.owner, who.id, nil)
+	return id
+}
+
+// knownMailboxIDFor is mailboxIDFor without registering a row: what the caller's
+// intents and notes were bound to, for a path that must not give it an identity.
+func (s *connSession) knownMailboxIDFor(ctx context.Context) string {
+	who := s.knownIdentityFor(ctx)
 	id, _ := s.mailboxIdentityOf(who.owner, who.id, nil)
 	return id
 }

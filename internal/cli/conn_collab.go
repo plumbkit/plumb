@@ -302,25 +302,42 @@ func (s *connSession) intentHint(ctx context.Context, args []byte, ws string) st
 	if err != nil {
 		return ""
 	}
-	// The caller's mailbox ID, which is what share_intent files its intents under,
-	// not the connection's session ID: on a shared connection that is the owner's,
-	// so a second agent was hinted about its own intent and not the owner's. Read
-	// without registering a roster row (knownInboxFor): an agent with no row has
-	// filed no intent, so every intent is a peer's.
-	self := s.knownInboxFor(ctx).SelfID
+	// The caller is the identity share_intent files its intents under (its mailbox
+	// ID), not the connection's session ID: on a shared connection that is the
+	// owner's, so a second agent was hinted about its own intent and not the
+	// owner's. It is read without registering a roster row (knownMailboxIDFor): an
+	// agent with no row has filed no intent, so every intent is a peer's. And not
+	// from the inbox, which has no address for an agent whose row is catching up
+	// with a move, and would show it its own claim.
+	r, ok := firstPeerIntent(intents, rel, func() string { return s.knownMailboxIDFor(ctx) })
+	if !ok {
+		return ""
+	}
+	block := fmt.Sprintf(
+		"\n\n[Peer intent (claim, unverified): session %s declared %s: %q. This is advisory.]",
+		r.AuthorSession, humaniseSince(now.Sub(r.CreatedAt)), r.Body)
+	return textfmt.ClampBytes(block, ccfg.HintBudgetBytes)
+}
+
+// firstPeerIntent is the first of intents (newest first) that covers rel and was
+// not filed by the caller. self resolves the caller's identity, and is called at
+// most once, and only when an intent covers rel: with no intents, or none on this
+// path, there is nothing to tell apart and the lookup is not paid for.
+func firstPeerIntent(intents []collab.Row, rel string, self func() string) (collab.Row, bool) {
+	selfID, resolved := "", false
 	for _, r := range intents {
-		if r.AuthorID == self { // never hint an agent about its own intent
-			continue
-		}
 		if !collab.MatchPath(r.PathGlobs, rel) {
 			continue
 		}
-		block := fmt.Sprintf(
-			"\n\n[Peer intent (claim, unverified): session %s declared %s ago: %q. This is advisory.]",
-			r.AuthorSession, humaniseSince(now.Sub(r.CreatedAt)), r.Body)
-		return textfmt.ClampBytes(block, ccfg.HintBudgetBytes)
+		if !resolved {
+			selfID, resolved = self(), true
+		}
+		if r.AuthorID == selfID { // never hint an agent about its own intent
+			continue
+		}
+		return r, true
 	}
-	return ""
+	return collab.Row{}, false
 }
 
 // clearSessionIntents removes this session's intents when its connection closes —
