@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// trust_spellings_test.go covers trust_spellings.go: a grant recorded under one
-// spelling of a directory is found through the other (the real path and a
-// symlink to it, the shape of macOS's /var and /private/var), in both
+// trust_spellings_test.go covers the trust store's use of spellings.go: a grant
+// recorded under one spelling of a directory is found through the other (the real
+// path and a symlink to it, the shape of macOS's /var and /private/var), in both
 // directions, and a revoke or a re-grant through either spelling leaves exactly
 // one record behind.
 
