@@ -1,20 +1,26 @@
 package cli
 
-// caller_scope_ast_test.go — what the registration guard checks is derived from
-// the source, not listed by hand.
+// caller_scope_ast_test.go — what the registration guard forbids is derived from
+// the source, not listed by hand. The closure scan that uses it is in
+// caller_scope_closures_test.go.
 //
 // The reflection walk in caller_scope_parity_test.go sees a connection-level
 // method held as a value (s.workspace handed to a tool), but a closure is an
 // opaque code pointer to it: func() string { return s.workspace() } passes. And
 // a hand-kept list of accessors cannot know the one added next week. So this
-// file parses the package's own source and works both out:
+// file parses the package's own source and works out:
 //
-//   - which connSession methods answer for the CONNECTION rather than the caller:
-//     one that is not handed a caller it reads (no context, or one it ignores)
-//     and reaches the connection's own state, directly or through another such
-//     method. The reflection walk forbids exactly these.
-//   - which of them a closure built during tool registration calls. Each must be
-//     excused below with the reason it cannot leak.
+//   - which connSession fields hold the CONNECTION's state: every field of the
+//     struct, bar the ones connectionFieldsNotState excuses as daemon wiring. A
+//     field added tomorrow is state until someone says why it is not.
+//   - which functions answer for the connection rather than the caller: a
+//     connSession method, or a function handed the connection (a *connSession
+//     parameter), that reaches that state, directly or through another such
+//     function, without consulting a caller it is handed. The reflection walk
+//     forbids exactly these.
+//
+// What it cannot know is what a function DOES with the caller it consults; see
+// the known gaps in docs/isolation.md.
 
 import (
 	"go/ast"
@@ -29,34 +35,108 @@ import (
 	"testing"
 )
 
-// connectionStatePrimitives are the connSession members that hold the
-// CONNECTION's own state: the view snapshot and its writers, the session
-// identity, the per-connection routing facts, and the routing proxies. A method
-// that touches one without being handed the caller answers for the connection.
-var connectionStatePrimitives = map[string]bool{
-	"view": true, "state": true, "mutate": true, "mutateLive": true, "mutateIf": true,
-	"sessID": true, "sessIDMu": true, "pinContest": true, "logicalAgents": true, "shards": true,
-	"sessionInv": true, "sessionProxy": true,
+// connectionFieldsNotState are the connSession fields that are daemon wiring or
+// lifecycle and not the connection's state: reading one answers no question
+// about a project or an identity. Every OTHER field of the struct is connection
+// state, so a new one fails the closure scan until it is listed here with why.
+var connectionFieldsNotState = map[string]string{
+	"pool":                  "the daemon's language-server pool, shared by every connection and asked about a workspace the caller names",
+	"store":                 "the daemon's global config store, the same for every connection",
+	"statsStore":            "the daemon's telemetry sink: it records rows and answers no project question",
+	"historyStore":          "the daemon's write-history store, keyed by the workspace a record names",
+	"sessionState":          "the daemon's durable routing store, keyed by the proxy session",
+	"budgets":               "the daemon's shared write budgets, keyed by the project they bound",
+	"topologyPool":          "the daemon's per-workspace index pool, asked about a root the caller names",
+	"memoryPool":            "the daemon's per-workspace memory index pool, asked about a root the caller names",
+	"collabPool":            "the daemon's per-workspace collab store pool, asked about a root the caller names",
+	"registry":              "the daemon's live-connection registry",
+	"projectWatches":        "the daemon's per-workspace config watchers",
+	"daemonCensus":          "a test seam for daemon_info's daemon-count row",
+	"daemonStartedAt":       "when the daemon process started",
+	"exeAtStart":            "the executable the daemon was started from",
+	"ttl":                   "the cache TTL from the global config",
+	"logger":                "the connection's log sink",
+	"ctx":                   "the connection's lifetime",
+	"cancel":                "ends the connection's lifetime",
+	"unsubscribe":           "removes the config-store listener when the connection closes",
+	"watcherOnce":           "starts the config watcher once",
+	"initSettled":           "closes when the attach ladder has run: synchronisation, not an answer",
+	"initSettledOnce":       "closes initSettled once",
+	"roots":                 "coalesces the client's roots/list_changed notifications: transport",
+	"clientRequest":         "the callback for requests the daemon makes of the client: transport",
+	"requestMu":             "guards clientRequest",
+	"lspGenSeen":            "a generation counter that decides whether to re-resolve the language; it answers nothing itself",
+	"restoreRetryBackoff":   "a test seam for the degraded-recovery retry",
+	"restoreRetryConverged": "a test seam for the degraded-recovery retry",
+	"resumeSeams":           "test seams in an accepted resume",
+	"beforeLiveMutate":      "a test seam",
+	"beforeConfigCommit":    "a test seam",
 }
 
-// connSource is the parsed non-test source of the package, indexed by the
-// *connSession methods it declares, with each classified once.
+// connSource is the parsed non-test source of the package: the connSession
+// methods and the functions handed a *connSession, each classified once, and the
+// struct's own fields.
 type connSource struct {
-	methods map[string][]*ast.FuncDecl
-	level   map[string]bool
+	methods map[string][]*ast.FuncDecl // by method name
+	funcs   map[string][]*ast.FuncDecl // functions with a *connSession parameter, by name
+	fields  map[string]bool            // every field of connSession
+	level   map[string]bool            // methods that answer for the connection
+	levelFn map[string]bool            // the same, for the functions
 }
 
 func newConnSource(files []*ast.File) *connSource {
-	c := &connSource{methods: map[string][]*ast.FuncDecl{}, level: map[string]bool{}}
+	c := &connSource{
+		methods: map[string][]*ast.FuncDecl{}, funcs: map[string][]*ast.FuncDecl{},
+		fields: map[string]bool{}, level: map[string]bool{}, levelFn: map[string]bool{},
+	}
 	for _, f := range files {
 		for _, d := range f.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && recvIdent(fd) != "" {
-				c.methods[fd.Name.Name] = append(c.methods[fd.Name.Name], fd)
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				c.index(d)
+			case *ast.GenDecl:
+				c.indexFields(d)
 			}
 		}
 	}
 	c.classify()
 	return c
+}
+
+func (c *connSource) index(fd *ast.FuncDecl) {
+	switch {
+	case fd.Recv != nil && connRecv(fd) != "":
+		c.methods[fd.Name.Name] = append(c.methods[fd.Name.Name], fd)
+	case fd.Recv == nil && connRecv(fd) != "":
+		c.funcs[fd.Name.Name] = append(c.funcs[fd.Name.Name], fd)
+	}
+}
+
+// indexFields records the fields of the connSession struct.
+func (c *connSource) indexFields(d *ast.GenDecl) {
+	for _, spec := range d.Specs {
+		ts, ok := spec.(*ast.TypeSpec)
+		if !ok || ts.Name.Name != "connSession" {
+			continue
+		}
+		if st, ok := ts.Type.(*ast.StructType); ok {
+			for _, f := range st.Fields.List {
+				for _, n := range f.Names {
+					c.fields[n.Name] = true
+				}
+			}
+		}
+	}
+}
+
+// isState reports whether member m of the connection is the connection's state:
+// a field not excused as wiring, or a method already known to answer for it.
+func (c *connSource) isState(m string) bool {
+	if c.fields[m] {
+		_, wiring := connectionFieldsNotState[m]
+		return !wiring
+	}
+	return c.level[m]
 }
 
 // parsePackageSource parses every non-test Go file of the package under test.
@@ -90,19 +170,31 @@ func parseFixtureSource(t *testing.T, src string) *connSource {
 	return newConnSource([]*ast.File{f})
 }
 
-// recvIdent is the receiver's name when fd is a method of connSession, else "".
-func recvIdent(fd *ast.FuncDecl) string {
-	if fd.Recv == nil || len(fd.Recv.List) != 1 || len(fd.Recv.List[0].Names) != 1 {
+// isConnType reports whether e is connSession or *connSession.
+func isConnType(e ast.Expr) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "connSession"
+}
+
+// connRecv is the name the declaration holds the connection under: the receiver
+// of a connSession method, or the first *connSession parameter of a function.
+// "" when it is handed no connection.
+func connRecv(fd *ast.FuncDecl) string {
+	if fd.Recv != nil {
+		if len(fd.Recv.List) == 1 && len(fd.Recv.List[0].Names) == 1 && isConnType(fd.Recv.List[0].Type) {
+			return fd.Recv.List[0].Names[0].Name
+		}
 		return ""
 	}
-	typ := fd.Recv.List[0].Type
-	if star, ok := typ.(*ast.StarExpr); ok {
-		typ = star.X
+	for _, p := range fd.Type.Params.List {
+		if isConnType(p.Type) && len(p.Names) > 0 && p.Names[0].Name != "_" {
+			return p.Names[0].Name
+		}
 	}
-	if id, ok := typ.(*ast.Ident); !ok || id.Name != "connSession" {
-		return ""
-	}
-	return fd.Recv.List[0].Names[0].Name
+	return ""
 }
 
 // contextParam is the name of fd's first context.Context parameter, or "".
@@ -120,22 +212,51 @@ func contextParam(fd *ast.FuncDecl) string {
 }
 
 // callerScoped reports whether fd resolves from the caller it is handed: it
-// takes a context and actually reads it. A method that takes one and ignores it
-// (a blank or unused parameter) answers for the connection like one that takes
-// none.
+// takes a context and consults it. A function that takes one and ignores it (a
+// blank or unused parameter), or only asks it whether to stop (ctx.Err,
+// ctx.Done, ctx.Deadline) or discards it (_ = ctx), answers for the connection
+// like one that takes none.
 func callerScoped(fd *ast.FuncDecl) bool {
 	name := contextParam(fd)
 	if name == "" || name == "_" || fd.Body == nil {
 		return false
 	}
-	used := false
+	consulted := false
+	var stack []ast.Node
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Name == name {
-			used = true
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
 		}
-		return !used
+		if id, ok := n.(*ast.Ident); ok && id.Name == name && consultsContext(id, parentOf(stack)) {
+			consulted = true
+		}
+		stack = append(stack, n)
+		return !consulted
 	})
-	return used
+	return consulted
+}
+
+// consultsContext reports whether this mention of the context parameter reads
+// who the caller is, as opposed to when it should stop or nothing at all.
+func consultsContext(id *ast.Ident, parent ast.Node) bool {
+	switch p := parent.(type) {
+	case *ast.SelectorExpr:
+		if p.X == ast.Expr(id) {
+			switch p.Sel.Name {
+			case "Err", "Done", "Deadline":
+				return false
+			}
+		}
+	case *ast.AssignStmt:
+		for _, l := range p.Lhs {
+			if lid, ok := l.(*ast.Ident); !ok || lid.Name != "_" {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // receiverMember is X when n is recv.X.
@@ -150,10 +271,10 @@ func receiverMember(n ast.Node, recv string) (string, bool) {
 	return "", false
 }
 
-// membersOf is every recv.X a method body mentions, closures inside it included
-// (a closure it builds reads the connection's state when it runs).
+// membersOf is every recv.X a body mentions, closures inside it included (a
+// closure it builds reads the connection's state when it runs).
 func membersOf(fd *ast.FuncDecl) []string {
-	recv := recvIdent(fd)
+	recv := connRecv(fd)
 	if fd.Body == nil {
 		return nil
 	}
@@ -167,34 +288,69 @@ func membersOf(fd *ast.FuncDecl) []string {
 	return out
 }
 
-// classify marks every method that answers for the connection: not caller-scoped,
-// and touching a primitive or a method already marked. It iterates to a fixed
-// point, so mutually recursive methods and the order they are declared in do not
-// matter.
+// handsOnConnection reports the function in a call that is handed the receiver
+// bare (connHelper(s)), or "".
+func handsOnConnection(call *ast.CallExpr, recv string) string {
+	fn, ok := call.Fun.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok && id.Name == recv {
+			return fn.Name
+		}
+	}
+	return ""
+}
+
+// classify marks every function that answers for the connection: not
+// caller-scoped, and touching connection state or a function already marked. It
+// iterates to a fixed point, so mutually recursive functions and the order they
+// are declared in do not matter.
 func (c *connSource) classify() {
 	for changed := true; changed; {
 		changed = false
 		for name, decls := range c.methods {
-			if c.level[name] {
-				continue
+			if !c.level[name] && c.anyAnswersForConnection(decls) {
+				c.level[name], changed = true, true
 			}
-			for _, fd := range decls {
-				if !callerScoped(fd) && c.touchesConnection(fd) {
-					c.level[name], changed = true, true
-					break
-				}
+		}
+		for name, decls := range c.funcs {
+			if !c.levelFn[name] && c.anyAnswersForConnection(decls) {
+				c.levelFn[name], changed = true, true
 			}
 		}
 	}
 }
 
-func (c *connSource) touchesConnection(fd *ast.FuncDecl) bool {
-	for _, m := range membersOf(fd) {
-		if connectionStatePrimitives[m] || c.level[m] {
+func (c *connSource) anyAnswersForConnection(decls []*ast.FuncDecl) bool {
+	for _, fd := range decls {
+		if !callerScoped(fd) && c.touchesConnection(fd) {
 			return true
 		}
 	}
 	return false
+}
+
+// touchesConnection reports whether fd reads connection state through its
+// receiver, or hands the receiver to a function that answers for the connection.
+func (c *connSource) touchesConnection(fd *ast.FuncDecl) bool {
+	for _, m := range membersOf(fd) {
+		if c.isState(m) {
+			return true
+		}
+	}
+	touched, recv := false, connRecv(fd)
+	if fd.Body == nil {
+		return false
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && c.levelFn[handsOnConnection(call, recv)] {
+			touched = true
+		}
+		return !touched
+	})
+	return touched
 }
 
 // connectionLevelMethods are every connSession method that answers for the
@@ -221,117 +377,11 @@ func (c *connSource) isCallerScoped(name string) bool {
 	return len(decls) > 0
 }
 
-// closureReads is every connection-level member a closure built during tool
-// registration reads, keyed "<closure>.<member>", where the closure is named by
-// what it is assigned to or handed to (WithLSPStatus, qualityReport). It starts
-// at root and follows the connSession methods registration itself calls, since
-// those build more wiring; it does not follow the ones a closure calls later.
-func (c *connSource) closureReads(root string) map[string]bool {
-	reads := map[string]bool{}
-	queue, seen := []string{root}, map[string]bool{root: true}
-	follow := func(callee string) {
-		if !seen[callee] {
-			seen[callee] = true
-			queue = append(queue, callee)
-		}
-	}
-	for len(queue) > 0 {
-		name := queue[0]
-		queue = queue[1:]
-		for _, fd := range c.methods[name] {
-			c.scanRegistration(fd, reads, follow)
-		}
-	}
-	return reads
-}
-
-// scanRegistration records the connection-level reads inside fd's closures, and
-// reports each connSession method fd calls outside any closure.
-func (c *connSource) scanRegistration(fd *ast.FuncDecl, reads map[string]bool, follow func(callee string)) {
-	recv := recvIdent(fd)
-	if fd.Body == nil {
-		return
-	}
-	labels := map[*ast.FuncLit]string{}
-	var stack []ast.Node
-	ast.Inspect(fd.Body, func(n ast.Node) bool {
-		if n == nil {
-			stack = stack[:len(stack)-1]
-			return true
-		}
-		outer := outermostFuncLit(stack)
-		if lit, ok := n.(*ast.FuncLit); ok && outer == nil {
-			labels[lit] = closureLabel(lit, stack)
-		}
-		if m, ok := receiverMember(n, recv); ok {
-			switch {
-			case outer == nil:
-				if call, isCall := parentOf(stack).(*ast.CallExpr); isCall && ast.Node(call.Fun) == n && !c.isCallerScoped(m) {
-					follow(m)
-				}
-			case connectionStatePrimitives[m] || c.level[m]:
-				reads[labels[outer]+"."+m] = true
-			}
-		}
-		stack = append(stack, n)
-		return true
-	})
-}
-
 func parentOf(stack []ast.Node) ast.Node {
 	if len(stack) == 0 {
 		return nil
 	}
 	return stack[len(stack)-1]
-}
-
-func outermostFuncLit(stack []ast.Node) *ast.FuncLit {
-	for _, n := range stack {
-		if lit, ok := n.(*ast.FuncLit); ok {
-			return lit
-		}
-	}
-	return nil
-}
-
-// closureLabel names a function literal by where registration puts it: the
-// variable it is assigned to, the option it is handed to, or the field it fills.
-func closureLabel(lit *ast.FuncLit, stack []ast.Node) string {
-	switch p := parentOf(stack).(type) {
-	case *ast.CallExpr:
-		return calleeName(p.Fun)
-	case *ast.AssignStmt:
-		for i, rhs := range p.Rhs {
-			if rhs == ast.Expr(lit) && i < len(p.Lhs) {
-				return exprName(p.Lhs[i])
-			}
-		}
-	case *ast.ValueSpec:
-		for i, v := range p.Values {
-			if v == ast.Expr(lit) && i < len(p.Names) {
-				return p.Names[i].Name
-			}
-		}
-	case *ast.KeyValueExpr:
-		return exprName(p.Key)
-	case *ast.ReturnStmt:
-		return "return"
-	}
-	return "func literal"
-}
-
-func calleeName(fun ast.Expr) string {
-	if sel, ok := fun.(*ast.SelectorExpr); ok {
-		return sel.Sel.Name
-	}
-	return exprName(fun)
-}
-
-func exprName(e ast.Expr) string {
-	if id, ok := e.(*ast.Ident); ok {
-		return id.Name
-	}
-	return "func literal"
 }
 
 // boundMethodName is the connSession method a func value is a bound method
@@ -355,195 +405,6 @@ func boundMethodName(fn reflect.Value) string {
 		return ""
 	}
 	return method
-}
-
-// connectionClosureAllowed records every closure built during tool registration
-// that reads connection-level state, keyed "<closure>.<member>", with why it
-// cannot leak. A closure that is handed the caller (a context) should call a
-// caller-scoped resolver instead; an entry here is for the ones that cannot, or
-// that are guarded. An entry no longer observed fails the test, so the list
-// cannot outlive the closure it excuses.
-var connectionClosureAllowed = map[string]string{
-	// buildWriteDeps: one quality runner and one index per connection, so both act
-	// only on a path inside the connection's root.
-	"qualityReport.view":               "the connection's runner, used only for a path inside the connection's root",
-	"qualityReport.inConnectionRoot":   "the guard that keeps the connection's runner off any other project's path",
-	"topologyNotify.topologyStoreLive": "the connection's index, enqueued only for a path inside the connection's root",
-	"topologyNotify.inConnectionRoot":  "the guard that keeps the connection's index off any other project's path",
-	// The Xcode build-server state is the connection's project's.
-	"xcodeHintFn.acquiredLanguageName":  "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
-	"xcodeHintFn.workspace":             "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root is answered",
-	"xcodeProofFn.acquiredLanguageName": "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
-	"xcodeProofFn.workspace":            "guarded by callerOnConnectionRoot(ctx): only a caller on the connection's root marks it proven",
-	// daemon_info reports the connection (the serve process the agents share).
-	"WithLSPStatus.acquiredLanguageName": "daemon_info's documented exception: it reports the connection's language-server row to every caller (docs/isolation.md, known gaps)",
-	"WithLSPStatus.lspWarming":           "daemon_info's documented exception: the connection's language-server warm-up state",
-	"WithLSPStatus.lspDiagMode":          "daemon_info's documented exception: the connection's diagnostics mode",
-	"WithLSPStatus.routedLanguageNames":  "daemon_info's documented exception: the languages the connection's server has routed",
-	"WithToolProfile.resolveToolProfile": "the tool profile is per connection: tools/list is answered per connection, not per agent",
-	// session_start reports how the connection was linked to its conversation.
-	"WithLinkageState.externalID": "the connection's link to its conversation, reported as a fact of the connection, not of a project",
-	"WithLinkageState.recovery":   "how the connection's identity was recovered at initialize, a fact of the connection",
-	// write_history's session:"self" narrows by the connection's session and the caller's agent.
-	"WithSelfAgent.attributedAgent": "handed the CALLER's logical agent (LogicalAgentFromCtx); it only maps it to the name the recorder attributed",
-	// agent_config_writes is ClassForcedGlobal.
-	"Enabled.view": "agent_config_writes is ClassForcedGlobal: no project can set it, so every project's resolved value is the global one",
-}
-
-// unexcusedClosureReads splits the closure reads into those no allowance
-// excuses, and the allowances that excuse nothing still read.
-func unexcusedClosureReads(reads map[string]bool) (bad, stale []string) {
-	for site := range reads {
-		if _, ok := connectionClosureAllowed[site]; !ok {
-			bad = append(bad, site)
-		}
-	}
-	for site := range connectionClosureAllowed {
-		if !reads[site] {
-			stale = append(stale, site)
-		}
-	}
-	sort.Strings(bad)
-	sort.Strings(stale)
-	return bad, stale
-}
-
-// TestCallerScopedToolWiring_ClosuresReadNoUnexcusedConnectionState fails when a
-// closure built during tool registration reads the connection's state and no
-// allowance says why that cannot leak: the blind spot the reflection walk has.
-func TestCallerScopedToolWiring_ClosuresReadNoUnexcusedConnectionState(t *testing.T) {
-	src := parsePackageSource(t)
-	if len(src.methods["registerAllTools"]) == 0 {
-		t.Fatal("registerAllTools is not in the parsed source: the closure scan would inspect nothing")
-	}
-	bad, stale := unexcusedClosureReads(src.closureReads("registerAllTools"))
-	for _, site := range bad {
-		t.Errorf("a registration closure reads %q, which answers for the connection's project or identity, not the "+
-			"caller's. Call the caller-scoped resolver (conn_caller_scope.go) with the closure's context instead, or "+
-			"record in connectionClosureAllowed why it cannot leak", site)
-	}
-	for _, site := range stale {
-		t.Errorf("an allowance excuses %s, which no registration closure reads: remove the stale entry", site)
-	}
-}
-
-// miswiredFixture is registration source with one closure of each shape the
-// scan has to tell apart. It is parsed, never compiled.
-const miswiredFixture = `package cli
-
-type connSession struct{ state int }
-
-func (s *connSession) view() int { return s.state }
-
-// connection-level, directly
-func (s *connSession) workspace() string { _ = s.view(); return "" }
-
-// connection-level, transitively
-func (s *connSession) workspaceVia() string { return s.workspace() }
-
-// takes a context and reads it: caller-scoped
-func (s *connSession) workspaceFor(ctx context.Context) string { _ = ctx.Err(); return s.workspace() }
-
-// takes a context and ignores it: connection-level
-func (s *connSession) ignoresCtx(_ context.Context) string { return s.workspace() }
-func (s *connSession) unusedCtx(ctx context.Context) string { return s.workspace() }
-
-// touches nothing of the connection's
-func (s *connSession) helper() int { return 1 }
-
-func (s *connSession) registerAllTools(srv *Server) {
-	srv.Register(NewTool().WithDirect(func(ctx context.Context) string { return s.workspace() }))
-	srv.Register(NewTool().WithTransitive(func() string { return s.workspaceVia() }))
-	srv.Register(NewTool().WithIgnored(func(ctx context.Context) string { return s.ignoresCtx(ctx) }))
-	srv.Register(NewTool().WithUnused(func(ctx context.Context) string { return s.unusedCtx(ctx) }))
-	srv.Register(NewTool().WithCallerScoped(func(ctx context.Context) string { return s.workspaceFor(ctx) }))
-	srv.Register(NewTool().WithHelper(func() int { return s.helper() }))
-	named := func() int { return s.view() }
-	srv.Register(NewTool().WithNamed(named))
-	srv.Register(NewTool(s.buildDeps()))
-}
-
-func (s *connSession) buildDeps() Deps {
-	return Deps{Filled: func() string { return s.workspace() }}
-}
-
-// called only from inside a closure, so registration does not follow it
-func (s *connSession) later() Deps {
-	return Deps{NeverScanned: func() string { return s.workspace() }}
-}
-`
-
-// TestCallerScopedToolWiring_ClosureScanCatchesAMiswiredClosure is the scan's
-// control: closures that read the connection's state, directly, through another
-// method, through a context they ignore, assigned to a variable or built by a
-// method registration calls, are all reported, and the caller-scoped and
-// stateless ones are not. Without it a scan that finds nothing would pass.
-func TestCallerScopedToolWiring_ClosureScanCatchesAMiswiredClosure(t *testing.T) {
-	src := parseFixtureSource(t, miswiredFixture)
-	reads := src.closureReads("registerAllTools")
-	for _, want := range []string{
-		"WithDirect.workspace", "WithTransitive.workspaceVia", "WithIgnored.ignoresCtx",
-		"WithUnused.unusedCtx", "named.view", "Filled.workspace",
-	} {
-		if !reads[want] {
-			t.Errorf("the scan missed %s; it found %v", want, sortedKeys(reads))
-		}
-	}
-	for _, not := range []string{"WithCallerScoped.workspaceFor", "WithHelper.helper", "NeverScanned.workspace"} {
-		if reads[not] {
-			t.Errorf("the scan reported %s, which is not a read of the connection's state", not)
-		}
-	}
-	bad, _ := unexcusedClosureReads(reads)
-	if len(bad) != len(reads) {
-		t.Errorf("an unexcused fixture closure was excused: reported %v of %v", bad, sortedKeys(reads))
-	}
-
-	// The classification the reflection walk forbids by: a method that reaches the
-	// connection's state directly, through another, or through a context it
-	// ignores answers for the connection; one that reads its context, or touches
-	// nothing, does not.
-	level := src.connectionLevelMethods()
-	for _, want := range []string{"view", "workspace", "workspaceVia", "ignoresCtx", "unusedCtx"} {
-		if !level[want] {
-			t.Errorf("%s should be connection-level; the derived set is %v", want, sortedKeys(level))
-		}
-	}
-	for _, not := range []string{"workspaceFor", "helper"} {
-		if level[not] {
-			t.Errorf("%s should not be connection-level", not)
-		}
-	}
-}
-
-// TestCallerScopedToolWiring_DerivedSetCoversWhatWasListed holds the derivation
-// to the 22 accessors the guard used to list by hand, each recognised from the
-// bound method value the reflection walk meets, and holds the caller-scoped
-// resolvers out of it: the set is neither narrower nor wider than what it
-// replaced.
-func TestCallerScopedToolWiring_DerivedSetCoversWhatWasListed(t *testing.T) {
-	src := parsePackageSource(t)
-	s, _ := buildTestConnSession(t)
-	derived := src.connectionLevelMethods()
-	for name, fn := range connectionStateAccessors(s) {
-		if got := boundMethodName(reflect.ValueOf(fn)); got != name {
-			t.Errorf("the bound method value for %s is named %q: the walk would not recognise it", name, got)
-		}
-		if !derived[name] {
-			t.Errorf("the accessor %s was listed as connection-level but is not derived as one", name)
-		}
-	}
-	for _, resolver := range []string{
-		"workspaceFor", "collabPolicyFor", "gitPolicyFor", "sessionIDFor", "mailboxIDFor",
-		"readTrackerFor", "writeSettingsFor", "landingGuardsFor", "callerOnConnectionRoot", "requestWorkspaceFor",
-	} {
-		if !src.isCallerScoped(resolver) {
-			t.Errorf("%s should read the caller's context", resolver)
-		}
-		if derived[resolver] {
-			t.Errorf("the caller-scoped resolver %s is derived as connection-level", resolver)
-		}
-	}
 }
 
 func sortedKeys(m map[string]bool) []string {
