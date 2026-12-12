@@ -9,9 +9,9 @@ import (
 
 // ProjectOf returns the closest directory at or above dir that holds a
 // .plumb/config.toml, the project a file in dir belongs to, or "" when none
-// does. As nearestProjectAbove, the walk stops below the home directory and the
-// filesystem root: a config there is a machine-wide one in the wrong place, not
-// a project.
+// does. The walk stops below the home directory and the filesystem root: a
+// config there is a machine-wide one in the wrong place, not a project.
+// nearestProjectAbove is this walk from a workspace's parent.
 //
 // The walk starts from dir's symlink-free spelling (paths.Canonical), so a
 // directory reached through a symlink belongs to the project around its target,

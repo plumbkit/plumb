@@ -73,6 +73,10 @@
   skipped for a write made through it. `config.ProjectOf` now starts from the
   directory's symlink-free spelling, and bounds the walk at the home directory
   the same way, so the home bound also holds when `HOME` is itself a symlink.
+  The walk that finds the project a workspace inherits its `[git]` tiers from is
+  now the same walk, from the workspace's parent: it kept the spelling it was
+  given, so a workspace reached through a link inherited from the project around
+  the link, and a config in a symlinked home directory was taken for a project's.
 - **A call racing a connection's first attach is held to the project's config,
   not the global one.** A first attach publishes the workspace pin and then
   applies the project's `.plumb/config.toml`; a call landing in that gap was
@@ -120,6 +124,13 @@
   told the owner's dependency and read roots were its own, and was not told its
   own were read-only. It now uses the caller's policy, as the boundary guard in
   front of the same read already did.
+- **`docs/isolation.md` (G32) now says who-chose-a-pin is bound to its root.**
+  The choice of a pin is recorded with the root it was recorded for
+  (`chosen_root`), so a chooser an older binary left behind when it moved the
+  pin (a downgrade, a move, an upgrade) is read as unknown and not as the new
+  root's chooser. The row names the two tests that hold it,
+  `TestRoutingState_AChooserCountsOnlyForTheRootItWasRecordedFor` and
+  `TestAChooserAnOlderBinaryLeftBehindDoesNotFollowThePin`.
 
 ## 0.40.0 (2026-12-12)
 

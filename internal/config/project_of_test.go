@@ -158,3 +158,59 @@ func TestProjectOfStopsBelowHomeReachedThroughASymlink(t *testing.T) {
 		t.Errorf("control: ProjectOf(through the home link) = %q, want %q", got, want)
 	}
 }
+
+// nearestProjectAbove is the project strictly above a workspace, walked from the
+// same symlink-free spelling ProjectOf uses: the [git] tiers a workspace inherits
+// must come from the project around where it really is, not around a link to it.
+func TestNearestProjectAboveFollowsASymlinkIntoANestedProject(t *testing.T) {
+	base := paths.Canonical(t.TempDir())
+	t.Setenv("HOME", base)
+	outer := filepath.Join(base, "proj")
+	inner := filepath.Join(outer, "nested")
+	target := filepath.Join(inner, "sub")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	markProject(t, outer)
+	markProject(t, inner)
+	link := filepath.Join(outer, "link")
+	symlinkOrSkip(t, target, link)
+
+	// Controls: the plain path is judged by the nested project, and the project
+	// holding the workspace itself is never "above" it.
+	if got := nearestProjectAbove(target); got != paths.Canonical(inner) {
+		t.Fatalf("control: nearestProjectAbove(plain path) = %q, want the nested project %q", got, paths.Canonical(inner))
+	}
+	if got := nearestProjectAbove(inner); got != paths.Canonical(outer) {
+		t.Fatalf("control: nearestProjectAbove(a project's own root) = %q, want the project above it, %q", got, paths.Canonical(outer))
+	}
+	if got, want := nearestProjectAbove(link), paths.Canonical(inner); got != want {
+		t.Errorf("nearestProjectAbove(symlink into the nested project) = %q, want %q, not the outer project around the link", got, want)
+	}
+}
+
+// The home bound holds for nearestProjectAbove when HOME is reached through a
+// symlink: a config in the home directory is a machine-wide one, not the project
+// a workspace under it belongs to, whichever way HOME is spelt.
+func TestNearestProjectAboveStopsBelowHomeReachedThroughASymlink(t *testing.T) {
+	base := paths.Canonical(t.TempDir())
+	realHome := filepath.Join(base, "real-home")
+	sub := filepath.Join(realHome, "code", "repo", "pkg")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	markProject(t, realHome)
+	homeLink := filepath.Join(base, "home-link")
+	symlinkOrSkip(t, realHome, homeLink)
+	t.Setenv("HOME", homeLink)
+
+	if got := nearestProjectAbove(sub); got != "" {
+		t.Errorf("nearestProjectAbove(real-home/code/repo/pkg) = %q: home's own config is no project, whichever way HOME is spelt", got)
+	}
+	// Control: a project between the workspace and home is still found.
+	repo := filepath.Join(realHome, "code", "repo")
+	markProject(t, repo)
+	if got, want := nearestProjectAbove(sub), paths.Canonical(repo); got != want {
+		t.Errorf("control: nearestProjectAbove(sub) = %q, want %q", got, want)
+	}
+}
