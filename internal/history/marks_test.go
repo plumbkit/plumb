@@ -357,7 +357,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 			t.Errorf("PrunedThrough = %d, want none after a prune that removed no row", got)
 		}
 	})
-	t.Run("a later prune raises it and an earlier one never lowers it", func(t *testing.T) {
+	t.Run("a later prune raises it", func(t *testing.T) {
 		p := build(t)
 		for _, step := range []struct {
 			before time.Time
@@ -365,7 +365,6 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 		}{
 			{time.UnixMilli(5000), 2000},
 			{time.UnixMilli(10000), 9000},
-			{time.UnixMilli(1500), 9000},
 		} {
 			if _, err := Prune(p, step.before, ""); err != nil {
 				t.Fatal(err)
@@ -373,6 +372,31 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 			if got := ms(coverageOf(t, p, wsA)); got != step.want {
 				t.Errorf("after pruning before %v: PrunedThrough = %d, want %d", step.before.UnixMilli(), got, step.want)
 			}
+		}
+	})
+	t.Run("a late row older than the watermark never lowers it", func(t *testing.T) {
+		// A write stamped before the watermark can still reach history after the prune
+		// (a slow writer, a clock step). Pruning it must not move the watermark back to
+		// its own time: what the first prune removed is still gone.
+		p := build(t)
+		if _, err := Prune(p, time.UnixMilli(5000), ""); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(p, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		late := item(OpUpdate, filepath.Join(wsA, "f"), []byte("a\n"), []byte("b\n"))
+		late.Workspace, late.At = wsA, time.UnixMilli(1500)
+		s.Enqueue(late)
+		if err := s.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if res, err := Prune(p, time.UnixMilli(6000), ""); err != nil || res.Changes != 1 {
+			t.Fatalf("Prune = %+v, %v; want only the late row removed", res, err)
+		}
+		if got := ms(coverageOf(t, p, wsA)); got != 2000 {
+			t.Errorf("PrunedThrough = %d, want 2000: a prune never moves the watermark back", got)
 		}
 	})
 	t.Run("the mark outlives the rows and the workspace record", func(t *testing.T) {
