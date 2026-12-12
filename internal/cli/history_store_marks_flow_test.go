@@ -166,6 +166,69 @@ func TestNoteRecordingAppliesTheNewestRequest(t *testing.T) {
 	}
 }
 
+// Writes for one root never overlap, and another root is not held up by them: a
+// write is held open here and the others are watched for entering it. Two writes in
+// flight for a root could land in either order, whatever order they were asked in.
+func TestNoteRecordingWritesOneRootAtATime(t *testing.T) {
+	newDataDirs(t)
+	var (
+		mu       sync.Mutex
+		inFlight = map[string]int{}
+		maxIn    = map[string]int{}
+		entered  = make(chan string, 8)
+		release  = make(chan struct{})
+	)
+	h := newHistoryStore(nil)
+	h.setRecording = func(_, root string, _ bool, _ time.Time) error {
+		mu.Lock()
+		inFlight[root]++
+		maxIn[root] = max(maxIn[root], inFlight[root])
+		mu.Unlock()
+		entered <- root
+		<-release
+		mu.Lock()
+		inFlight[root]--
+		mu.Unlock()
+		return nil
+	}
+	rootA, rootB := t.TempDir(), t.TempDir()
+
+	var wg sync.WaitGroup
+	call := func(root string, on bool) {
+		wg.Add(1)
+		go func() { defer wg.Done(); h.noteRecording(root, on) }()
+	}
+	call(rootA, true)
+	if got := <-entered; got != rootA {
+		t.Fatalf("entered %s, want %s", got, rootA)
+	}
+	// rootA's write is open. A second request for rootA must wait for it ...
+	call(rootA, false)
+	// ... while a request for rootB goes straight in.
+	call(rootB, true)
+	select {
+	case got := <-entered:
+		if got != rootB {
+			t.Errorf("a second write for %s began while the first was still open", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("a write for another root was held up behind rootA's")
+	}
+	// A little longer, for a rootA write that is wrongly let in to show itself.
+	select {
+	case got := <-entered:
+		t.Errorf("a second write for %s began while the first was still open", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if maxIn[rootA] != 1 || maxIn[rootB] != 1 {
+		t.Errorf("most writes in flight at once: rootA %d, rootB %d, want 1 each", maxIn[rootA], maxIn[rootB])
+	}
+}
+
 // Requests for one root from many callers leave the mark and the store's belief
 // agreeing, and under -race touch the root's state only under its lock.
 func TestNoteRecordingIsSerialPerRoot(t *testing.T) {

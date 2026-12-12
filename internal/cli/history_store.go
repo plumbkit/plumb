@@ -32,6 +32,9 @@ type historyStore struct {
 	// now is the clock the back-off and the marks read; nil is time.Now. A test sets
 	// it so a retry window passes without a sleep.
 	now func() time.Time
+	// setRecording writes a root's marks; nil is history.SetRecording. A test sets it
+	// to hold a write open and see what else gets in.
+	setRecording func(path, root string, on bool, at time.Time) error
 }
 
 func newHistoryStore(maxDiff func() int64) *historyStore { return &historyStore{maxDiff: maxDiff} }

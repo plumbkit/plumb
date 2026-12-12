@@ -110,15 +110,19 @@ func (h *historyStore) apply(rm *rootMark, root string) {
 // writeMarks writes root's marks to on and records what landed in rm (write held).
 func (h *historyStore) writeMarks(rm *rootMark, root string, on bool) error {
 	path, at := history.DBPath(), h.clock()
+	set := h.setRecording
+	if set == nil {
+		set = history.SetRecording
+	}
 	if on && rm.state == markOffOwed {
 		// The off that never landed left the old start in place, and an on keeps an
 		// existing start: land the off first so this on begins history again.
-		if err := history.SetRecording(path, root, false, at); err != nil {
+		if err := set(path, root, false, at); err != nil {
 			return err
 		}
 		rm.state = markOff
 	}
-	if err := history.SetRecording(path, root, on, at); err != nil {
+	if err := set(path, root, on, at); err != nil {
 		return err
 	}
 	rm.state = markOff
