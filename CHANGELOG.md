@@ -97,6 +97,16 @@
   project read as a report on it. The report is now always labelled with the
   root its index really covers, and a `workspace` that names a different one
   adds a note saying the figures are not that workspace's.
+- **The registration guard for caller-scoped tools now reads closures, and
+  works out what to forbid from the source.** The test that fails when a tool
+  is wired to an accessor answering for the connection's project could not see
+  a closure that called one (`func() string { return s.workspace() }` passed),
+  and checked a hand-kept list of 22 accessors, so a new one was unseen until
+  added. It now parses the package, derives which `connSession` methods answer
+  for the connection (no context read, and connection state reached directly or
+  through another such method), and fails on any registration closure that
+  calls one unless it is listed with the reason it cannot leak. A deliberately
+  miswired closure is caught by a fixture control.
 
 ## 0.40.0 (2026-12-12)
 

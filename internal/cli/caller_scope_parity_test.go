@@ -9,7 +9,9 @@ package cli
 // policy or memories to every caller. That is how project A's symbols reached an
 // agent in project B, B's git ran under A's policy, and B's findings were filed
 // in A's memories. Nothing at compile time stops the next registration doing
-// the same, so this test walks what registerAllTools actually builds.
+// the same, so this test walks what registerAllTools actually builds. What it
+// forbids is derived from the source (caller_scope_ast_test.go), which also
+// checks the closures a reflection walk cannot see into.
 
 import (
 	"fmt"
@@ -22,9 +24,13 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
-// connectionStateAccessors are the connSession accessors that answer for the
-// connection's project and cannot tell callers apart. Each is named by the
-// method; the value is what wiring it to a tool leaks.
+// connectionStateAccessors are the connSession accessors the guard used to be
+// handed by hand, each named by its method, with the value wiring it to a tool
+// leaks. The guard no longer reads this list: what it forbids is derived from
+// the source (connSource.connectionLevelMethods). It stays as the control that
+// the derivation covers everything that was once listed, and that each bound
+// method value is recognisable by name (TestCallerScopedToolWiring_DerivedSet
+// CoversWhatWasListed).
 func connectionStateAccessors(s *connSession) map[string]any {
 	return map[string]any{
 		"workspace":              s.workspace,
@@ -104,24 +110,53 @@ var connectionAccessorAllowed = map[string]string{
 		"it only ever refuses a relative path, never answers with a project's data",
 	"sessionInv": "routingInvProxy routes a per-URI lookup to the workspace that holds the URI, and a whole-workspace " +
 		"aggregate is read through AllDiagnosticsFor(ctx) (allDiagnosticsAt, and session_start's bindCaller)",
+
+	// Derived from the source (caller_scope_ast_test.go), found wired directly. Each is
+	// a fact of the connection and not of a project, or is keyed by what its caller
+	// passes rather than by the connection's root.
+	"clientNameStr":  "the MCP client the connection is, the same for every agent on it",
+	"namespaceID":    "the connection's namespace token, a daemon-level fact the same for every agent on it",
+	"proxyVersion":   "the version of the serve proxy carrying the connection: a fact of the transport",
+	"protocolStatus": "the protocol the connection negotiated: a fact of the transport",
+	"sessionPurpose": "the display tag of the serve's one session row, shown on the dashboard; no project data",
+	"setPurpose":     "sets that display tag; no project data",
+	"onPinConflict":  "records a refused re-pin as a health note on the connection's own session, for the dashboard",
+	"refuseHomeRoots": "[walk] refuse_home_roots only suppresses a macOS consent prompt; the path policy never consults " +
+		"it, so it cannot widen access (a Preference key)",
+	"collabGlobalCreate":   "the daemon-level cross-project store, not a project's",
+	"collabGlobalIfExists": "the daemon-level cross-project store, not a project's",
+	"nsGlobalReader":       "the daemon-level cross-project store narrowed to the namespace, not a project's",
+	"resolvePeer": "looks a peer up by name in the daemon's session directory inside the connection's namespace; " +
+		"the directory is not a project's",
+	"persistRead": "the sink of the connection's own read tracker, which records reads under the connection's root only; " +
+		"a caller on another root is handed its own tracker (readTrackerFor), persisted by persistReadShard",
+	"outsideWorkspaceLabel": "adds a short label to a read path the caller's own boundary guard already admitted; " +
+		"it labels, and never returns content",
+	"topologyStoreForRoot":            "keyed by the root its caller passes (the calling agent's own), not the connection's",
+	"lspServerIn":                     "keyed by the workspace its caller passes (session_start reports the caller's own)",
+	"lspWarmingIn":                    "keyed by the workspace its caller passes (session_start reports the caller's own)",
+	"lspDiagModeIn":                   "keyed by the workspace its caller passes (session_start reports the caller's own)",
+	"lspGoWorkOffIn":                  "keyed by the workspace its caller passes (session_start reports the caller's own)",
+	"collabStoreIfExistsForWorkspace": "keyed by the workspace its caller passes (workspace_sessions lists the caller's own)",
 }
 
 // connectionWired lists every "<surface>.<accessor>" where a registered tool,
-// the resource provider or a prompt holds one of the connection-level accessors
-// or objects. It walks func values and pointers held directly or in nested
-// option structs, slices and maps of the tools, memory and mcp packages.
+// the resource provider or a prompt holds one of the connection-level methods
+// (src.connectionLevelMethods) or objects. It walks func values and pointers
+// held directly or in nested option structs, slices and maps of the tools,
+// memory and mcp packages.
+//
+// A bound method value is recognised by the method it wraps (boundMethodName).
 //
 // Blind spot: a CLOSURE cannot be inspected. Reflection sees a func literal as
 // an opaque code pointer, not the accessors it calls or the variables it
-// captured, so a closure that calls s.workspace() passes this guard. That is
-// why the accessors the closures in registerAllTools call are themselves
-// caller-scoped (see conn_caller_scope.go), and why a write setting is checked
-// by identity against its resolver (caller_scope_write_settings_test.go).
-func connectionWired(s *connSession, srv *mcp.Server) []string {
-	forbidden := map[uintptr]string{}
-	for name, fn := range connectionStateAccessors(s) {
-		forbidden[reflect.ValueOf(fn).Pointer()] = name
-	}
+// captured, so a closure that calls s.workspace() passes this walk. The source
+// scan in caller_scope_ast_test.go reads those closures instead
+// (TestCallerScopedToolWiring_ClosuresReadNoUnexcusedConnectionState), and a
+// write setting is checked by identity against its resolver
+// (caller_scope_write_settings_test.go).
+func connectionWired(src *connSource, s *connSession, srv *mcp.Server) []string {
+	forbidden := src.connectionLevelMethods()
 	objects := map[uintptr]string{}
 	for name, v := range connectionStateValues(s) {
 		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && !rv.IsNil() {
@@ -150,9 +185,10 @@ func connectionWired(s *connSession, srv *mcp.Server) []string {
 	return out
 }
 
-// wiringWalker descends a registered value looking for forbidden func values.
+// wiringWalker descends a registered value looking for bound method values of the
+// forbidden connSession methods, and for the connection's own objects.
 type wiringWalker struct {
-	forbidden map[uintptr]string
+	forbidden map[string]bool
 	objects   map[uintptr]string
 	seen      map[uintptr]bool
 	hit       func(name string)
@@ -170,7 +206,7 @@ func (w *wiringWalker) walk(v reflect.Value, depth int) {
 	switch v.Kind() {
 	case reflect.Func:
 		if !v.IsNil() {
-			if name, bad := w.forbidden[v.Pointer()]; bad {
+			if name := boundMethodName(v); name != "" && w.forbidden[name] {
 				w.hit(name)
 			}
 		}
@@ -231,7 +267,7 @@ func TestCallerScopedToolWiring(t *testing.T) {
 	if len(srv.ToolNames()) == 0 || srv.Resources == nil {
 		t.Fatal("registerAllTools registered nothing to inspect")
 	}
-	bad, stale := unexcusedWiring(connectionWired(s, srv))
+	bad, stale := unexcusedWiring(connectionWired(parsePackageSource(t), s, srv))
 	for _, site := range bad {
 		t.Errorf("%s is wired to the connection-level accessor %q: it answers every caller on the connection from "+
 			"the connection's project. Wire the caller-scoped resolver (conn_caller_scope.go) instead, or record in "+
@@ -276,10 +312,7 @@ func unexcusedWiring(sites []string) (bad, stale []string) {
 // connection's diagnostics object held through an interface, are both found.
 func TestCallerScopedToolWiring_SeesIntoMapsAndObjects(t *testing.T) {
 	s, _ := buildTestConnSession(t)
-	forbidden := map[uintptr]string{}
-	for name, fn := range connectionStateAccessors(s) {
-		forbidden[reflect.ValueOf(fn).Pointer()] = name
-	}
+	forbidden := parsePackageSource(t).connectionLevelMethods()
 	objects := map[uintptr]string{reflect.ValueOf(s.sessionInv).Pointer(): "sessionInv"}
 	found := map[string]bool{}
 	w := wiringWalker{forbidden: forbidden, objects: objects, seen: map[uintptr]bool{}, hit: func(n string) { found[n] = true }}
@@ -302,9 +335,15 @@ func TestCallerScopedToolWiring_DetectsAConnectionWiredTool(t *testing.T) {
 	s, srv := buildTestConnSession(t)
 	srv.Register(tools.NewGit(s.buildWriteDeps(), s.gitPolicy).WithSession(s.sessionID, s.sessionName))
 	srv.Register(tools.NewShareFindings(tools.ShareFindingsDeps{Workspace: s.workspace, Policy: s.collabPolicy}))
-	bad, _ := unexcusedWiring(connectionWired(s, srv))
+	// multiplexesConversations was never on the hand-kept list: it is found because
+	// it is derived as connection-level.
+	srv.Register(tools.NewSearchInFiles(s.workspaceFor, s.sessionProxy, s.sessionCache, s.ttl).WithContested(s.multiplexesConversations))
+	bad, _ := unexcusedWiring(connectionWired(parsePackageSource(t), s, srv))
 	got := fmt.Sprint(bad)
-	for _, want := range []string{"git.gitPolicy", "share_findings.workspace", "share_findings.collabPolicy", "git.sessionID", "git.sessionName"} {
+	for _, want := range []string{
+		"git.gitPolicy", "share_findings.workspace", "share_findings.collabPolicy", "git.sessionID", "git.sessionName",
+		"search_in_files.multiplexesConversations",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the guard did not report %s for a deliberately connection-wired tool; it reported %s", want, got)
 		}
