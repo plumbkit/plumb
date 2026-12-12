@@ -1,10 +1,11 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // git_inherit.go decides where a workspace's [git] tiers come from when its own
@@ -135,28 +136,16 @@ func trustedGitOf(base Config, dir string) (GitConfig, bool) {
 }
 
 // nearestProjectAbove returns the closest directory strictly above workspace
-// that holds a .plumb/config.toml, or "". The walk stops below the home
-// directory and the filesystem root: a config there is a machine-wide one in
-// the wrong place, not a project the workspace belongs to.
+// that holds a .plumb/config.toml, or "". It is ProjectOf of workspace's parent,
+// so it walks the same way ProjectOf does: from the symlink-free spelling, below
+// the home directory (compared canonically too) and the filesystem root, where a
+// config is a machine-wide one in the wrong place, not a project the workspace
+// belongs to.
 func nearestProjectAbove(workspace string) string {
 	if workspace == "" {
 		return ""
 	}
-	home := ""
-	if h, err := os.UserHomeDir(); err == nil {
-		home = canonRoot(h)
-	}
-	dir := canonRoot(workspace)
-	for {
-		parent := filepath.Dir(dir)
-		if parent == dir || parent == home || filepath.Dir(parent) == parent {
-			return ""
-		}
-		if fileExists(ProjectConfigPath(parent)) {
-			return parent
-		}
-		dir = parent
-	}
+	return ProjectOf(filepath.Dir(paths.Canonical(canonRoot(workspace))))
 }
 
 // ownGitKeys returns the workspace's own [git] keys, lower-cased as the decoder
