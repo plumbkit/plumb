@@ -99,7 +99,7 @@ func (s *connSession) gitPolicyAndStatusFor(ctx context.Context) (tools.GitPolic
 		}
 		return gitPolicyFrom(v.git), v.projectGit
 	}
-	if ws == v.configRoot || (v.configRoot == "" && ws == v.acquiredRoot) {
+	if onConfigRoot(&v, ws) {
 		return gitPolicyFrom(v.git), v.projectGit
 	}
 	cfg, policy, err := config.LoadProjectWithPolicy(s.store.Current(), ws)
@@ -137,9 +137,16 @@ func (s *connSession) sessionStartCallerScope() tools.SessionCallerScope {
 }
 
 // onConfigRoot reports whether ws is the root the connection's view holds the
-// project config of, so its snapshot is ws's own (as projectViewFor decides).
+// project config of, so its snapshot is ws's own. It keys on configRoot, the
+// root the view's config blocks were LOADED for, never on acquiredRoot, which is
+// published first: a first attach sets the pin and then applies the project
+// config, exactly as a re-pin does, and a call in that gap would otherwise be
+// handed the global blocks (the view's seed) as ws's own, so a project's
+// `strict` or `block_dirty_writes` would not hold for it. A call off the config
+// root loads ws from disk instead, which is the answer the apply is about to
+// publish.
 func onConfigRoot(v *sessionView, ws string) bool {
-	return ws == v.configRoot || (v.configRoot == "" && ws == v.acquiredRoot)
+	return ws != "" && ws == v.configRoot
 }
 
 // generatedMemoryKeepFor is the caller's project's [memory]

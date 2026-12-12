@@ -66,7 +66,7 @@ func servedFixture(t *testing.T, chatBudget, messages int) (s *connSession, srv 
 	s.collabPool = newCollabPool()
 	t.Cleanup(s.collabPool.closeAll)
 	s.mutate(func(v *sessionView) {
-		v.acquiredRoot = root
+		v.acquiredRoot, v.configRoot = root, root
 		v.policy = s.buildPathPolicy(v)
 		v.collab = config.CollabConfig{Mailbox: true, ChatBudgetBytes: chatBudget}
 	})
