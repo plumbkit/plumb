@@ -264,6 +264,36 @@ func TestMutationQueue_SlotHandedToAGivenUpLastWaiterIsFreed(t *testing.T) {
 	}
 }
 
+// A turn can arrive in the very instant the wait runs out. The caller has then been
+// handed the slot, so it must take it: reporting a timeout for a turn it was given
+// would drop a run that could have started, and the caller would queue again at the
+// back. select chooses at random when the deadline and the hand-over are both ready,
+// so each of these iterations has an even chance of reaching that branch.
+func TestMutationQueue_ATurnThatArrivesAsTheWaitExpiresIsTaken(t *testing.T) {
+	shortQueue(t, time.Nanosecond, 8)
+	for i := range 200 {
+		var s mutationSlot
+		release, err := s.acquire(context.Background(), mutationHolder{session: "front"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, immediate, err := s.enqueue(mutationHolder{session: "back"})
+		if err != nil || immediate {
+			t.Fatalf("setup: the second caller should have joined the line, got immediate=%v err=%v", immediate, err)
+		}
+		release() // hands the slot to w, and the nanosecond wait is long over
+
+		done, err := s.await(context.Background(), w)
+		if err != nil {
+			t.Fatalf("iteration %d: the slot was handed over, yet the call reported: %v", i, err)
+		}
+		done()
+		if slotHeld(&s) {
+			t.Fatalf("iteration %d: the slot leaked", i)
+		}
+	}
+}
+
 func TestMutationHolder_ETAFollowsThePaceSoFar(t *testing.T) {
 	now := time.Now()
 	// Baseline compile + test done and mutant 1 (of 4) compile done: 3 steps of 10 in 6 minutes.

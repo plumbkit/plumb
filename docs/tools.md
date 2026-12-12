@@ -930,8 +930,8 @@ required), plus the same slicing/search parameters as `read_file` — applied
 Go RE2 regex when `use_regex`), `use_regex`, `context_lines` (0–50, like
 `rg -C`), `max_matches` (1–2000, default 200). A windowed batch read still
 records each file's FULL mtime/sha in the read tracker (identical to
-`read_file`'s own ranged-read behaviour — strict mode is mtime-based, not
-range-based) and its per-file header still carries `baseline` (the whole-file
+`read_file`'s own ranged-read behaviour — strict mode tracks the whole file,
+not a range) and its per-file header still carries `baseline` (the whole-file
 byte size), so a `lines=2` slice is distinguishable from a 2,000-line file; its
 `lines=` field also names the file's length (`lines=2 of 2000`).
 The 20-path cap is unchanged by slicing. When every successfully-read file
@@ -1078,7 +1078,8 @@ many hunks are not shown, and where the full diff is (`write_history`, `mode=sho
 flags that lift a guard (`confirm`, `force`, `reconcile`, `overwrite_changed`,
 `allow_dir`) belong to the whole call, beside `edits`: inside an `edits` entry
 they are refused with a message saying where to put them, never honoured and never
-silently dropped.
+silently dropped. A tool that declares no such flag is told it takes none, rather
+than sent to add one.
 Replacing an entire declaration? Prefer `replace_symbol_body` (see *LSP
 semantic edits* above) — addressed by `name_path`, no coordinates needed.
 
@@ -1766,7 +1767,7 @@ made it and the error says so; a commit still running when the call detaches
 **Slow writes do not outlive the call.** A write- or destructive-tier call still
 waiting after `[git] detach_after` (default 45 s, below the usual MCP client
 call timeout) returns a success result saying the operation is **still running
-in the background** — pid, start time, HEAD at that moment — instead of blocking until
+in the background** — pid, start time, the session that started it, HEAD at that moment — instead of blocking until
 the client gives up while the commit lands anyway. The child is not killed. A call
 that passes `wait: true` is held open for the real result instead (including a
 refusing hook's own output), still bounded by `[git] write_timeout`; a client
@@ -2164,7 +2165,8 @@ look:
   to it and shows the difference, and when only the indentation differs says so
   (`line 2 of old_string has 2 tabs where file line 3 has 3 tabs`), the usual
   fault in a multi-line `old_string`; a file whose content a response withholds
-  (`[history] sensitive_globs`) gets the position only. An `old_string` that
+  (`[history] sensitive_globs`) gets the position and the lines to compare against,
+  and the one retry a mutant has (a corrected `old_string`). An `old_string` that
   matched more than once lists the lines it matched at;
 - a mutant that does not compile because it left a variable or import unused
   names the symbol and the line (`leaves "total" declared and not used

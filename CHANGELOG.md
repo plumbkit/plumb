@@ -92,13 +92,17 @@
   call can be repeated. `wait` on the commit itself holds the call open for the
   real result, up to `[git] write_timeout`. Both waits end at once when the call
   is cancelled and send progress every 15 seconds to a client that asked for
-  it. The foreground deadline itself is unchanged.
+  it. The notes and refusals about a running write also name the session that
+  started it. The foreground deadline itself is unchanged.
 - **`mutation_test` explains an invalid mutant.** An `old_string` that matched
   nothing names the nearest line of the file and shows the difference, and when
   only the indentation differs says so (`line 2 of old_string has 2 tabs where
   file line 3 has 3 tabs`), the usual fault in a multi-line `old_string`; one
   that matched more than once lists the lines. A mutant that leaves a variable or
-  import unused names the symbol and line and the usual repair.
+  import unused names the symbol and line and the usual repair. For a file whose
+  content a response withholds (`[history] sensitive_globs`) the hint gives the
+  line numbers and a corrected `old_string` as the retry, not `edit_file`'s
+  line-range mode, which `mutation_test` does not have.
 
 ### Fixed
 
@@ -454,7 +458,8 @@
   rewrites.** `dirty_ok` (and `confirm`, `force`, `reconcile`,
   `overwrite_changed`, `allow_dir`) written inside an `edits` entry was lifted to
   the top level with a warning over MCP and ignored by a direct call; it is now
-  refused with a message saying it belongs to the whole call. Re-pinning a
+  refused with a message saying it belongs to the whole call (or, for a tool that
+  declares no such flag, that the tool takes none). Re-pinning a
   session to another workspace discarded its record of its own writes, so its
   own files were then refused as someone else's uncommitted changes; the record
   now keeps the files under the new root. `mutation_test` restores a file byte
@@ -462,7 +467,12 @@
   read's `expected_mtime` was refused as modified since read; the staleness
   guards of `edit_file` and `write_file` and strict mode now compare content, so
   a changed mtime over the same bytes is accepted and a changed file is still
-  refused. The `cause: touched` line of a refusal is gone with the case it named.
+  refused. Strict mode also took an unchanged mtime as proof of an unchanged
+  file, so a write that put the old mtime back over different bytes (`cp -p`,
+  `rsync -t`) passed an edit with no token; it is refused now, with a note that
+  the mtime matches and the content does not. The `cause: touched` line of a
+  refusal is gone with the case it named; `plumb stats collisions` still counts
+  it in older rows.
 - **`mutation_test` leads with the verdict and states the `test_run` limit.**
   The report opened with the run's configuration and repeated long temporary
   paths, burying the result; the summary now comes first, then each mutant, then
