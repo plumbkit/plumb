@@ -303,7 +303,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithRepin(s.repinWorkspace).
 		WithDeclaredAgent(s.declaredAgentCtx).
 		WithPinConflict(s.onPinConflict).
-		WithPurpose(s.setPurpose).
+		WithPurpose(s.setPurposeFor).
 		WithLinkageState(func() tools.LinkageState {
 			return tools.LinkageState{ExternalID: s.externalID(), Recovery: string(s.recovery())}
 		}).

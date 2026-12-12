@@ -119,7 +119,6 @@ var connectionAccessorAllowed = map[string]string{
 	"proxyVersion":   "the version of the serve proxy carrying the connection: a fact of the transport",
 	"protocolStatus": "the protocol the connection negotiated: a fact of the transport",
 	"sessionPurpose": "the display tag of the serve's one session row, shown on the dashboard; no project data",
-	"setPurpose":     "sets that display tag; no project data",
 	"onPinConflict":  "records a refused re-pin as a health note on the connection's own session, for the dashboard",
 	"refuseHomeRoots": "[walk] refuse_home_roots only suppresses a macOS consent prompt; the path policy never consults " +
 		"it, so it cannot widen access (a Preference key)",

@@ -107,6 +107,13 @@
   through another such method), and fails on any registration closure that
   calls one unless it is listed with the reason it cannot leak. A deliberately
   miswired closure is caught by a fixture control.
+- **A subagent's `session_start` no longer relabels the connection's session.**
+  The `purpose` tag labels the connection's one session (the session file, the
+  dashboard and every stats row), but `session_start` set it for whichever
+  agent asked, so a subagent's `purpose` replaced the owner's. It is now
+  recorded only for the agent the connection belongs to, as `rename_session`
+  already was. Another agent's call still succeeds; its purpose is left off
+  and its packet says "Purpose not recorded".
 
 ## 0.40.0 (2026-12-12)
 

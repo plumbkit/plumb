@@ -83,6 +83,19 @@ func (s *connSession) renameSession(name string) (string, error) {
 	return s.renameSessionClaiming(name, nameClaim{})
 }
 
+// setPurposeFor is session_start's purpose entry: setPurpose for the
+// connection's owner, and a refusal (false) for any other agent on a shared
+// connection. The tag labels the connection's one session (the session file, the
+// dashboard, every stats row), so another agent's would relabel the owner's, as
+// its rename would rename it.
+func (s *connSession) setPurposeFor(ctx context.Context, purpose string) bool {
+	if _, owner := s.callerFor(ctx); !owner {
+		return false
+	}
+	s.setPurpose(purpose)
+	return true
+}
+
 // errRenameNotOwner refuses rename_session to an agent that is not the
 // connection's owner: the session it would rename is the owner's.
 var errRenameNotOwner = errors.New("rename_session renames this connection's own session, which belongs to " +
