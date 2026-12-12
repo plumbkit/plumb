@@ -622,7 +622,7 @@ func TestSessionStart_PurposeValidAndPersisted(t *testing.T) {
 	ws := t.TempDir()
 	var got string
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(p string) { got = p })
+		WithPurpose(func(_ context.Context, p string) bool { got = p; return true })
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"deploy-fix"}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestSessionStart_PurposeInvalidRejected(t *testing.T) {
 	ws := t.TempDir()
 	called := false
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(string) { called = true })
+		WithPurpose(func(context.Context, string) bool { called = true; return true })
 	_, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"bad purpose!"}`))
 	if err == nil {
 		t.Fatalf("expected error for invalid purpose")
@@ -653,12 +653,41 @@ func TestSessionStart_EmptyPurposeIsNoOp(t *testing.T) {
 	ws := t.TempDir()
 	called := false
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(string) { called = true })
+		WithPurpose(func(context.Context, string) bool { called = true; return true })
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 	if called {
 		t.Fatalf("purpose callback must not run when no purpose supplied")
+	}
+}
+
+// A purpose the callback declines to record (the caller is not the session's
+// own agent) is announced in the packet, not turned into a failure: session_start
+// has other work for that caller.
+func TestSessionStart_DeclinedPurposeIsNotedNotFailed(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		recorded bool
+		wantNote bool
+	}{
+		{"declined", false, true},
+		{"recorded", true, false}, // control: an accepted tag is not announced as refused
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
+				WithPurpose(func(context.Context, string) bool { return tc.recorded })
+			out, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"deploy-fix"}`))
+			if err != nil {
+				t.Fatalf("Execute: %v", err)
+			}
+			if got := strings.Contains(out, "Purpose not recorded"); got != tc.wantNote {
+				t.Errorf("note present = %v, want %v:\n%s", got, tc.wantNote, out)
+			}
+		})
 	}
 }
 
@@ -675,7 +704,7 @@ func TestSessionStart_Idempotent(t *testing.T) {
 	ws := t.TempDir()
 	var purposeCalls, externalIDCalls int
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(string) { purposeCalls++ }).
+		WithPurpose(func(context.Context, string) bool { purposeCalls++; return true }).
 		WithExternalID(func(string) string { externalIDCalls++; return "" })
 
 	args := json.RawMessage(`{"purpose":"deploy-fix","session_id":"abc-123"}`)

@@ -125,7 +125,7 @@ type SessionStart struct {
 	lspWarmingFn   func(ws string) (bool, time.Duration)                                                                   // may be nil; reports whether the LSP serving ws is still warming + elapsed
 	lspDiagModeFn  func(ws string) string                                                                                  // may be nil; the resolved diagnostics mode of the LSP serving ws ("" when unresolved)
 	lspGoWorkFn    func(ws string) string                                                                                  // may be nil; the go.work the LSP serving ws was started with GOWORK=off against ("" when none)
-	purposeFn      func(purpose string)                                                                                    // may be nil; persists a validated session purpose tag
+	purposeFn      func(ctx context.Context, purpose string) bool                                                          // may be nil; persists a validated session purpose tag for the caller, reporting whether it did
 	selfSessID     func() string                                                                                           // this session's ID, excluded from the peer digest and shown as the caller's own
 	selfName       func() string                                                                                           // may be nil; this session's own current name, shown as the caller's own
 	selfNameFor    func(ctx context.Context) string                                                                        // may be nil; the CALLER's own name, preferred over selfName (WithCallerIdentity)
@@ -314,10 +314,13 @@ func (t *SessionStart) WithRepin(fn func(ctx context.Context, workspace, languag
 }
 
 // WithPurpose wires the callback that persists a validated session purpose tag
-// (set on the session record and stamped on this session's stats rows). Nil-safe:
-// with no callback wired, a supplied purpose is validated but not persisted.
-// Returns the receiver for chaining.
-func (t *SessionStart) WithPurpose(fn func(purpose string)) *SessionStart {
+// (set on the session record and stamped on this session's stats rows). It is
+// handed the caller's context and reports whether it recorded the tag: a session
+// belongs to one agent, so another agent on the connection is refused it, and
+// the call says so instead of failing. Nil-safe: with no callback wired, a
+// supplied purpose is validated but not persisted. Returns the receiver for
+// chaining.
+func (t *SessionStart) WithPurpose(fn func(ctx context.Context, purpose string) bool) *SessionStart {
 	t.purposeFn = fn
 	return t
 }
@@ -381,9 +384,13 @@ func (t *SessionStart) execute(ctx context.Context, raw json.RawMessage) (string
 	// After the workspace is resolved: this call's own pin may just have moved,
 	// and the policy, index and language it is told about are its project's.
 	t.bindCaller(ctx)
-	if err := t.applyPurpose(raw); err != nil {
+	// The purpose belongs to the caller's own session, so it is judged on the
+	// identity this call carried, not the one it merely typed.
+	purposeNote, err := t.applyPurpose(perCallCtx, raw)
+	if err != nil {
 		return "", err
 	}
+	repinLine += purposeNote
 	// Validate `detail` and `mail` BEFORE resolveLinkage: linking is a commitment
 	// (it declares the caller's identity on a shared connection, issue #513), and
 	// a call that is about to fail on a malformed argument must commit nothing.
@@ -471,24 +478,32 @@ func (t *SessionStart) sessionLanguage(ws string) (lang, lspKey string) {
 	return lang, lspKey
 }
 
+// purposeNotRecordedNote is what a caller is told when its purpose tag was left
+// off: the tag labels the connection's one session, which belongs to the
+// conversation the connection is linked to.
+const purposeNotRecordedNote = "Purpose not recorded: it tags this connection's own session, which belongs to the " +
+	"conversation the connection is linked to, and this call is from another agent on it.\n\n"
+
 // applyPurpose validates an optional `purpose` argument and, when valid and
 // non-empty, persists it via the wired callback. An invalid purpose is rejected
 // with a clear error rather than silently dropped, so a malformed tag is a loud
 // caller-side bug. A missing or empty purpose is a no-op (the session keeps any
-// previously-set tag).
-func (t *SessionStart) applyPurpose(raw json.RawMessage) error {
+// previously-set tag). A purpose the callback declines to record (the caller is
+// not the session's own agent) is reported as a note to put in the packet, not
+// an error: session_start has other work to do for that caller.
+func (t *SessionStart) applyPurpose(ctx context.Context, raw json.RawMessage) (note string, err error) {
 	var a struct {
 		Purpose string `json:"purpose"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil || a.Purpose == "" {
-		return nil
+		return "", nil
 	}
 	purpose, err := session.NormalisePurpose(a.Purpose)
 	if err != nil {
-		return fmt.Errorf("session_start: invalid purpose: %w", err)
+		return "", fmt.Errorf("session_start: invalid purpose: %w", err)
 	}
-	if purpose != "" && t.purposeFn != nil {
-		t.purposeFn(purpose)
+	if purpose != "" && t.purposeFn != nil && !t.purposeFn(ctx, purpose) {
+		return purposeNotRecordedNote, nil
 	}
-	return nil
+	return "", nil
 }
