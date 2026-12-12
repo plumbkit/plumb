@@ -88,6 +88,15 @@ with `didChangeWatchedFiles` rather than the open-document lifecycle, so those
 adapters open lazily on first query and drop the copy when the file changes on
 disk.
 
+A caller can also end the copy itself: `find_references` opens the file for one
+request and closes it again, because a server serves an open document from its
+in-memory copy and a later write to the file does not update it. On these
+adapters that `DidClose` goes through the tracker (`OpenTracker.Close`), which
+forgets the document as it closes it, so the next query reopens it rather than
+skipping an ensure-open for a document the server no longer holds.
+`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened` pins it; a new
+lazy-open adapter overrides `DidClose` the same way.
+
 **Which methods need the open differs per server**, and that is why each
 ensure-open site is written out in the concrete adapter rather than hidden in the
 base. sourcekit-lsp needs it for `Rename` (a caller may skip `PrepareRename`);
@@ -171,7 +180,7 @@ below):
 
 | Adapter | Language | Status |
 |---|---|---|
-| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. |
+| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. A document left open defeats that flush for every file but the one pulled, so a tool that opens a document for a request closes it again when the call ends (`find_references` does). |
 | `pyright` | Python | **Validated** — same coverage as gopls, against the real pyright-langserver binary. |
 | `jdtls` | Java | **Validated** — needs *both* `DidChangeWatchedFiles` and `DidOpen` (sent after the server's `ServiceReady`) for reliable diagnostics after external writes. |
 | `rust-analyzer` | Rust | **Validated** — cold start loads the sysroot + runs `cargo metadata` (minutes on a large workspace); the topology fallback keeps Rust symbol queries working while it warms. |

@@ -192,6 +192,53 @@ func TestOpenTracker_RefreshClosesTrackedDocumentsSoTheNextEnsureReopens(t *test
 	}
 }
 
+// TestOpenTracker_CloseForgetsTheDocumentSoTheNextEnsureReopens covers a close
+// that does not come from Refresh: a caller that opened the same document for one
+// request closes it through the adapter. The tracker must forget it, or the next
+// Ensure would skip the didOpen and the server would be asked about a document it
+// no longer holds.
+func TestOpenTracker_CloseForgetsTheDocumentSoTheNextEnsureReopens(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+
+	if err := tracker.Ensure(ctx, uri); err != nil {
+		t.Fatalf("Ensure = %v, want nil error", err)
+	}
+	params := protocol.DidCloseTextDocumentParams{TextDocument: protocol.TextDocumentIdentifier{URI: uri}}
+	if err := tracker.Close(ctx, params); err != nil {
+		t.Fatalf("Close = %v, want nil error", err)
+	}
+	if err := tracker.Ensure(ctx, uri); err != nil {
+		t.Fatalf("Ensure after Close = %v, want nil error", err)
+	}
+
+	if got := closedURIs(t, conn); len(got) != 1 || got[0] != uri {
+		t.Fatalf("didClose URIs = %#v, want exactly [%s]", got, uri)
+	}
+	if opened := openedDocs(t, conn); len(opened) != 2 {
+		t.Fatalf("sent %d didOpen notifications, want 2 — Close must force a reopen", len(opened))
+	}
+}
+
+// TestOpenTracker_CloseForADocumentItDoesNotTrackStillCloses proves Close, unlike
+// Refresh, is not scoped to what the tracker opened: it is the caller's close, and
+// the caller may have opened the document itself.
+func TestOpenTracker_CloseForADocumentItDoesNotTrackStillCloses(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "swift")
+	uri := writeTrackedDoc(t, "Greeter.swift", "struct Greeter {}\n")
+
+	params := protocol.DidCloseTextDocumentParams{TextDocument: protocol.TextDocumentIdentifier{URI: uri}}
+	if err := tracker.Close(context.Background(), params); err != nil {
+		t.Fatalf("Close = %v, want nil error", err)
+	}
+	if got := closedURIs(t, conn); len(got) != 1 || got[0] != uri {
+		t.Fatalf("didClose URIs = %#v, want exactly [%s]", got, uri)
+	}
+}
+
 // TestOpenTracker_RefreshIgnoresUntrackedDocuments proves Refresh is scoped to
 // what the tracker itself opened: plumb hands it every watched-file event, and
 // closing a document the server never opened would be a spurious notification.
