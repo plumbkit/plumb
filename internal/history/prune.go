@@ -56,25 +56,56 @@ func pruneScope(before time.Time, workspace string) (where string, args []any) {
 	return where, args
 }
 
+// chunkScope selects the next chunk of the rows pruneScope describes, oldest
+// first. Its one extra argument is the chunk size, after the scope's own. Ordering
+// by (ts_ms, seq) is the order of idx_ch_ts_seq, so the chunk is an index range read
+// that stops at its limit, never a walk of the whole table (which, with the
+// watermark reading the chunk as well as the delete, would be paid twice).
+func chunkScope(where string) string {
+	return `seq IN (SELECT seq FROM changes WHERE ` + where + ` ORDER BY ts_ms, seq LIMIT ?)`
+}
+
+// deleteChunk deletes up to chunk of the rows in scope and raises their roots'
+// watermarks, in one transaction. Its first statement writes, so the write lock is
+// held from the start and both statements see the same rows: a row stamped inside
+// the scope that a writer commits meanwhile is either in this chunk, marked, or
+// in the next one, marked then.
+func deleteChunk(db *sql.DB, where string, args []any, chunk int) (int64, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("history: prune: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // after a Commit this is a no-op
+	sel := chunkScope(where)
+	args = append(append([]any(nil), args...), chunk)
+	if err := markPruned(tx, sel, args); err != nil {
+		return 0, err
+	}
+	//nolint:gosec // G202: sel is a fixed fragment from chunkScope; values are bound
+	r, err := tx.Exec(`DELETE FROM changes WHERE `+sel, args...)
+	if err != nil {
+		return 0, fmt.Errorf("history: prune: %w", err)
+	}
+	n, _ := r.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("history: prune: %w", err)
+	}
+	return n, nil
+}
+
 // prune is Prune on an open, initialised database, deleting changes chunk rows
-// per autocommit statement. It raises the removed roots' watermark first
-// (markPruned), so history that was pruned reads as unknown rather than as a
-// record of everything that happened.
+// per transaction (deleteChunk). Each chunk raises the removed roots' watermark as
+// it goes, so history that was pruned reads as unknown rather than as a record of
+// everything that happened, and a prune cut short is exactly as marked as it is
+// deleted.
 func prune(db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
 	var res PruneResult
 	where, args := pruneScope(before, workspace)
-	if err := markPruned(db, where, args); err != nil {
-		return res, err
-	}
-	//nolint:gosec // G202: where is one of two fixed fragments from pruneScope; values are bound
-	q := `DELETE FROM changes WHERE seq IN (SELECT seq FROM changes WHERE ` + where + ` ORDER BY seq LIMIT ?)`
-	args = append(args, chunk)
 	for {
-		r, err := db.Exec(q, args...)
+		n, err := deleteChunk(db, where, args, chunk)
 		if err != nil {
-			return res, fmt.Errorf("history: prune: %w", err)
+			return res, err
 		}
-		n, _ := r.RowsAffected()
 		res.Changes += n
 		if n < int64(chunk) {
 			break

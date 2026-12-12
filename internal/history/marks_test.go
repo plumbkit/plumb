@@ -426,23 +426,31 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 			t.Errorf("coverage = %+v, want both the start (500 ms) and the prune (2000 ms)", c)
 		}
 	})
-	t.Run("the watermark is raised before any row goes", func(t *testing.T) {
-		// A prune that dies part-way must overstate what was lost, not understate it.
+	t.Run("a prune cut short is marked exactly as far as it deleted", func(t *testing.T) {
+		// Each chunk marks what it removes in the transaction that removes it, so
+		// stopping after any chunk leaves the watermark at that chunk's newest row:
+		// neither short of what is gone nor ahead of what is still there.
 		p := build(t)
-		db := openRaw(t, p)
-		if err := initSchema(db); err != nil {
+		db, err := openSecondWriter(p, "test")
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer db.Close()
 		where, args := pruneScope(time.UnixMilli(5000), "")
-		if err := markPruned(db, where, args); err != nil {
-			t.Fatal(err)
+		// In sequence order the scope holds A@1000, A@2000 and B@3000.
+		for _, step := range []struct{ a, b int64 }{{1000, 0}, {2000, 0}, {2000, 3000}} {
+			if n, err := deleteChunk(db, where, args, 1); err != nil || n != 1 {
+				t.Fatalf("deleteChunk = %d, %v; want one row", n, err)
+			}
+			if a, b := ms(coverageOf(t, p, wsA)), ms(coverageOf(t, p, wsB)); a != step.a || b != step.b {
+				t.Errorf("watermarks (A, B) = (%d, %d), want (%d, %d)", a, b, step.a, step.b)
+			}
 		}
-		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM changes`).Scan(&n); err != nil || n != 5 {
-			t.Fatalf("markPruned removed rows: %d, %v", n, err)
+		if n, err := deleteChunk(db, where, args, 1); err != nil || n != 0 {
+			t.Fatalf("a chunk past the scope = %d, %v; want nothing", n, err)
 		}
-		if got := ms(coverageOf(t, p, wsA)); got != 2000 {
-			t.Errorf("PrunedThrough = %d, want 2000 with every row still in place", got)
+		if a, b := ms(coverageOf(t, p, wsA)), ms(coverageOf(t, p, wsB)); a != 2000 || b != 3000 {
+			t.Errorf("an empty chunk moved the watermarks to (%d, %d), want (2000, 3000)", a, b)
 		}
 	})
 }
@@ -492,9 +500,10 @@ func queryPlan(t *testing.T, db *sql.DB, q string, args ...any) string {
 	return strings.Join(lines, "\n")
 }
 
-// The prune watermark reads the rows the prune is about to delete; on a history of
-// millions of rows it must not scan them all. Its WHERE is the delete's own, so the
-// delete's index is the one it should use.
+// The prune watermark reads the chunk of rows the prune is about to delete; on a
+// history of millions of rows it must neither scan them all nor scan them again for
+// each chunk. Its scope is the delete's own (chunkScope), so the delete's index is
+// the one it should use, and the chunk is then looked up by sequence number.
 func TestMarkPrunedAndMarksReadUseAnIndex(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "h.db")
 	s, err := Open(p, Options{})
@@ -502,10 +511,6 @@ func TestMarkPrunedAndMarksReadUseAnIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close(context.Background())
-	const mark = `INSERT INTO marks(root, pruned_ms)
-		SELECT w.root, MAX(c.ts_ms) FROM changes c JOIN workspaces w ON w.id = c.workspace_id
-		WHERE %s GROUP BY w.root
-		ON CONFLICT(root) DO UPDATE SET pruned_ms = MAX(pruned_ms, excluded.pruned_ms)`
 
 	for _, tc := range []struct {
 		name, workspace, index string
@@ -515,7 +520,7 @@ func TestMarkPrunedAndMarksReadUseAnIndex(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			where, args := pruneScope(time.UnixMilli(5000), tc.workspace)
-			plan := queryPlan(t, s.db, strings.Replace(mark, "%s", where, 1), args...)
+			plan := queryPlan(t, s.db, markPrunedQuery(chunkScope(where)), append(args, pruneChunk)...)
 			t.Logf("plan:\n%s", plan)
 			if strings.Contains(plan, "SCAN c") || strings.Contains(plan, "SCAN changes") {
 				t.Errorf("the watermark scans every change:\n%s", plan)

@@ -68,21 +68,31 @@ func SetRecording(path, root string, on bool, at time.Time) error {
 	return nil
 }
 
-// markPruned raises the watermark of every root the prune is about to remove rows
-// from, to the newest of those rows, before any is removed: a prune that dies part
-// way then overstates what was lost, which a reader answers as unknown, rather than
-// understating it. where and args are the prune's own scope (pruneScope), so the
-// two cannot disagree about which rows go.
-func markPruned(db *sql.DB, where string, args []any) error {
-	//nolint:gosec // G202: where is one of two fixed fragments from pruneScope; values are bound
-	_, err := db.Exec(`INSERT INTO marks(root, pruned_ms)
-		SELECT w.root, MAX(c.ts_ms) FROM changes c JOIN workspaces w ON w.id = c.workspace_id
-		WHERE `+where+` GROUP BY w.root
-		ON CONFLICT(root) DO UPDATE SET pruned_ms = MAX(pruned_ms, excluded.pruned_ms)`, args...)
+// execer is the Exec both a *sql.DB and a *sql.Tx have.
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// markPruned raises the watermark of every root the rows selected by where belong
+// to, to the newest of those rows. It runs in the transaction that deletes the same
+// rows (deleteChunk), so a row cannot be deleted without being marked, nor a row
+// that arrives between the two be marked and not deleted. where and args are the
+// delete's own, so the two cannot disagree about which rows go.
+func markPruned(x execer, where string, args []any) error {
+	_, err := x.Exec(markPrunedQuery(where), args...)
 	if err != nil {
 		return fmt.Errorf("history: mark the prune: %w", err)
 	}
 	return nil
+}
+
+// markPrunedQuery is the upsert markPruned runs, over the rows where selects. A
+// separate function so a test can ask SQLite how it plans the same text.
+func markPrunedQuery(where string) string {
+	return `INSERT INTO marks(root, pruned_ms)
+		SELECT w.root, MAX(c.ts_ms) FROM changes c JOIN workspaces w ON w.id = c.workspace_id
+		WHERE ` + where + ` GROUP BY w.root
+		ON CONFLICT(root) DO UPDATE SET pruned_ms = MAX(pruned_ms, excluded.pruned_ms)`
 }
 
 // marksQuery reads one root's marks.
