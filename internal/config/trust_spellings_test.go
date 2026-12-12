@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // trust_spellings_test.go covers the trust store's use of spellings.go: a grant
@@ -261,5 +263,53 @@ func TestTrust_AWorktreesOwnRecordUnderAnotherSpellingIsNotItsFamily(t *testing.
 	got := s.familyCheckouts(wt)
 	if !slices.Equal(got, []string{canonRoot(main)}) {
 		t.Errorf("familyCheckouts = %q, want only the main checkout %q, not the worktree's own spelling", got, canonRoot(main))
+	}
+}
+
+// A file that holds the directory under two spellings is searched through all of
+// them, not just the first: asked through the spelling whose own record does not
+// match, a grant that only the other spelling's record carries is still found.
+func TestTrust_AGrantIsFoundUnderAnySpellingTheFileHolds(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withTarget bool
+	}{
+		{"records that remember their directory", true},
+		{"records written before they did", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eachDirection(t, func(t *testing.T, f spellings, grantedAs, askedAs string) {
+				t.Helper()
+				s := tempTrustStore(t)
+				trustForProject(t, s, grantedAs)
+				m, err := s.load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				target := ""
+				if tc.withTarget {
+					target = paths.Canonical(f.actual)
+				}
+				current := m[canonRoot(grantedAs)]
+				current.Target = target
+				m[canonRoot(grantedAs)] = current
+				// The spelling asked through comes first, and its record is for older
+				// content: only the second spelling's record matches what is on disk.
+				m[canonRoot(askedAs)] = trustRecord{Trusted: true, TaskHash: "older", PolicyHash: "older", Target: target}
+				if err := s.save(m); err != nil {
+					t.Fatal(err)
+				}
+				if keys := recordedKeys(t, s); len(keys) != 2 {
+					t.Fatalf("control: seeded records = %q, want one under each spelling", keys)
+				}
+
+				if !policyTrusted(t, s, askedAs) {
+					t.Error("the policy grant, held only under the second spelling, is not found")
+				}
+				if !tasksTrusted(t, s, askedAs) {
+					t.Error("the task grant, held only under the second spelling, is not found")
+				}
+			})
+		})
 	}
 }
