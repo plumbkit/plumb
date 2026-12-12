@@ -22,28 +22,52 @@ const pruneChunk = 2000
 // It is a second writer beside a running daemon: short transactions under the
 // sqlitex busy timeout are safe in WAL mode. It never VACUUMs (see Vacuum).
 func Prune(path string, before time.Time, workspace string) (PruneResult, error) {
-	db, err := sqlitex.Open(path, sqlitex.Options{MaxOpenConns: 1})
+	db, err := openSecondWriter(path, "prune")
 	if err != nil {
-		return PruneResult{}, fmt.Errorf("history: open for prune: %w", err)
-	}
-	defer db.Close()
-	if err := initSchema(db); err != nil {
 		return PruneResult{}, err
 	}
+	defer db.Close()
 	return prune(db, before, workspace, pruneChunk)
 }
 
-// prune is Prune on an open, initialised database, deleting changes chunk rows
-// per autocommit statement.
-func prune(db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
-	var res PruneResult
-	sel := `SELECT seq FROM changes WHERE ts_ms < ?`
-	args := []any{before.UnixMilli()}
+// openSecondWriter opens history.db for one short job beside the daemon's own
+// writer (a prune, a mark): its own connection, the schema ensured. The caller
+// closes it.
+func openSecondWriter(path, job string) (*sql.DB, error) {
+	db, err := sqlitex.Open(path, sqlitex.Options{MaxOpenConns: 1, PrivateDir: true})
+	if err != nil {
+		return nil, fmt.Errorf("history: open for %s: %w", job, err)
+	}
+	if err := initSchema(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// pruneScope is the rows a prune removes: those older than before, optionally one
+// workspace's. The watermark and the delete both read it.
+func pruneScope(before time.Time, workspace string) (where string, args []any) {
+	where, args = `ts_ms < ?`, []any{before.UnixMilli()}
 	if workspace != "" {
-		sel += ` AND workspace_id = (SELECT id FROM workspaces WHERE root = ?)`
+		where += ` AND workspace_id = (SELECT id FROM workspaces WHERE root = ?)`
 		args = append(args, paths.Canonical(workspace))
 	}
-	q := `DELETE FROM changes WHERE seq IN (` + sel + ` ORDER BY seq LIMIT ?)`
+	return where, args
+}
+
+// prune is Prune on an open, initialised database, deleting changes chunk rows
+// per autocommit statement. It raises the removed roots' watermark first
+// (markPruned), so history that was pruned reads as unknown rather than as a
+// record of everything that happened.
+func prune(db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
+	var res PruneResult
+	where, args := pruneScope(before, workspace)
+	if err := markPruned(db, where, args); err != nil {
+		return res, err
+	}
+	//nolint:gosec // G202: where is one of two fixed fragments from pruneScope; values are bound
+	q := `DELETE FROM changes WHERE seq IN (SELECT seq FROM changes WHERE ` + where + ` ORDER BY seq LIMIT ?)`
 	args = append(args, chunk)
 	for {
 		r, err := db.Exec(q, args...)
