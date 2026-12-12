@@ -46,6 +46,53 @@ func TestReadSymbol_SingleMatch(t *testing.T) {
 	}
 }
 
+type readSymbolLabelCtxKey struct{}
+
+// The out-of-workspace label is the CALLER's: read_symbol hands the label
+// accessor the context of the call it is serving, on the found path and on the
+// not-found path alike. The accessor answers only for a context carrying the
+// marker, and an unmarked call is the control that it is not labelled otherwise.
+func TestReadSymbol_OutsideLabelIsAskedOfTheCallersContext(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p.go")
+	if err := os.WriteFile(path, []byte("package p\n\nfunc Greet() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mock := &mockLSP{docSymbols: []protocol.DocumentSymbol{{
+		Name: "Greet", Kind: protocol.SKFunction,
+		Range: protocol.Range{Start: protocol.Position{Line: 2}, End: protocol.Position{Line: 2}},
+	}}}
+	tool := tools.NewReadSymbol(mock, nil, time.Minute, 0, tools.NewReadTracker()).
+		WithOutsideLabel(func(ctx context.Context, _ string) string {
+			if ctx.Value(readSymbolLabelCtxKey{}) != nil {
+				return "CALLERS-ROOT"
+			}
+			return ""
+		})
+	marked := context.WithValue(context.Background(), readSymbolLabelCtxKey{}, true)
+	for _, tc := range []struct{ name, symbol string }{
+		{"found", "Greet"},
+		{"not found", "Missing"},
+	} {
+		raw, _ := json.Marshal(map[string]any{"path": path, "name": tc.symbol})
+		out, err := tool.Execute(marked, raw)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !strings.Contains(out, "outside the workspace") {
+			t.Errorf("%s: the caller's context did not reach the label accessor:\n%s", tc.name, out)
+		}
+		bare, err := tool.Execute(context.Background(), raw)
+		if err != nil {
+			t.Fatalf("%s (control): %v", tc.name, err)
+		}
+		if strings.Contains(bare, "outside the workspace") {
+			t.Errorf("%s (control): an unmarked context was labelled:\n%s", tc.name, bare)
+		}
+	}
+}
+
 func TestReadSymbol_DottedName(t *testing.T) {
 	dir := t.TempDir()
 	src := "package p\n\ntype Server struct{}\n\nfunc (s *Server) Start() {}\n"
