@@ -157,12 +157,24 @@ These apply across many tools:
   formatter, git or a native tool); `cause: touched` (the same bytes, only the
   modification time moved); or `cause: unknown (<reason>)`. The line is read from
   the change history's before/after sha chain (`[history]`), looked up only once
-  a guard has refused, so a clean write pays nothing. When history is off,
-  lagging, or has dropped a write since your read, the answer is `unknown`,
-  never `outside plumb`. `outside plumb` is a claim about recorded writes only:
-  history that was switched on, or pruned, after your read cannot show an earlier
-  plumb write. Another agent sharing your own connection (a sub-agent) is named
-  with `(same connection)`, since it carries your session's name.
+  a guard has refused, so a clean write pays nothing. `outside plumb` is a claim
+  that history was recording the whole time since your read and lost nothing, so
+  it is only said then. Otherwise the answer is `unknown`, with the reason in
+  brackets: `cause: unknown (history off)`; `cause: unknown (history begins after
+  your read)` (history was switched on, or off and on again, after you read the
+  file, so a plumb write made before it began has no row); `cause: unknown
+  (history pruned)` (a prune removed rows from after your read, so the chain may
+  have lost the write that explains the change); `cause: unknown (history dropped
+  a write)` (the writer's queue overflowed since your read); `cause: unknown
+  (history unavailable)` (history.db cannot be read, or holds no start mark for
+  the project); `cause: unknown (your read time is not recorded)` (the read
+  predates anything plumb remembers of it, so history's start and its losses
+  cannot be ruled out); `cause: unknown (your read version is not recorded)`;
+  and `cause: unknown (current content unreadable)`. A recorded peer write that
+  reaches your read is named as `peer` whichever of these applies, because a row
+  that exists needs no coverage. Another agent sharing your own connection (a
+  sub-agent) is named with `(same connection)`, since it carries your session's
+  name.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.

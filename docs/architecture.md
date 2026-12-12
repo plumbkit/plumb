@@ -603,7 +603,7 @@ indexes live inside that project's `.plumb/` directory.
 | Database | Scope | Location (Linux / macOS) | Tables | Lifecycle |
 |---|---|---|---|---|
 | `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 26) |
-| `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1) |
+| `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta`, `marks` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1). `marks` (per project root: when recording began, and the newest change a prune removed) is additive: created on every read-write open without moving the version, so an older plumb still opens the file |
 | `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
 | `memory.db` | **Per project** | `<workspace>/.plumb/` | `memory_files`, `memory_records`, `memory_fts` | Rebuildable index over the markdown memories |
 | `collab.db` | **Per project** | `<workspace>/.plumb/` | intents and mail | Created lazily on the first *send*, never by a read; rows expire and are pruned on the session-reaper tick |

@@ -104,7 +104,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		TopologyNotify:    topologyNotify,
 		HistoryFn:         s.recordHistory,
 		WritersSinceFn:    s.writersSince,
-		LastDropFn:        s.historyLastDrop,
+		CoverageFn:        s.historyCoverage,
 	}
 }
 

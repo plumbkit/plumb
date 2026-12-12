@@ -26,10 +26,11 @@ import (
 // attribRig is a workspace with a shared history store and a factory for
 // sessions attached to it, as the daemon shares one store across connections.
 type attribRig struct {
-	t    *testing.T
-	root string
-	hs   *historyStore
-	cs   func(proxy, root string) *connSession
+	t     *testing.T
+	root  string
+	store *config.Store // the global config every session subscribes to
+	hs    *historyStore
+	cs    func(proxy, root string) *connSession
 }
 
 func newAttribRig(t *testing.T) *attribRig {
@@ -57,7 +58,7 @@ func newAttribRigWith(t *testing.T, marked bool, adjust func(*config.Config)) *a
 	if marked {
 		mustGitDir(t, root)
 	}
-	r := &attribRig{t: t, root: root, hs: newHistoryStore(nil)}
+	r := &attribRig{t: t, root: root, store: store, hs: newHistoryStore(nil)}
 	t.Cleanup(r.hs.Close)
 	r.cs = func(proxy, pin string) *connSession {
 		s := newPersistSession(t, store, ss, proxy)

@@ -1111,7 +1111,7 @@ Review the diffs of every file change plumb made on an agent's behalf. Changes a
     `  ⋯ unrecorded change (outside plumb's write tools)`
     If rows were dropped due to a queue overflow in that interval, it appends `; history dropped rows in this interval`.
 - **`plumb history show <seq | call_id>`**: displays the unified diff(s) and associated `stats.tool_calls` metadata (duration, success/failure, session). If call metadata is not available (e.g. from an older version of plumb), the diffs are still printed.
-- **`plumb history prune --before T`**: deletes write history entries older than `T`. Requires `--yes` in non-interactive mode. With `--vacuum`, reclaims file space with SQLite `VACUUM` (refused while the daemon is running to prevent database lock contention).
+- **`plumb history prune --before T`**: deletes write history entries older than `T`. Requires `--yes` in non-interactive mode. With `--vacuum`, reclaims file space with SQLite `VACUUM` (refused while the daemon is running to prevent database lock contention). A prune records, per project, the time of the newest change it removed (a *prune watermark*, kept in the `marks` table because the rows and the project's record may both be gone afterwards), so a stale-write refusal can say `cause: unknown (history pruned)` instead of blaming an editor for a write the prune erased.
 
 ### Flags
 
@@ -1289,7 +1289,9 @@ keeps both because they disagree:
   and overwrite refusals) is *unproven*. One the history cannot speak for, because
   it predates the first recorded change, history was empty, a workspace was never
   recorded, or a write may have been dropped, is *unknown* and is never counted as
-  outside plumb. An older refusal does not record which version the agent had read,
+  outside plumb. So is one whose chain ends short of the file when history began
+  after the agent's read, or a prune removed rows after it (`history begins after
+  your read`, `history pruned`). An older refusal does not record which version the agent had read,
   so a peer's write before the window is not ruled out for *proven self*.
 
 The report is a cross-tabulation of the two. Refusals recorded since attribution

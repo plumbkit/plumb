@@ -196,10 +196,11 @@ type WriteDeps struct {
 	// under a time budget, never on a clean write. nil is "history unavailable":
 	// the refusal still says what it said, and names its cause as unknown.
 	WritersSinceFn WritersSinceFn
-	// LastDropFn, when non-nil, reports when the history writer last dropped a write,
-	// so a refusal does not call a change "outside plumb" while a plumb write of that
-	// age may be the one that was dropped. nil cannot vouch: such a refusal is unknown.
-	LastDropFn LastDropFn
+	// CoverageFn, when non-nil, reports how far history can vouch for the project a
+	// path lies in (when it began, its last dropped write, its last prune), so a refusal
+	// does not call a change "outside plumb" while a plumb write of that age may have
+	// left no row. nil cannot vouch: such a refusal is unknown.
+	CoverageFn CoverageFn
 	// SettingsFor, when set, resolves every per-project write setting above
 	// (strict, the dirty guard, the diagnostics windows, the diff relay and
 	// history) for the CALLER in ctx, and takes precedence over each Fn and
