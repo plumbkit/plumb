@@ -554,11 +554,11 @@ func (t *SessionStart) writeSessionDiagnostics(sb *strings.Builder) {
 		// gopls produced before reconciling in-flight edits. Mirrors the diagnostics
 		// tool's opt-in path. (Catches "edited after analysis"; a fresh-timestamp
 		// analysis against a cold module cache is handled by the go.mod partition
-		// above.)
+		// above.) realDiags holds only files with a finding: no clean verdict, no routing.
 		if ts, ok := t.diag.(timedDiagnosticsSource); ok {
-			sb.WriteString(formatDiagnosticsWithTimes(realDiags, ts.AllDiagnosticTimes()))
+			sb.WriteString(formatDiagnosticsWithTimes(realDiags, ts.AllDiagnosticTimes(), nil))
 		} else {
-			sb.WriteString(formatDiagnostics(realDiags))
+			sb.WriteString(formatDiagnostics(realDiags, nil))
 		}
 	}
 	if coldCount > 0 {

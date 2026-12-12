@@ -280,7 +280,7 @@ func (t *Diagnostics) singleURIPull(ctx context.Context, uri string) string {
 	if total == 0 {
 		return "No issues found — pulled from the language server, file is clean."
 	}
-	return formatDiagnostics(byURI) + "\n(source=lsp-pull)"
+	return formatDiagnostics(byURI, t.routed) + "\n(source=lsp-pull)"
 }
 
 // pullDegraded renders the explicit degradation result for a failed pull: the
@@ -297,7 +297,7 @@ func (t *Diagnostics) pullDegraded(uri string, err error) string {
 		return sb.String()
 	}
 	sb.WriteString("\nShowing the last-known cached diagnostics (possibly stale):\n")
-	sb.WriteString(formatDiagnostics(map[string][]protocol.Diagnostic{uri: cached}))
+	sb.WriteString(formatDiagnostics(map[string][]protocol.Diagnostic{uri: cached}, t.routed))
 	return sb.String()
 }
 
@@ -311,7 +311,7 @@ func (t *Diagnostics) multiURI(ctx context.Context, uris []string) string {
 		merged[uri] = t.inv.Diagnostics(uri)
 	}
 	if len(batch.notes) == 0 && len(batch.unresolved) == 0 {
-		return formatDiagnostics(merged)
+		return formatDiagnostics(merged, t.routed)
 	}
 	return formatPullIncomplete(merged, batch.notes, batch.unresolved)
 }
@@ -444,7 +444,8 @@ func formatPullIncomplete(byURI map[string][]protocol.Diagnostic, notes, unresol
 	if total == 0 {
 		sb.WriteString("No verified diagnostic findings were returned for the files that could be checked.")
 	} else {
-		sb.WriteString(formatDiagnostics(byURI))
+		// Issues exist here, so no clean verdict is composed and no routing is needed.
+		sb.WriteString(formatDiagnostics(byURI, nil))
 	}
 	if len(notes) > 0 {
 		fmt.Fprintf(&sb, "\n⚠ pull failed for %d file(s) — their state is UNVERIFIED (any cached entries above may be stale):", len(notes))
@@ -484,9 +485,9 @@ func (t *Diagnostics) allFiles(ctx context.Context) string {
 // must answer from the CALLING agent's workspace, not the connection's primary.
 func (t *Diagnostics) allFilesCached(ctx context.Context) string {
 	if _, ok := t.inv.(timedDiagnosticsSource); ok {
-		return formatDiagnosticsWithTimes(allDiagnosticsAt(ctx, t.inv), allDiagnosticTimesAt(ctx, t.inv))
+		return formatDiagnosticsWithTimes(allDiagnosticsAt(ctx, t.inv), allDiagnosticTimesAt(ctx, t.inv), t.routed)
 	}
-	return formatDiagnostics(allDiagnosticsAt(ctx, t.inv))
+	return formatDiagnostics(allDiagnosticsAt(ctx, t.inv), t.routed)
 }
 
 // allFilesPull serves the whole-workspace query under pull/hybrid mode. A
