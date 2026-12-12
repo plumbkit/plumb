@@ -1129,7 +1129,10 @@ last error, and a `FAILING` flag while the last indexing cycle has errored
 (the indexer retries with backoff; meanwhile `topology_search`, `topology_explore`,
 `topology_impact`, `topology_affected`, `topology_routes` and `structural_query`
 lead every answer with a `⚠ STALE INDEX` notice, and with `⚠ INCOMPLETE INDEX`
-while the first full pass is still running). **Inputs:** none.
+while the first full pass is still running). **Inputs:** `workspace` (optional;
+the report is always of your own session's index and is labelled with that
+index's real root, so naming another workspace adds a note saying so and never
+relabels the figures).
 
 ### `topology_search`
 FTS5 ranked symbol/file search. **Inputs:** `query` (required), `kinds`

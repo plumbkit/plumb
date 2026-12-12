@@ -19,7 +19,7 @@ func newTaskTrustSession(t *testing.T, ws string, tasks map[string]config.TasksC
 		ctx:   context.Background(),
 	}
 	s.mutate(func(v *sessionView) {
-		v.acquiredRoot = ws
+		v.acquiredRoot, v.configRoot = ws, ws
 		v.acquiredLanguage = "go"
 		v.tasks = tasks
 	})

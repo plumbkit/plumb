@@ -52,10 +52,10 @@ func repoStateVerb(sub string, tier gitTier) bool {
 
 // peerIntentWarnFn returns the repo-intent check for this call, or nil — the
 // zero-cost path — when the call is not a repo-state verb, the warning is not
-// wired, [collab] intents is off, or the connection has no session identity
-// (without one every intent would look like a peer's).
+// wired, [collab] intents is off, or the caller has no identity its intents are
+// filed under (without one every intent would look like a peer's).
 func (t *Git) peerIntentWarnFn(ctx context.Context, sub string, tier gitTier) func(context.Context, string) string {
-	if !repoStateVerb(sub, tier) || t.sessionIDAt(ctx) == "" {
+	if !repoStateVerb(sub, tier) || t.intentAuthorAt(ctx) == "" {
 		return nil
 	}
 	if !t.peerIntentsOn(ctx) {
@@ -86,7 +86,7 @@ func (t *Git) peerRepoIntentWarning(ctx context.Context, repoRoot string, tier g
 	if err != nil {
 		return ""
 	}
-	return formatRepoIntentWarning(intents, ws, repoRoot, t.sessionIDAt(ctx), now, tier, t.intentWarningBudget(ctx))
+	return formatRepoIntentWarning(intents, ws, repoRoot, t.intentAuthorAt(ctx), now, tier, t.intentWarningBudget(ctx))
 }
 
 // formatRepoIntentWarning renders the warning block for the matching claims,

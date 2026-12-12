@@ -13,7 +13,7 @@ var topologyStatusSchema = json.RawMessage(`{
   "properties": {
     "workspace": {
       "type": "string",
-      "description": "Absolute path to the workspace root. Defaults to the session workspace."
+      "description": "Absolute path to the workspace root. Defaults to the session workspace. The report is always of your own session's index, labelled with its real root."
     }
   },
   "additionalProperties": false
@@ -70,6 +70,17 @@ func (t *TopologyStatus) Execute(ctx context.Context, raw json.RawMessage) (stri
 	return formatTopologyStatus(store, ws), nil
 }
 
+// requestedElsewhereNote says the figures are not those of the workspace the
+// caller named. The index a call reads is the caller's own, whatever workspace
+// the argument spells, so the report is labelled with the index's real root and
+// this note is the only place the requested name appears.
+func requestedElsewhereNote(requested, root string) string {
+	if requested == "" || canonicalRoot(requested) == canonicalRoot(root) {
+		return ""
+	}
+	return fmt.Sprintf("note: %s is not the workspace this session indexes; the figures below are for %s.\n", requested, root)
+}
+
 func parseTopologyStatusArgs(raw json.RawMessage) (topologyStatusArgs, error) {
 	var a topologyStatusArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
@@ -78,13 +89,16 @@ func parseTopologyStatusArgs(raw json.RawMessage) (topologyStatusArgs, error) {
 	return a, nil
 }
 
-func formatTopologyStatus(store *topology.Store, workspace string) string {
+// formatTopologyStatus renders store's status, labelled with the root the store
+// really indexes. requested is the workspace the caller asked about, which is
+// not that label when it names another one.
+func formatTopologyStatus(store *topology.Store, requested string) string {
 	if store == nil {
 		return "topology indexing is disabled for this session\n" +
 			"Set [topology] enabled = true in .plumb/config.toml or ~/.config/plumb/config.toml to enable."
 	}
 	s := store.Status()
-	out := topology.FormatStatus(s, workspace)
+	out := requestedElsewhereNote(requested, store.Root()) + topology.FormatStatus(s, store.Root())
 	out += "\nNote: topology tuning (resync_interval, batch, excludes, max_file_size) is pool-global — " +
 		"per-project overrides for these fields are not yet honoured; only enable/disable is per-project."
 	return out

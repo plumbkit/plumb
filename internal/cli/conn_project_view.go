@@ -28,9 +28,10 @@ import (
 // has those blocks resolved for it. The test is configRoot, not acquiredRoot: a
 // re-pin moves acquiredRoot before applyProjectConfig swaps the new root's
 // config in, and keying on acquiredRoot handed a call in that window the new
-// root paired with the old project's commands and trust. A view no project
-// config was ever applied to holds only the global config, which no root can
-// borrow anything from, so it is used as is.
+// root paired with the old project's commands and trust. The same holds at a
+// first attach, before any config is applied (onConfigRoot), so a call in that
+// gap resolves its root from disk too. A caller holding no workspace gets the
+// view as is.
 //
 // That resolution is done per call, from disk, rather than cached on the shard.
 // The calls that read it (run_task, mutation_test, run_command, and the
@@ -42,7 +43,7 @@ import (
 func (s *connSession) projectViewFor(ctx context.Context) (sessionView, string) {
 	ws := s.workspaceFor(ctx)
 	v := s.view()
-	if ws == "" || ws == v.configRoot || (v.configRoot == "" && ws == v.acquiredRoot) {
+	if ws == "" || onConfigRoot(&v, ws) {
 		return v, ws
 	}
 	lang := v.acquiredLanguage

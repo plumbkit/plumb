@@ -65,6 +65,86 @@
   memory names the session that did the work instead of addressing its reader;
   memory files written before keep their old text. A summary still covers every
   agent on a connection, not only the one that reads it.
+- **A write through a symlink into a nested strict project is held to that
+  project's `strict`.** The landing project of a write (the nearest directory
+  with a `.plumb/config.toml`) was found by walking the path as spelt, so a link
+  in an outer project that pointed into a nested project was judged by the outer
+  project, and the nested project's `strict` and `block_dirty_writes` were
+  skipped for a write made through it. `config.ProjectOf` now starts from the
+  directory's symlink-free spelling, and bounds the walk at the home directory
+  the same way, so the home bound also holds when `HOME` is itself a symlink.
+  The walk that finds the project a workspace inherits its `[git]` tiers from is
+  now the same walk, from the workspace's parent: it kept the spelling it was
+  given, so a workspace reached through a link inherited from the project around
+  the link, and a config in a symlinked home directory was taken for a project's.
+- **A call racing a connection's first attach is held to the project's config,
+  not the global one.** A first attach publishes the workspace pin and then
+  applies the project's `.plumb/config.toml`; a call landing in that gap was
+  answered from the global blocks as if they were the project's, so the
+  project's `[edits]` `strict`, its `[history]` `sensitive_globs`, its
+  `[collab]` policy and its `[[command]]` allow-list were not in force for it.
+  The per-call resolvers now treat the connection's config as the project's only
+  once it has been applied for that root (as they already did across a re-pin),
+  and read the project from disk until then.
+- **An agent is no longer warned of its own intent as a peer's.** The `git`
+  tool's peer-intent warning, and the intent hint appended to a tool result,
+  left out the intents filed under the caller's session ID (the warning) or the
+  connection's (the hint), but `share_intent` files an intent under the caller's
+  mailbox ID. The two differ for the connection's owner while it works in a
+  workspace the connection is not pinned to, so the owner saw its own claim as a
+  peer's, and on a shared connection the hint skipped the owner's claim for
+  every agent, and showed a second agent its own. Both now filter by the
+  caller's mailbox ID. The hint also kept showing a subagent its own claim while
+  its roster row was catching up with a move (the inbox has no address for it
+  then), and read "declared just now ago"; it now knows the caller as share_intent
+  did, and looks the caller up only when an intent covers the file. The same
+  wording is fixed in the peer-write hint ("edited this file just now").
+- **`topology_status` no longer labels your index with another workspace's
+  name.** Given an explicit `workspace`, the report printed that workspace as
+  its label over the figures of the caller's own index, so asking about another
+  project read as a report on it. The report is now always labelled with the
+  root its index really covers, and a `workspace` that names a different one
+  adds a note saying the figures are not that workspace's.
+- **The registration guard for caller-scoped tools now reads closures, and
+  works out what to forbid from the source.** The test that fails when a tool
+  is wired to an accessor answering for the connection's project could not see
+  a closure that called one (`func() string { return s.workspace() }` passed),
+  and checked a hand-kept list of 22 accessors, so a new one was unseen until
+  added. It now parses the package, derives which `connSession` methods and
+  functions answer for the connection (every `connSession` field is
+  connection state unless excused as daemon wiring, and a function that does
+  not consult a caller's context and reaches that state is connection-level),
+  and fails on any registration closure that reads one unless it is listed
+  with the reason it cannot leak. That covers a read of a field (`s.readTracker`),
+  a function handed the connection (`connHelper(s)`), the connection held or
+  handed to code the package does not declare, and a value read from the
+  connection at registration and captured by the closure. A context a function
+  only asks whether to stop, or discards, no longer counts as consulting a
+  caller. Each shape is planted in a fixture the scan must report. An accessor
+  is now allowed per tool, not on every surface, so a tool added later wired to
+  an accessor others are allowed must justify its own use; and the
+  `session_start` hook that records a refused re-pin, which production never
+  reached (registration always wires a re-pin callback), is no longer wired.
+- **A subagent's `session_start` no longer relabels the connection's session.**
+  The `purpose` tag labels the connection's one session (the session file, the
+  dashboard and every stats row), but `session_start` set it for whichever
+  agent asked, so a subagent's `purpose` replaced the owner's. It is now
+  recorded only for the agent the connection belongs to, as `rename_session`
+  already was. Another agent's call still succeeds; its purpose is left off
+  and its packet says "Purpose not recorded".
+- **The "read-only — outside the workspace" label on `read_file`,
+  `read_symbol` and `read_multiple_files` is the calling agent's.** On a shared
+  connection it was worked out from the connection's policy, so a subagent was
+  told the owner's dependency and read roots were its own, and was not told its
+  own were read-only. It now uses the caller's policy, as the boundary guard in
+  front of the same read already did.
+- **`docs/isolation.md` (G32) now says who-chose-a-pin is bound to its root.**
+  The choice of a pin is recorded with the root it was recorded for
+  (`chosen_root`), so a chooser an older binary left behind when it moved the
+  pin (a downgrade, a move, an upgrade) is read as unknown and not as the new
+  root's chooser. The row names the two tests that hold it,
+  `TestRoutingState_AChooserCountsOnlyForTheRootItWasRecordedFor` and
+  `TestAChooserAnOlderBinaryLeftBehindDoesNotFollowThePin`.
 
 ## 0.40.0 (2026-12-12)
 
