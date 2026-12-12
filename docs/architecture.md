@@ -72,7 +72,7 @@ Grouped by layer, lowest first.
 | `internal/config` | TOML config, XDG path resolution, project-config merging; `config.Store` holds the live global base (atomic pointer + generation + observers) for hot-reload |
 | `internal/session` | Per-connection session registry with client identity tracking |
 | `internal/sessionstate` | The per-connection state that survives a daemon restart (read tracking, pinned workspace, identity) |
-| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 25); also holds the `episodic_memories` table for idle-session summaries |
+| `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 26); also holds the `episodic_memories` table for idle-session summaries |
 | `internal/history` | The write-diff history store (`history.db`): every file change plumb makes, as a compressed diff linked to its tool call |
 | `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`) |
 | `internal/collab` | The per-workspace store behind intents and the mailbox (`collab.db`) |
@@ -602,7 +602,7 @@ indexes live inside that project's `.plumb/` directory.
 
 | Database | Scope | Location (Linux / macOS) | Tables | Lifecycle |
 |---|---|---|---|---|
-| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 25) |
+| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 26) |
 | `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1) |
 | `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
 | `memory.db` | **Per project** | `<workspace>/.plumb/` | `memory_files`, `memory_records`, `memory_fts` | Rebuildable index over the markdown memories |
@@ -703,6 +703,7 @@ CREATE TABLE episodic_memories (
     write_count   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_em_ws ON episodic_memories(workspace, generated_at);
+CREATE INDEX idx_em_producer ON episodic_memories(workspace, session_id, generated_at); -- v26
 ```
 
 Neither table is FK-linked: both carry `workspace` + `session_id` as plain
@@ -713,24 +714,36 @@ In `tool_calls`, `session_id` is the connection and `logical_agent` is the agent
 that made the call, stored only once several agents share the connection. In
 `episodic_memories`, `session_id` is the *producer*: one row per conversation,
 filed under the mailbox ID that conversation answers to (the connection's session
-ID for its owner, its own roster row ID for any other), and blank for calls nobody
-can claim, which no caller reads as its own. The summaries of one idle spell are
-split from the connection's calls by `logical_agent`, a hook-stamped subagent
-(`<conversation>/<agent>`) counting as its conversation. A call without one that
-was recorded before the connection's first agent-stamped call is attributed to the
-owner: until then no call carries an id, whoever made it, and plumb answered
-whichever agent had called as the connection's owner. That is exact when the
-conversation the connection is linked to was calling, and an approximation when
-another used the connection first. A conversation's row ID is read from its live
-roster row or, once teardown (idle eviction) or a restart has dropped that, from
-the identity recorded for it under the proxy session in `session_state`; a record
-that cannot be read ends the pass, because writing without it would file the
-work under nobody. A producer is summarised again only when it has a call newer
-than its newest row (`LastEpisodicAt`); for the blank producer that row is the
-workspace's, whichever connection wrote it. `session_start` reads the newest row
-under any of the caller's own identities, and the newest of any producer's when it
-has none. The queries are keyed by `idx_em_ws` and `idx_tc_ws_session`, and no
-schema change was needed.
+ID for its owner, its own roster row ID for any other). Calls nobody can claim are
+filed under `unattributed:<connection session ID>`, which no caller's identity
+equals, so no caller reads that summary as its own, and which is the connection's
+own: another connection's unclaimed work is another producer. The summaries of one
+idle spell are split from the connection's calls by `logical_agent`, a hook-stamped
+subagent (`<conversation>/<agent>`) counting as its conversation. A call without
+one that was recorded before the connection's first agent-stamped call is
+attributed to the owner: until then no call carries an id, whoever made it, and
+plumb answered whichever agent had called as the connection's owner. That is exact
+when the conversation the connection is linked to was calling, and an
+approximation when another used the connection first. A conversation's row ID is
+read from its live roster row or, once teardown (idle eviction) or a restart has
+dropped that, from the identity recorded for it under the proxy session in
+`session_state`. A record that cannot be read costs only that conversation's
+summary: the others are written, the unreadable one's calls are skipped rather
+than filed under a guess, and the pass reports that it did not settle. The idle
+reaper then runs it again at its next sweep, up to three times in all, and an
+eviction waits for a settled pass (or the last attempt) before it cancels the
+session, since no pass follows one. A producer is summarised again only when it
+has a call newer than its newest row (`LastEpisodicAt`, keyed by the producer);
+that gate failing to answer is an error, not a yes. Every row of a pass is stamped
+with when the pass began, not when its row was written, so a call that lands
+mid-pass is newer than the row that never held it and is summarised by the next
+pass. `session_start` reads the newest row under any of the caller's own
+identities, and the newest of any producer's when it has none. Both queries are
+keyed by an index: `idx_em_ws` for the workspace's newest, and `idx_em_producer`
+(v26, a step that only adds the index) for one agent's, so finding it is a seek on
+the producer rather than a walk of every summary the workspace has; the
+`tool_calls` side is keyed by `idx_tc_ws_session`. Rows of one pass share a
+stamp, so the newest is picked by `generated_at`, then by the row written last.
 
 Two small tables sit beside them. `health_daily` holds the standing health
 metrics `plumb stats --health` computes, one idempotent row per UTC day, metric
@@ -761,7 +774,7 @@ workspace, session, timing, and I/O sizes. The workspace and session fields are
 required row attributes because the single stats database contains all projects
 served by the single daemon.
 
-Schema versioning is driven by `PRAGMA user_version` (currently 25). `stats.Open()`
+Schema versioning is driven by `PRAGMA user_version` (currently 26). `stats.Open()`
 (the daemon — the single writer) applies forward migrations (`ALTER TABLE ADD
 COLUMN`) when the on-disk version is older, then stamps the current version, so
 existing history is preserved across upgrades. `OpenReadOnly()` (TUI, `plumb

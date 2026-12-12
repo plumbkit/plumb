@@ -17,16 +17,23 @@ package cli
 // the shards or the eviction that follows it has retired the rows.
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
+// unattributedProducerPrefix starts the producer of work no conversation can be
+// named for. A producer is an ID an agent answers to, which is never this, so no
+// caller is told such a summary is its own; what follows it is the connection that
+// recorded the work, so a connection asks after its own unattributed work and not
+// another's.
+const unattributedProducerPrefix = "unattributed:"
+
 // episodicAuthor is whom a summary is the work of: the mailbox ID that agent
-// answers to and its own session name. The zero value is nobody, the author of
-// work that could not be attributed to an agent; ownsEpisodic treats an empty
-// producer as no caller's.
+// answers to and its own session name. A summary of work nobody can be named for
+// has a producer no agent answers to (nobodyAuthor) and no name.
 type episodicAuthor struct{ producer, name string }
 
 // episodicBatch is the calls one author made, summarised together. calls is
@@ -44,6 +51,14 @@ func (b episodicBatch) newest() time.Time { return b.calls[len(b.calls)-1].Calle
 func (s *connSession) connectionAuthor() episodicAuthor {
 	who := s.connectionIdentity()
 	return episodicAuthor{producer: who.id, name: who.name}
+}
+
+// nobodyAuthor is whom work no conversation can be named for is the work of. It has
+// no name, and a producer that is this connection's alone and that no caller
+// answers to (ownsEpisodic), so peers still see that someone did the work, and this
+// connection can tell whether it has summarised it since.
+func (s *connSession) nobodyAuthor() episodicAuthor {
+	return episodicAuthor{producer: unattributedProducerPrefix + s.sessionID()}
 }
 
 // agentAuthor is the identity the conversation answers to, resolved without
@@ -84,7 +99,7 @@ func (s *connSession) agentAuthor(agent string) (episodicAuthor, error) {
 		return episodicAuthor{}, fmt.Errorf("reading the roster identity recorded for agent %q: %w", agent, err)
 	}
 	if !found {
-		return episodicAuthor{}, nil
+		return s.nobodyAuthor(), nil
 	}
 	return episodicAuthor{producer: rec.SessionID, name: rec.Name}, nil
 }
@@ -108,26 +123,28 @@ func (s *connSession) agentAuthor(agent string) (episodicAuthor, error) {
 // the connection turned shared a call without an id could not be attributed, and
 // is nobody's rather than the owner's: folding it into a named agent's summary
 // would give that agent work it cannot show it did. It keeps a summary of its own
-// (empty producer, no name), which no caller is told is theirs, so it is not lost to
-// peers.
+// (nobodyAuthor), which no caller is told is theirs, so it is not lost to peers.
 //
 // Authors that resolve to the same producer share a batch: the owner's calls from
 // before the connection turned shared and after it are one agent's, and so are a
 // conversation's and its subagents'.
 //
-// The error is the first author that could not be resolved. It ends the whole
-// pass: a batch filed under the wrong author, or as nobody's, is the misattribution
-// this exists to end, and the calls are still there for the next pass.
+// The batches are the work whose author could be resolved. The error, when there is
+// one, names the conversations that could not be: their identity is on a record
+// that could not be read, which is not evidence they have none, and a batch filed
+// under the wrong author, or as nobody's, is the misattribution this exists to end.
+// Their calls are left out, not guessed at, and are still there for the next pass;
+// the owner's, and every other conversation's that did resolve, are not held back.
 func (s *connSession) episodicBatches(calls []stats.Call, sharedSince time.Time) ([]episodicBatch, error) {
 	var (
 		batches  []episodicBatch
 		slot     = map[string]int{} // producer to its place in batches
-		resolved = map[string]episodicAuthor{}
+		resolver = authorResolver{s: s, known: map[string]resolvedAuthor{}}
 	)
 	for _, c := range calls {
-		who, err := s.callAuthor(c, sharedSince, resolved)
+		who, err := resolver.callAuthor(c, sharedSince)
 		if err != nil {
-			return nil, err
+			continue // reported once, below, with the rest of its conversation's calls
 		}
 		i, ok := slot[who.producer]
 		if !ok {
@@ -137,44 +154,62 @@ func (s *connSession) episodicBatches(calls []stats.Call, sharedSince time.Time)
 		}
 		batches[i].calls = append(batches[i].calls, c)
 	}
-	return batches, nil
+	return batches, errors.Join(resolver.errs...)
 }
 
-// callAuthor is whom one call is the work of. resolved memoises the conversations
-// already looked up, so a pass reads each one's identity once.
-func (s *connSession) callAuthor(c stats.Call, sharedSince time.Time, resolved map[string]episodicAuthor) (episodicAuthor, error) {
+// authorResolver resolves each conversation's author at most once in a pass, and
+// remembers the ones it could not.
+type authorResolver struct {
+	s     *connSession
+	known map[string]resolvedAuthor
+	errs  []error // one per conversation that could not be resolved, in the order they were met
+}
+
+// resolvedAuthor is what one conversation's lookup answered.
+type resolvedAuthor struct {
+	who episodicAuthor
+	err error
+}
+
+// callAuthor is whom one call is the work of.
+func (r *authorResolver) callAuthor(c stats.Call, sharedSince time.Time) (episodicAuthor, error) {
 	switch {
 	case c.LogicalAgent != "":
-		conversation := linkageIDOf(c.LogicalAgent)
-		if who, ok := resolved[conversation]; ok {
-			return who, nil
-		}
-		who, err := s.agentAuthor(conversation)
-		if err != nil {
-			return episodicAuthor{}, err
-		}
-		resolved[conversation] = who
-		return who, nil
+		return r.author(linkageIDOf(c.LogicalAgent))
 	case sharedSince.IsZero() || c.CalledAt.Before(sharedSince):
-		return s.connectionAuthor(), nil
+		return r.s.connectionAuthor(), nil
 	default:
-		return episodicAuthor{}, nil
+		return r.s.nobodyAuthor(), nil
 	}
+}
+
+// author is conversation's author, looked up the first time it is asked for.
+func (r *authorResolver) author(conversation string) (episodicAuthor, error) {
+	if k, ok := r.known[conversation]; ok {
+		return k.who, k.err
+	}
+	who, err := r.s.agentAuthor(conversation)
+	r.known[conversation] = resolvedAuthor{who: who, err: err}
+	if err != nil {
+		r.errs = append(r.errs, err)
+	}
+	return who, err
 }
 
 // episodicMemoryName names the generated memory one author's summary is written
 // to. The connection's own author keeps the name a single-agent summary has
 // always had. Any other is suffixed with its full producer ID, which is unique to
 // it (the session ID's short form is a timestamp's high bits, which two IDs
-// minted together share), or marked unattributed, so agents idling in the same
-// second never write one file.
+// minted together share), and the work nobody can be named for is marked
+// unattributed and suffixed with the full ID of the connection that recorded it, so
+// agents, and connections, idling in the same second never write one file.
 func episodicMemoryName(at time.Time, connectionID, producer string) string {
 	name := "episodic-" + at.Format("20060102-150405") + "-" + shortSessionID(connectionID)
 	switch producer {
 	case connectionID:
 		return name
-	case "":
-		return name + "-unattributed"
+	case unattributedProducerPrefix + connectionID:
+		return name + "-unattributed-" + connectionID
 	}
 	return name + "-" + producer
 }

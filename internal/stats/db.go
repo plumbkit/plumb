@@ -40,6 +40,12 @@ const episodicMemoriesDDL = `CREATE TABLE IF NOT EXISTS episodic_memories (
     namespace     TEXT    NOT NULL DEFAULT ''
 )`
 
+// episodicProducerIndexDDL is the index the per-producer episodic queries are
+// keyed by (the newest summary under one agent's IDs, and whether an agent has
+// been summarised since it last called). It is shared by the baseline schema and
+// its migration, as episodicMemoriesDDL is.
+const episodicProducerIndexDDL = `CREATE INDEX IF NOT EXISTS idx_em_producer ON episodic_memories(workspace, session_id, generated_at)`
+
 // schema is the current fresh database shape. The global stats database uses
 // row-level workspace and session fields to separate project history inside the
 // single daemon-owned store.
@@ -82,6 +88,7 @@ CREATE INDEX IF NOT EXISTS idx_tc_tool_dur ON tool_calls(tool, duration_ms);
 
 ` + episodicMemoriesDDL + `;
 CREATE INDEX IF NOT EXISTS idx_em_ws ON episodic_memories(workspace, generated_at);
+` + episodicProducerIndexDDL + `;
 
 ` + healthDailyDDL + `
 
@@ -175,6 +182,13 @@ WHERE tool IN ('leave_note', 'share_intent', 'share_findings', 'check_messages',
 	// v25 records where a call's time went: a JSON object of
 	// phase name to milliseconds, '' when nothing was timed.
 	{from: 24, to: 25, addColumn: "phases_json", sql: `ALTER TABLE tool_calls ADD COLUMN phases_json TEXT NOT NULL DEFAULT ''`},
+	// v26 indexes episodic summaries by the agent that produced them, so asking for
+	// one agent's newest does not walk every summary the workspace has. An index
+	// needs a step that always runs (see v21): the baseline schema creates it on a
+	// database that has the columns, and this step is what records the version. It
+	// carries the table's DDL as v8 does, so it stands on a database that has not
+	// been through the baseline.
+	{from: 25, to: 26, sql: episodicMemoriesDDL + ";\n" + episodicProducerIndexDDL},
 }
 
 // ErrReadOnlySchemaUpgradeRequired marks a stats database that is too old for
@@ -309,7 +323,8 @@ func DBPathFor() string {
 //	23 — episodic_memories.namespace
 //	24 — added subsystem_uses table
 //	25 — added phases_json column (per-call phase timing)
-const SchemaVersion = 25
+//	26 — idx_em_producer (per-agent episodic summaries)
+const SchemaVersion = 26
 
 // Open opens (or creates) the stats database at the conventional global path.
 func Open() (*DB, error) {

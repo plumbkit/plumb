@@ -40,6 +40,9 @@ var episodicSymbolTools = map[string]bool{
 	"explain_symbol": true,
 }
 
+// episodicWindow is how far back an idle connection's calls are summarised.
+const episodicWindow = 24 * time.Hour
+
 // generateEpisodicSummary builds and persists a rule-based summary of each
 // agent's recent activity on this connection. Called when the connection goes
 // idle. No-op when generated summaries are disabled for the workspace or there
@@ -50,69 +53,107 @@ var episodicSymbolTools = map[string]bool{
 // (needsEpisodic): the window is the last 24 hours, so an agent that finished
 // earlier is still in it at every later idle spell, and summarising it again each
 // time would fill the store and the memory directory with copies of one summary.
-func (s *connSession) generateEpisodicSummary() {
+//
+// It reports whether the pass is settled: false means something it needed could
+// not be read (the calls, an agent's identity, an agent's last summary), so the
+// work that depended on it was left out, and a later pass may do better. The work
+// that did not depend on it is written either way.
+func (s *connSession) generateEpisodicSummary() bool {
+	return s.generateEpisodicSummaryAt(time.Now(), s.pruneEpisodicMemories)
+}
+
+// generateEpisodicSummaryAt is generateEpisodicSummary for a pass that began at
+// passStart, which every summary it writes is stamped with. The stamp is when the
+// calls were read, not when the summary was written: a call that lands between the
+// two is in no summary yet, and a later pass compares it against the stamp, so it is
+// summarised then and not skipped as older than a summary that never saw it. (One
+// that lands between the stamp and the read is in this summary and, being newer than
+// the stamp, in the next: summarised twice rather than never.) prune drops the
+// oldest memories, and is called once for the whole pass.
+func (s *connSession) generateEpisodicSummaryAt(passStart time.Time, prune func(ws string, mcfg config.MemoryConfig)) (settled bool) {
 	ws := s.view().acquiredRoot
-	if ws == "" {
-		return
-	}
 	mcfg := s.memoryConfig()
-	if !mcfg.GeneratedSummaries {
-		return
+	if ws == "" || !mcfg.GeneratedSummaries {
+		return true
 	}
 	ro, err := stats.SharedReadOnly()
-	if err != nil || ro == nil {
-		return
+	if err != nil {
+		slog.Warn("episodic: opening the stats database failed; no summary written", "err", err)
+		return false
 	}
-	calls, err := ro.ToolCallsForSession(ws, s.sessionID(), time.Now().Add(-24*time.Hour))
-	if err != nil || len(calls) == 0 {
-		return
+	if ro == nil {
+		return true
+	}
+	batches, settled := s.readEpisodicBatches(ro, ws, passStart)
+	var wroteMemory bool
+	for _, b := range batches {
+		needed, err := s.needsEpisodic(ro, ws, b)
+		if err != nil {
+			slog.Warn("episodic: could not tell whether an agent was summarised since; none written for it", "err", err)
+			settled = false
+			continue
+		}
+		if needed {
+			wroteMemory = s.recordEpisodicBatch(ws, mcfg, b, passStart) || wroteMemory
+		}
+	}
+	if wroteMemory {
+		prune(ws, mcfg)
+	}
+	return settled
+}
+
+// readEpisodicBatches is the connection's recent calls, split by whose work they
+// are. It is not settled when the calls, or when the connection turned shared,
+// could not be read (no batch then), or when some conversation's identity could not
+// (the batches of the others).
+func (s *connSession) readEpisodicBatches(ro *stats.DB, ws string, passStart time.Time) ([]episodicBatch, bool) {
+	calls, err := ro.ToolCallsForSession(ws, s.sessionID(), passStart.Add(-episodicWindow))
+	if err != nil {
+		slog.Warn("episodic: reading the connection's calls failed; no summary written", "err", err)
+		return nil, false
+	}
+	if len(calls) == 0 {
+		return nil, true
 	}
 	sharedSince, _, err := ro.FirstAgentCallAt(ws, s.sessionID())
 	if err != nil {
 		// Without it a call cannot be told from one nobody could attribute, and
 		// guessing is the misattribution per-agent summaries exist to end.
 		slog.Warn("episodic: reading when the connection turned shared failed; no summary written", "err", err)
-		return
+		return nil, false
 	}
 	batches, err := s.episodicBatches(calls, sharedSince)
 	if err != nil {
-		slog.Warn("episodic: could not tell whose work this is; no summary written", "err", err)
-		return
+		slog.Warn("episodic: could not tell whose work some of this is; that work is left for a later pass", "err", err)
+		return batches, false
 	}
-	var wroteMemory bool
-	for _, b := range batches {
-		if s.needsEpisodic(ro, ws, b) {
-			wroteMemory = s.recordEpisodicBatch(ws, mcfg, b) || wroteMemory
-		}
-	}
-	if wroteMemory {
-		s.pruneEpisodicMemories(ws, mcfg)
-	}
+	return batches, true
 }
 
 // needsEpisodic reports whether b's author has made a call since the last summary
 // recorded under its producer, or has no summary yet. Producers are compared, so a
 // conversation that was restarted, evicted or only came back under its identity is
-// still the same author, and the author nobody can claim (an empty producer) is
-// compared against the workspace's last summary of work no agent could be named
-// for, whichever connection left it.
+// still the same author, and the work nobody can be named for is compared against
+// this connection's own last summary of it, not another connection's.
 //
-// A summary that cannot be looked up is not written: the calls stay in the window,
-// so the next idle spell summarises them, whereas writing blind is the copy this
-// check exists to prevent.
-func (s *connSession) needsEpisodic(ro *stats.DB, ws string, b episodicBatch) bool {
+// A summary that cannot be looked up is an error and not a yes: the calls stay in
+// the window, so a later pass summarises them, whereas writing blind is the copy
+// this check exists to prevent.
+func (s *connSession) needsEpisodic(ro *stats.DB, ws string, b episodicBatch) (bool, error) {
 	last, ok, err := ro.LastEpisodicAt(ws, s.view().namespace, b.author.producer)
 	if err != nil {
-		slog.Warn("episodic: reading the author's last summary failed; none written", "err", err)
-		return false
+		return false, fmt.Errorf("reading the last summary filed under %q: %w", b.author.producer, err)
 	}
-	return !ok || b.newest().After(last)
+	return !ok || b.newest().After(last), nil
 }
 
 // recordEpisodicBatch persists one agent's summary, in the stats table the
 // "Last session" block reads and as a durable memory. A batch with nothing worth
-// saying leaves no trace. It reports whether a memory was written.
-func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b episodicBatch) bool {
+// saying leaves no trace. It reports whether a memory was written. at is the
+// pass's start, which is what the summary is stamped with (see
+// generateEpisodicSummaryAt).
+func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b episodicBatch, at time.Time) bool {
 	detail := buildEpisodicDetail(b.calls, ws)
 	if detail.Summary == "" {
 		return false
@@ -124,7 +165,7 @@ func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b
 		Workspace:    ws,
 		SessionID:    b.author.producer,
 		SessionName:  b.author.name,
-		GeneratedAt:  time.Now(),
+		GeneratedAt:  at,
 		Summary:      summary,
 		TouchedFiles: detail.Touched,
 		ReadCount:    detail.ReadN,
@@ -172,8 +213,8 @@ func (s *connSession) latestEpisodic(ctx context.Context, ws string) (tools.Epis
 // row ID is only an alias), a conversation's own row ID, and nothing for an
 // unattributable caller. The aliases add the predecessor the owner provably
 // resumed, and nobody else's. A subagent's work is its conversation's, so the
-// subagent is not handed its conversation's summary as its own, and an empty
-// producer ID is nobody's.
+// subagent is not handed its conversation's summary as its own. A producer no
+// identity equals (an unattributed one, or none at all) is nobody's.
 func (s *connSession) ownsEpisodic(ctx context.Context, producer string) bool {
 	return producer != "" && slices.Contains(s.mailboxIdentitiesFor(ctx), producer)
 }

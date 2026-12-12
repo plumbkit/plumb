@@ -1,10 +1,13 @@
 package stats
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/sqlitex"
 )
 
 // TestEpisodic_ConcurrentReadDuringWrite pins that the now-unlocked episodic
@@ -234,25 +237,146 @@ func queryPlan(t *testing.T, db *DB, query string, args ...any) string {
 	return strings.Join(plan, "\n")
 }
 
-// The narrowed query must stay keyed by idx_em_ws, which serves the workspace
-// scope and the newest-first order, so a producer filter costs a walk of one
-// workspace's summaries rather than a scan of the table and a sort of what it
-// keeps; and the connection's first agent call by the connection's own rows.
+// The queries stay keyed by an index: the workspace's newest summary by idx_em_ws,
+// and one agent's by idx_em_producer, which finds it with one seek on the agent's ID,
+// in the order asked for, instead of walking every summary the workspace has until
+// one is the agent's. Several IDs (an agent and the predecessor it resumed) are not
+// read in order from it, so the planner keeps them on idx_em_ws, as they always were.
+// The connection's first agent call is keyed by the connection's own rows.
 func TestEpisodicQueries_PlansAreKeyed(t *testing.T) {
 	db := openEpisodicDB(t)
-	for name, producers := range map[string][]string{"unnarrowed": nil, "narrowed": {"a", "b"}} {
-		query, args := latestEpisodicSQL("/ws", "", producers)
+	for _, tc := range []struct {
+		name      string
+		producers []string
+		index     string
+	}{
+		{"unnarrowed", nil, "idx_em_ws (workspace=?)"},
+		{"one producer", []string{"a"}, "idx_em_producer (workspace=? AND session_id=?)"},
+		{"two producers", []string{"a", "b"}, "idx_em_ws (workspace=?)"},
+	} {
+		query, args := latestEpisodicSQL("/ws", "", tc.producers)
 		plan := queryPlan(t, db, query, args...)
-		if !strings.Contains(plan, "idx_em_ws (workspace=?)") {
-			t.Errorf("%s: the plan does not search episodic_memories by workspace:\n%s", name, plan)
+		if !strings.Contains(plan, tc.index) {
+			t.Errorf("%s: the plan does not search episodic_memories by %s:\n%s", tc.name, tc.index, plan)
 		}
 		if strings.Contains(plan, "TEMP B-TREE") || strings.Contains(plan, "SCAN episodic_memories") {
-			t.Errorf("%s: the plan scans or sorts:\n%s", name, plan)
+			t.Errorf("%s: the plan scans or sorts:\n%s", tc.name, plan)
 		}
 	}
 	plan := queryPlan(t, db, firstAgentCallSQL, "/ws", "s1")
 	if !strings.Contains(plan, "idx_tc_ws_session (workspace=? AND session_id=?)") || strings.Contains(plan, "SCAN tool_calls") {
 		t.Errorf("first agent call is not keyed by the connection:\n%s", plan)
+	}
+}
+
+// Two summaries generated in the same millisecond, which a pass writing several
+// does, are told apart by which was written last, by the query's own ordering and
+// not by whichever index the planner happens to read them through: with no index
+// to read them through the answer is the same.
+func TestLatestEpisodic_OfEqualTimeTheLastWrittenWins(t *testing.T) {
+	for _, indexed := range []bool{true, false} {
+		name := "indexed"
+		if !indexed {
+			name = "no index to read them through"
+		}
+		t.Run(name, func(t *testing.T) {
+			db := openEpisodicDB(t)
+			if !indexed {
+				if _, err := db.db.Exec(`DROP INDEX idx_em_ws; DROP INDEX idx_em_producer`); err != nil {
+					t.Fatalf("drop the indexes: %v", err)
+				}
+			}
+			at := time.UnixMilli(5000)
+			for _, e := range []Episodic{
+				{Workspace: "/ws", SessionID: "a", GeneratedAt: at, Summary: "first"},
+				{Workspace: "/ws", SessionID: "b", GeneratedAt: at, Summary: "second"},
+			} {
+				if err := db.recordEpisodic(e); err != nil {
+					t.Fatalf("recordEpisodic: %v", err)
+				}
+			}
+			if got, ok, err := db.LatestEpisodic("/ws", ""); err != nil || !ok || got.Summary != "second" {
+				t.Errorf("LatestEpisodic = %q (ok=%v, err=%v), want the one written last", got.Summary, ok, err)
+			}
+			if got, ok, err := db.LatestEpisodicBy("/ws", "", []string{"a", "b"}); err != nil || !ok || got.Summary != "second" {
+				t.Errorf("LatestEpisodicBy = %q (ok=%v, err=%v), want the one written last", got.Summary, ok, err)
+			}
+		})
+	}
+}
+
+// A database a v25 daemon wrote has no idx_em_producer; opening it read-write adds
+// it, keeps every summary, and stamps the current version. The migration step alone
+// creates it on a database the baseline schema has not touched.
+func TestMigrateFrom25AddsTheEpisodicProducerIndex(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	db, err := Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.recordEpisodic(Episodic{Workspace: "/ws", SessionID: "kept", GeneratedAt: time.UnixMilli(1000), Summary: "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(indexNames(t, db.db, "episodic_memories"), "idx_em_producer") {
+		t.Fatal("positive control: a fresh database has no idx_em_producer")
+	}
+	if _, err := db.db.Exec(`DROP INDEX idx_em_producer; PRAGMA user_version = 25`); err != nil {
+		t.Fatalf("rolling back to v25: %v", err)
+	}
+	db.Close()
+
+	db, err = Open()
+	if err != nil {
+		t.Fatalf("Open (upgrade): %v", err)
+	}
+	defer db.Close()
+	if !slices.Contains(indexNames(t, db.db, "episodic_memories"), "idx_em_producer") {
+		t.Error("idx_em_producer is missing after the upgrade")
+	}
+	if v, err := sqlitex.Version(db.db); err != nil || v != SchemaVersion {
+		t.Errorf("user_version after the upgrade = %d (err=%v), want %d", v, err, SchemaVersion)
+	}
+	if got, ok, _ := db.LastEpisodicAt("/ws", "", "kept"); !ok || got.UnixMilli() != 1000 {
+		t.Errorf("the summary written before the upgrade reads back as %v (ok=%v)", got, ok)
+	}
+
+	// The step on its own: a database with the table and none of the baseline's
+	// indexes comes out of it with this one.
+	raw := openRaw(t, "v25.db")
+	if _, err := raw.Exec(episodicMemoriesDDL); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(raw, 25); err != nil {
+		t.Fatalf("migrate 25→%d: %v", SchemaVersion, err)
+	}
+	if !slices.Contains(indexNames(t, raw, "episodic_memories"), "idx_em_producer") {
+		t.Error("the v25→v26 step did not create idx_em_producer")
+	}
+}
+
+// The baseline schema runs on every Open, so the index comes back on a database
+// that is already at the current version, which no migration step visits.
+func TestOpen_RestoresADroppedEpisodicProducerIndex(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	db, err := Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.Exec(`DROP INDEX idx_em_producer`); err != nil {
+		t.Fatalf("drop the index: %v", err)
+	}
+	if slices.Contains(indexNames(t, db.db, "episodic_memories"), "idx_em_producer") {
+		t.Fatal("control: the index is still there after it was dropped")
+	}
+	db.Close()
+
+	db, err = Open()
+	if err != nil {
+		t.Fatalf("Open (reopen): %v", err)
+	}
+	defer db.Close()
+	if !slices.Contains(indexNames(t, db.db, "episodic_memories"), "idx_em_producer") {
+		t.Error("idx_em_producer was not restored by the reopen")
 	}
 }
 

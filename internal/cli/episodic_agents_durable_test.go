@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
@@ -88,7 +89,7 @@ func (f *durableEpisodic) newest(t *testing.T) stats.Episodic {
 func (f *durableEpisodic) unattributed(t *testing.T) bool {
 	t.Helper()
 	for name := range episodicMemories(t, f.ws) {
-		if strings.HasSuffix(name, "-unattributed") {
+		if unattributedMemory(name) {
 			return true
 		}
 	}
@@ -165,11 +166,12 @@ func TestGenerateEpisodicSummary_AfterTeardownEachAgentKeepsItsOwn(t *testing.T)
 	}
 }
 
-// An identity that cannot be read is not evidence there is none: the summaries are
-// left for the next idle spell rather than filed as nobody's, or under whoever is
-// left. With the record readable the same pass writes the owner's new work, so the
-// silence is the unreadable record's.
-func TestGenerateEpisodicSummary_AnUnreadableIdentityLeavesNoSummary(t *testing.T) {
+// An identity that cannot be read is not evidence there is none: that conversation's
+// work is left for a later pass rather than filed as nobody's, or under whoever is
+// left, and only its work. The owner, which needs no record, is summarised all the
+// same, and the pass says it did not settle, so the reaper tries it again. With the
+// record readable the same pass summarises both, and once it is, so does the retry.
+func TestGenerateEpisodicSummary_AnUnreadableIdentitySkipsOnlyThatConversation(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		unreadable bool
@@ -180,22 +182,80 @@ func TestGenerateEpisodicSummary_AnUnreadableIdentityLeavesNoSummary(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDurableEpisodic(t)
 			idle(t, f.first.s)
-			before := f.newest(t)
 			f.first.s.close()
 			c := f.reconnect(t)
-			seedCalls(t, editCall(c.s, f.ws, convA, "a_more.go", time.Now().Add(time.Minute)))
+			now := time.Now()
+			seedCalls(t,
+				editCall(c.s, f.ws, convA, "a_more.go", now),
+				editCall(c.s, f.ws, convB, "b_more.go", now))
 			if tc.unreadable {
 				f.w.ss.Close()
 			}
-			idle(t, c.s)
 
-			written := !f.newest(t).GeneratedAt.Equal(before.GeneratedAt)
-			if written == tc.unreadable {
-				t.Errorf("a summary was written = %v, want %v", written, !tc.unreadable)
+			if settled := idle(t, c.s); settled == tc.unreadable {
+				t.Errorf("the pass settled = %v, want %v", settled, !tc.unreadable)
+			}
+			if got, ok := c.s.latestEpisodic(stampedCtx(convA), f.ws); !ok || !got.Mine || !strings.Contains(got.Activity, "a_more.go") {
+				t.Errorf("the owner, which needs no record, was held back: %+v (ok=%v)", got, ok)
+			}
+			filed := f.filed(t, "b_more.go")
+			if filed == tc.unreadable {
+				t.Errorf("the other conversation's new work was filed = %v, want %v: %v", filed, !tc.unreadable, episodicMemories(t, f.ws))
 			}
 			if f.unattributed(t) {
 				t.Errorf("work was filed as nobody's: %v", episodicMemories(t, f.ws))
 			}
+			if !tc.unreadable {
+				return
+			}
+
+			// The record is readable again, as at the next sweep.
+			ownerAt := f.lastAt(t, f.owner)
+			repaired, err := sessionstate.Open()
+			if err != nil {
+				t.Fatalf("sessionstate.Open: %v", err)
+			}
+			t.Cleanup(repaired.Close)
+			c.s.sessionState = repaired
+			if settled := idle(t, c.s); !settled {
+				t.Fatal("the retry did not settle with the record readable")
+			}
+			c.start(convB, f.ws, convB, nil)
+			got, ok := c.s.latestEpisodic(stampedCtx(convB), f.ws)
+			if !ok || !got.Mine || !strings.Contains(got.Activity, "b_more.go") {
+				t.Errorf("after the retry the other conversation's last session is %+v (ok=%v), want its own, with b_more.go", got, ok)
+			}
+			if f.unattributed(t) {
+				t.Errorf("the retry filed work as nobody's: %v", episodicMemories(t, f.ws))
+			}
+			if again := f.lastAt(t, f.owner); !again.Equal(ownerAt) {
+				t.Errorf("the retry summarised the owner again, though it had done nothing since: %v then %v", ownerAt, again)
+			}
 		})
 	}
+}
+
+// lastAt is when the newest summary filed under producer was generated.
+func (f *durableEpisodic) lastAt(t *testing.T, producer string) time.Time {
+	t.Helper()
+	ro, err := stats.SharedReadOnly()
+	if err != nil || ro == nil {
+		t.Fatalf("SharedReadOnly: %v", err)
+	}
+	at, ok, err := ro.LastEpisodicAt(f.ws, "", producer)
+	if err != nil || !ok {
+		t.Fatalf("no summary under %q: ok=%v err=%v", producer, ok, err)
+	}
+	return at
+}
+
+// filed is whether any summary in the workspace mentions file.
+func (f *durableEpisodic) filed(t *testing.T, file string) bool {
+	t.Helper()
+	for _, body := range episodicMemories(t, f.ws) {
+		if strings.Contains(body, file) {
+			return true
+		}
+	}
+	return false
 }

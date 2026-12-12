@@ -133,6 +133,8 @@ func TestOwnsEpisodic_OnASharedConnection(t *testing.T) {
 		{"a subagent did not resume its parent's predecessor", sub, predSummary, false},
 		{"an anonymous caller is not the owner", anon, connSummary, false},
 		{"an anonymous caller resumed nothing", anon, predSummary, false},
+		{"the owner is not told its own connection's unattributed work is its own", owner, s.nobodyAuthor().producer, false},
+		{"nor is a conversation told it of its connection", sub, s.nobodyAuthor().producer, false},
 	} {
 		if got := s.ownsEpisodic(c.ctx, c.producer); got != c.want {
 			t.Errorf("%s: ownsEpisodic = %v, want %v", c.name, got, c.want)

@@ -204,14 +204,16 @@ again only when it has made a call since its last summary. A caller with no
 summary of its own is shown the newest any other session left, named and dated
 ("Session tall-otter (22 days ago), not you, modified …"). Calls that cannot be
 attributed to a conversation (a call carrying no identity once the connection is
-shared, a conversation that never held a session identity) are summarised apart
-and are nobody's. A call recorded before the connection turned shared carries no
-identity whoever made it, so it is attributed to the connection's owner, which
-plumb treated as the connection until then: exact when the conversation the
-connection is linked to made it, and not when another conversation used the
-connection first. A caller is only ever told a summary is its own when it was
-filed under its own identity (or the predecessor it provably resumed), never
-because a name matches.
+shared, a conversation that never held a session identity) are summarised apart,
+per connection, and are nobody's. If one conversation's identity cannot be read,
+the others are still summarised and the pass is tried again at the idle reaper's
+next sweep (up to three attempts), which an eviction waits for. A call recorded
+before the connection turned shared carries no identity whoever made it, so it is
+attributed to the connection's owner, which plumb treated as the connection until
+then: exact when the conversation the connection is linked to made it, and not
+when another conversation used the connection first. A caller is only ever told a
+summary is its own when it was filed under its own identity (or the predecessor it
+provably resumed), never because a name matches.
 
 The git policy section says where the tiers came from when the workspace did not
 set them itself: an `INHERITED` line names the trusted project config above it
@@ -1144,9 +1146,10 @@ are named `episodic-*`, carry generated provenance, and are pruned by
 activity only; they do not infer architectural lessons. Each conversation on a
 connection several agents share gets a memory of its own, written when it has made
 a call since its last summary: its file is named for the conversation
-(`episodic-<time>-<connection>-<agent id>`, or `…-unattributed` for calls nobody
-can claim), opens with that conversation's session name, and holds only its calls
-and its subagents'; the connection's own conversation keeps the plain
+(`episodic-<time>-<connection>-<agent id>`, or
+`…-unattributed-<connection>` for calls nobody can claim), opens with that
+conversation's session name, and holds only its calls and its subagents'; the
+connection's own conversation keeps the plain
 `episodic-<time>-<connection>` name. The oldest are pruned once per idle spell.
 
 ### Resources and prompts

@@ -169,14 +169,22 @@
   turned shared carries no identity, and is attributed to the connection's owner,
   which plumb treated as the connection until then; a call that carries none after
   it, and a conversation that never held an identity, are nobody's: they are
-  summarised apart, no caller is told that summary is its own, and no
+  summarised apart, per connection (another connection's unclaimed work never
+  stands in for them), no caller is told that summary is its own, and no
   conversation's summary holds them. Each conversation also gets its own
-  `episodic-*` memory, named for it (`…-<agent id>`, or `…-unattributed`) and
-  opening with its own session's name; one agent on an unshared connection is
-  summarised as before (an idle spell with nothing new writes no second copy), and
-  memory files written earlier are left as they are. No
-  schema change: the stats `logical_agent` column already held the agent. On a
-  shared connection `[memory] generated_memory_keep` counts one memory per
+  `episodic-*` memory, named for it (`…-<agent id>`, or
+  `…-unattributed-<connection>`) and opening with its own session's name; one
+  agent on an unshared connection is summarised as before (an idle spell with
+  nothing new writes no second copy), and memory files written earlier are left
+  as they are. A conversation whose identity cannot be read costs only its own
+  summary: the others are written, and the idle reaper tries the pass again at its
+  next sweep (three attempts at most), which an eviction now waits for rather than
+  cancelling the session first. A summary is stamped with when its pass began, so
+  a call that lands mid-pass is summarised by the next one rather than skipped.
+  The stats schema moves to v26 for an index on the producer
+  (`idx_em_producer`) that keeps one agent's newest summary a seek rather than a
+  walk of the workspace's; the stats `logical_agent` column already held the agent.
+  On a shared connection `[memory] generated_memory_keep` counts one memory per
   conversation.
 
 ## 0.40.0 (2026-12-12)

@@ -58,6 +58,7 @@ func TestEpisodicBatches(t *testing.T) {
 	}
 	owner := episodicAuthor{producer: f.s.sessionID(), name: f.s.sessionName()}
 	other := episodicAuthor{producer: f.s.sessionIDFor(f.other), name: f.s.sessionNameFor(f.other)}
+	nobody := f.s.nobodyAuthor()
 	pick := func(i ...int) []stats.Call {
 		out := make([]stats.Call, 0, len(i))
 		for _, n := range i {
@@ -72,14 +73,14 @@ func TestEpisodicBatches(t *testing.T) {
 		want        []episodicBatch
 	}{
 		{"shared from the fifth second", at(5), []episodicBatch{
-			{owner, pick(0, 1, 3, 5)},      // its own calls from before and after the connection turned shared, and its subagent's
-			{other, pick(2, 6)},            // its own and its subagent's, which has no row
-			{episodicAuthor{}, pick(4, 7)}, // the anonymous call, and a conversation that never held an identity
+			{owner, pick(0, 1, 3, 5)}, // its own calls from before and after the connection turned shared, and its subagent's
+			{other, pick(2, 6)},       // its own and its subagent's, which has no row
+			{nobody, pick(4, 7)},      // the anonymous call, and a conversation that never held an identity
 		}},
 		{"never shared: every call without an id is the connection's own", time.Time{}, []episodicBatch{
 			{owner, pick(0, 1, 3, 4, 5)},
 			{other, pick(2, 6)},
-			{episodicAuthor{}, pick(7)},
+			{nobody, pick(7)},
 		}},
 	} {
 		got, err := f.s.episodicBatches(calls, c.sharedSince)
@@ -118,7 +119,7 @@ func TestAgentAuthor(t *testing.T) {
 	}{
 		{convA, owner},
 		{convB, you}, // from the record: there is no shard
-		{"stranger", episodicAuthor{}},
+		{"stranger", c.s.nobodyAuthor()},
 	} {
 		if got, err := c.s.agentAuthor(tc.agent); err != nil || got != tc.want {
 			t.Errorf("%s with only the record: %+v, %v, want %+v", tc.agent, got, err, tc.want)
@@ -156,8 +157,8 @@ func TestGenerateEpisodicSummary_PrunesOncePerIdleSpell(t *testing.T) {
 
 	mcfg := config.Defaults().Memory
 	mcfg.GeneratedMemoryKeep = 2
-	one := episodicBatch{author: episodicAuthor{producer: f.s.sessionID(), name: f.s.sessionName()}, calls: calls[:1]}
-	if !f.s.recordEpisodicBatch(f.ws, mcfg, one) {
+	one := episodicBatch{author: episodicAuthor{producer: "bystander", name: "quiet-otter"}, calls: calls[:1]}
+	if !f.s.recordEpisodicBatch(f.ws, mcfg, one, now) {
 		t.Fatal("control: the batch wrote no memory")
 	}
 	if got := len(episodicMemories(t, f.ws)); got != 4 {
@@ -165,9 +166,28 @@ func TestGenerateEpisodicSummary_PrunesOncePerIdleSpell(t *testing.T) {
 	}
 
 	seedCalls(t, calls...)
-	idle(t, f.s)
+	var prunes int
+	f.s.generateEpisodicSummaryAt(time.Now(), func(ws string, mcfg config.MemoryConfig) {
+		prunes++
+		f.s.pruneEpisodicMemories(ws, mcfg)
+	})
+	settle(f.s)
+	if prunes != 1 {
+		t.Errorf("the pass pruned %d times for the 2 memories it wrote, want once", prunes)
+	}
 	if got := episodicMemories(t, f.ws); len(got) != 2 {
 		t.Errorf("the idle spell left %d memories, want the 2 newest: %v", len(got), got)
+	}
+	if got := f.lastSession(t, f.owner); !got.Mine {
+		t.Errorf("control: the pass did not summarise the owner as well as the other conversation: %+v", got)
+	}
+
+	// A pass that writes nothing has nothing to prune after.
+	prunes = 0
+	f.s.generateEpisodicSummaryAt(time.Now(), func(string, config.MemoryConfig) { prunes++ })
+	settle(f.s)
+	if prunes != 0 {
+		t.Errorf("a pass that wrote nothing pruned %d times", prunes)
 	}
 }
 
@@ -177,7 +197,7 @@ func TestEpisodicMemoryName(t *testing.T) {
 	for _, c := range []struct{ name, producer, want string }{
 		{"the connection's own author keeps the single-agent name", conn, "episodic-20261212-093005-19b1c2d3"},
 		{"another agent's is suffixed with its full ID", "19b1c2d3e500-ffeeddcc", "episodic-20261212-093005-19b1c2d3-19b1c2d3e500-ffeeddcc"},
-		{"nobody's says so", "", "episodic-20261212-093005-19b1c2d3-unattributed"},
+		{"nobody's says so", unattributedProducerPrefix + conn, "episodic-20261212-093005-19b1c2d3-unattributed-" + conn},
 	} {
 		if got := episodicMemoryName(at, conn, c.producer); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
@@ -188,5 +208,11 @@ func TestEpisodicMemoryName(t *testing.T) {
 	a, b := episodicMemoryName(at, conn, "19b1c2d3e500-00000001"), episodicMemoryName(at, conn, "19b1c2d3e501-00000002")
 	if a == b {
 		t.Errorf("two agents idling in one second were given one memory name: %q", a)
+	}
+	// So do two connections minted together, each with work nobody can be named for.
+	other := "19b1c2d3e502-0badcafe"
+	a, b = episodicMemoryName(at, conn, unattributedProducerPrefix+conn), episodicMemoryName(at, other, unattributedProducerPrefix+other)
+	if a == b {
+		t.Errorf("two connections idling in one second were given one unattributed memory name: %q", a)
 	}
 }

@@ -77,9 +77,16 @@ func seedCalls(t *testing.T, calls ...stats.Call) {
 // idle is the connection going idle: summaries generated, then the stats writer
 // drained, so the rows can be read back without polling. The connection gets a
 // writer of its own again, so it can go idle once more.
-func idle(t *testing.T, s *connSession) {
+func idle(t *testing.T, s *connSession) (settled bool) {
 	t.Helper()
-	s.generateEpisodicSummary()
+	settled = s.generateEpisodicSummary()
+	settle(s)
+	return settled
+}
+
+// settle drains the connection's stats writer, so what a pass recorded can be read
+// back, and gives it a fresh one.
+func settle(s *connSession) {
 	s.statsStore.Close()
 	s.statsStore = newStatsStore()
 }
@@ -101,6 +108,10 @@ func (f *sharedEpisodic) lastSession(t *testing.T, ctx context.Context) tools.Ep
 	}
 	return got
 }
+
+// unattributedMemory is whether a generated memory's name is that of work nobody
+// can be named for.
+func unattributedMemory(name string) bool { return strings.Contains(name, "-unattributed") }
 
 // episodicMemories is the generated memories in ws: name to body.
 func episodicMemories(t *testing.T, ws string) map[string]string {
@@ -217,7 +228,7 @@ func TestGenerateEpisodicSummary_AnonymousCallsAreNobodys(t *testing.T) {
 	}
 	var found bool
 	for name, body := range mems {
-		if strings.HasSuffix(name, "-unattributed") {
+		if unattributedMemory(name) {
 			found = true
 			if !strings.HasPrefix(body, "A session modified `anon.go`") {
 				t.Errorf("the unattributed memory names a session or the wrong work: %q", body)
@@ -366,7 +377,7 @@ func TestGenerateEpisodicSummary_OnlyNewWorkIsSummarisedAgain(t *testing.T) {
 	f := newSharedEpisodic(t)
 	owner, other := f.s.sessionID(), f.s.sessionIDFor(f.other)
 	now := time.Now()
-	for _, producer := range []string{owner, other, ""} {
+	for _, producer := range []string{owner, other, f.s.nobodyAuthor().producer} {
 		recordEpisodic(t, stats.Episodic{Workspace: f.ws, SessionID: producer, Summary: "modified `x.go` (1 write).", GeneratedAt: now.Add(-10 * time.Minute)})
 	}
 	seedCalls(t,
@@ -380,7 +391,7 @@ func TestGenerateEpisodicSummary_OnlyNewWorkIsSummarisedAgain(t *testing.T) {
 		t.Fatalf("want a memory for the owner's new work alone, got %v", mems)
 	}
 	for name, body := range mems {
-		if !strings.Contains(body, "owner.go") || strings.HasSuffix(name, "-unattributed") {
+		if !strings.Contains(body, "owner.go") || unattributedMemory(name) {
 			t.Errorf("memory %s is %q, want the owner's", name, body)
 		}
 	}
@@ -399,7 +410,7 @@ func TestGenerateEpisodicSummary_OnlyNewWorkIsSummarisedAgain(t *testing.T) {
 	mems = episodicMemories(t, f.ws)
 	var unattributed, second bool
 	for name, body := range mems {
-		unattributed = unattributed || (strings.HasSuffix(name, "-unattributed") && strings.Contains(body, "anon2.go"))
+		unattributed = unattributed || (unattributedMemory(name) && strings.Contains(body, "anon2.go"))
 		second = second || (strings.HasSuffix(name, "-"+other) && strings.Contains(body, "other2.go"))
 	}
 	if len(mems) != 3 || !unattributed || !second {
@@ -433,7 +444,7 @@ func TestGenerateEpisodicSummary_TheConnectionTurnedSharedBeforeTheWindow(t *tes
 		t.Fatalf("want the one summary of the unattributed call, got %v", mems)
 	}
 	for name, body := range mems {
-		if !strings.HasSuffix(name, "-unattributed") || !strings.HasPrefix(body, "A session modified `anon.go`") {
+		if !unattributedMemory(name) || !strings.HasPrefix(body, "A session modified `anon.go`") {
 			t.Errorf("memory %s is %q, want the unattributed call's", name, body)
 		}
 	}

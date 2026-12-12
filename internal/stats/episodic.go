@@ -15,8 +15,10 @@ type Episodic struct {
 	Namespace string // "" is the default namespace
 	Workspace string
 	// SessionID is the producer: the ID the agent that did the work answers to
-	// (its mailbox ID), so a reader can tell its own summary from a peer's. "" is a
-	// summary no agent can claim: calls that could not be attributed to one.
+	// (its mailbox ID), so a reader can tell its own summary from a peer's. Work
+	// no agent can claim is filed under a producer no agent answers to, one per
+	// connection that recorded it, so the connection can tell whether it has
+	// summarised that work since it last made a call.
 	SessionID    string
 	SessionName  string
 	GeneratedAt  time.Time
@@ -60,7 +62,7 @@ func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error)
 
 // LatestEpisodicBy is LatestEpisodic limited to the summaries recorded under one
 // of producers, the IDs one agent answers to. A blank ID is dropped rather than
-// matched: it marks a summary nobody can claim, so it is never anybody's.
+// matched, so a summary recorded without a producer is never anybody's.
 // ok=false when none was recorded, or producers holds no usable ID.
 func (d *DB) LatestEpisodicBy(workspace, namespace string, producers []string) (Episodic, bool, error) {
 	claimable := slices.DeleteFunc(slices.Clone(producers), func(id string) bool { return id == "" })
@@ -72,9 +74,8 @@ func (d *DB) LatestEpisodicBy(workspace, namespace string, producers []string) (
 
 // LastEpisodicAt is when the newest summary recorded under producer was
 // generated, ok=false when none was. It asks whether an author has been
-// summarised since, which a blank producer (the author nobody can claim) is as
-// entitled to as any, so unlike LatestEpisodicBy it takes "" at its word.
-// namespace scopes it as it does LatestEpisodic.
+// summarised since, so it is keyed by the one producer. namespace scopes it as it
+// does LatestEpisodic.
 func (d *DB) LastEpisodicAt(workspace, namespace, producer string) (time.Time, bool, error) {
 	e, ok, err := d.latestEpisodic(workspace, namespace, []string{producer})
 	return e.GeneratedAt, ok, err
@@ -94,7 +95,7 @@ func latestEpisodicSQL(workspace, namespace string, producers []string) (string,
 	return `SELECT workspace, session_id, session_name, generated_at, summary, touched_files, read_count, write_count
 		FROM episodic_memories
 		WHERE ` + where + `
-		ORDER BY generated_at DESC
+		ORDER BY generated_at DESC, id DESC
 		LIMIT 1`, args
 }
 
