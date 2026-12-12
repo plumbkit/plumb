@@ -106,6 +106,12 @@ func spawnServer(t *testing.T, cmd *exec.Cmd) *jsonrpc.Conn {
 	return conn
 }
 
+// startZLSClient starts zls behind the zig adapter, as an lsp.Client.
+func startZLSClient(t *testing.T, ws string) lsp.Client {
+	t.Helper()
+	return startZLSAdapter(t, ws)
+}
+
 // realServer is one of the language servers that publish no document versions: what
 // separates a close's answer from an analysis of the reopened document is only the
 // order they arrive in, or nothing at all.
@@ -122,7 +128,7 @@ type realServer struct {
 var realServers = []realServer{
 	{
 		name:  "zls",
-		start: func(t *testing.T, ws string) lsp.Client { return startZLSAdapter(t, ws) },
+		start: startZLSClient,
 		clean: [2]string{"clean.zig", "pub fn foo() void {}\npub fn bar() void {\n    foo();\n}\n"},
 		// A syntax error is zls's own: no zig toolchain is needed to find it.
 		broken:  [2]string{"broken.zig", "pub fn foo() void {\n    const x = ;\n}\n"},
