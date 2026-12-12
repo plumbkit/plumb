@@ -406,11 +406,16 @@ an untrusted surface and must not be able to widen its own filesystem access the
 moment a session attaches. To grant **one** workspace extra roots, add them
 manually in the TUI Settings screen under that workspace's scope (Extra roots /
 Read roots rows). Such a grant is recorded in plumb's own data dir
-(`<DataDir>/workspace_roots.json`), keyed by the canonical workspace root —
+(`<DataDir>/workspace_roots.json`), keyed by the workspace root —
 **never** in the repo — so a cloned repository can neither write it nor change a
 granted path after the fact (the VS Code "workspace trust" model). The grants are
 additive to the global config roots and shown by `plumb config show --workspace
-<dir>` with a `data-dir grant` source.
+<dir>` with a `data-dir grant` source. As with a trust grant, the workspace is the
+directory and not one way of writing its path: roots granted through a symlinked
+spelling of it (macOS's `/var/...` for `/private/var/...`, or a link to the
+checkout) apply when it is attached by the real path, and the reverse. Reading
+never rewrites the file; setting or clearing a root through either spelling
+changes the one record the workspace has.
 
 The workspace boundary itself is enforced per-connection by a **`PathPolicy`**
 (`internal/tools/pathpolicy.go`): an allowlist of roots tagged read-only or

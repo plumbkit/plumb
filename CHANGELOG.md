@@ -315,10 +315,14 @@
   sides, in either direction, without rewriting `trust.json`. A revoke through
   either spelling removes the directory's record and a new grant replaces it in
   place, so neither leaves a record that the lookup would then find under the
-  other spelling.
-  `TestApplyProjectConfig_AGrantRecordedUnderEitherSpellingIsInherited` holds it
-  on every host; the older worktree test met a symlink only where the temp
-  directory is one, which `make test` avoids by keeping it in the checkout.
+  other spelling. The folders granted to a workspace (`WorkspaceRootsStore`) had
+  the same gap, so a grant made through a symlinked spelling of the workspace
+  was not applied when it was attached by the real path, and clearing one
+  through the other spelling left it in force; they share the one lookup now.
+  `TestApplyProjectConfig_AGrantRecordedUnderEitherSpellingIsInherited` holds the
+  trust lookup on every host; the older worktree test met a symlink only where
+  the temp directory is one, which `make test` avoids by keeping it in the
+  checkout.
 - **A call racing a connection's first attach is held to the project's config,
   not the global one.** A first attach publishes the workspace pin and then
   applies the project's `.plumb/config.toml`; a call landing in that gap was
