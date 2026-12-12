@@ -297,6 +297,14 @@
   marked: one run by an older build raises no watermark and leaves nothing a
   reader could use to tell, so a refusal after it can still say `outside
   plumb`. `plumb stats collisions` is unchanged.
+- **A write through a symlink into a nested strict project is held to that
+  project's `strict`.** The landing project of a write (the nearest directory
+  with a `.plumb/config.toml`) was found by walking the path as spelt, so a link
+  in an outer project that pointed into a nested project was judged by the outer
+  project, and the nested project's `strict` and `block_dirty_writes` were
+  skipped for a write made through it. `config.ProjectOf` now starts from the
+  directory's symlink-free spelling, and bounds the walk at the home directory
+  the same way, so the home bound also holds when `HOME` is itself a symlink.
 
 ## 0.40.0 (2026-12-12)
 
