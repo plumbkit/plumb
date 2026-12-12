@@ -32,6 +32,23 @@
   force-push guard reads a `heads/main` refspec as `main`, as git does. The
   plumb-git skill gains "Keeping a branch current" and plumb-refactor
   "Resolving conflict hunks".
+- **`edit_file` resolves conflict hunks.** An `edits` entry can now take
+  `take` (`ours`, `theirs`, `ours_theirs`, `theirs_ours`) and `conflict` (a
+  1-based hunk number) in place of `old_string`: `{take}` keeps one side in
+  every hunk, `{conflict: n, take}` resolves one, and `{conflict: n,
+  new_string}` writes your own text there. A batch resolves its hunks
+  bottom-up against the file as read, keeps the file's line endings, drops a
+  diff3 base, and refuses nested, unterminated or stray markers by line. A
+  path git lists as unmerged needs no `dirty_ok` for a conflict batch, and the
+  reply names the label of each side kept (and, mid-rebase, that `ours` is the
+  upstream), the hunks left with their new line ranges, or what to stage. A
+  whole-file `read_file` of a conflicted file adds a `# conflicts:` header line
+  numbering the hunks. Only git's default 7-character markers are recognised.
+  `new_string` is still required of every other edit, and a JSON `null` now
+  counts as missing: a text edit with `"new_string": null`, or a
+  string-encoded `edits` item that leaves `new_string` out, is refused where
+  it used to delete the matched text. A flat `{file_path, take}` call is
+  wrapped into `edits` like the text-edit shorthand.
 
 ## 0.40.0 (2026-12-12)
 

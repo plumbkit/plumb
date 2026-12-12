@@ -62,12 +62,13 @@ Pass `fail_on_new_errors=true` on `edit_file` or `write_file` when the edit shou
 
 ## Resolving conflict hunks
 
-When a merge or rebase stops on conflicts, the `git` tool's report names each file with its hunk count and line ranges. Find the markers, then replace each hunk — from its `<<<<<<<` line to its `>>>>>>>` line — with the resolved text in one range edit, working from the last hunk up so the earlier line numbers stay valid:
+When a merge or rebase stops on conflicts, the `git` tool's report names each file with its hunk count and line ranges, and a whole-file `read_file` of a conflicted file adds a `# conflicts:` header line numbering its hunks. Resolve them with `edit_file`'s conflict mode: `take` keeps a side (`ours`, `theirs`, `ours_theirs`, `theirs_ours`; a diff3 base section is dropped), `conflict` picks the hunk (1-based), and `new_string` in place of `take` writes your own resolution:
 
-    read_file(file_path="internal/tools/git.go", pattern="^(<<<<<<<|=======|>>>>>>>)", use_regex=true)
-    edit_file(file_path="internal/tools/git.go", edits=[{start_line: 120, end_line: 128, new_string: "…"}], dirty_ok=true)
+    read_file(file_path="internal/tools/git.go")
+    edit_file(file_path="internal/tools/git.go", edits=[{conflict: 1, take: "theirs"}, {conflict: 2, new_string: "…"}])
+    edit_file(file_path="internal/tools/git.go", edits=[{take: "ours"}])
 
-A conflicted file has uncommitted changes git wrote, so the edit needs `dirty_ok`. In a rebase the `<<<<<<<` side (git's "ours") is the upstream and the `>>>>>>>` side ("theirs") is your commit — the reverse of a merge. Never resolve with python or sed: they bypass the per-path lock, the language-server notification and `undo_edit`. Stage the file with the `git` tool's `add` and continue (plumb-git, "Keeping a branch current").
+Hunk numbers refer to the file as you read it, so one batch can resolve several (they are applied bottom-up); after a partial batch the rest are renumbered from 1, so re-read first. A conflict batch holds only conflict edits and is never `apply_partial`. A path git lists as unmerged needs no `dirty_ok`. In a rebase the `<<<<<<<` side (git's "ours") is the upstream and the `>>>>>>>` side ("theirs") is your commit — the reverse of a merge; the reply names the label of the side it kept. Markers that nest or never close are refused with the line: fix that region with a range edit. Never resolve with python or sed: they bypass the per-path lock, the language-server notification and `undo_edit`. Nothing is staged for you: stage the file with the `git` tool's `add` and continue (plumb-git, "Keeping a branch current").
 
 ## Moving a declaration between files (`move_symbol`)
 

@@ -206,6 +206,23 @@ func TestToolsCall_EditFileSingleEditShorthand(t *testing.T) {
 	}
 }
 
+// TestToolsCall_EditFileTakeShorthand: a conflict edit sent flat, {file_path,
+// take}, is wrapped into edits[] like the text-edit shorthand, and new_string is
+// no longer required of an item that resolves a hunk.
+func TestToolsCall_EditFileTakeShorthand(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "a.txt")
+	if err := os.WriteFile(f, []byte("<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text := callTool(t, realToolServer(), "edit_file", fmt.Sprintf(`{"file_path":%q,"conflict":1,"take":"theirs"}`, f))
+	if !strings.Contains(text, `into "edits"[]`) {
+		t.Errorf("want the wrap notice; got: %s", text)
+	}
+	if body, err := os.ReadFile(f); err != nil || string(body) != "theirs\n" {
+		t.Errorf("body = %q (%v), want the theirs side: %s", body, err, text)
+	}
+}
+
 // TestToolsCall_EditFileAnchorModeOmittedNewString pins that anchor mode with
 // no new_string is a valid DELETE of the span, not an argument error: the
 // shorthand fix must not drag a top-level new_string into edits[] when the call

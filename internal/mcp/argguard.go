@@ -27,7 +27,7 @@ type shape struct {
 	rejectExtra bool              // only when the schema sets additionalProperties:false
 	children    map[string]*shape // property → nested object shape (arrays use their element shape)
 	arrays      map[string]bool   // which children are arrays-of-objects (vs a plain object)
-	shadowed    map[string]bool   // required keys here that the parent level also declares
+	shadowed    map[string]bool   // keys here that the parent level also declares
 }
 
 // parseShape builds the top-level shape for a tool schema. It returns ok=false

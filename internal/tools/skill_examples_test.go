@@ -70,7 +70,7 @@ var skillContentCounts = map[string]skillCounts{
 	// 7, not 5: quick-reference rows were added for read_multiple_files
 	// (batch reads before a multi-file edit) and one for edit_file's
 	// fail_on_new_errors (the refuse-to-break-the-build default verify move).
-	"plumb-refactor": {calls: 9, bullets: 0},
+	"plumb-refactor": {calls: 10, bullets: 0},
 	// 7, not 4: the skill gained two worked examples when the shipped test
 	// defaults grew {target} placeholders and topology_affected started emitting
 	// a target run_task can take — the very composition this file's

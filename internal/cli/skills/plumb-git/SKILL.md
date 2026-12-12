@@ -70,7 +70,7 @@ Fetch (network tier), then rebase onto the fresh base, pinning the HEAD you chec
     git(subcommand="fetch", args=["origin"], confirm=true)
     git(subcommand="rebase", args=["origin/main"], expected_head="<sha from log -1>")
 
-A finished rebase ends with `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard <old-sha>`. If it stops on conflicts, the report lists each file with its hunk count and line ranges; in a rebase the `<<<<<<<` side is the upstream and the `>>>>>>>` side is your commit. Resolve the hunks (plumb-refactor, "Resolving conflict hunks"), stage, and continue — or abort to get the old tip back. `--abort` discards every uncommitted change to a tracked file in the worktree, not only your conflict resolutions; commit or copy anything you want to keep first:
+A finished rebase ends with `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard <old-sha>`. If it stops on conflicts, the report lists each file with its hunk count and line ranges; in a rebase the `<<<<<<<` side is the upstream and the `>>>>>>>` side is your commit. Resolve the hunks with `edit_file`'s `take` (plumb-refactor, "Resolving conflict hunks"), stage, and continue — or abort to get the old tip back. `--abort` discards every uncommitted change to a tracked file in the worktree, not only your conflict resolutions; commit or copy anything you want to keep first:
 
     git(subcommand="add", files=["internal/tools/git.go"])
     git(subcommand="rebase", args=["--continue"])
