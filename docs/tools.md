@@ -621,7 +621,18 @@ Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either
 `both`, the default). Without language-server call-hierarchy support (for example
 `zls`) it falls back to the topology call graph, marked `source=topology`; asked
 about a type it says so and points to `type_hierarchy`, `find_references` or one
-of the type's methods. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
+of the type's methods. The cause it gives for a missing hierarchy claims only what
+the server's own `initialize` result backs. A server that declared no call
+hierarchy is said to have *declared* none, not to lack it: plumb's handshake
+advertises no call-hierarchy client capability, and `typescript-language-server`
+declares the provider only to a client that does, yet answers the request
+regardless (it sends no `client/registerCapability` for it either way, so there is
+no later declaration to read). A server that declared it but resolved nothing is
+said to have found no callable symbol, or not to have finished indexing, which
+plumb does not track (rust-analyzer, kotlin-lsp and jdtls can answer empty while
+they load). The declaration is looked up only where a note prints it, because on
+the daemon's routing proxy the lookup can start the server that owns the file.
+Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `type_hierarchy`
 Supertypes and subtypes of a class or interface. **Inputs:** `uri` (required),
@@ -661,6 +672,17 @@ runs a `workspace/diagnostic` sweep only when the server advertises that
 capability; otherwise it returns the cached view plus an honest note that
 only already-analysed or already-pulled files are covered — pass `uris` to
 check specific files.
+
+A clean result names what was not looked at. "All tracked files are clean" is
+only said when something checks every tracked file; otherwise the verdict lists
+the languages with no language server or checker (`not checked: svelte (2
+files)`), because a file nothing looked at reads exactly like a clean one. A file
+of a language with no adapter that the project's own server is sent anyway (a
+`pom.xml` for `jdtls`, a `tsconfig.json` or `jsconfig.json` for
+`typescript-language-server`, C, C++ and Objective-C for `sourcekit-lsp`) is
+listed apart as `unconfirmed`: it is not "not checked", since a server reads it,
+and not clean either, since a server handed a file does not thereby report on it
+(`typescript-language-server` publishes nothing for a broken `tsconfig.json`).
 
 The same honesty applies to a **cold** server. While a language server is
 still completing its handshake it does not fail — it simply has not published

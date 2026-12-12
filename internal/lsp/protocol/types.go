@@ -367,8 +367,12 @@ type RenameOptions struct {
 //
 // It records what the server DECLARED in its initialize result, nothing more: a
 // field that is absent means the server did not declare it, which is not proof
-// the server refuses the request (typescript-language-server answers call
-// hierarchy although plumb's handshake leaves it undeclared).
+// the server refuses the request. typescript-language-server answers call
+// hierarchy while declaring none: plumb's handshake advertises no
+// textDocument.callHierarchy client capability, and that server declares the
+// provider only to a client that does (statically, in its initialize result; it
+// sends no client/registerCapability for it either way, so there is nothing
+// dynamic to read).
 type ServerCapabilities struct {
 	TextDocumentSync           *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
 	HoverProvider              *BoolOrOptions           `json:"hoverProvider,omitempty"`
