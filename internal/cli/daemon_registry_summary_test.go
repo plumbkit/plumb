@@ -23,15 +23,22 @@ func idleSession(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
+	ageSession(t, id, 2*time.Minute)
+	return id
+}
+
+// ageSession sets when session id was last seen to by ago, as a call to it would
+// have left it.
+func ageSession(t *testing.T, id string, by time.Duration) {
+	t.Helper()
 	dir, err := session.Dir()
 	if err != nil {
 		t.Fatalf("session.Dir: %v", err)
 	}
-	old := time.Now().Add(-2 * time.Minute)
-	if err := os.Chtimes(filepath.Join(dir, id+".json"), old, old); err != nil {
+	seen := time.Now().Add(-by)
+	if err := os.Chtimes(filepath.Join(dir, id+".json"), seen, seen); err != nil {
 		t.Fatalf("age session: %v", err)
 	}
-	return id
 }
 
 // scriptedSummary is a summary pass that settles on its nth run.
@@ -43,28 +50,41 @@ type scriptedSummary struct {
 func (s *scriptedSummary) run() bool { return s.runs.Add(1) >= s.settleOn }
 
 // passResult is what the registry holds for the session once a pass has been dealt
-// with: the number of passes that did not settle, and whether the spell is marked
-// summarised, which is how a sweep knows to leave it alone.
+// with: the number of passes of the spell that did not settle, and whether the spell
+// is marked summarised, which is how a sweep knows to leave it alone.
 func (r *connRegistry) passResult(id string) (tries int, marked bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, marked = r.summarisedAt[id]
-	return r.summaryTries[id], marked
+	return r.summaryTries[id].n, marked
 }
 
 // awaitPass waits until the nth pass has run and been dealt with: unsettled, with
-// the spell open again for the next sweep, or over, with it marked summarised.
+// the spell open again for the next sweep, or over, with it marked summarised and no
+// count kept.
 func awaitPass(t *testing.T, reg *connRegistry, id string, sum *scriptedSummary, n int32, over bool) {
+	t.Helper()
+	tries := int(n)
+	if over {
+		tries = 0
+	}
+	awaitSpell(t, reg, id, sum, n, tries, over)
+}
+
+// awaitSpell waits until the registry holds, once sum has run runs passes in all,
+// tries passes of the spell in hand that did not settle, and the spell marked or not.
+func awaitSpell(t *testing.T, reg *connRegistry, id string, sum *scriptedSummary, runs int32, tries int, marked bool) {
 	t.Helper()
 	deadline := time.After(episodicWaitDeadline)
 	for {
-		tries, marked := reg.passResult(id)
-		if sum.runs.Load() == n && marked == over && (over || tries == int(n)) {
+		gotTries, gotMarked := reg.passResult(id)
+		if sum.runs.Load() == runs && gotTries == tries && gotMarked == marked {
 			return
 		}
 		select {
 		case <-deadline:
-			t.Fatalf("after %d passes the registry holds %d unsettled and marked=%v, want over=%v", sum.runs.Load(), tries, marked, over)
+			t.Fatalf("after %d passes the registry holds %d unsettled and marked=%v, want %d passes, %d unsettled, marked=%v",
+				sum.runs.Load(), gotTries, gotMarked, runs, tries, marked)
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
@@ -110,8 +130,105 @@ func TestSummariseIdle_GivesUpAfterTheAttempts(t *testing.T) {
 	}
 }
 
+// A session that was active again starts its next idle spell with every attempt
+// still to spend: the passes that did not settle in the last are not held against
+// it, or its first would be taken for its last.
+func TestSummariseIdle_ANewSpellStartsItsAttemptsAfresh(t *testing.T) {
+	id := idleSession(t)
+	sum := &scriptedSummary{settleOn: 1 << 20}
+	reg := newConnRegistry()
+	reg.add(id, connHandle{summarise: sum.run})
+
+	for n := int32(1); n < summaryAttempts; n++ { // every attempt but the last, in one spell
+		reg.summariseIdle(time.Minute)
+		awaitPass(t, reg, id, sum, n, false)
+	}
+	ageSession(t, id, 90*time.Second) // active again, then idle again: a spell of its own
+	reg.summariseIdle(time.Minute)
+	awaitSpell(t, reg, id, sum, summaryAttempts, 1, false)
+}
+
+// A session removed while its pass runs leaves no count behind when the pass then
+// does not settle: there is no spell left to count, and a count written now would
+// stay for as long as the daemon runs.
+func TestSummariseSpell_ARemovedSessionLeavesNoCount(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		remove   bool
+		wantOver bool
+		wantN    int
+	}{
+		{"the control: the session is still registered", false, false, 1},
+		{"the session was removed while the pass ran", true, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := newConnRegistry()
+			const id = "removed-test"
+			reg.add(id, connHandle{})
+			started, release := make(chan struct{}), make(chan struct{})
+			result := make(chan bool, 1)
+			go func() {
+				result <- reg.summariseSpell(id, time.Now(), func() bool {
+					close(started)
+					<-release
+					return false // could not read something it needed
+				})
+			}()
+			select {
+			case <-started:
+			case <-time.After(episodicWaitDeadline):
+				t.Fatal("the pass did not start")
+			}
+			if tc.remove {
+				reg.remove(id)
+			}
+			close(release)
+			var over bool
+			select {
+			case over = <-result:
+			case <-time.After(episodicWaitDeadline):
+				t.Fatal("the pass did not finish")
+			}
+			if over != tc.wantOver {
+				t.Errorf("the spell is over = %v, want %v", over, tc.wantOver)
+			}
+			if n, _ := reg.passResult(id); n != tc.wantN {
+				t.Errorf("the registry holds %d unsettled passes, want %d", n, tc.wantN)
+			}
+		})
+	}
+}
+
+// An eviction waits only for a pass its own sweep starts. A spell the idle sweep has
+// already started is its pass's to finish, and the session is cancelled at once, not
+// when the pass returns.
+func TestEvictIdle_DoesNotWaitForAPassTheIdleSweepStarted(t *testing.T) {
+	id := idleSession(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var cancelled atomic.Int32
+	reg := newConnRegistry()
+	reg.add(id, connHandle{
+		summarise: func() bool { close(started); <-release; return true },
+		cancel:    func() { cancelled.Add(1) },
+	})
+
+	reg.summariseIdle(time.Minute)
+	select {
+	case <-started:
+	case <-time.After(episodicWaitDeadline):
+		t.Fatal("the idle sweep's pass did not start")
+	}
+	reg.evictIdle(time.Minute)
+	if n := cancelled.Load(); n != 1 {
+		t.Errorf("the session was cancelled %d times while the idle sweep's pass still ran, want once, at once", n)
+	}
+}
+
 // An eviction has no later pass, so it does not cancel the session until its summary
 // has settled: the next sweep, which still finds the session, runs it again.
+// (When its own sweep starts that summary: see
+// TestEvictIdle_DoesNotWaitForAPassTheIdleSweepStarted.)
 func TestEvictIdle_WaitsForTheSummaryToSettleBeforeCancelling(t *testing.T) {
 	id := idleSession(t)
 	sum := &scriptedSummary{settleOn: 2}

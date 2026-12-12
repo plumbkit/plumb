@@ -207,11 +207,12 @@ attributed to a conversation (a call carrying no identity once the connection is
 shared, a conversation that never held a session identity) are summarised apart,
 per connection, and are nobody's. If one conversation's identity cannot be read,
 the others are still summarised and the pass is tried again at the idle reaper's
-next sweep (up to three attempts), which an eviction waits for. A call recorded
-before the connection turned shared carries no identity whoever made it, so it is
-attributed to the connection's owner, which plumb treated as the connection until
-then: exact when the conversation the connection is linked to made it, and not
-when another conversation used the connection first. A caller is only ever told a
+next sweep (up to three attempts), which an eviction waits for only when its own
+sweep starts the pass. A call recorded before the connection turned shared carries
+no identity whoever made it, so it is attributed to the connection's owner, which
+plumb treated as the connection until then: exact when the conversation the
+connection is linked to made it, and not when another conversation used the
+connection first. A caller is only ever told a
 summary is its own when it was filed under its own identity (or the predecessor it
 provably resumed), never because a name matches.
 

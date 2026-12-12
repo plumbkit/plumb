@@ -178,9 +178,11 @@
   nothing new writes no second copy), and memory files written earlier are left
   as they are. A conversation whose identity cannot be read costs only its own
   summary: the others are written, and the idle reaper tries the pass again at its
-  next sweep (three attempts at most), which an eviction now waits for rather than
-  cancelling the session first. A summary is stamped with when its pass began, so
-  a call that lands mid-pass is summarised by the next one rather than skipped.
+  next sweep (three attempts at most). An idle eviction whose own sweep starts the
+  pass now waits for it before cancelling the session, which it used to cancel
+  straight away; one that finds the idle sweep's pass already started cancels at
+  once, as before. A summary is stamped with when its pass began, so a call that
+  lands mid-pass is summarised by the next one rather than skipped.
   The stats schema moves to v26 for an index on the producer
   (`idx_em_producer`) that keeps one agent's newest summary a seek rather than a
   walk of the workspace's; the stats `logical_agent` column already held the agent.

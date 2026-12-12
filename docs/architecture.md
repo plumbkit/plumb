@@ -730,11 +730,13 @@ dropped that, from the identity recorded for it under the proxy session in
 `session_state`. A record that cannot be read costs only that conversation's
 summary: the others are written, the unreadable one's calls are skipped rather
 than filed under a guess, and the pass reports that it did not settle. The idle
-reaper then runs it again at its next sweep, up to three times in all, and an
-eviction waits for a settled pass (or the last attempt) before it cancels the
-session, since no pass follows one. A producer is summarised again only when it
-has a call newer than its newest row (`LastEpisodicAt`, keyed by the producer);
-that gate failing to answer is an error, not a yes. Every row of a pass is stamped
+reaper then runs it again at its next sweep, up to three times in all (counted per
+idle spell, and dropped with the session). An eviction whose own sweep starts the
+pass waits for it to settle, or for the last attempt, before it cancels the
+session, since no pass follows one; a spell the idle sweep started earlier is not
+waited for, and the session is cancelled at once. A producer is summarised again
+only when it has a call newer than its newest row (`LastEpisodicAt`, keyed by the
+producer); that gate failing to answer is an error, not a yes. Every row of a pass is stamped
 with when the pass began, not when its row was written, so a call that lands
 mid-pass is newer than the row that never held it and is summarised by the next
 pass. `session_start` reads the newest row under any of the caller's own

@@ -54,7 +54,7 @@ type connRegistry struct {
 	// reaper summarises at most once per idle spell (re-arming after new activity),
 	// and summaryTries how many passes of the spell in hand did not settle.
 	summarisedAt map[string]time.Time
-	summaryTries map[string]int
+	summaryTries map[string]spellTries
 	// clears holds the /clear announcements the control socket received, for the
 	// connection that receives the new conversation's first call to consume
 	// (conn_clear_markers.go). Daemon-wide because the announcement cannot know which
@@ -72,7 +72,7 @@ func newConnRegistry() *connRegistry {
 	return &connRegistry{
 		conns:        make(map[string]connHandle),
 		summarisedAt: make(map[string]time.Time),
-		summaryTries: make(map[string]int),
+		summaryTries: make(map[string]spellTries),
 		clears:       newClearMarkers(),
 	}
 }
@@ -175,9 +175,9 @@ func (r *connRegistry) rekey(oldID, newID string) {
 		delete(r.summarisedAt, oldID)
 		r.summarisedAt[newID] = ts
 	}
-	if n, ok := r.summaryTries[oldID]; ok {
+	if t, ok := r.summaryTries[oldID]; ok {
 		delete(r.summaryTries, oldID)
-		r.summaryTries[newID] = n
+		r.summaryTries[newID] = t
 	}
 }
 
@@ -257,22 +257,41 @@ func (r *connRegistry) summariseIdle(threshold time.Duration) {
 	}
 }
 
+// spellTries is how many passes of the idle spell that began at lastSeen did not
+// settle. A spell is told from the next by when it began, since a pass that did not
+// settle takes its mark back (summariseSpell) and so leaves nothing else to say
+// that the session was active in between.
+type spellTries struct {
+	lastSeen time.Time
+	n        int
+}
+
 // summariseSpell runs fn, the summary of the idle spell of session id that began
-// at lastSeen, and reports whether the spell is over: the pass settled, or this was
-// the summaryAttempts-th that did not. The sweep marks a spell summarised before
-// its pass runs, so that two sweeps never run it at once; a pass that did not
-// settle takes the mark back, so the next sweep runs it again, and that is the only
-// reason one does, since a spell that is not marked is only one that has been
-// active since.
+// at lastSeen, and reports whether the spell is over: the pass settled, this was
+// the summaryAttempts-th that did not, or the session was removed while it ran. The
+// sweep marks a spell summarised before its pass runs, so that two sweeps never run
+// it at once; a pass that did not settle takes the mark back, so the next sweep runs
+// it again, and that is the only reason one does, since a spell that is not marked
+// is only one that has been active since.
+//
+// The attempts are counted per spell, so a session that was active again starts its
+// next spell with none spent, and a removed session leaves no count behind: remove
+// has already dropped it, and writing one now would keep it for as long as the
+// daemon runs.
 func (r *connRegistry) summariseSpell(id string, lastSeen time.Time, fn func() bool) (over bool) {
 	settled := fn()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if settled || r.summaryTries[id]+1 >= summaryAttempts {
+	tries := r.summaryTries[id]
+	if !tries.lastSeen.Equal(lastSeen) {
+		tries = spellTries{lastSeen: lastSeen}
+	}
+	if _, live := r.conns[id]; !live || settled || tries.n+1 >= summaryAttempts {
 		delete(r.summaryTries, id)
 		return true
 	}
-	r.summaryTries[id]++
+	tries.n++
+	r.summaryTries[id] = tries
 	if r.summarisedAt[id].Equal(lastSeen) {
 		delete(r.summarisedAt, id)
 	}
@@ -283,9 +302,11 @@ func (r *connRegistry) summariseSpell(id string, lastSeen time.Time, fn func() b
 // A zero or negative ttl is a no-op (eviction disabled). It also summarises an
 // idle session that has not yet been summarised this spell BEFORE cancelling it,
 // so a session whose eviction TTL is shorter than the episodic-summary threshold
-// still gets a "Last session" summary: the cancel follows the summary's pass, and
-// waits for the next sweep while a pass did not settle, since there is no pass
-// after an eviction (summariseSpell says when to stop waiting). A session that
+// still gets a "Last session" summary: when this sweep starts the pass, the cancel
+// follows it, and waits for the next sweep while a pass did not settle, since there
+// is no pass after an eviction (summariseSpell says when to stop waiting). A spell
+// the idle sweep has already started is not waited for: its pass is running, or it
+// has settled or given up, and the session is cancelled at once. A session that
 // goes away by itself while its pass runs still tears down under it, so what the
 // pass needs must outlive teardown: the atomic view, the daemon-global stats
 // writer, the linkage in the session file (Unregister ends the file and keeps it
