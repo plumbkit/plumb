@@ -62,7 +62,7 @@ var skillContentCounts = map[string]skillCounts{
 	// for cheap subagent re-orientation, on top of the existing 14 discovery-
 	// ladder roster bullets.
 	"plumb-explore": {calls: 1, bullets: 11},
-	"plumb-git":     {calls: 11, bullets: 3},
+	"plumb-git":     {calls: 19, bullets: 3},
 	"plumb-memory":  {calls: 8, bullets: 0},
 	// 1, not 0: a minimal_diff_review(mode="changed") worked
 	// example was added alongside the Low-confidence-cap doctrine it now teaches.
@@ -70,7 +70,7 @@ var skillContentCounts = map[string]skillCounts{
 	// 7, not 5: quick-reference rows were added for read_multiple_files
 	// (batch reads before a multi-file edit) and one for edit_file's
 	// fail_on_new_errors (the refuse-to-break-the-build default verify move).
-	"plumb-refactor": {calls: 7, bullets: 0},
+	"plumb-refactor": {calls: 9, bullets: 0},
 	// 7, not 4: the skill gained two worked examples when the shipped test
 	// defaults grew {target} placeholders and topology_affected started emitting
 	// a target run_task can take — the very composition this file's

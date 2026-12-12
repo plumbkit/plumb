@@ -13,14 +13,14 @@ Under a lean tool profile `file_status` and `minimal_diff_review` are not advert
 |---|---|---|
 | read | `status`, `log`, `diff`, `show`, `blame`, `shortlog`, `check-ignore`, `merge-tree`, `check-attr`, `cherry`, `ls-files`, `grep` | always allowed |
 | write | `add`, `commit`, `mv` | `[git] allow_writes` |
-| destructive | `reset`, `clean`, `rebase`, `revert`, `cherry-pick` | `[git] allow_destructive` **and** a confirmation |
+| destructive | `reset`, `clean`, `revert`, `cherry-pick` | `[git] allow_destructive` **and** a confirmation |
 | network | `push`, `fetch`, `pull` | `[git] allow_push` **and** a confirmation |
 
 `rm` is refused at every tier: delete the file with `delete_file`, then stage the deletion with `add`.
 
 Because the read tier is always on, a read verb's options that would do anything but read this repository are refused. `--output` (on `diff`, `log`, `show`, `shortlog`, `blame` and `stash show`) writes a file. `grep -O` runs a pager. `--no-index`, `blame --contents`, `blame -S` / `--ignore-revs-file`, `grep -f`, `ls-files -X` and `-O<orderfile>` read files outside the repository. So does any argument that names an existing path outside it — including a search pattern such as `/usr`, which you can anchor (`^/usr`) to get past the check. Use `git grep <pattern> <rev>` to search a past revision, `ls-files` to ask whether a path is tracked, and `cherry -v <upstream>` to see which commits are already upstream after a squash merge.
 
-**Eight subcommands are classified by their arguments**, biased towards the safer-to-deny higher tier — so the same subcommand can land in different tiers on different calls. Options are read as git reads them: an abbreviation (`--disc`), a bundle (`-dr`) or a value (`tag -m -d`) counts exactly as git counts it:
+**Nine subcommands are classified by their arguments**, biased towards the safer-to-deny higher tier — so the same subcommand can land in different tiers on different calls. Options are read as git reads them: an abbreviation (`--disc`), a bundle (`-dr`) or a value (`tag -m -d`) counts exactly as git counts it:
 
 - `checkout -b` (branch creation) is **write**; every other `checkout` is **destructive**, since it can discard the working tree or detach HEAD — including `-B` on a branch that already exists (on a new, plain-named branch `-B` given once is a write). Prefer `switch` for a safe branch change.
 - `switch` is **write**, but `switch -f` / `--force` / `--discard-changes` and `-C` / `--force-create` on a branch that already exists are **destructive** (on a new, plain-named branch `-C` given once is a write; a name git expands, such as `@{-1}`, is not plain).
@@ -29,6 +29,7 @@ Because the read tier is always on, a read verb's options that would do anything
 - `tag`: `-l` / `--list` / `-n` / `--contains` / `--merged`, and a bare `tag`, are **read**; creating is **write**; `-d` / `--delete`, and `-f` / `--force` on an existing tag, are **destructive** (on a new, plain-named tag `-f` given once is a write).
 - `stash`: `list` / `show` are **read**; a bare `stash` plus `push` / `save` / `pop` / `apply` / `create` / `store` are **write**; `drop` / `clear` are **destructive**; any other sub-subcommand is refused with the permitted list.
 - `merge` (`--no-ff`, `--ff-only`, `--no-edit`, `-m <message>`, `<ref>`) is **write**, like `commit`, and runs the merge hooks; `--abort` / `--quit` are **destructive**. `--continue`, `--no-verify`, `-e` / `--edit` and `-F` / `--file` are refused: conclude a merge with `commit` and a message instead. A merge that stops on conflicts names the conflicted files and leaves git's merging state: resolve, `add`, then `commit`.
+- `rebase`: `rebase <upstream>` and `rebase --onto <newbase> <upstream>`, with no other option, are **write** when HEAD is on a branch that is not protected, `core.logAllRefUpdates` keeps the old tip in the reflog, and no commit being replayed is on a remote branch other than this branch's own published copy (rebasing your own pushed PR branch is a write; the force-push stays at the network tier). `--continue` is **write** while a rebase is in progress with no unmerged paths, and `--abort` while one is in progress. Everything else is **destructive**: `--skip`, `--quit`, `-i`, `--exec`, `--root`, a strategy, `--update-refs`, `--autostash`, two positionals, and any start whose evidence fails. A destructive refusal of a rebase ends with `(this rebase stays destructive: …)`, naming the disqualifier.
 - `worktree`: `list` is **read**; `add`, `remove`, `lock` and `unlock` are **write**; `move`, `prune` and `repair` are **destructive**, as are `add -B` (which resets a branch) and `add -f` (which lets two worktrees hold one branch). `add`, `move` and `remove` are confined to the workspace — an outside path is refused outright, and `confirm` does not lift it — and `remove` needs `confirm: true` only when it would discard something: uncommitted work, or a detached HEAD whose commits no branch, tag or remote reaches.
 
 `session_start` prints the live policy — read it there rather than discovering a tier by being refused.
@@ -58,9 +59,31 @@ A hook slower than `[git] detach_after` (45 s by default) makes the call return 
 
 The confirmation is required on **every** call in those two tiers, not once per session, and `[git] protected_branches` are never force-pushable whatever the rest of the policy says.
 
-No git child ever opens an editor or a credential prompt: plumb runs each with `GIT_EDITOR=true`, `GIT_SEQUENCE_EDITOR=true` and `GIT_TERMINAL_PROMPT=0`, so after resolving a conflict `git(subcommand="rebase", args=["--continue"], confirm=true)` keeps the message git prepared, and `rebase -i` runs its todo list unchanged. A `GIT_EDITOR` under `[git] env` replaces that default.
+No git child ever opens an editor or a credential prompt: plumb runs each with `GIT_EDITOR=true`, `GIT_SEQUENCE_EDITOR=true` and `GIT_TERMINAL_PROMPT=0`, so after resolving a conflict `git(subcommand="rebase", args=["--continue"])` keeps the message git prepared, and `rebase -i` runs its todo list unchanged. A `GIT_EDITOR` under `[git] env` replaces that default.
 
 Check the tier before adding a confirmation. `restore --staged` is a **write**, so it needs `[git] allow_writes` and no confirmation — passing one there is inert, and reaching for it is a sign you have the tier wrong.
+
+## Keeping a branch current
+
+Fetch (network tier), then rebase onto the fresh base, pinning the HEAD you checked so a peer's move in between refuses the rebase instead of rewriting their work:
+
+    git(subcommand="fetch", args=["origin"], confirm=true)
+    git(subcommand="rebase", args=["origin/main"], expected_head="<sha from log -1>")
+
+A finished rebase ends with `# plumb-note: rebased <branch> from <old-sha>; undo: reset --hard <old-sha>`. If it stops on conflicts, the report lists each file with its hunk count and line ranges; in a rebase the `<<<<<<<` side is the upstream and the `>>>>>>>` side is your commit. Resolve the hunks (plumb-refactor, "Resolving conflict hunks"), stage, and continue — or abort to get the old tip back. `--abort` discards every uncommitted change to a tracked file in the worktree, not only your conflict resolutions; commit or copy anything you want to keep first:
+
+    git(subcommand="add", files=["internal/tools/git.go"])
+    git(subcommand="rebase", args=["--continue"])
+    git(subcommand="rebase", args=["--abort"])
+
+Commit or stash before you rebase: the write-tier rebase runs with `rebase.autoStash`, `rebase.updateRefs` and `rebase.rebaseMerges` forced off, so on a dirty tree git refuses it, and it never moves a branch other than yours. A rebase moves HEAD, so a peer session's next write is refused until it re-checks (the guard below), and so is yours after a peer rebases. When the note says the branch's published copy no longer contains its history, publish with a lease, naming the branch (a force push with no explicit branch is refused when any branch is protected):
+
+    git(subcommand="push", args=["--force-with-lease", "origin", "feature"], confirm=true)
+
+To look at another branch without leaving yours, add a worktree inside the workspace and remove it when done (`remove` needs `confirm` only when it would discard work):
+
+    git(subcommand="worktree", args=["add", "-b", "review", ".claude/worktrees/review", "origin/main"])
+    git(subcommand="worktree", args=["remove", ".claude/worktrees/review"])
 
 ## Prefer the narrower tool
 
@@ -78,7 +101,7 @@ Three jobs that reflexively reach for git have a safer plumb answer:
 
 Before a write/destructive/network op, if a **different** plumb session moved this repo's HEAD/branch since this session last observed it, the op is refused unless re-run with `confirm:true` — the response names the peer session and the old→new refs (movement by this session, an external tool, or an unknown mover adds no friction). `expected_head` pins the exact HEAD commit an op must be at, refusing outright on a mismatch.
 
-With `[git] commit_trailer = true` (default off) every plumb commit is stamped with a `Plumb-Session: <session-name>` trailer; either way, `workspace_sessions` lists recent commits per session (short SHA, subject, repository). With `[collab] intents = true`, a repo-state op (any destructive-tier op, plus `commit`/`switch`/`checkout`/`merge`) also surfaces live peer `share_intent` claims covering this repository — advisory only, never blocks the op, never requires confirmation.
+With `[git] commit_trailer = true` (default off) every plumb commit is stamped with a `Plumb-Session: <session-name>` trailer; either way, `workspace_sessions` lists recent commits per session (short SHA, subject, repository). With `[collab] intents = true`, a repo-state op (any destructive-tier op, plus `commit`/`switch`/`checkout`/`merge`/`rebase`) also surfaces live peer `share_intent` claims covering this repository — advisory only, never blocks the op, never requires confirmation.
 
 ## Working in a nested repository
 

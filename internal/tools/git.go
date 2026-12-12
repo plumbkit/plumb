@@ -154,7 +154,10 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 		// policy refusal (subcommand rm) classifies itself and keeps that.
 		return "", badArgument(err)
 	}
-	tier = t.refineTier(ctx, a, tier) // git_ref_reset.go: creating a NEW ref is a write
+	policy := t.resolvePolicy(ctx)
+	// git_ref_reset.go: creating a NEW ref is a write; git_rebase.go: so is
+	// rebasing a private branch. why says what kept a rebase destructive.
+	tier, why := t.refineTier(ctx, a, tier, policy)
 	// The output window (git_window.go) slices what a READ command printed.
 	// Dressing a commit in start_line or pattern is caller error worth naming
 	// rather than silently ignoring.
@@ -165,9 +168,8 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 	if window.wanted() && tier != tierRead {
 		return "", fmt.Errorf("git: start_line, end_line and pattern window a read command's output, and %q is not a read", a.Subcommand)
 	}
-	policy := t.resolvePolicy(ctx)
 	if err := t.gate(ctx, tier, policy, a.Confirm, a.Repo); err != nil {
-		return "", err
+		return "", withTierReason(err, why)
 	}
 	if err := checkPushProtection(a, policy, tier); err != nil {
 		return "", err
@@ -279,6 +281,7 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	if err != nil {
 		return "", err
 	}
+	argv = pinRebaseConfig(a, tier, argv) // git_rebase.go
 	// `git add -A -- <files>` hard-fails the WHOLE command the instant ANY
 	// listed pathspec is unmatched (see resolveAddArgv), so a typo'd path must
 	// be filtered out before staging, not merely warned about after the fact.
@@ -308,7 +311,7 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	if err != nil {
 		return "", t.stagedNewFailure(ctx, a, child, err, staged, headBefore)
 	}
-	out += stagedNewNote(staged)
+	out += stagedNewNote(staged) + rebaseNoteFor(ctx, a, guard)
 	if guard != nil && guard.warning != "" {
 		return guard.warning + switchNote + out + warning, nil
 	}

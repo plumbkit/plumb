@@ -275,4 +275,12 @@ var (
 		valueLong:  []string{"reason", "expire", "orphan"},
 		valueShort: "bB",
 	}
+	// rebaseGrammar: read so that a value (`--onto -x`, `-s ort`) is never taken
+	// for an option or a positional. -S (--gpg-sign) and --rebase-merges take an
+	// optional value, -S the rest of its token and --rebase-merges joined only.
+	rebaseGrammar = gitOptionGrammar{
+		valueLong:     []string{"onto", "exec", "strategy", "strategy-option", "empty", "whitespace", "trailer"},
+		valueShort:    "xsXC",
+		optionalShort: "S",
+	}
 )

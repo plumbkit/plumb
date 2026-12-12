@@ -64,7 +64,7 @@ var gitArgTokens = []string{
 	// git-rebase(1).
 	"-i", "--interactive", "--onto", "--root", "--autostash", "--no-autostash",
 	"--autosquash", "--rebase-merges", "--update-refs", "--keep-base",
-	"--fork-point", "--exec", "--committer-date-is-author-date",
+	"--fork-point", "--exec", "--committer-date-is-author-date", "--edit-todo",
 	// git-reset(1).
 	"--soft", "--mixed", "--hard", "--merge", "--keep", "-q",
 	"--pathspec-from-file=paths.txt",
@@ -191,6 +191,40 @@ func FuzzClassifyGitArgInvariance(f *testing.F) {
 					"and the ref guard)",
 					sub, args, gitTierNames[got], sub, gitTierNames[base], sub)
 			}
+		}
+	})
+}
+
+// rebaseDenylist is every rebase option that does more than replay commits onto
+// a new base, or that resumes a rebase destructively: the ones refineRebase must
+// never lower, however git spells them.
+var rebaseDenylist = []string{
+	"interactive", "exec", "root", "autosquash", "strategy", "strategy-option",
+	"update-refs", "rebase-merges", "autostash", "no-verify", "skip", "quit", "edit-todo",
+}
+
+// FuzzRefineRebaseNeverLowersDenylisted asserts the property the rebase
+// allowlist exists for: with every piece of repository evidence in its favour,
+// a call that carries a denylisted option as git reads it (bundled, abbreviated,
+// joined, or past `--`) stays destructive. The seed corpus is the same generated
+// one the classifier's invariance fuzz uses, which names every denylisted
+// option among its tokens.
+func FuzzRefineRebaseNeverLowersDenylisted(f *testing.F) {
+	seedGitArgVectors(f)
+	f.Add([]byte(nil), "--onto\x00main\x00-xmake\x00up")
+	f.Add([]byte(nil), "--ont=main\x00--exe=make\x00up")
+	f.Add([]byte(nil), "-qi\x00up")
+	probe := &rebaseProbe{
+		state: func() (rebaseStateFacts, error) { return rebaseStateFacts{inProgress: true}, nil },
+		start: func(string) (rebaseStartFacts, error) { return rebaseStartFacts{branch: "feat", reflog: true}, nil },
+	}
+	f.Fuzz(func(t *testing.T, sel []byte, raw string) {
+		args := gitArgVector(sel, raw)
+		if !rebaseGrammar.has(args, "ixsXr", rebaseDenylist...) {
+			return
+		}
+		if got, _ := refineRebase(args, tierDestructive, probe, GitPolicy{}); got != tierDestructive {
+			t.Errorf("refineRebase(%q) = %s: a call carrying a denylisted option was lowered", args, gitTierNames[got])
 		}
 	})
 }

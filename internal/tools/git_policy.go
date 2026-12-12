@@ -257,6 +257,9 @@ func isProtectedBranch(arg string, protected []string) bool {
 	for part := range strings.SplitSeq(arg, ":") {
 		name := strings.TrimPrefix(part, "+")
 		name = strings.TrimPrefix(name, "refs/heads/")
+		// git resolves heads/<name> to refs/heads/<name> before trying a tag or
+		// branch of that literal name, so a refspec heads/main is main.
+		name = strings.TrimPrefix(name, "heads/")
 		for _, pb := range protected {
 			if name == pb {
 				return true

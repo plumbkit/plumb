@@ -30,7 +30,7 @@ func TestFormatGitPolicy(t *testing.T) {
 			policy: GitPolicy{AllowWrites: true, ProtectedBranches: []string{"main", "master"}},
 			wantContain: []string{
 				"Commits & staging ENABLED", steer,
-				"Destructive (reset/checkout/rebase): off.",
+				"Destructive (reset/checkout/other rebases): off.",
 				"Push/fetch/pull: off.",
 				"Protected branches: main, master.",
 				trust,
@@ -40,7 +40,7 @@ func TestFormatGitPolicy(t *testing.T) {
 			name:   "all gates on",
 			policy: GitPolicy{AllowWrites: true, AllowDestructive: true, AllowPush: true, ProtectedBranches: []string{"main"}},
 			wantContain: []string{
-				"Destructive (reset/checkout/rebase): on.",
+				"Destructive (reset/checkout/other rebases): on.",
 				"Push/fetch/pull: on.",
 				"Protected branches: main.",
 				trust,

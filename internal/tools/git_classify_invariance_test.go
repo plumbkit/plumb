@@ -123,8 +123,10 @@ var gitArgBattery = []struct {
 // through gitReadArgv. One arg-keyed arm would hand all of that to a verb that
 // rewrites history.
 //
-// The guard covers every flat verb, not just the newest: reset, clean, rebase,
-// revert and cherry-pick share one arm, and so does the invariant.
+// The guard covers every flat verb, not just the newest: reset, clean, revert
+// and cherry-pick share one arm, and so does the invariant. rebase shares that
+// arm too, but its tier is refined afterwards on evidence (git_rebase.go), so it
+// is pinned separately below.
 func TestClassifyGit_ArgIndependentSubcommandsAreInvariant(t *testing.T) {
 	for _, sub := range gitArgIndependent {
 		t.Run(sub, func(t *testing.T) {
@@ -145,5 +147,16 @@ func TestClassifyGit_ArgIndependentSubcommandsAreInvariant(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// TestClassifyGit_RebaseIsLexicallyDestructive: classifyGit itself never lowers
+// a rebase, whatever its arguments. Only refineRebase does, with a repository
+// to inspect, so a call that cannot be inspected keeps the safe tier.
+func TestClassifyGit_RebaseIsLexicallyDestructive(t *testing.T) {
+	for _, v := range gitArgBattery {
+		if got := classifyGit("rebase", v.args); got != tierDestructive {
+			t.Errorf("classifyGit(rebase, %v) = %s, want destructive", v.args, gitTierNames[got])
+		}
 	}
 }

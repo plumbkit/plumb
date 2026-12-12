@@ -13,7 +13,7 @@ var gitSchema = json.RawMessage(`{
   "properties": {
     "subcommand": {
       "type": "string",
-      "description": "Git subcommand. Read: diff, log, show, blame, status, shortlog, check-ignore, merge-tree, check-attr, cherry, ls-files, grep, worktree list, branch/tag/stash listing. Write: add, commit, switch, mv, merge, worktree add/remove/lock/unlock, branch/tag create, stash push/pop. Destructive: reset, clean, checkout, restore, rebase, revert, cherry-pick, merge --abort/--quit, worktree move/prune/repair, branch/tag delete, stash drop. Network: push, fetch, pull."
+      "description": "Git subcommand. Read: diff, log, show, blame, status, shortlog, check-ignore, merge-tree, check-attr, cherry, ls-files, grep, worktree list, branch/tag/stash listing. Write: add, commit, switch, mv, merge, worktree add/remove/lock/unlock, branch/tag create, stash push/pop, rebase <upstream>/--continue/--abort of an unshared branch. Destructive: reset, clean, checkout, restore, other rebases, revert, cherry-pick, merge --abort/--quit, worktree move/prune/repair, branch/tag delete, stash drop. Network: push, fetch, pull."
     },
     "args": {
       "type": "array",

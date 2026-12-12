@@ -71,15 +71,27 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 	if err != nil {
 		// git check-ignore exits 1 when NONE of the listed paths are ignored —
 		// a normal "no match" result, not a failure.
-		if r.sub == "check-ignore" && isExitCode(err, 1) && strings.TrimSpace(r.stderr.String()) == "" {
+		if r.sub == "check-ignore" && exitedWithOne(err) && strings.TrimSpace(r.stderr.String()) == "" {
 			out, perr := postProcessGit(r.ctx, r.repoRoot, r.sub, r.stdout.String(), r.window)
 			return out, nil, perr
 		}
+		r.recordFailedRun()
 		return "", nil, r.failure(err)
 	}
 	r.guard.postExec(r.execCtx)
 	processed, err := postProcessGit(r.ctx, r.repoRoot, r.sub, r.output(), r.window)
 	return r.warning + processed, nil, err
+}
+
+// recordFailedRun records the ref state a child left behind when it failed. A
+// failure can still have moved HEAD: a rebase that stops, on conflicts or on an
+// untracked file the next pick would overwrite, is detached partway with some
+// commits replayed. Without this record a peer's next write would run against
+// the moved HEAD with no warning. postExec makes this session the mover only
+// when HEAD or the branch actually changed, so a failure that moved nothing
+// claims nothing.
+func (r *gitChildRun) recordFailedRun() {
+	r.guard.postExec(r.execCtx)
 }
 
 // output is the child's report: stdout, or stderr when stdout is empty

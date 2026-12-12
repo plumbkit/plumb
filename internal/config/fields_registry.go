@@ -183,11 +183,11 @@ var registryData = []Field{
 	// --- Git ---
 	{
 		Key: "git.allow_writes", Type: FieldBool, ReloadTier: ReloadLive,
-		Description: "Gate the safe-write tier (add, commit, switch, branch/tag create, stash).",
+		Description: "Gate the safe-write tier (add, commit, switch, branch/tag create, stash, rebase of an unshared branch).",
 	},
 	{
 		Key: "git.allow_destructive", Type: FieldBool, ReloadTier: ReloadLive,
-		Description: "Gate reset/clean/checkout/restore/rebase/revert/cherry-pick (each call also needs confirm).",
+		Description: "Gate reset/clean/checkout/restore/other rebases/revert/cherry-pick (each call also needs confirm).",
 	},
 	{
 		Key: "git.allow_push", Type: FieldBool, ReloadTier: ReloadLive,
@@ -195,7 +195,7 @@ var registryData = []Field{
 	},
 	{
 		Key: "git.protected_branches", Type: FieldList, ReloadTier: ReloadLive,
-		Description: "Branches that may never be force-pushed, even with allow_push. Enter to edit.",
+		Description: "Branches never force-pushed, even with allow_push, nor rebased as a write. Enter to edit.",
 	},
 	{
 		Key: "git.commit_trailer", Type: FieldBool, ReloadTier: ReloadLive,

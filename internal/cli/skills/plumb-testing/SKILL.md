@@ -15,6 +15,8 @@ After changing code in a codebase that has plumb available, verify the change be
 
 It is biased toward recall — a missed test is worse than an extra one — so every result carries a **confidence** and the reason it was flagged. Read those labels; they decide the last section.
 
+A rebase or merge changes code you did not write: after one, ask about the files it brought in (`git diff --name-only <old-sha>..HEAD` lists them) as well as your own, and run those tests before pushing.
+
 ## 2. Run what it named
 
 **`run_task`** runs the project's stored `[tasks.<lang>]` command with no shell and bounded output:
