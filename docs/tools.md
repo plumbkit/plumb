@@ -189,6 +189,33 @@ enabled), and active diagnostics. When `[collab] peer_awareness` is on and other
 sessions are active on the workspace, it also appends an "Active peers" digest
 naming them and the areas (directories/packages) they recently touched. Idempotent.
 
+**Last session.** When `[memory] generated_summaries` is on, the packet ends with a
+`## Last session` block: what the caller's own most recent idle session did ("In
+your last session, 2 hours ago, you modified `a.go` (1 write)."). A connection
+that several agents share (other conversations, a conversation's subagents)
+records every agent's calls under one session, so each conversation is summarised
+from its own calls and its hook-stamped subagents' (`<conversation>/<agent>`)
+only, and filed under the identity it answers to as a peer: the connection's for
+the conversation it is linked to, its own roster identity for any other. That
+identity is read from what outlives the connection (the linkage in the session
+file, the roster identity recorded for the proxy session), so a daemon restart or
+an idle eviction does not change whose work it was. A conversation is summarised
+again only when it has made a call since its last summary. A caller with no
+summary of its own is shown the newest any other session left, named and dated
+("Session tall-otter (22 days ago), not you, modified …"). Calls that cannot be
+attributed to a conversation (a call carrying no identity once the connection is
+shared, a conversation that never held a session identity) are summarised apart,
+per connection, and are nobody's. If one conversation's identity cannot be read,
+the others are still summarised and the pass is tried again at the idle reaper's
+next sweep (up to three attempts), which an eviction waits for only when its own
+sweep starts the pass. A call recorded before the connection turned shared carries
+no identity whoever made it, so it is attributed to the connection's owner, which
+plumb treated as the connection until then: exact when the conversation the
+connection is linked to made it, and not when another conversation used the
+connection first. A caller is only ever told a
+summary is its own when it was filed under its own identity (or the predecessor it
+provably resumed), never because a name matches.
+
 The git policy section says where the tiers came from when the workspace did not
 set them itself: an `INHERITED` line names the trusted project config above it
 (or a trusted checkout of its repository) they were taken from, and a `NARROWED`
@@ -1117,7 +1144,14 @@ When `[memory] generated_summaries = true`, plumb also writes conservative,
 redacted generated memories for idle sessions that touched workspace files. These
 are named `episodic-*`, carry generated provenance, and are pruned by
 `[memory] generated_memory_keep` (default 50; 0 disables pruning). They summarise
-activity only; they do not infer architectural lessons.
+activity only; they do not infer architectural lessons. Each conversation on a
+connection several agents share gets a memory of its own, written when it has made
+a call since its last summary: its file is named for the conversation
+(`episodic-<time>-<connection>-<agent id>`, or
+`…-unattributed-<connection>` for calls nobody can claim), opens with that
+conversation's session name, and holds only its calls and its subagents'; the
+connection's own conversation keeps the plain
+`episodic-<time>-<connection>` name. The oldest are pruned once per idle spell.
 
 ### Resources and prompts
 

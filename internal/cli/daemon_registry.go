@@ -35,8 +35,10 @@ type connHandle struct {
 	// asked by the hint collector about paths under this connection's workspace.
 	sensitive tools.SensitivePathFn
 	// summarise generates this session's episodic summary; invoked by the idle
-	// reaper once per idle spell. nil when episodic summaries are unavailable.
-	summarise func()
+	// reaper once per idle spell. nil when episodic summaries are unavailable. It
+	// reports whether the pass settled: false is a pass that could not read
+	// something it needed, which the reaper tries again (summariseSpell).
+	summarise func() bool
 	// heldRoots lists the roots this connection holds: its workspace and each
 	// logical agent's, so the store drain keeps their databases.
 	heldRoots func() []string
@@ -49,8 +51,10 @@ type connRegistry struct {
 	mu    sync.Mutex
 	conns map[string]connHandle // sessID → handle
 	// summarisedAt records the last-seen time a session was summarised at, so the
-	// reaper summarises at most once per idle spell (re-arming after new activity).
+	// reaper summarises at most once per idle spell (re-arming after new activity),
+	// and summaryTries how many passes of the spell in hand did not settle.
 	summarisedAt map[string]time.Time
+	summaryTries map[string]spellTries
 	// clears holds the /clear announcements the control socket received, for the
 	// connection that receives the new conversation's first call to consume
 	// (conn_clear_markers.go). Daemon-wide because the announcement cannot know which
@@ -68,6 +72,7 @@ func newConnRegistry() *connRegistry {
 	return &connRegistry{
 		conns:        make(map[string]connHandle),
 		summarisedAt: make(map[string]time.Time),
+		summaryTries: make(map[string]spellTries),
 		clears:       newClearMarkers(),
 	}
 }
@@ -170,6 +175,10 @@ func (r *connRegistry) rekey(oldID, newID string) {
 		delete(r.summarisedAt, oldID)
 		r.summarisedAt[newID] = ts
 	}
+	if t, ok := r.summaryTries[oldID]; ok {
+		delete(r.summaryTries, oldID)
+		r.summaryTries[newID] = t
+	}
 }
 
 // reloadProject re-applies the project config to every live session pinned to
@@ -204,13 +213,19 @@ func (r *connRegistry) remove(sessID string) {
 	r.mu.Lock()
 	delete(r.conns, sessID)
 	delete(r.summarisedAt, sessID)
+	delete(r.summaryTries, sessID)
 	r.mu.Unlock()
 }
 
+// summaryAttempts is how many passes the reaper gives one idle spell's summary
+// before it stops waiting for something it cannot read to become readable.
+const summaryAttempts = 3
+
 // summariseIdle generates an episodic summary for each session idle longer than
 // threshold, at most once per idle spell (re-arming when the session is active
-// again). Summaries run in their own goroutines so a slow one never stalls the
-// reaper. A zero/negative threshold is a no-op.
+// again), or again at the next sweep while a pass did not settle (summariseSpell).
+// Summaries run in their own goroutines so a slow one never stalls the reaper. A
+// zero/negative threshold is a no-op.
 func (r *connRegistry) summariseIdle(threshold time.Duration) {
 	if threshold <= 0 {
 		return
@@ -234,7 +249,7 @@ func (r *connRegistry) summariseIdle(threshold time.Duration) {
 			continue
 		}
 		r.summarisedAt[info.ID] = lastSeen
-		run = append(run, h.summarise)
+		run = append(run, func() { r.summariseSpell(info.ID, lastSeen, h.summarise) })
 	}
 	r.mu.Unlock()
 	for _, fn := range run {
@@ -242,12 +257,62 @@ func (r *connRegistry) summariseIdle(threshold time.Duration) {
 	}
 }
 
+// spellTries is how many passes of the idle spell that began at lastSeen did not
+// settle. A spell is told from the next by when it began, since a pass that did not
+// settle takes its mark back (summariseSpell) and so leaves nothing else to say
+// that the session was active in between.
+type spellTries struct {
+	lastSeen time.Time
+	n        int
+}
+
+// summariseSpell runs fn, the summary of the idle spell of session id that began
+// at lastSeen, and reports whether the spell is over: the pass settled, this was
+// the summaryAttempts-th that did not, or the session was removed while it ran. The
+// sweep marks a spell summarised before its pass runs, so that two sweeps never run
+// it at once; a pass that did not settle takes the mark back, so the next sweep runs
+// it again, and that is the only reason one does, since a spell that is not marked
+// is only one that has been active since.
+//
+// The attempts are counted per spell, so a session that was active again starts its
+// next spell with none spent, and a removed session leaves no count behind: remove
+// has already dropped it, and writing one now would keep it for as long as the
+// daemon runs.
+func (r *connRegistry) summariseSpell(id string, lastSeen time.Time, fn func() bool) (over bool) {
+	settled := fn()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	tries := r.summaryTries[id]
+	if !tries.lastSeen.Equal(lastSeen) {
+		tries = spellTries{lastSeen: lastSeen}
+	}
+	if _, live := r.conns[id]; !live || settled || tries.n+1 >= summaryAttempts {
+		delete(r.summaryTries, id)
+		return true
+	}
+	tries.n++
+	r.summaryTries[id] = tries
+	if r.summarisedAt[id].Equal(lastSeen) {
+		delete(r.summarisedAt, id)
+	}
+	return false
+}
+
 // evictIdle cancels connections whose sessions have been idle longer than ttl.
 // A zero or negative ttl is a no-op (eviction disabled). It also summarises an
 // idle session that has not yet been summarised this spell BEFORE cancelling it,
 // so a session whose eviction TTL is shorter than the episodic-summary threshold
-// still gets a "Last session" summary (the summary goroutine reads only the
-// atomic view + the daemon-global stats writer, so it completes after teardown).
+// still gets a "Last session" summary: when this sweep starts the pass, the cancel
+// follows it, and waits for the next sweep while a pass did not settle, since there
+// is no pass after an eviction (summariseSpell says when to stop waiting). A spell
+// the idle sweep has already started is not waited for: its pass is running, or it
+// has settled or given up, and the session is cancelled at once. A session that
+// goes away by itself while its pass runs still tears down under it, so what the
+// pass needs must outlive teardown: the atomic view, the daemon-global stats
+// writer, the linkage in the session file (Unregister ends the file and keeps it
+// for a grace period) and the roster identities recorded for the proxy session. A
+// live roster row is only preferred while it is still there; teardown retires
+// them, and agentAuthor falls back to the recorded identity.
 func (r *connRegistry) evictIdle(ttl time.Duration) {
 	if ttl <= 0 {
 		return
@@ -270,14 +335,22 @@ func (r *connRegistry) evictIdle(ttl time.Duration) {
 		if !ok {
 			continue
 		}
-		if h.summarise != nil && lastSeen.After(r.summarisedAt[info.ID]) {
-			r.summarisedAt[info.ID] = lastSeen
-			summaries = append(summaries, h.summarise)
+		evict := func() {
+			if h.cancel != nil {
+				slog.Info("daemon: evicting idle session", "session", info.Name, "last_seen", lastSeen)
+				h.cancel()
+			}
 		}
-		if h.cancel != nil {
-			slog.Info("daemon: evicting idle session", "session", info.Name, "last_seen", lastSeen)
-			cancels = append(cancels, h.cancel)
+		if h.summarise == nil || !lastSeen.After(r.summarisedAt[info.ID]) {
+			cancels = append(cancels, evict)
+			continue
 		}
+		r.summarisedAt[info.ID] = lastSeen
+		summaries = append(summaries, func() {
+			if r.summariseSpell(info.ID, lastSeen, h.summarise) {
+				evict()
+			}
+		})
 	}
 	r.mu.Unlock()
 	for _, fn := range summaries {

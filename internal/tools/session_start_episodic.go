@@ -2,11 +2,13 @@ package tools
 
 // session_start_episodic.go — the "Last session" block, attributed.
 //
-// The summary is the newest one any session left in the workspace, so it is the
-// caller's own only when the session that produced it is the caller or one the
-// caller provably resumed. Saying "your" for anything else told a brand-new
-// conversation that another session's three-week-old, uncommitted work was its
-// own.
+// The summary shown is the caller's own newest when it has one: each agent on a
+// connection several agents share idles into a summary of its own, and a
+// conversation's subagents are summarised with it. Failing that it is the newest
+// any other session left in the workspace. It is the caller's own only when the
+// agent that produced it is the caller or a session the caller provably resumed.
+// Saying "your" for anything else told a brand-new conversation that another
+// session's three-week-old, uncommitted work was its own.
 
 import (
 	"context"

@@ -212,12 +212,7 @@ func (s *connSession) rosterIdentity(ctx context.Context) (workspace, selfID str
 // is moved by followConnectionShards and followParentShard, neither of which
 // touches the row, and a non-owner's row exists wherever the agent sits.
 func (s *connSession) touchAgentRoster(agentID string) {
-	if agentID == "" {
-		return
-	}
-	s.shardsMu.Lock()
-	sh := s.shards[agentID]
-	s.shardsMu.Unlock()
+	sh := s.knownShard(agentID)
 	if sh == nil {
 		return
 	}

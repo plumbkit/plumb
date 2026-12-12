@@ -132,21 +132,24 @@ func TestEvictIdle_SummarisesBeforeCancel(t *testing.T) {
 	var summarised, cancelled int32
 	reg := newConnRegistry()
 	reg.add(sessID, connHandle{
-		summarise: func() { atomic.AddInt32(&summarised, 1) },
+		summarise: func() bool { atomic.AddInt32(&summarised, 1); return true },
 		cancel:    func() { atomic.AddInt32(&cancelled, 1) },
 	})
 
 	reg.evictIdle(1 * time.Minute) // idle 2min > 1min ttl
 	deadline := time.After(episodicWaitDeadline)
-	for atomic.LoadInt32(&summarised) == 0 {
+	for atomic.LoadInt32(&cancelled) == 0 {
 		select {
 		case <-deadline:
-			t.Fatal("evictIdle did not summarise the session before eviction")
+			t.Fatalf("evictIdle did not summarise (%d) and then cancel the session", atomic.LoadInt32(&summarised))
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if atomic.LoadInt32(&cancelled) != 1 {
-		t.Errorf("expected the session to be cancelled once, got %d", cancelled)
+	if n := atomic.LoadInt32(&summarised); n != 1 {
+		t.Errorf("the session was cancelled after %d summaries, want one before it", n)
+	}
+	if n := atomic.LoadInt32(&cancelled); n != 1 {
+		t.Errorf("expected the session to be cancelled once, got %d", n)
 	}
 	// A second eviction pass must not re-summarise (dedup).
 	reg.evictIdle(1 * time.Minute)
@@ -178,7 +181,7 @@ func TestRunIdleReaper_SummarisesWhenGlobalSummariesOff(t *testing.T) {
 
 	var summarised int32
 	reg := newConnRegistry()
-	reg.add(sessID, connHandle{summarise: func() { atomic.AddInt32(&summarised, 1) }})
+	reg.add(sessID, connHandle{summarise: func() bool { atomic.AddInt32(&summarised, 1); return true }})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -390,7 +393,7 @@ func TestSummariseIdle_FiresClosureOncePerSpell(t *testing.T) {
 
 	var fired int32
 	reg := newConnRegistry()
-	reg.add(sessID, connHandle{summarise: func() { atomic.AddInt32(&fired, 1) }})
+	reg.add(sessID, connHandle{summarise: func() bool { atomic.AddInt32(&fired, 1); return true }})
 
 	reg.summariseIdle(1 * time.Minute)
 	deadline := time.After(episodicWaitDeadline)
