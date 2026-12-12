@@ -170,3 +170,33 @@ func TestSearchInFiles_NoMatchSaysBothReadingsWereTried(t *testing.T) {
 		t.Errorf("the literal-mode advice no longer applies:\n%s", out)
 	}
 }
+
+// A window is worth its bytes only if it is the full width, with the match in the
+// middle of it: context on both sides, and no short window when the match sits near
+// the end of a long line.
+func TestClipWindow_CentresTheMatchAndFillsTheWindow(t *testing.T) {
+	core := func(s string) string { return strings.TrimSuffix(strings.TrimPrefix(s, "…"), "…") }
+	const needle = "NEEDLE"
+	for _, tc := range []struct {
+		name         string
+		before, tail int
+		even         bool // the match has the same amount of text either side
+	}{
+		{"middle of the line", 1000, 1000, true},
+		{"near the end", 1000, 50, false},
+		{"near the start", 50, 1000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte(strings.Repeat("a", tc.before) + needle + strings.Repeat("b", tc.tail))
+			got := core(clipWindow(data, []int{tc.before, tc.before + len(needle)}))
+			if len(got) != searchClipBytes {
+				t.Errorf("the window is %d bytes, want the full %d", len(got), searchClipBytes)
+			}
+			left := strings.Index(got, needle)
+			right := len(got) - left - len(needle)
+			if tc.even && (left < 190 || right < 190 || left-right > 1 || right-left > 1) {
+				t.Errorf("the match should sit in the middle, with %d bytes before it and %d after", left, right)
+			}
+		})
+	}
+}
