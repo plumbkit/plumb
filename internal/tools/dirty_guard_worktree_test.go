@@ -189,3 +189,68 @@ func TestDirtyGuard_WithoutGitALinkedWorktreeIsStillARepository(t *testing.T) {
 		})
 	}
 }
+
+// TestGitDirectoryOnDisk is git's is_git_directory on its own: a HEAD, and the
+// objects and refs of the COMMON directory, which is the directory itself unless a
+// commondir file names another. The worktree rows put a decoy in the directory
+// itself (an objects or refs that git does not read there) so a reading from the
+// wrong directory differs from git's.
+func TestGitDirectoryOnDisk(t *testing.T) {
+	// layout makes each named entry under root: a name ending in "/" is a directory,
+	// anything else a file holding the text after "=" (empty when there is none).
+	layout := func(t *testing.T, entries ...string) string {
+		t.Helper()
+		root := t.TempDir()
+		for _, e := range entries {
+			name, body, _ := strings.Cut(e, "=")
+			p := filepath.Join(root, filepath.FromSlash(name))
+			if strings.HasSuffix(name, "/") {
+				if err := os.MkdirAll(p, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return root
+	}
+	for _, c := range []struct {
+		name    string
+		entries []string
+		dir     string // the git directory, relative to the layout's root
+		want    bool
+	}{
+		{"a git directory", []string{"g/HEAD=ref: refs/heads/main", "g/objects/", "g/refs/"}, "g", true},
+		{"no HEAD", []string{"g/objects/", "g/refs/"}, "g", false},
+		{"no objects", []string{"g/HEAD=x", "g/refs/"}, "g", false},
+		{"no refs", []string{"g/HEAD=x", "g/objects/"}, "g", false},
+		{
+			"a worktree's directory, objects and refs in the common directory",
+			[]string{"w/HEAD=x", "w/commondir=../c", "c/objects/", "c/refs/"},
+			"w", true,
+		},
+		{
+			"a worktree's directory whose common directory has no refs, though its own has",
+			[]string{"w/HEAD=x", "w/commondir=../c", "w/refs/", "c/objects/"},
+			"w", false,
+		},
+		{
+			"a worktree's directory whose common directory has no objects, though its own has",
+			[]string{"w/HEAD=x", "w/commondir=../c", "w/objects/", "c/refs/"},
+			"w", false,
+		},
+		{"a commondir that names nothing", []string{"w/HEAD=x", "w/commondir=../gone", "w/objects/", "w/refs/"}, "w", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := layout(t, c.entries...)
+			if got := gitDirectoryOnDisk(filepath.Join(root, c.dir)); got != c.want {
+				t.Errorf("gitDirectoryOnDisk = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
