@@ -45,6 +45,11 @@ import (
 // file is answered exactly as it always was, so a file no package contains
 // (excluded by build constraints, say) still gets the same "no package metadata"
 // refusal, immediately, rather than being analysed as an open orphan.
+//
+// The flush covers only the file it opens, and only while a notification is
+// outstanding, so it cannot repair a document some other flow left open: that
+// document keeps its overlay through every later pull of it. Whatever opens a
+// document therefore closes it again (find_references does, when its call ends).
 
 // goLanguageID is the languageId sent with the flushing didOpen.
 const goLanguageID = "go"

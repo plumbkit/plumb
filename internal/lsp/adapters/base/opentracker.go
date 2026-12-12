@@ -16,7 +16,7 @@ import (
 // filesystem access at all. plumb's external-edit model drives servers with
 // didChangeWatchedFiles rather than the open-document lifecycle, so those three
 // adapters open a document lazily before the first per-document query, keep it
-// open, and drop it again when it changes on disk.
+// open, and drop it again when it changes on disk or a caller closes it (Close).
 //
 // # Hold it as a named field, never embed it
 //
@@ -86,10 +86,35 @@ func (t *OpenTracker) Refresh(ctx context.Context, changes []protocol.FileEvent)
 	defer t.mu.Unlock()
 	for _, c := range changes {
 		if t.open[c.URI] {
-			_ = t.base.DidClose(ctx, protocol.DidCloseTextDocumentParams{
-				TextDocument: protocol.TextDocumentIdentifier{URI: c.URI},
-			})
-			delete(t.open, c.URI)
+			_ = t.closeLocked(ctx, c.URI)
 		}
 	}
+}
+
+// Close sends didClose for the document and forgets it, so the next Ensure
+// reopens it. An adapter routes its lsp.Client DidClose here: a caller that
+// opened the document itself for one request (find_references does, so a server
+// serving open documents from memory cannot go stale on it) then ends it without
+// leaving the tracker believing a document the server dropped is still open,
+// which would skip the next query's didOpen.
+//
+// Unlike Refresh it does not look at the tracked set: the close is the caller's,
+// and the document may be one the caller opened rather than the tracker. The
+// document is forgotten whether or not the notification went: a transport that
+// cannot take a didClose cannot take the query that would follow it, and a
+// reopen costs one didOpen.
+func (t *OpenTracker) Close(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.closeLocked(ctx, params.TextDocument.URI)
+}
+
+// closeLocked forgets uri and sends didClose for it. The send stays under the
+// lock so a concurrent Ensure cannot slot its didOpen between the two and be
+// closed behind its own back. The caller holds t.mu.
+func (t *OpenTracker) closeLocked(ctx context.Context, uri string) error {
+	delete(t.open, uri)
+	return t.base.DidClose(ctx, protocol.DidCloseTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+	})
 }

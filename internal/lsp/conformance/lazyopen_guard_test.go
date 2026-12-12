@@ -292,6 +292,52 @@ func TestLazyOpenAdapters_LanguageIDAndExportedSurface(t *testing.T) {
 	}
 }
 
+// TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened pins the half of the
+// tracker's bookkeeping that a caller can break from outside. A tool that opens a
+// document for one request (find_references does, so a server that serves open
+// documents from memory cannot go stale on it) closes it again through
+// lsp.Client.DidClose. On these adapters the close must also drop the document
+// from the tracker: left tracked, the next query would skip its ensure-open and
+// reach a server that no longer holds the document — sourcekit-lsp answers that
+// with -32001, zls with nothing.
+func TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened(t *testing.T) {
+	for _, a := range lazyOpenAdapters(t) {
+		t.Run(a.name, func(t *testing.T) {
+			conn := jsonrpc.NewMockCaller()
+			conn.HandleOK(protocol.MethodDocumentSymbols, []any{})
+			adapter := a.newAdapter(conn)
+			ctx := context.Background()
+			// documentSymbol: the one request every lazy-open adapter ensures on.
+			query := func() {
+				t.Helper()
+				if _, err := adapter.DocumentSymbols(ctx, protocol.DocumentSymbolParams{TextDocument: a.doc}); err != nil {
+					t.Fatalf("DocumentSymbols = %v, want nil error", err)
+				}
+			}
+
+			query()
+			if err := adapter.DidClose(ctx, protocol.DidCloseTextDocumentParams{TextDocument: a.doc}); err != nil {
+				t.Fatalf("DidClose = %v, want nil error", err)
+			}
+			query()
+
+			if got := len(didOpenItems(t, conn)); got != 2 {
+				t.Errorf("sent %d didOpen notification(s) across query, close, query; want 2 — the close left the "+
+					"document tracked as open, so the second query skipped its ensure-open", got)
+			}
+			closes := 0
+			for _, c := range conn.Calls() {
+				if c.Method == protocol.MethodDidClose {
+					closes++
+				}
+			}
+			if closes != 1 {
+				t.Errorf("sent %d didClose notification(s), want exactly the caller's 1", closes)
+			}
+		})
+	}
+}
+
 // assertExportedSurface fails t when adapter exports anything beyond lsp.Client
 // plus extra, in either direction.
 func assertExportedSurface(t *testing.T, adapter lsp.Client, extra []string) {

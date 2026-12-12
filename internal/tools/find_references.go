@@ -176,7 +176,8 @@ func (t *FindReferences) executeByName(ctx context.Context, uri, name string, in
 		return appendXcodeHint(ctx, fmt.Sprintf("No symbol named %q in %s.%s", name, uri, didYouMean(suggestSymbols(syms, name))), uri, t.xcode), nil
 	}
 
-	openFileForRefs(ctx, t.client, uri)
+	closeDoc := openFileForRefs(ctx, t.client, uri)
+	defer closeDoc()
 
 	if len(matches) == 1 {
 		sym := matches[0]
@@ -198,7 +199,8 @@ func (t *FindReferences) executeByName(ctx context.Context, uri, name string, in
 }
 
 func (t *FindReferences) executeByPosition(ctx context.Context, uri string, line, character uint32, includeDecl bool) (string, error) {
-	openFileForRefs(ctx, t.client, uri)
+	closeDoc := openFileForRefs(ctx, t.client, uri)
+	defer closeDoc()
 	return t.queryReferences(ctx, uri, line, character, includeDecl, true, "")
 }
 
@@ -281,23 +283,30 @@ func (t *FindReferences) snapReferences(ctx context.Context, uri string, line, c
 }
 
 // openFileForRefs reads a file and sends textDocument/didOpen so the language
-// server builds its in-memory view before we query references. Best-effort:
-// any I/O or LSP error is ignored — the subsequent references call will just
-// see whatever the server already had cached.
-func openFileForRefs(ctx context.Context, client lsp.Client, uri string) {
+// server builds its in-memory view before we query references, and returns the
+// function that closes the document again; the caller defers it so the document
+// lives exactly as long as the call (see closeDocument for why).
+//
+// Best-effort: any I/O or LSP error is ignored — the subsequent references call
+// will just see whatever the server already had cached. A document that was not
+// opened is not closed either, so the returned function is then a no-op.
+func openFileForRefs(ctx context.Context, client lsp.Client, uri string) (closeDoc func()) {
 	path := paths.URIToPath(uri)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return func() {}
 	}
-	_ = client.DidOpen(ctx, protocol.DidOpenTextDocumentParams{
+	if err := client.DidOpen(ctx, protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{
 			URI:        uri,
 			LanguageID: languageIDFromPath(path),
 			Version:    1,
 			Text:       string(data),
 		},
-	})
+	}); err != nil {
+		return func() {}
+	}
+	return func() { closeDocument(ctx, client, uri) }
 }
 
 // languageIDFromPath returns the LSP language identifier for a file based on
