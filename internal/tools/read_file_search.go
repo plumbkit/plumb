@@ -93,7 +93,7 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 	mtime, sha := snap.mtime, snap.sha
 	t.readTracker(ctx).Record(fpath, mtime, sha)
 
-	return t.formatSearchOutput(fpath, mtime, sha, snap.size, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
+	return t.formatSearchOutput(ctx, fpath, mtime, sha, snap.size, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
 }
 
 // retryScanAsRegex rescans fpath as a regex after a literal scan matched nothing
@@ -253,7 +253,7 @@ func (c *matchCollector) feed(sl matchLine, matched bool) bool {
 // notes, a one-line search summary, then the gutter-rendered matches with rg
 // style "--" separators between disjoint groups, and a truncation label when the
 // output was bounded.
-func (t *ReadFile) formatSearchOutput(fpath string, mtime time.Time, sha string, baseline int64, concurrentNote string, a readFileArgs, matches []matchLine, matchCount, scanned int, truncated bool, start, end int) string {
+func (t *ReadFile) formatSearchOutput(ctx context.Context, fpath string, mtime time.Time, sha string, baseline int64, concurrentNote string, a readFileArgs, matches []matchLine, matchCount, scanned int, truncated bool, start, end int) string {
 	rawText := searchRawText(matches)
 	body := renderSearchBody(matches)
 	var sb strings.Builder
@@ -273,7 +273,7 @@ func (t *ReadFile) formatSearchOutput(fpath string, mtime time.Time, sha string,
 	if concurrentNote != "" {
 		sb.WriteString(concurrentNote)
 	}
-	if label := t.outsideLabel(fpath); label != "" {
+	if label := t.outsideLabel(ctx, fpath); label != "" {
 		fmt.Fprintf(&sb, "# plumb-note: read-only — outside the workspace (%s); not editable\n", label)
 	}
 

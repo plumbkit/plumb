@@ -173,11 +173,15 @@ func (s *connSession) boundaryVerdict(pol *tools.PathPolicy, path string, want t
 	return err
 }
 
-// outsideWorkspaceLabel returns a short label when path resolves under a
-// non-workspace allowed root (a dependency or read root), for annotating
-// out-of-workspace reads. "" when inside the workspace, unmatched, or unpinned.
-func (s *connSession) outsideWorkspaceLabel(path string) string {
-	return s.boundaryPolicy().OutsideWorkspaceLabel(path)
+// outsideWorkspaceLabelFor returns a short label when path resolves under a
+// non-workspace root (a dependency or read root) of the CALLING agent's policy,
+// for annotating out-of-workspace reads. "" when inside its workspace, unmatched,
+// or unpinned. It is the caller's policy and not the connection's because the
+// label names which roots that agent may read: on a shared connection the
+// connection's policy is the owner's, and answering from it would name the
+// owner's roots to a subagent and withhold the subagent's own.
+func (s *connSession) outsideWorkspaceLabelFor(ctx context.Context, path string) string {
+	return s.policyFor(ctx).OutsideWorkspaceLabel(path)
 }
 
 // boundaryPolicy returns the connection's PathPolicy from the lock-free snapshot.

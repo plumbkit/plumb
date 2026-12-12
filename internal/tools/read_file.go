@@ -102,11 +102,11 @@ type ReadFile struct {
 	readsFor     func(ctx context.Context) *ReadTracker  // per-agent resolver; overrides tracker
 	writesFor    func(ctx context.Context) *WriteTracker // per-agent resolver; overrides writes
 	guard        BoundaryGuard
-	clientNameFn func() string       // may be nil; gates the edit-lane hint to conflict-prone clients
-	outsideFn    func(string) string // may be nil; returns a root label when the path is outside the workspace
-	outlineFn    func(string) bool   // may be nil; reports whether the path has a structural engine (file_outline is worthwhile)
-	ws           WorkspaceFn         // may be nil; anchors a workspace-relative file_path to the pinned root
-	contested    ContestedFn         // may be nil; refuses a relative file_path once the connection's pin is contested
+	clientNameFn func() string                                 // may be nil; gates the edit-lane hint to conflict-prone clients
+	outsideFn    func(ctx context.Context, path string) string // may be nil; returns the CALLER's root label when the path is outside its workspace
+	outlineFn    func(string) bool                             // may be nil; reports whether the path has a structural engine (file_outline is worthwhile)
+	ws           WorkspaceFn                                   // may be nil; anchors a workspace-relative file_path to the pinned root
+	contested    ContestedFn                                   // may be nil; refuses a relative file_path once the connection's pin is contested
 }
 
 func NewReadFile(tracker *ReadTracker) *ReadFile { return &ReadFile{tracker: tracker} }
@@ -192,21 +192,23 @@ func (t *ReadFile) WithClient(fn func() string) *ReadFile {
 	return t
 }
 
-// WithOutsideLabel wires an accessor that, given a resolved path, returns the
-// allowed-root label when the path lies outside the workspace (a read-only
-// dependency or configured read root), or "" when inside it. read_file uses it
+// WithOutsideLabel wires an accessor that, given the caller's context and a
+// resolved path, returns the allowed-root label when the path lies outside the
+// CALLER's workspace (a read-only dependency or configured read root), or ""
+// when inside it. It takes the context because the roots a path is judged
+// against are the calling agent's own, not the connection's. read_file uses it
 // to annotate out-of-workspace reads so the agent knows the content is not
 // editable. Nil-safe.
-func (t *ReadFile) WithOutsideLabel(fn func(string) string) *ReadFile {
+func (t *ReadFile) WithOutsideLabel(fn func(ctx context.Context, path string) string) *ReadFile {
 	t.outsideFn = fn
 	return t
 }
 
-func (t *ReadFile) outsideLabel(path string) string {
+func (t *ReadFile) outsideLabel(ctx context.Context, path string) string {
 	if t.outsideFn == nil {
 		return ""
 	}
-	return t.outsideFn(path)
+	return t.outsideFn(ctx, path)
 }
 
 // WithOutlineHint wires an accessor reporting whether path has a structural
@@ -300,7 +302,7 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		// Whole-file reads only: a slice's line numbers and half-hunks would mislead.
 		largeNote += conflictReadNote(body.content)
 	}
-	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.cut, t.outsideLabel(fpath), concurrentNote, largeNote), nil
+	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.cut, t.outsideLabel(ctx, fpath), concurrentNote, largeNote), nil
 }
 
 // readBody is the decoded result of reading (a slice of) a file.

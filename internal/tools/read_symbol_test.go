@@ -327,7 +327,7 @@ func TestReadSymbol_NotFound_OutsideWorkspaceHint(t *testing.T) {
 		},
 	}
 	tool := tools.NewReadSymbol(mock, nil, time.Minute, 0, tools.NewReadTracker()).
-		WithOutsideLabel(func(string) string { return "GOMODCACHE" })
+		WithOutsideLabel(func(context.Context, string) string { return "GOMODCACHE" })
 	raw, _ := json.Marshal(map[string]any{"path": path, "name": "Watcher"})
 	out, err := tool.Execute(context.Background(), raw)
 	if err != nil {

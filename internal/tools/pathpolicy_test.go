@@ -180,7 +180,7 @@ func TestReadFile_OutsideWorkspaceAnnotation(t *testing.T) {
 	if err := os.WriteFile(p, []byte("package lib\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool := NewReadFile(nil).WithOutsideLabel(func(string) string { return "GOMODCACHE" })
+	tool := NewReadFile(nil).WithOutsideLabel(func(context.Context, string) string { return "GOMODCACHE" })
 	raw, _ := json.Marshal(map[string]string{"file_path": p})
 	out, err := tool.Execute(context.Background(), raw)
 	if err != nil {
@@ -188,5 +188,65 @@ func TestReadFile_OutsideWorkspaceAnnotation(t *testing.T) {
 	}
 	if !strings.Contains(out, "outside the workspace (GOMODCACHE)") {
 		t.Errorf("missing out-of-workspace annotation:\n%s", out)
+	}
+}
+
+type outsideLabelCtxKey struct{}
+
+// The label is the CALLER's: every reader hands the accessor the context of the
+// call it is serving, not a background one, because the roots a path is judged
+// against belong to the calling agent. The accessor here answers only for the
+// context that carries the marker, so a reader that dropped the caller's context
+// would show no label.
+func TestOutsideLabel_ReadersPassTheCallersContext(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	p := filepath.Join(dir, "lib.go")
+	if err := os.WriteFile(p, []byte("package lib\n\nfunc Lib() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	label := func(ctx context.Context, _ string) string {
+		if ctx.Value(outsideLabelCtxKey{}) != nil {
+			return "CALLERS-ROOT"
+		}
+		return ""
+	}
+	marked := context.WithValue(context.Background(), outsideLabelCtxKey{}, true)
+	for _, tc := range []struct {
+		name string
+		run  func(ctx context.Context) (string, error)
+	}{
+		{"read_file", func(ctx context.Context) (string, error) {
+			raw, _ := json.Marshal(map[string]any{"file_path": p})
+			return NewReadFile(nil).WithOutsideLabel(label).Execute(ctx, raw)
+		}},
+		{"read_file pattern search", func(ctx context.Context) (string, error) {
+			raw, _ := json.Marshal(map[string]any{"file_path": p, "pattern": "Lib"})
+			return NewReadFile(nil).WithOutsideLabel(label).Execute(ctx, raw)
+		}},
+		{"read_multiple_files", func(ctx context.Context) (string, error) {
+			raw, _ := json.Marshal(map[string]any{"paths": []string{p}})
+			return NewReadMultipleFiles(nil).WithOutsideLabel(label).Execute(ctx, raw)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out, err := tc.run(marked)
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			if !strings.Contains(out, "outside the workspace (CALLERS-ROOT)") {
+				t.Errorf("the caller's context did not reach the label accessor:\n%s", out)
+			}
+			// Control: the same call on a context without the marker is not labelled,
+			// so the assertion above can only pass through the context.
+			bare, err := tc.run(context.Background())
+			if err != nil {
+				t.Fatalf("%s (control): %v", tc.name, err)
+			}
+			if strings.Contains(bare, "outside the workspace") {
+				t.Errorf("control: an unmarked context was labelled:\n%s", bare)
+			}
+		})
 	}
 }

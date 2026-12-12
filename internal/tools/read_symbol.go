@@ -49,10 +49,10 @@ type ReadSymbol struct {
 	topo         topologyStoreFn
 	warmup       LSPWarmupFn // may be nil; distinguishes a warming server from an unavailable one in the fallback note
 	guard        BoundaryGuard
-	clientNameFn func() string       // may be nil; gates the edit-lane hint to conflict-prone clients
-	outsideFn    func(string) string // may be nil; returns a root label when the path is outside the workspace
-	ws           WorkspaceFn         // may be nil; anchors a workspace-relative path/uri to the pinned root
-	contested    ContestedFn         // may be nil; refuses a relative path/uri once the connection's pin is contested
+	clientNameFn func() string                                 // may be nil; gates the edit-lane hint to conflict-prone clients
+	outsideFn    func(ctx context.Context, path string) string // may be nil; returns the CALLER's root label when the path is outside its workspace
+	ws           WorkspaceFn                                   // may be nil; anchors a workspace-relative path/uri to the pinned root
+	contested    ContestedFn                                   // may be nil; refuses a relative path/uri once the connection's pin is contested
 }
 
 func NewReadSymbol(client lsp.Client, c *cache.Cache, ttl, timeout time.Duration, tracker *ReadTracker) *ReadSymbol {
@@ -131,18 +131,19 @@ func (t *ReadSymbol) WithClient(fn func() string) *ReadSymbol {
 }
 
 // WithOutsideLabel wires an accessor returning a root label when a path lies
-// outside the workspace (read-only dependency or configured read root), so
-// read_symbol can annotate out-of-workspace reads as not editable. Nil-safe.
-func (t *ReadSymbol) WithOutsideLabel(fn func(string) string) *ReadSymbol {
+// outside the CALLER's workspace (read-only dependency or configured read root),
+// so read_symbol can annotate out-of-workspace reads as not editable. It takes
+// the caller's context because the roots are the calling agent's own. Nil-safe.
+func (t *ReadSymbol) WithOutsideLabel(fn func(ctx context.Context, path string) string) *ReadSymbol {
 	t.outsideFn = fn
 	return t
 }
 
-func (t *ReadSymbol) outsideLabel(path string) string {
+func (t *ReadSymbol) outsideLabel(ctx context.Context, path string) string {
 	if t.outsideFn == nil {
 		return ""
 	}
-	return t.outsideFn(path)
+	return t.outsideFn(ctx, path)
 }
 
 func (t *ReadSymbol) Name() string                 { return "read_symbol" }
@@ -196,7 +197,7 @@ func (t *ReadSymbol) Execute(ctx context.Context, raw json.RawMessage) (string, 
 		if fb, ok := t.topologyReadFallback(ctx, fallbackNotUsed, 0, fpath, uri, a.Name); ok {
 			return fb, nil
 		}
-		return t.noSymbolMessage(a.Name, fpath, syms), nil
+		return t.noSymbolMessage(ctx, a.Name, fpath, syms), nil
 	}
 	return t.formatReadSymbolResult(ctx, fpath, a.Name, matches, nil, fileSnapshot{})
 }
@@ -252,9 +253,9 @@ func parseReadSymbolArgs(raw json.RawMessage) (readSymbolArgs, error) {
 // from the already-fetched symbol list and adding a hint when the file is
 // outside the workspace — neither the LSP nor the topology index covers those,
 // so read_file is the right tool.
-func (t *ReadSymbol) noSymbolMessage(name, fpath string, syms []protocol.DocumentSymbol) string {
+func (t *ReadSymbol) noSymbolMessage(ctx context.Context, name, fpath string, syms []protocol.DocumentSymbol) string {
 	msg := fmt.Sprintf("No symbol named %q in %s.", name, fpath) + didYouMean(suggestSymbols(syms, name))
-	if t.outsideFn != nil && t.outsideFn(fpath) != "" {
+	if t.outsideLabel(ctx, fpath) != "" {
 		msg += " (This file is outside the workspace; neither the language server nor the topology index covers it — use read_file with a line range instead.)"
 	}
 	return msg
@@ -319,7 +320,7 @@ func (t *ReadSymbol) formatReadSymbolResult(ctx context.Context, fpath, name str
 	}
 	// For clients whose native Edit tool conflicts with plumb's read-state
 	// tracking, point at edit_file the moment the agent has the symbol body.
-	outsideLabel := t.outsideLabel(fpath)
+	outsideLabel := t.outsideLabel(ctx, fpath)
 	// Suppress the edit-lane hint for out-of-workspace reads (not editable).
 	if outsideLabel == "" && clientHasNativeEditConflict(t.clientNameFn) {
 		sb.WriteString(nativeEditReadHint(mtimeStr))
