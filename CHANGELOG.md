@@ -373,7 +373,13 @@
   agent asked, so a subagent's `purpose` replaced the owner's. It is now
   recorded only for the agent the connection belongs to, as `rename_session`
   already was. Another agent's call still succeeds; its purpose is left off
-  and its packet says "Purpose not recorded".
+  and its packet says "Purpose not recorded". The call is held to both the
+  identity it arrived with and the one it declared, so an unstamped first
+  contact that types a subagent's `session_id` cannot tag the session, and an
+  unstamped call that types the owner's id on a shared connection is refused, as
+  an unstamped `rename_session` is. The note says the call could not be shown
+  to be from the owner, which is also true of the owner's own unstamped call,
+  rather than that it is from another agent.
 - **The "read-only — outside the workspace" label on `read_file`,
   `read_symbol` and `read_multiple_files` is the calling agent's.** On a shared
   connection it was worked out from the connection's policy, so a subagent was

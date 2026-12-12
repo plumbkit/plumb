@@ -84,13 +84,24 @@ func (s *connSession) renameSession(name string) (string, error) {
 }
 
 // setPurposeFor is session_start's purpose entry: setPurpose for the
-// connection's owner, and a refusal (false) for any other agent on a shared
-// connection. The tag labels the connection's one session (the session file, the
-// dashboard, every stats row), so another agent's would relabel the owner's, as
-// its rename would rename it.
-func (s *connSession) setPurposeFor(ctx context.Context, purpose string) bool {
-	if _, owner := s.callerFor(ctx); !owner {
-		return false
+// connection's owner, and a refusal (false) for any other caller. The tag labels
+// the connection's one session (the session file, the dashboard, every stats
+// row), so another agent's would relabel the owner's, as its rename would rename
+// it.
+//
+// Both contexts must resolve to the owner. perCall is the identity the call
+// arrived with, and on its own it passes an unstamped call that typed a
+// subagent's session_id: that call is anonymous, and an anonymous call on a
+// connection not yet shared is its only agent, because the subagent is not
+// recorded until session_start has linked it. declared is perCall plus the typed
+// id, which names that subagent. The reverse also fails: an unstamped call that
+// typed the owner's id passes declared, but on a shared connection it could be
+// any agent, and is refused as an unattributed rename_session is.
+func (s *connSession) setPurposeFor(perCall, declared context.Context, purpose string) bool {
+	for _, ctx := range []context.Context{perCall, declared} {
+		if _, owner := s.callerFor(ctx); !owner {
+			return false
+		}
 	}
 	s.setPurpose(purpose)
 	return true

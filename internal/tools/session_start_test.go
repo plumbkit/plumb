@@ -622,7 +622,7 @@ func TestSessionStart_PurposeValidAndPersisted(t *testing.T) {
 	ws := t.TempDir()
 	var got string
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(_ context.Context, p string) bool { got = p; return true })
+		WithPurpose(func(_, _ context.Context, p string) bool { got = p; return true })
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"deploy-fix"}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestSessionStart_PurposeInvalidRejected(t *testing.T) {
 	ws := t.TempDir()
 	called := false
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(context.Context, string) bool { called = true; return true })
+		WithPurpose(func(context.Context, context.Context, string) bool { called = true; return true })
 	_, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"bad purpose!"}`))
 	if err == nil {
 		t.Fatalf("expected error for invalid purpose")
@@ -653,7 +653,7 @@ func TestSessionStart_EmptyPurposeIsNoOp(t *testing.T) {
 	ws := t.TempDir()
 	called := false
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(context.Context, string) bool { called = true; return true })
+		WithPurpose(func(context.Context, context.Context, string) bool { called = true; return true })
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -679,7 +679,7 @@ func TestSessionStart_DeclinedPurposeIsNotedNotFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-				WithPurpose(func(context.Context, string) bool { return tc.recorded })
+				WithPurpose(func(context.Context, context.Context, string) bool { return tc.recorded })
 			out, err := tool.Execute(context.Background(), json.RawMessage(`{"purpose":"deploy-fix"}`))
 			if err != nil {
 				t.Fatalf("Execute: %v", err)
@@ -687,31 +687,65 @@ func TestSessionStart_DeclinedPurposeIsNotedNotFailed(t *testing.T) {
 			if got := strings.Contains(out, "Purpose not recorded"); got != tc.wantNote {
 				t.Errorf("note present = %v, want %v:\n%s", got, tc.wantNote, out)
 			}
+			// The conversation's own call is declined too when it carries no identity
+			// on a shared connection, so the note names that case as well as another
+			// agent's, and does not say outright that the caller is another agent.
+			if tc.wantNote {
+				for _, want := range []string{"another agent on the connection", "no agent identity on a connection several agents share"} {
+					if !strings.Contains(out, want) {
+						t.Errorf("the note does not name %q:\n%s", want, out)
+					}
+				}
+				if strings.Contains(out, "this call is from another agent") {
+					t.Errorf("the note claims outright the caller is another agent:\n%s", out)
+				}
+			}
 		})
 	}
 }
 
-type purposeCallerCtxKey struct{}
+type purposeCtxKey string
 
-// The purpose callback is handed the context of the call it is serving, because
-// on a shared connection it decides from that context whether the caller is the
-// connection's own agent. A background context would answer as the owner for
-// every caller, so the callback sees the marker the caller's context carries.
-func TestSessionStart_PurposeCallbackSeesTheCallersContext(t *testing.T) {
+// The purpose callback is handed both contexts of the call. perCall is the call
+// as it arrived (the identity hook's stamp, here the "arrived" marker), and
+// declared is that plus what WithDeclaredAgent made of the typed session_id. The
+// callback judges the caller on both, so it must not be handed the declared one
+// twice, a background context, or the per-call one twice: the first two would let
+// an unstamped call that typed a subagent's id through, and the last would let any
+// agent that typed the owner's id through on a shared connection.
+func TestSessionStart_PurposeCallbackSeesBothContextsOfTheCall(t *testing.T) {
 	t.Parallel()
 	ws := t.TempDir()
-	var saw any
+	var perCall, declared context.Context
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(ctx context.Context, _ string) bool {
-			saw = ctx.Value(purposeCallerCtxKey{})
+		WithDeclaredAgent(func(ctx context.Context, id string) context.Context {
+			return context.WithValue(ctx, purposeCtxKey("declared"), id)
+		}).
+		WithPurpose(func(p, d context.Context, _ string) bool {
+			perCall, declared = p, d
 			return true
 		})
-	marked := context.WithValue(context.Background(), purposeCallerCtxKey{}, "caller")
-	if _, err := tool.Execute(marked, json.RawMessage(`{"purpose":"deploy-fix"}`)); err != nil {
+	arrived := context.WithValue(context.Background(), purposeCtxKey("arrived"), "stamp")
+	if _, err := tool.Execute(arrived, json.RawMessage(`{"purpose":"deploy-fix","session_id":"conv-1/agent-7"}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if saw != "caller" {
-		t.Errorf("the purpose callback did not receive the caller's context: marker = %v", saw)
+	if perCall == nil || declared == nil {
+		t.Fatal("the purpose callback was not called")
+	}
+
+	if got := perCall.Value(purposeCtxKey("arrived")); got != "stamp" {
+		t.Errorf("perCall lost the identity the call arrived with: marker = %v", got)
+	}
+	if got := perCall.Value(purposeCtxKey("declared")); got != nil {
+		t.Errorf("perCall carries the declared identity %v, which the call only typed", got)
+	}
+	// Controls: the declared context is the per-call one plus the typed id, so the
+	// absence above is about perCall and not a declared channel that never fired.
+	if got := declared.Value(purposeCtxKey("declared")); got != "conv-1/agent-7" {
+		t.Errorf("declared did not carry the typed session_id: marker = %v", got)
+	}
+	if got := declared.Value(purposeCtxKey("arrived")); got != "stamp" {
+		t.Errorf("declared lost the identity the call arrived with: marker = %v", got)
 	}
 }
 
@@ -728,7 +762,7 @@ func TestSessionStart_Idempotent(t *testing.T) {
 	ws := t.TempDir()
 	var purposeCalls, externalIDCalls int
 	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
-		WithPurpose(func(context.Context, string) bool { purposeCalls++; return true }).
+		WithPurpose(func(context.Context, context.Context, string) bool { purposeCalls++; return true }).
 		WithExternalID(func(string) string { externalIDCalls++; return "" })
 
 	args := json.RawMessage(`{"purpose":"deploy-fix","session_id":"abc-123"}`)
