@@ -58,6 +58,38 @@
 
 ### Fixed
 
+- **A page that fits exactly is no longer reported as cut, and a cut one says
+  what it knows.** `write_history` called any full page cut, whatever followed
+  it, and counted a row it had never seen ("20 of 21+ changes shown"). It now
+  asks for one row past the page, so the notice, the `next page offset=N` line
+  and the "+" on the count appear only when a further row exists, and a page that
+  holds exactly the rest carries none. The footer now reads "more exist", not
+  "more may exist". `find_files` with `sort_by` `size` or `modified` walks up to
+  5,000 matches before it ranks, and past that its notice said the walk "stopped
+  at max_results" and pointed at `max_results`, which cannot help; it now says
+  the ranking covers only the first 5,000 matches found and points at a narrower
+  `pattern` or `path`.
+- **Two cut notices read as sentences.** The reachability notice said "More: none
+  kept; re-run with none kept: ask for less (...)" and the staged-summary one
+  "re-run with git with ..."; they now say "re-run with a narrower call" and "re-run
+  with the git tool: subcommand=diff, ...". The cut-site audit now fails a notice
+  that repeats the words the grammar puts around its remedy, and
+  `answer.Cut.Regrow` documents that it reads after "re-run with".
+- **The cut-site audit sees every cap.** Its guard matched constants by a name
+  holding "max", so `reachabilitySampleLimit`, `findFilesSortScanCap`,
+  `contextMaxBytesCap`, `maxPerCategory`, `collabNoteBodyCap` and others were
+  never audited. It now also matches names ending in `Limit` or `Cap` and names
+  opening with `max`; each of the 36 caps it newly found is in a row of the audit
+  or allow-listed with what the reader sees at the cut. Two of them were cuts the
+  audit had no row for (`check_messages` handing over three notes a call, the
+  `find_files` scan cap) and have rows now. The `search_in_files` rows run through
+  the tool, with the deadline row driven by a context that expires mid-walk, and
+  `topology_routes`' name-match candidates, `workspace_search`'s docs and its
+  memories are each overflowed alone, which the audit's shared fixtures could not
+  see. The context pack stays footer-only: no shared room accounting exists for
+  it to reserve a leading line from, and its audit row now says so exactly. The
+  dropped-line count of `run_task` output is documented as the lines dropped
+  whole, and tested.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

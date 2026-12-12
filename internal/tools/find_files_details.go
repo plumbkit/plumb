@@ -89,7 +89,7 @@ func sortFindFileHits(hits []findFileHit, sortBy string) {
 
 // formatFindFilesOutput renders a non-empty result set: a bare relative-path
 // list by default, or the detailed table when include_details is set.
-func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, truncated bool, walkErr error) string {
+func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, truncated, scanCapped bool, walkErr error) string {
 	var sb strings.Builder
 	if a.IncludeDetails {
 		writeFindFilesDetailRows(&sb, hits, root)
@@ -108,6 +108,13 @@ func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, tru
 			Unit: "results", Shown: len(hits), Total: len(hits), TotalIsFloor: true,
 			Cause:  fmt.Sprintf("the walk stopped at max_results=%d", a.MaxResults),
 			Regrow: "max_results=N", Narrow: []string{"pattern", "max_depth", "path"},
+		}
+		if scanCapped {
+			// max_results cannot help here, and the order is the thing in doubt: the
+			// walk gave up after findFilesSortScanCap matches, so "largest first" is
+			// the largest of those, not of the tree.
+			cut.Cause = fmt.Sprintf("sort_by=%s ranked only the first %d matches the walk found, then it stopped", a.SortBy, findFilesSortScanCap)
+			cut.Regrow = "a narrower pattern or path"
 		}
 	}
 	return withTruncationBanner(sb.String(), cut)

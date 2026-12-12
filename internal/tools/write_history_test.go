@@ -668,6 +668,40 @@ func TestWriteHistory_SelfNarrowsToCallerAgent(t *testing.T) {
 	}
 }
 
+// TestWriteHistory_ListPageThatFitsExactlyIsNotCut: a page that holds every row
+// there is has nothing past it, so it must carry no notice. A full page used to
+// be reported as cut whatever followed it, and counted a row it had never seen
+// ("20 of 21+ changes"). The control is one row fewer: a page that leaves exactly
+// one row behind must say so, and count it, as a floor that is now true.
+func TestWriteHistory_ListPageThatFitsExactlyIsNotCut(t *testing.T) {
+	ws := paths.Canonical(t.TempDir())
+	dbPath := setupTestHistoryDB(t, ws)
+	tool := NewWriteHistory().
+		WithWorkspace(func(context.Context) string { return ws }).
+		withOpeners(func() (*history.Reader, error) { return history.OpenReadOnlyAt(dbPath) }, nil)
+	list := func(limit int) string {
+		t.Helper()
+		out, err := tool.Execute(context.Background(), json.RawMessage(fmt.Sprintf(`{"limit": %d}`, limit)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	var rows int
+	if _, err := fmt.Sscanf(list(100), "Write history (%d change(s)", &rows); err != nil || rows < 2 {
+		t.Fatalf("the fixture must hold at least two rows; read %d (%v)", rows, err)
+	}
+
+	if out := list(rows); strings.Contains(out, "more exist") || strings.Contains(out, "TRUNCATED") {
+		t.Errorf("limit=%d holds all %d rows, so nothing is cut:\n%s", rows, rows, out)
+	}
+	want := fmt.Sprintf("TRUNCATED — %d of %d+ changes shown", rows-1, rows)
+	if out := list(rows - 1); !strings.Contains(out, want) || !strings.Contains(out, fmt.Sprintf("next page offset=%d", rows-1)) {
+		t.Errorf("limit=%d leaves one row behind and must say %q:\n%s", rows-1, want, out)
+	}
+}
+
 func TestWriteHistory_ListPagingAndMaxCapNotice(t *testing.T) {
 	ws := paths.Canonical(t.TempDir())
 	dbPath := setupTestHistoryDB(t, ws)
@@ -679,14 +713,14 @@ func TestWriteHistory_ListPagingAndMaxCapNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "more may exist: next page offset=2") {
-		t.Fatalf("expected a next-page notice on a full page:\n%s", out)
+	if !strings.Contains(out, "more exist: next page offset=2") {
+		t.Fatalf("expected a next-page notice on a cut page:\n%s", out)
 	}
 	out, err = tool.Execute(context.Background(), json.RawMessage(`{"limit": 10}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "more may exist") {
+	if strings.Contains(out, "more exist") {
 		t.Fatalf("a short page must not claim more rows:\n%s", out)
 	}
 

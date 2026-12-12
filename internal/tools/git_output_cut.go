@@ -155,7 +155,7 @@ func stagedCut(total, shown int) answer.Cut {
 	return answer.Cut{
 		Unit: "files", Shown: shown, Total: total,
 		Cause:  fmt.Sprintf("the summary lists at most %d paths in %s", maxStagedPaths, textfmt.HumanBytes(maxStagedSummaryBytes)),
-		Regrow: fmt.Sprintf("git with subcommand=diff, args=[--cached --name-status], start_line=%d", shown+1),
+		Regrow: fmt.Sprintf("the git tool: subcommand=diff, args=[--cached --name-status], start_line=%d", shown+1),
 		Narrow: []string{"a path after -- in args"},
 	}
 }
