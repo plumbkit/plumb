@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -93,6 +94,175 @@ func TestEpisodic_RecordAndLatest(t *testing.T) {
 	// Workspace partitioning: another workspace must not see /ws's summary.
 	if _, ok, _ := db.LatestEpisodic("/other", ""); ok {
 		t.Error("episodic summary leaked across workspaces")
+	}
+}
+
+// openEpisodicDB is a fresh stats database for the episodic tests below.
+func openEpisodicDB(t *testing.T) *DB {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	db, err := Open()
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(db.Close)
+	return db
+}
+
+// Several agents on a connection each leave a summary under their own ID, and an
+// agent reads back its own: not the newest of them all, which is whichever agent
+// idled last.
+func TestLatestEpisodicBy_IsTheProducersOwn(t *testing.T) {
+	db := openEpisodicDB(t)
+	record := func(producer, summary string, at int64, ns string) {
+		t.Helper()
+		e := Episodic{Namespace: ns, Workspace: "/ws", SessionID: producer, Summary: summary, GeneratedAt: time.UnixMilli(at)}
+		if err := db.recordEpisodic(e); err != nil {
+			t.Fatalf("recordEpisodic: %v", err)
+		}
+	}
+	record("owner", "owner old", 1000, "")
+	record("owner", "owner new", 2000, "")
+	record("peer", "peer newest", 3000, "")
+	record("", "unattributed newest", 4000, "")
+	record("owner", "owner in a namespace", 5000, "ns")
+
+	cases := []struct {
+		name      string
+		producers []string
+		want      string // "" means none
+	}{
+		{"the producer's own newest, not the newest overall", []string{"owner"}, "owner new"},
+		{"any of the agent's IDs, the newest of them", []string{"stale-alias", "owner", "peer"}, "peer newest"},
+		{"an ID nobody recorded under", []string{"stranger"}, ""},
+		{"a blank ID is nobody's, so it claims no unattributed summary", []string{""}, ""},
+		{"a blank ID beside a real one is dropped", []string{"", "owner"}, "owner new"},
+		{"no IDs at all", nil, ""},
+	}
+	for _, c := range cases {
+		got, ok, err := db.LatestEpisodicBy("/ws", "", c.producers)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if c.want == "" {
+			if ok {
+				t.Errorf("%s: got %q, want none", c.name, got.Summary)
+			}
+			continue
+		}
+		if !ok || got.Summary != c.want {
+			t.Errorf("%s: got %q (ok=%v), want %q", c.name, got.Summary, ok, c.want)
+		}
+	}
+
+	// A namespace sees only its own, and another workspace none of them.
+	if got, ok, _ := db.LatestEpisodicBy("/ws", "ns", []string{"owner"}); !ok || got.Summary != "owner in a namespace" {
+		t.Errorf("namespace ns: got %q (ok=%v)", got.Summary, ok)
+	}
+	if _, ok, _ := db.LatestEpisodicBy("/other", "", []string{"owner"}); ok {
+		t.Error("a producer's summary leaked into another workspace")
+	}
+	// The caller's slice is its own: dropping the blank must not rewrite it.
+	ids := []string{"", "owner"}
+	_, _, _ = db.LatestEpisodicBy("/ws", "", ids)
+	if ids[0] != "" || ids[1] != "owner" {
+		t.Errorf("LatestEpisodicBy rewrote its argument: %q", ids)
+	}
+}
+
+// queryPlan is the EXPLAIN QUERY PLAN of query, one line per step.
+func queryPlan(t *testing.T, db *DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.db.Query("EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	return strings.Join(plan, "\n")
+}
+
+// The narrowed query must stay keyed by idx_em_ws, which serves the workspace
+// scope and the newest-first order, so a producer filter costs a walk of one
+// workspace's summaries rather than a scan of the table and a sort of what it
+// keeps; and the connection's first agent call by the connection's own rows.
+func TestEpisodicQueries_PlansAreKeyed(t *testing.T) {
+	db := openEpisodicDB(t)
+	for name, producers := range map[string][]string{"unnarrowed": nil, "narrowed": {"a", "b"}} {
+		query, args := latestEpisodicSQL("/ws", "", producers)
+		plan := queryPlan(t, db, query, args...)
+		if !strings.Contains(plan, "idx_em_ws (workspace=?)") {
+			t.Errorf("%s: the plan does not search episodic_memories by workspace:\n%s", name, plan)
+		}
+		if strings.Contains(plan, "TEMP B-TREE") || strings.Contains(plan, "SCAN episodic_memories") {
+			t.Errorf("%s: the plan scans or sorts:\n%s", name, plan)
+		}
+	}
+	plan := queryPlan(t, db, firstAgentCallSQL, "/ws", "s1")
+	if !strings.Contains(plan, "idx_tc_ws_session (workspace=? AND session_id=?)") || strings.Contains(plan, "SCAN tool_calls") {
+		t.Errorf("first agent call is not keyed by the connection:\n%s", plan)
+	}
+}
+
+// A connection records every agent's calls under one session ID, so the summary
+// generator needs each call's agent to split them.
+func TestToolCallsForSession_CarriesTheAgent(t *testing.T) {
+	db := openEpisodicDB(t)
+	now := time.Now()
+	for _, agent := range []string{"", "conv", "conv-2/agent-1"} {
+		if err := db.Record(Call{Workspace: "/ws", SessionID: "s1", Tool: "edit_file", CalledAt: now, Success: true, LogicalAgent: agent}); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	calls, err := db.ToolCallsForSession("/ws", "s1", now.Add(-time.Hour))
+	if err != nil || len(calls) != 3 {
+		t.Fatalf("ToolCallsForSession: %d calls, %v", len(calls), err)
+	}
+	seen := map[string]bool{}
+	for _, c := range calls {
+		seen[c.LogicalAgent] = true
+	}
+	for _, agent := range []string{"", "conv", "conv-2/agent-1"} {
+		if !seen[agent] {
+			t.Errorf("the call by agent %q lost its agent: %v", agent, seen)
+		}
+	}
+}
+
+// FirstAgentCallAt is when a connection turned shared: the first row that names an
+// agent, in the connection's own session and workspace, however old.
+func TestFirstAgentCallAt(t *testing.T) {
+	db := openEpisodicDB(t)
+	at := func(sec int64) time.Time { return time.UnixMilli(sec * 1000) }
+	for _, c := range []Call{
+		{Workspace: "/ws", SessionID: "s1", Tool: "read_file", CalledAt: at(10), Success: true},
+		{Workspace: "/ws", SessionID: "s1", Tool: "edit_file", CalledAt: at(40), Success: true, LogicalAgent: "conv-2"},
+		{Workspace: "/ws", SessionID: "s1", Tool: "edit_file", CalledAt: at(30), Success: true, LogicalAgent: "conv"},
+		{Workspace: "/ws", SessionID: "s2", Tool: "edit_file", CalledAt: at(5), Success: true, LogicalAgent: "conv"},
+		{Workspace: "/other", SessionID: "s1", Tool: "edit_file", CalledAt: at(1), Success: true, LogicalAgent: "conv"},
+		{Workspace: "/ws", SessionID: "unshared", Tool: "edit_file", CalledAt: at(2), Success: true},
+	} {
+		if err := db.Record(c); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	got, ok, err := db.FirstAgentCallAt("/ws", "s1")
+	if err != nil || !ok || !got.Equal(at(30)) {
+		t.Errorf("FirstAgentCallAt(s1) = %v ok=%v err=%v, want %v: another session's or workspace's earlier agent call must not count", got, ok, err, at(30))
+	}
+	if got, ok, err := db.FirstAgentCallAt("/ws", "unshared"); err != nil || ok || !got.IsZero() {
+		t.Errorf("a connection that never named an agent: %v ok=%v err=%v, want zero", got, ok, err)
+	}
+	if _, ok, _ := db.FirstAgentCallAt("/ws", ""); ok {
+		t.Error("a blank session matched")
 	}
 }
 

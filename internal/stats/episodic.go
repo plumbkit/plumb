@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
-// Episodic is a rule-based summary of one session's activity, generated when the
-// session goes idle and surfaced in the next session_start for the workspace.
+// Episodic is a rule-based summary of one agent's activity, generated when its
+// connection goes idle and surfaced in the next session_start for the workspace.
 type Episodic struct {
-	Namespace    string // "" is the default namespace
-	Workspace    string
+	Namespace string // "" is the default namespace
+	Workspace string
+	// SessionID is the producer: the ID the agent that did the work answers to
+	// (its mailbox ID), so a reader can tell its own summary from a peer's. "" is a
+	// summary no agent can claim: calls that could not be attributed to one.
 	SessionID    string
 	SessionName  string
 	GeneratedAt  time.Time
@@ -51,6 +55,40 @@ func (d *DB) recordEpisodic(e Episodic) error {
 //
 // namespace scopes it: a namespace sees only its own sessions' summaries.
 func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error) {
+	return d.latestEpisodic(workspace, namespace, nil)
+}
+
+// LatestEpisodicBy is LatestEpisodic limited to the summaries recorded under one
+// of producers, the IDs one agent answers to. A blank ID is dropped rather than
+// matched: it marks a summary nobody can claim, so it is never anybody's.
+// ok=false when none was recorded, or producers holds no usable ID.
+func (d *DB) LatestEpisodicBy(workspace, namespace string, producers []string) (Episodic, bool, error) {
+	claimable := slices.DeleteFunc(slices.Clone(producers), func(id string) bool { return id == "" })
+	if len(claimable) == 0 {
+		return Episodic{}, false, nil
+	}
+	return d.latestEpisodic(workspace, namespace, claimable)
+}
+
+// latestEpisodicSQL builds the newest-summary query: the workspace and namespace
+// scope, narrowed to producers when there are any. Split out so the plan the
+// narrowing gets is testable. Every added predicate is a bound placeholder, so
+// the concatenation carries no caller text.
+func latestEpisodicSQL(workspace, namespace string, producers []string) (string, []any) {
+	where, args := "workspace = ? AND namespace = ?", []any{workspace, namespace}
+	if len(producers) > 0 {
+		in, inArgs := inClause(producers)
+		where += " AND session_id IN (" + in + ")"
+		args = append(args, inArgs...)
+	}
+	return `SELECT workspace, session_id, session_name, generated_at, summary, touched_files, read_count, write_count
+		FROM episodic_memories
+		WHERE ` + where + `
+		ORDER BY generated_at DESC
+		LIMIT 1`, args
+}
+
+func (d *DB) latestEpisodic(workspace, namespace string, producers []string) (Episodic, bool, error) {
 	if d == nil || workspace == "" {
 		return Episodic{}, false, nil
 	}
@@ -59,12 +97,8 @@ func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error)
 		genMS   int64
 		touched string
 	)
-	row := d.db.QueryRow(`
-		SELECT workspace, session_id, session_name, generated_at, summary, touched_files, read_count, write_count
-		FROM episodic_memories
-		WHERE workspace = ? AND namespace = ?
-		ORDER BY generated_at DESC
-		LIMIT 1`, workspace, namespace)
+	query, args := latestEpisodicSQL(workspace, namespace, producers)
+	row := d.db.QueryRow(query, args...)
 	err := row.Scan(&e.Workspace, &e.SessionID, &e.SessionName, &genMS, &e.Summary,
 		&touched, &e.ReadCount, &e.WriteCount)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -82,14 +116,16 @@ func (d *DB) LatestEpisodic(workspace, namespace string) (Episodic, bool, error)
 
 // ToolCallsForSession returns the calls a session made in workspace since the
 // given time, oldest first. Used by the episodic generator to derive a summary.
-// Only the fields the generator needs are populated. Read path — no mutex, for
-// the same reason as LatestEpisodic.
+// Only the fields the generator needs are populated, LogicalAgent among them:
+// a connection several agents share records them all under one session ID, and
+// the agent id is what tells their calls apart. Read path — no mutex, for the
+// same reason as LatestEpisodic.
 func (d *DB) ToolCallsForSession(workspace, sessionID string, since time.Time) ([]Call, error) {
 	if d == nil || workspace == "" || sessionID == "" {
 		return nil, nil
 	}
 	rows, err := d.db.Query(`
-		SELECT tool, called_at, success, input_json
+		SELECT tool, called_at, success, input_json, logical_agent
 		FROM tool_calls
 		WHERE workspace = ? AND session_id = ? AND called_at >= ?
 		ORDER BY called_at`,
@@ -105,7 +141,7 @@ func (d *DB) ToolCallsForSession(workspace, sessionID string, since time.Time) (
 			calledM int64
 			success int
 		)
-		if err := rows.Scan(&c.Tool, &calledM, &success, &c.InputJSON); err != nil {
+		if err := rows.Scan(&c.Tool, &calledM, &success, &c.InputJSON, &c.LogicalAgent); err != nil {
 			continue
 		}
 		c.Workspace = workspace
@@ -115,6 +151,37 @@ func (d *DB) ToolCallsForSession(workspace, sessionID string, since time.Time) (
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// firstAgentCallSQL is keyed by idx_tc_ws_session (workspace, session_id): the
+// agent predicate only filters the one connection's rows.
+const firstAgentCallSQL = `SELECT MIN(called_at)
+	FROM tool_calls
+	WHERE workspace = ? AND session_id = ? AND logical_agent <> ''`
+
+// FirstAgentCallAt is when the connection sessionID first recorded a call
+// under a logical-agent id in workspace, ok=false when it never did.
+//
+// Agent ids are stored only once several agents share a connection (see
+// Call.LogicalAgent), so this is when it turned shared. A call recorded before
+// then carries no id although one agent made it, and a call recorded after it
+// that carries none could not be attributed; the row alone cannot tell the two
+// apart, but its time against this can. Unbounded in time on purpose: bounded to
+// a window it would mistake the window's start for the moment the connection
+// turned shared.
+func (d *DB) FirstAgentCallAt(workspace, sessionID string) (time.Time, bool, error) {
+	if d == nil || workspace == "" || sessionID == "" {
+		return time.Time{}, false, nil
+	}
+	var first sql.NullInt64
+	err := d.db.QueryRow(firstAgentCallSQL, workspace, sessionID).Scan(&first)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("stats: first agent call: %w", err)
+	}
+	if !first.Valid {
+		return time.Time{}, false, nil
+	}
+	return time.UnixMilli(first.Int64), true, nil
 }
 
 // PurgeNamespace deletes every tool-call row and episodic summary of namespace

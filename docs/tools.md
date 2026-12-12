@@ -189,6 +189,21 @@ enabled), and active diagnostics. When `[collab] peer_awareness` is on and other
 sessions are active on the workspace, it also appends an "Active peers" digest
 naming them and the areas (directories/packages) they recently touched. Idempotent.
 
+**Last session.** When `[memory] generated_summaries` is on, the packet ends with a
+`## Last session` block: what the caller's own most recent idle session did ("In
+your last session, 2 hours ago, you modified `a.go` (1 write)."). A connection
+that several agents share (other conversations, a conversation's subagents)
+records every agent's calls under one session, so each agent is summarised from
+its own calls only, and filed under the identity it answers to as a peer. A
+caller with no summary of its own is shown the newest any other session left,
+named and dated ("Session tall-otter (22 days ago), not you, modified …"). Calls
+that cannot be attributed to an agent (a call carrying no identity once the
+connection is shared, a subagent that never held a session row) are summarised
+apart and are nobody's. Calls recorded before the connection turned shared are
+its owner's. A caller is only ever told a summary is its own when it was filed
+under its own identity (or the predecessor it provably resumed), never because a
+name matches.
+
 The git policy section says where the tiers came from when the workspace did not
 set them itself: an `INHERITED` line names the trusted project config above it
 (or a trusted checkout of its repository) they were taken from, and a `NARROWED`
@@ -1117,7 +1132,11 @@ When `[memory] generated_summaries = true`, plumb also writes conservative,
 redacted generated memories for idle sessions that touched workspace files. These
 are named `episodic-*`, carry generated provenance, and are pruned by
 `[memory] generated_memory_keep` (default 50; 0 disables pruning). They summarise
-activity only; they do not infer architectural lessons.
+activity only; they do not infer architectural lessons. Each agent on a connection
+several agents share gets a memory of its own: its file is named for the agent
+(`episodic-<time>-<connection>-<agent id>`, or `…-unattributed` for calls no agent
+can claim), opens with that agent's session name, and holds only its calls; the
+connection's own agent keeps the plain `episodic-<time>-<connection>` name.
 
 ### Resources and prompts
 

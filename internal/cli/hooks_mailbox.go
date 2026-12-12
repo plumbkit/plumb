@@ -97,9 +97,7 @@ func (s *connSession) hookInbox(external string) (tools.Inbox, bool) {
 		return tools.Inbox{}, false
 	}
 	if !s.ownsConnectionID(external) {
-		s.shardsMu.Lock()
-		sh := s.shards[external]
-		s.shardsMu.Unlock()
+		sh := s.knownShard(external)
 		if sh == nil {
 			return tools.Inbox{}, false
 		}

@@ -150,6 +150,26 @@
   line than the daemon. "Harmless" is kept for a patch-level difference inside one
   line; a proxy ahead of its daemon is told to run `plumb restart`; a version
   that cannot be compared (a `dev` build) is not called harmless either.
+- **Each agent on a shared connection gets a "Last session" of its own.** The
+  summary was built from every call on a connection and filed under its owner, so
+  on a `plumb serve` shared by several conversations (or a conversation and its
+  subagents) the owner's summary listed a peer's files, and the peer was told
+  "Session <owner>, not you" about its own work. A connection that goes idle now
+  leaves one summary per agent, built from that agent's calls alone and filed
+  under the identity it answers to as a peer: the connection's session ID for its
+  owner, its own roster row for any other. `session_start` shows the caller's own
+  newest summary, and only when it has none the newest any other session left,
+  as before. Calls recorded before the connection turned shared are its owner's,
+  who was then its only agent. A call that carries no identity once it is shared,
+  and a subagent that never held a session row, are nobody's: they are
+  summarised apart, no caller is told that summary is its own, and no agent's
+  summary holds them. Each agent also gets its own `episodic-*` memory, named for
+  the agent (`…-<agent id>`, or `…-unattributed`) and opening with its own
+  session's name; one agent on an unshared connection is summarised exactly as
+  before, and memory files written earlier are left as they are. No schema
+  change: the stats `logical_agent` column already held the agent. A shared
+  connection now spends `[memory] generated_memory_keep` slots on one memory per
+  agent.
 
 ## 0.40.0 (2026-12-12)
 

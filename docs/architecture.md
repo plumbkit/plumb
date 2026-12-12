@@ -709,6 +709,18 @@ Neither table is FK-linked: both carry `workspace` + `session_id` as plain
 columns so the single global store can be filtered down to one project or one
 session at query time.
 
+In `tool_calls`, `session_id` is the connection and `logical_agent` is the agent
+that made the call, stored only once several agents share the connection. In
+`episodic_memories`, `session_id` is the *producer*: one row per agent, filed
+under the mailbox ID that agent answers to (the connection's session ID for its
+owner, the agent's own roster row ID for any other), and blank for calls no agent
+can claim, which no caller reads as its own. The summaries of one idle spell are
+split from the connection's calls by `logical_agent`; a call without one that was
+recorded before the connection's first agent-stamped call belongs to the owner,
+who was then its only agent. `session_start` reads the newest row under any of the
+caller's own identities, and the newest of any producer's when it has none. The
+query is keyed by `idx_em_ws`, and no schema change was needed.
+
 Two small tables sit beside them. `health_daily` holds the standing health
 metrics `plumb stats --health` computes, one idempotent row per UTC day, metric
 and client. `subsystem_uses` counts how often the parts of plumb that are not MCP
