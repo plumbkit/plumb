@@ -48,7 +48,7 @@ func unknownDetail(sh *shape, obj map[string]any, key string, synth aliasSynth) 
 	if hint := placementHint(sh, baseName(key)); hint != "" {
 		return hint
 	}
-	if hint := misplacedFlagHint(key); hint != "" {
+	if hint := misplacedFlagHint(sh, key); hint != "" {
 		return hint
 	}
 	if suggestion := closest(baseName(key), sh.order); suggestion != "" {
@@ -84,15 +84,24 @@ func placementHint(sh *shape, key string) string {
 // an array item (edits[].dirty_ok): it belongs once at the top level of the call,
 // where it covers the whole call and the caller can see that it does. relocateMisplaced
 // will not move such a flag for the caller (see guardLiftingParams), so this message
-// is what tells them where it goes. Returns "" for any other key, and for a flag
-// already at the top level.
-func misplacedFlagHint(key string) string {
-	parent := parentPath(key)
-	if parent == "" || !guardLiftingParams[baseName(key)] {
+// is what tells them where it goes.
+//
+// That advice holds only for a tool whose top level declares the flag. For one that
+// does not, "pass it once at the top level" would send the caller to add a parameter
+// that is refused again, so the message says the tool takes no such flag. sh is the
+// item's own level. Returns "" for any other key, and for a flag already at the top
+// level.
+func misplacedFlagHint(sh *shape, key string) string {
+	flag, parent := baseName(key), parentPath(key)
+	if parent == "" || !guardLiftingParams[flag] {
 		return ""
 	}
-	return fmt.Sprintf(": %q is a parameter of the whole call, not a field of a %s item — pass it once at the top level, beside the %s array",
-		baseName(key), parent, strings.TrimSuffix(parent, "[]"))
+	items := parent // "edits[]": the array the flag was found in
+	if sh.parent == nil || sh.parent.parent != nil || !sh.parent.declares(flag) {
+		return fmt.Sprintf(": this tool does not accept %q, in %s items or at the top level", flag, items)
+	}
+	return fmt.Sprintf(": %q is a parameter of the whole call, not a field of %s items — pass it once at the top level, beside the %s array",
+		flag, items, strings.TrimSuffix(parent, "[]"))
 }
 
 // minimalNestedExample renders a minimal VALID JSON shape for the array-of-
@@ -152,10 +161,16 @@ var soloItemKeys = map[string][]string{
 	"conflict": {"conflict", "take"},
 }
 
+// declares reports whether sh declares the parameter key.
+func (sh *shape) declares(key string) bool {
+	_, ok := sh.props[key]
+	return ok
+}
+
 // declaresAll reports whether sh declares every one of keys.
 func (sh *shape) declaresAll(keys []string) bool {
 	for _, k := range keys {
-		if _, ok := sh.props[k]; !ok {
+		if !sh.declares(k) {
 			return false
 		}
 	}

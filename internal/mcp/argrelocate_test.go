@@ -209,6 +209,28 @@ func TestRelocate_GuardLiftingFlagIsNeverHoisted(t *testing.T) {
 	}
 }
 
+// "Pass it once at the top level" is a promise that the top level takes the flag. A
+// tool that declares no such parameter is told it takes none, rather than sent to add
+// a flag that would be refused again.
+func TestRelocate_GuardLiftingFlagTheToolDoesNotDeclareIsNotAccepted(t *testing.T) {
+	sh := mustShape(t, editLikeSchema) // declares confirm at the top level, but no dirty_ok
+	_, _, err := resolveArgs(sh, json.RawMessage(
+		`{"file_path":"/x","edits":[{"new_string":"b","dirty_ok":true}]}`), "edit_like")
+	if err == nil {
+		t.Fatal("an undeclared flag inside an edits[] item must be refused")
+	}
+	for _, want := range []string{`edits[].dirty_ok`, "does not accept", "dirty_ok"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal should say %q, got: %v", want, err)
+		}
+	}
+	for _, banned := range []string{"top level, beside", "pass it once"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("the tool has no top-level dirty_ok, yet the refusal sends the caller to it (%q): %v", banned, err)
+		}
+	}
+}
+
 // The same flag at the top level is untouched, and a different misplaced parameter
 // (expected_mtime ADDS a guard) is still hoisted: the exclusion is about guards
 // switched off, not about relocation.
