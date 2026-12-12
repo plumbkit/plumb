@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -16,11 +17,12 @@ import (
 // Unlike [workspace] extra_roots / read_roots in a project's .plumb/config.toml
 // (which LoadProject deliberately forces back to the global base — a cloned repo
 // is untrusted and must not widen its own access on attach), these grants live
-// in plumb's own data dir, keyed by the canonical workspace root, and are only
-// ever written through a trusted surface (the TUI Settings screen / the CLI). A
-// cloned repository can neither write here nor change a granted path after the
-// fact, so the grant is exactly the folders the user typed — the VS Code
-// "workspace trust" pattern, the same one TrustStore applies to task commands.
+// in plumb's own data dir, keyed by the workspace root (found under any spelling
+// of it, spellings.go), and are only ever written through a trusted surface (the
+// TUI Settings screen / the CLI). A cloned repository can neither write here nor
+// change a granted path after the fact, so the grant is exactly the folders the
+// user typed — the VS Code "workspace trust" pattern, the same one TrustStore
+// applies to task commands.
 //
 // Concurrency: WorkspaceRootsStore serialises reads and writes with a mutex; the
 // on-disk file is rewritten atomically (shared writeJSONAtomic).
@@ -34,7 +36,17 @@ type WorkspaceRootsStore struct {
 type WorkspaceRoots struct {
 	ExtraRoots []string `json:"extra_roots,omitempty"`
 	ReadRoots  []string `json:"read_roots,omitempty"`
+	// Target is the directory, symlink-free, that the spelling this grant is keyed by
+	// named when it was recorded (spellings.go); the store fills it on a write and
+	// Get leaves it empty. A spelling that has since been retargeted, such as a
+	// symlink pointed somewhere else, no longer finds the grant. Empty on a grant
+	// written before it was remembered.
+	Target string `json:"target,omitempty"`
 }
+
+// pointedAt is the directory the grant's spelling named when it was written, or
+// "" for a grant that predates remembering it.
+func (w WorkspaceRoots) pointedAt() string { return w.Target }
 
 // NewWorkspaceRootsStore returns a store backed by <DataDir>/workspace_roots.json.
 func NewWorkspaceRootsStore() *WorkspaceRootsStore {
@@ -62,7 +74,8 @@ func (s *WorkspaceRootsStore) load() (map[string]WorkspaceRoots, error) {
 	return m, nil
 }
 
-// Get returns the roots granted to root. A read error fails closed (empty
+// Get returns the roots granted to root, found under any spelling of its
+// directory that still names it (spellings.go). A read error fails closed (empty
 // grant), so a corrupt or unreadable store never widens access.
 func (s *WorkspaceRootsStore) Get(root string) WorkspaceRoots {
 	s.mu.Lock()
@@ -71,7 +84,32 @@ func (s *WorkspaceRootsStore) Get(root string) WorkspaceRoots {
 	if err != nil {
 		return WorkspaceRoots{}
 	}
-	return m[canonRoot(root)]
+	return heldRoots(m, lookupOf(m, root).found)
+}
+
+// heldRoots is what the directory is granted under the given spellings of it:
+// what each record holds, root's own spelling first, each root once. A store
+// written by this version holds one record per directory, so this is that
+// record; one that holds the directory under two spellings (written by a version
+// that did not know they were one, or by hand) grants what both record, as the
+// user typed each.
+func heldRoots(m map[string]WorkspaceRoots, spellings []string) WorkspaceRoots {
+	var held WorkspaceRoots
+	for _, key := range spellings {
+		held.ExtraRoots = appendMissing(held.ExtraRoots, m[key].ExtraRoots)
+		held.ReadRoots = appendMissing(held.ReadRoots, m[key].ReadRoots)
+	}
+	return held
+}
+
+// appendMissing appends the entries of add that dst does not hold yet.
+func appendMissing(dst, add []string) []string {
+	for _, r := range add {
+		if !slices.Contains(dst, r) {
+			dst = append(dst, r)
+		}
+	}
+	return dst
 }
 
 // SetExtraRoots records root's read-write extra roots, persisting atomically. An
@@ -87,8 +125,12 @@ func (s *WorkspaceRootsStore) SetReadRoots(root string, roots []string) error {
 	return s.update(root, func(wr *WorkspaceRoots) { wr.ReadRoots = normaliseRootList(roots) })
 }
 
-// update applies mutate to root's entry under the lock and writes the store,
-// pruning an entry left with no roots so the file never accumulates empties.
+// update applies mutate to root's grant under the lock and writes the store,
+// pruning a grant left with no roots so the file never accumulates empties. The
+// grant is what Get reports, and it is written back as one record under the
+// spelling the directory is already recorded with, stamped with the directory it is
+// for, and every other record for the directory removed, a retargeted link's
+// included: a record left behind would be found, and grant, again.
 func (s *WorkspaceRootsStore) update(root string, mutate func(*WorkspaceRoots)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -96,13 +138,15 @@ func (s *WorkspaceRootsStore) update(root string, mutate func(*WorkspaceRoots)) 
 	if err != nil {
 		return err
 	}
-	key := canonRoot(root)
-	wr := m[key]
+	lk := lookupOf(m, root)
+	wr := heldRoots(m, lk.found)
 	mutate(&wr)
-	if len(wr.ExtraRoots) == 0 && len(wr.ReadRoots) == 0 {
-		delete(m, key)
-	} else {
-		m[key] = wr
+	for _, held := range lk.held {
+		delete(m, held)
+	}
+	if len(wr.ExtraRoots) > 0 || len(wr.ReadRoots) > 0 {
+		wr.Target = lk.dir
+		m[lk.key()] = wr
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return fmt.Errorf("creating data dir: %w", err)

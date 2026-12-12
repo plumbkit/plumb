@@ -130,6 +130,55 @@ func TestReadMultipleFiles_EditLaneHint_ConsolidatedOnce(t *testing.T) {
 	}
 }
 
+type editHintCtxKey struct{}
+
+// The consolidated hint tells the caller it may edit these files, which is only
+// true of a file inside the CALLER's workspace: one outside it is read-only for
+// it, as the label on its block says. Whether a path is outside is the caller's
+// to answer, so the label accessor the hint consults must be asked with the
+// call's own context, as the one the inner reader consults is. The accessor says
+// "inside" only for a context carrying the marker, and answers "outside" for any
+// other, so a hint decided on a background context is not given.
+func TestReadMultipleFiles_EditLaneHint_AsksTheCallersContext(t *testing.T) {
+	t.Parallel()
+	p := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := NewReadMultipleFiles(NewReadTracker()).
+		WithClient(func() string { return "claude-code" }).
+		WithOutsideLabel(func(ctx context.Context, _ string) string {
+			if ctx.Value(editHintCtxKey{}) != nil {
+				return ""
+			}
+			return "dependency"
+		})
+	args := mustJSON(map[string]any{"paths": []string{p}})
+	const hint = "To edit any of these files"
+
+	marked := context.WithValue(context.Background(), editHintCtxKey{}, true)
+	out, err := tool.Execute(marked, args)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !strings.Contains(out, hint) {
+		t.Errorf("a file inside the caller's workspace was not offered the edit-lane hint:\n%s", out)
+	}
+
+	// Control: the same file, read by a caller it is outside for, is labelled
+	// read-only and is not offered the hint, so the hint above is the context.
+	out, err = tool.Execute(context.Background(), args)
+	if err != nil {
+		t.Fatalf("Execute (control): %v", err)
+	}
+	if strings.Contains(out, hint) {
+		t.Errorf("a file outside the caller's workspace was offered the edit-lane hint:\n%s", out)
+	}
+	if !strings.Contains(out, "outside the workspace") {
+		t.Errorf("control: the file outside the caller's workspace was not labelled:\n%s", out)
+	}
+}
+
 // blockFor extracts one path's '### path' ... section from a batch-read
 // response, up to (but not including) the next '### ' heading or EOF.
 func blockFor(t *testing.T, out, path string) string {

@@ -57,10 +57,15 @@ func (s *TrustStore) familyCheckouts(root string) []string {
 	if err != nil {
 		return nil
 	}
-	key := canonRoot(root)
+	// Every record for root's directory is excluded, not just the one it was named
+	// by, and a record whose spelling now names another directory with it: the
+	// worktree is not its own sibling. The retargeting check below skips those
+	// records too; excluding them here states the invariant without leaning on it.
+	own := lookupOf(m, root).held
 	var out []string
 	for other, rec := range m {
-		if other != key && rec.PolicyHash != "" && checkoutCommonDir(other) == common {
+		if !slices.Contains(own, other) && rec.PolicyHash != "" && !retargeted(rec.pointedAt(), paths.Canonical(other)) &&
+			checkoutCommonDir(other) == common {
 			out = append(out, other)
 		}
 	}
@@ -84,7 +89,9 @@ func sharedWorktreeGrant(m map[string]trustRecord, root string, match func(trust
 		if other == key || !match(rec) || (from != "" && other > from) {
 			continue
 		}
-		if checkoutCommonDir(other) == common {
+		// A record whose spelling was pointed elsewhere is not a checkout of this
+		// repository, whatever its link names now: the grant was for another directory.
+		if !retargeted(rec.pointedAt(), paths.Canonical(other)) && checkoutCommonDir(other) == common {
 			from = other
 		}
 	}

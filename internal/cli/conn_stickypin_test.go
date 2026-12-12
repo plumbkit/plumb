@@ -340,9 +340,11 @@ func TestStickyPin_RefusalHealthMessageNamesTheForceRemedy(t *testing.T) {
 
 // TestPinConflict_HealthMessageNamesTheNewConnectionRemedy is issue #358,
 // change 1b: the OTHER remedy-less markBoundaryViolation caller —
-// conn_register.go's onPinConflict, wired as session_start's WithPinConflict
-// hook. It fires only when no re-pin callback is wired at all
-// (tools.SessionStart.repinExplicit, internal/tools/session_start.go:565),
+// conn_register.go's onPinConflict, the WithPinConflict hook. registerAllTools
+// no longer wires it (it always wires a re-pin callback), so this builds a
+// session_start without one, as a connection assembled by hand could. It fires
+// only when no re-pin callback is wired at all
+// (tools.SessionStart.repinExplicit, internal/tools/session_start_workspace.go),
 // whose OWN returned error already names the correct remedy for this exact
 // caller: there is no force flag to retry with here (unlike the sticky-pin
 // guard above), so the only escape is a new connection. The HealthMessage

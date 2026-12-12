@@ -187,3 +187,35 @@ func TestWriteSettingsFor_MemoKeepsProjectsApartWithinACall(t *testing.T) {
 		t.Errorf("B and C loaded %d times in one call, want once each", *loads)
 	}
 }
+
+// A write reached through a symlink lands in the project around the link's
+// target. A link in project B that points into a nested strict project C was
+// judged by B, so C's strict mode and dirty guard were skipped for it.
+func TestLandingGuardsFor_FollowASymlinkIntoANestedProject(t *testing.T) {
+	c := newCallerScopeConn(t, nil)
+	nested := filepath.Join(c.rootB, "sub")
+	writeProjectConfig(t, c.rootB, "[edits]\nstrict = false\n")
+	writeProjectConfig(t, nested, "[edits]\nstrict = true\n")
+	if err := os.MkdirAll(filepath.Join(nested, "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(c.rootB, "link")
+	if err := os.Symlink(filepath.Join(nested, "deep"), link); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	c.s.mutate(func(v *sessionView) { v.acquiredRoot, v.configRoot = c.rootA, c.rootA })
+	c.pinB(t)
+
+	// Strict is the discriminator: both keys only tighten, and the dirty guard
+	// is on by default whichever project a path lands in. Controls: the plain
+	// path is the nested project's, and a path in B proper is B's.
+	if strict, _ := c.s.landingGuardsFor(c.ctxB, filepath.Join(nested, "deep", "y.txt")); !strict {
+		t.Fatal("control: the plain path into the nested strict project is not strict")
+	}
+	if strict, _ := c.s.landingGuardsFor(c.ctxB, filepath.Join(c.rootB, "z.txt")); strict {
+		t.Fatal("control: a path in B itself is strict, but B is not")
+	}
+	if strict, _ := c.s.landingGuardsFor(c.ctxB, filepath.Join(link, "y.txt")); !strict {
+		t.Error("a path through a symlink into the nested strict project is not strict: it was judged by the project around the link")
+	}
+}

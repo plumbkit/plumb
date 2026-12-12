@@ -78,11 +78,11 @@ type ReadMultipleFiles struct {
 	readsFor     func(ctx context.Context) *ReadTracker  // per-agent resolver; overrides tracker
 	writesFor    func(ctx context.Context) *WriteTracker // per-agent resolver; overrides writes
 	guard        BoundaryGuard
-	clientNameFn func() string       // may be nil; gates the ONE consolidated edit-lane hint below
-	outsideFn    func(string) string // may be nil; returns a root label when a path is outside the workspace
-	outlineFn    func(string) bool   // may be nil; reports whether a path has a structural engine
-	ws           WorkspaceFn         // may be nil; anchors workspace-relative entries in paths
-	contested    ContestedFn         // may be nil; refuses a relative entry once the connection's pin is contested
+	clientNameFn func() string                                 // may be nil; gates the ONE consolidated edit-lane hint below
+	outsideFn    func(ctx context.Context, path string) string // may be nil; returns the CALLER's root label when a path is outside its workspace
+	outlineFn    func(string) bool                             // may be nil; reports whether a path has a structural engine
+	ws           WorkspaceFn                                   // may be nil; anchors workspace-relative entries in paths
+	contested    ContestedFn                                   // may be nil; refuses a relative entry once the connection's pin is contested
 }
 
 // NewReadMultipleFiles mirrors NewReadFile's constructor shape: tracker may be
@@ -143,12 +143,12 @@ func (t *ReadMultipleFiles) WithClient(fn func() string) *ReadMultipleFiles {
 	return t
 }
 
-// WithOutsideLabel wires an accessor that, given a resolved path, returns the
-// allowed-root label when the path lies outside the workspace (a read-only
-// dependency or configured read root), or "" when inside it. Threaded into
-// the per-file inner reader so each affected file is labelled, matching
-// read_file. Nil-safe.
-func (t *ReadMultipleFiles) WithOutsideLabel(fn func(string) string) *ReadMultipleFiles {
+// WithOutsideLabel wires an accessor that, given the caller's context and a
+// resolved path, returns the allowed-root label when the path lies outside the
+// CALLER's workspace (a read-only dependency or configured read root), or ""
+// when inside it. Threaded into the per-file inner reader so each affected file
+// is labelled, matching read_file. Nil-safe.
+func (t *ReadMultipleFiles) WithOutsideLabel(fn func(ctx context.Context, path string) string) *ReadMultipleFiles {
 	t.outsideFn = fn
 	return t
 }
@@ -340,7 +340,7 @@ func (t *ReadMultipleFiles) Execute(ctx context.Context, raw json.RawMessage) (s
 		}(i, p)
 	}
 	wg.Wait()
-	return rmfAssemble(a.Paths, results, t.outsideFn, t.clientNameFn), nil
+	return rmfAssemble(ctx, a.Paths, results, t.outsideFn, t.clientNameFn), nil
 }
 
 // rmfResult is one path's inner read_file call outcome.
@@ -353,7 +353,7 @@ type rmfResult struct {
 // result: a header-dedup pass (commit 3), then the per-file '### path' blocks,
 // then at most one consolidated edit-lane hint. Split out of Execute to keep
 // it under the complexity budget — see the type doc for the design.
-func rmfAssemble(paths []string, results []rmfResult, outsideFn func(string) string, clientNameFn func() string) string {
+func rmfAssemble(ctx context.Context, paths []string, results []rmfResult, outsideFn func(context.Context, string) string, clientNameFn func() string) string {
 	// No separator rule. It used to be strings.Repeat("─", 60) — and U+2500 is 3
 	// bytes in UTF-8, so each rule cost 180 bytes. On a three-file read that was
 	// 543 bytes, 17% of the entire response, spent on decoration.
@@ -404,7 +404,7 @@ func rmfAssemble(paths []string, results []rmfResult, outsideFn func(string) str
 		}
 		sb.WriteString(pf.rest)
 		sb.WriteString("\n")
-		if outsideFn == nil || outsideFn(p) == "" {
+		if outsideFn == nil || outsideFn(ctx, p) == "" {
 			editable = true
 		}
 	}

@@ -311,7 +311,7 @@ func (s *connSession) historyConfigFor(root string) config.HistoryConfig {
 // projectHistoryConfig resolves historyConfigFor's answer.
 func (s *connSession) projectHistoryConfig(root string) config.HistoryConfig {
 	v := s.view()
-	if root == "" || root == v.configRoot || (v.configRoot == "" && root == v.acquiredRoot) {
+	if root == "" || onConfigRoot(&v, root) {
 		return v.history
 	}
 	if s.store == nil {

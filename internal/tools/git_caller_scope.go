@@ -32,6 +32,12 @@ type GitCallerScope struct {
 	CollabStore func(ctx context.Context) *collab.Store
 	// HintBudget is the caller's project's [collab] hint_budget_bytes.
 	HintBudget func(ctx context.Context) int
+	// IntentAuthor is the ID the caller's own intents are filed under: its
+	// mailbox ID, which is what share_intent authors by. The peer-intent warning
+	// leaves out the intents filed under it and reports every other. Unset, the
+	// caller's session ID stands in, which is the same ID except for the
+	// connection's owner while it holds a roster row of its own.
+	IntentAuthor func(ctx context.Context) string
 }
 
 // WithCallerScope wires the per-call resolvers; see GitCallerScope. Returns the
@@ -71,6 +77,16 @@ func (t *Git) peerIntentsOn(ctx context.Context) bool {
 		return t.scope.CollabStore != nil && t.scope.Intents(ctx)
 	}
 	return t.intentsOn != nil && t.collabStore != nil && t.intentsOn()
+}
+
+// intentAuthorAt is the ID the caller's own intents are filed under, so the
+// peer-intent warning can tell them from a peer's. "" for a caller with no
+// identity of its own, which makes every intent look like a peer's.
+func (t *Git) intentAuthorAt(ctx context.Context) string {
+	if t.scope.IntentAuthor != nil {
+		return t.scope.IntentAuthor(ctx)
+	}
+	return t.sessionIDAt(ctx)
 }
 
 // peerCollabStore is the caller's workspace's collab store, or nil.

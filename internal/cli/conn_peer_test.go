@@ -73,6 +73,35 @@ func TestPeerHint_HappyPath(t *testing.T) {
 	}
 }
 
+// The hint's age comes from humaniseSince as a phrase that stands on its own
+// ("just now", "3 mins ago"), so the sentence around it must not add an "ago"
+// of its own: "edited this file just now ago" was what a fresh write read as.
+// The whole sentence is pinned, for a write that is fresh and for one that is
+// not, because each reads wrong in a different way.
+func TestPeerHint_ReadsAsAnAgeOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		want string
+	}{
+		{"a write seconds ago", 5 * time.Second, "[Peer: session swift-falcon edited this file just now — consider file_status before editing.]"},
+		{"a write minutes ago", 3*time.Minute + time.Second, "[Peer: session swift-falcon edited this file 3 mins ago — consider file_status before editing.]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := t.TempDir()
+			s := seedPeerWrite(t, ws, config.CollabConfig{PeerAwareness: true, HintBudgetBytes: 512}, 30, tc.age)
+			args := []byte(`{"file_path":"` + filepath.Join(ws, "a.go") + `"}`)
+			got := s.peerHint(args, ws)
+			if strings.TrimSpace(got) != tc.want {
+				t.Errorf("peerHint =\n%q\nwant\n%q", strings.TrimSpace(got), tc.want)
+			}
+			if strings.Contains(got, "ago ago") || strings.Contains(got, "now ago") {
+				t.Errorf("the age is followed by a second \"ago\": %q", got)
+			}
+		})
+	}
+}
+
 func TestPeerHint_DisabledCleanly(t *testing.T) {
 	ws := t.TempDir()
 	s := seedPeerWrite(t, ws, config.CollabConfig{PeerAwareness: false, HintBudgetBytes: 512}, 30, 3*time.Minute)

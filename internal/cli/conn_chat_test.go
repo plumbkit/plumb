@@ -27,7 +27,7 @@ func newChatTestSession(t *testing.T, ws, name string, cc config.CollabConfig) *
 		ctx:        context.Background(),
 	}
 	s.mutate(func(v *sessionView) {
-		v.acquiredRoot = ws
+		v.acquiredRoot, v.configRoot = ws, ws // as applyProjectConfig leaves a pinned, configured view
 		v.collab = cc
 		v.sessName = name
 	})
