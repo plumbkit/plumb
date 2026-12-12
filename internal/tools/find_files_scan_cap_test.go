@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -100,7 +102,9 @@ func TestFindFilesWhyOf(t *testing.T) {
 		{"a finished ranking one past max_results knows its total", ranked, false, nil, 11, findFilesWhy{rankedOf: 11}},
 		{"a list that fills max_results exactly was not trimmed", ranked, false, nil, 10, findFilesWhy{}},
 		{"a list under max_results was not trimmed", ranked, false, nil, 3, findFilesWhy{}},
-		{"a walk that ended on an error ranked only part of the tree", ranked, false, walkErr, 50, findFilesWhy{}},
+		{"a walk that ended on an error ranked only what it reached", ranked, false, walkErr, 50, findFilesWhy{walkErr: walkErr, reached: 50}},
+		{"a walk that ended on an error but kept every match trimmed nothing", ranked, false, walkErr, 10, findFilesWhy{}},
+		{"a name sort cannot be trimmed after a walk error", byName, false, walkErr, 50, findFilesWhy{}},
 	} {
 		if got := findFilesWhyOf(tc.a, tc.stopped, tc.err, tc.matches); got != tc.want {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
@@ -108,31 +112,60 @@ func TestFindFilesWhyOf(t *testing.T) {
 	}
 }
 
-// A ranking whose walk ended on the deadline found only some of the matches, so it
-// cannot say it ranked all of them. The control is the same call with a walk that
-// finishes, which does say it.
-func TestFindFiles_RankedListFromAWalkThatTimedOutDoesNotClaimToHaveRankedAll(t *testing.T) {
-	raw, err := json.Marshal(map[string]any{"path": flatTree(t, 50), "sort_by": "size", "max_results": 3})
+// A walk that ended on something other than the deadline says what it ended on, in
+// the same sentence, with the matches it reached as the floor of the total.
+func TestFindFilesCut_NamesAWalkErrorThatIsNotTheDeadline(t *testing.T) {
+	a := findFilesArgs{SortBy: "size", MaxResults: 3}
+	cut := findFilesCut(make([]findFileHit, 3), a, findFilesWhy{walkErr: errors.New("permission denied"), reached: 7})
+	if want := "the walk stopped on permission denied, so sort_by=size ranked only the 7 matches it reached"; cut.Cause != want {
+		t.Errorf("cause = %q, want %q", cut.Cause, want)
+	}
+	if cut.Total != 7 || !cut.TotalIsFloor || cut.Shown != 3 {
+		t.Errorf("shown %d of %d (floor %v), want 3 of 7 as a floor", cut.Shown, cut.Total, cut.TotalIsFloor)
+	}
+}
+
+// findFilesWith runs find_files over ctx.
+func findFilesWith(ctx context.Context, t *testing.T, args map[string]any) string {
+	t.Helper()
+	raw, err := json.Marshal(args)
 	if err != nil {
 		t.Fatal(err)
 	}
-	timedOut, err := NewFindFiles(nil).Execute(newExpiringCtx(10), raw)
+	out, err := NewFindFiles(nil).Execute(ctx, raw)
 	if err != nil {
-		t.Fatalf("find_files: %v", err)
+		t.Fatalf("find_files(%v): %v", args, err)
 	}
-	// "3+" is a floor: the walk did not finish, so how many matches there were is not
-	// known. Without it the check below would be judged against a walk that finished.
-	if !strings.Contains(timedOut, "3 of 3+ results shown") {
-		t.Fatalf("the walk must end early with a list max_results trimmed, or the check below proves nothing:\n%s", timedOut)
+	return out
+}
+
+// A ranking whose walk ended on its deadline, with more matches than max_results,
+// found only some of the tree. It said "the walk stopped at max_results=3", which is
+// not what stopped it, and the total it gave ("3+") was the number shown, not the
+// number reached. The notice names the deadline and the matches reached, whose count
+// is read from a listing of the same walk that cuts nothing. The control is the same
+// call over a walk that finishes, which does rank them all.
+func TestFindFiles_RankedListFromAWalkThatTimedOutNamesTheDeadline(t *testing.T) {
+	dir := flatTree(t, 50)
+	whole := findFilesWith(newExpiringCtx(10), t, map[string]any{"path": dir, "max_results": 500})
+	m := regexp.MustCompile(`(\d+) result\(s\) \(partial — walk timed out`).FindStringSubmatch(whole)
+	if m == nil {
+		t.Fatalf("the expiring walk must end on its deadline, or the check below proves nothing:\n%s", whole)
 	}
-	if strings.Contains(timedOut, "ranked all") {
-		t.Errorf("a walk that timed out ranked only the matches it reached:\n%s", timedOut)
+	reached, _ := strconv.Atoi(m[1])
+	if reached <= 3 || reached >= 50 {
+		t.Fatalf("the walk must reach more matches than max_results=3 and not all 50, got %d", reached)
 	}
 
-	finished, err := NewFindFiles(nil).Execute(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("find_files: %v", err)
+	args := map[string]any{"path": dir, "sort_by": "size", "max_results": 3}
+	timedOut := findFilesWith(newExpiringCtx(10), t, args)
+	want := fmt.Sprintf("⚠ TRUNCATED — 3 of %d+ results shown (the walk timed out after 30s, so sort_by=size ranked only the %d matches it reached). "+
+		"More: none kept; re-run with a narrower pattern or path. Narrow: pattern, max_depth, path.", reached, reached)
+	if got := cutNotice(t, timedOut); got != want {
+		t.Errorf("notice:\n got  %s\n want %s", got, want)
 	}
+
+	finished := findFilesWith(context.Background(), t, args)
 	if !strings.Contains(finished, "ranked all 50 matches") {
 		t.Errorf("the same call over a finished walk ranks all of them:\n%s", finished)
 	}

@@ -111,6 +111,13 @@ func feedScanNote(scanned, found int) string {
 	return fmt.Sprintf("  (the scan stopped at the %d most recent write-tool calls and found %d write(s) in them; older writes, if any, are not listed)\n", scanned, found)
 }
 
+// feedNoneInScan is the empty feed whose scan stopped short. The sentence that
+// reports "none" carries the limit itself: a limit placed after it would leave the
+// sentence reading as a claim about the whole workspace.
+func feedNoneInScan(scanned int) string {
+	return fmt.Sprintf("\nrecent writes: none in the %d most recent write-tool calls (the scan stopped there; older writes, if any, are not listed).\n", scanned)
+}
+
 // feedRecentWrites reduces raw recent write-tool rows to the entries the
 // workspace_sessions feed presents: read-only operations are dropped, failed
 // calls are KEPT (they render with feedOutcomeMarker — a refused write is

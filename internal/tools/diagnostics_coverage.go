@@ -3,8 +3,8 @@ package tools
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/langsupport"
@@ -29,11 +29,14 @@ type RoutedLanguageFn func(uri string) string
 // one). Reading is not checking, so they are neither "checked" nor "not checked"
 // and the verdict says so.
 type diagnosticsCoverage struct {
-	checked     []string       // display labels of languages with a language server, sorted
-	unchecked   map[string]int // language name -> files, for languages with no adapter
-	unconfirmed map[string]int // subject -> files, for files whose server reads them without checking being known
-	servers     []string       // the servers those files go to, sorted and distinct; empty when routing is not known
+	checked     []string   // display labels of languages with a language server, sorted
+	unchecked   fileGroups // language name -> files, for languages with no adapter
+	unconfirmed fileGroups // subject -> files, for files whose server reads them without checking being known
+	servers     []string   // the servers those files go to, sorted and distinct; empty when routing is not known
 }
+
+// fileGroups is the absolute paths of the files under each display label.
+type fileGroups map[string][]string
 
 // coverageOf classifies the tracked URIs. A file whose type langsupport does not
 // recognise (go.mod, a Makefile) counts toward neither side: plumb cannot say it
@@ -46,7 +49,7 @@ type diagnosticsCoverage struct {
 // read it, and is not checked at all. With routed nil the project is not known, and
 // the file is unconfirmed without a server named.
 func coverageOf(uris []string, routed RoutedLanguageFn) diagnosticsCoverage {
-	cov := diagnosticsCoverage{unchecked: map[string]int{}, unconfirmed: map[string]int{}}
+	cov := diagnosticsCoverage{unchecked: fileGroups{}, unconfirmed: fileGroups{}}
 	labels := map[string]struct{}{}
 	servers := map[string]struct{}{}
 	for _, uri := range uris {
@@ -60,12 +63,12 @@ func coverageOf(uris []string, routed RoutedLanguageFn) diagnosticsCoverage {
 		case langsupport.HasChecker(path):
 			labels[checkedLanguageLabel(lang.Name)] = struct{}{}
 		case hasFallback && (routed == nil || routed(uri) == fb.Language):
-			cov.unconfirmed[fb.Subject]++
+			cov.unconfirmed[fb.Subject] = append(cov.unconfirmed[fb.Subject], path)
 			if routed != nil {
 				servers[fb.Server] = struct{}{}
 			}
 		default:
-			cov.unchecked[lang.Name]++
+			cov.unchecked[lang.Name] = append(cov.unchecked[lang.Name], path)
 		}
 	}
 	cov.servers = slices.Sorted(maps.Keys(servers))
@@ -84,7 +87,7 @@ func checkedLanguageLabel(name string) string {
 }
 
 // notChecked renders the unchecked side: "markdown (2 files), svelte (1 file)".
-func (c diagnosticsCoverage) notChecked() string { return fileCounts(c.unchecked) }
+func (c diagnosticsCoverage) notChecked() string { return describeFiles(c.unchecked, c.unconfirmed) }
 
 // notCheckedReason says why those languages have no verdict, agreeing in number.
 func (c diagnosticsCoverage) notCheckedReason() string {
@@ -94,23 +97,69 @@ func (c diagnosticsCoverage) notCheckedReason() string {
 	return "plumb has no language server or checker for that language"
 }
 
-// fileCounts renders a count of files per name in name order.
-func fileCounts(byName map[string]int) string {
-	names := make([]string, 0, len(byName))
-	for name := range byName {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	parts := make([]string, 0, len(names))
-	for _, name := range names {
-		n := byName[name]
+// describeFiles renders a count of files per label in label order. A label that
+// the other list holds as well (a C file in a Go project is not checked, a C file
+// in a Swift project beside it is unconfirmed) is ambiguous on its own, so its
+// files are named, relative to the directory the two lists' files share.
+func describeFiles(own, other fileGroups) string {
+	parts := make([]string, 0, len(own))
+	for _, label := range slices.Sorted(maps.Keys(own)) {
+		files := own[label]
 		noun := "files"
-		if n == 1 {
+		if len(files) == 1 {
 			noun = "file"
 		}
-		parts = append(parts, fmt.Sprintf("%s (%d %s)", name, n, noun))
+		detail := ""
+		if len(other[label]) > 0 {
+			detail = ": " + namedFiles(files, append(slices.Clone(files), other[label]...))
+		}
+		parts = append(parts, fmt.Sprintf("%s (%d %s%s)", label, len(files), noun, detail))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// repeatedLabelNames is how many files of a repeated label a verdict names before
+// it says how many more there are.
+const repeatedLabelNames = 3
+
+// namedFiles lists files relative to the directory every path in all shares, sorted,
+// the first few by name and the rest as a count.
+func namedFiles(files, all []string) string {
+	dir := commonDir(all)
+	names := make([]string, 0, len(files))
+	for _, f := range files {
+		rel, err := filepath.Rel(dir, f)
+		if err != nil {
+			rel = f
+		}
+		names = append(names, filepath.ToSlash(rel))
+	}
+	slices.Sort(names)
+	if len(names) <= repeatedLabelNames {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:repeatedLabelNames], ", "), len(names)-repeatedLabelNames)
+}
+
+// commonDir is the deepest directory that holds every path.
+func commonDir(ps []string) string {
+	dir := filepath.Dir(ps[0])
+	for _, p := range ps[1:] {
+		for !within(dir, p) {
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				return dir
+			}
+			dir = parent
+		}
+	}
+	return dir
+}
+
+// within reports whether path lies under dir.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // cleanVerdict is the verdict line for a tracked set that holds no diagnostics.
@@ -159,7 +208,7 @@ func (c diagnosticsCoverage) unconfirmedVerdict() string {
 // them; without, it says only what the answer depends on, because naming a server
 // the files may never reach would be a claim plumb cannot back.
 func (c diagnosticsCoverage) unconfirmedGap() string {
-	files := fileCounts(c.unconfirmed)
+	files := describeFiles(c.unconfirmed, c.unchecked)
 	switch len(c.servers) {
 	case 0:
 		return fmt.Sprintf("unconfirmed: %s, because they are checked only if the project's own language server reads that kind of file, and plumb cannot tell from here whether it does", files)

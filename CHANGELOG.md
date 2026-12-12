@@ -126,7 +126,8 @@
   the ranking covers only the first 5,000 matches found and points at a narrower
   `pattern` or `path`. A ranking that `max_results` trimmed under that bound no
   longer says the walk stopped: it says it ranked all N matches and kept the first
-  M.
+  M, and one whose walk ended on its deadline says so and counts the matches it
+  reached, rather than "stopped at max_results" with the shown count as its total.
 - **Two cut notices read as sentences.** The reachability notice said "More: none
   kept; re-run with none kept: ask for less (...)" and the staged-summary one
   "re-run with git with ..."; they now say "re-run with a narrower call" and "re-run
@@ -149,7 +150,7 @@
   it to reserve a leading line from, and its audit row now says so exactly. The
   dropped-line count of `run_task` output is documented as the lines dropped
   whole, and tested.
-- **Four more cuts that said nothing now say so.** `topology_impact` reachability
+- **Five more cuts that said nothing now say so.** `topology_impact` reachability
   seeds its default roots from at most 50 route candidates and dropped the rest;
   the roots line now says "candidate roots capped at 50", in both package and
   function granularity, and a set that exactly fills the limit is not called capped.
@@ -157,7 +158,9 @@
   of the rest; each section now ends "the 8 most recent are shown" or "the 8
   busiest are shown". Its recent-writes feed reads only the newest 50 to 250
   write-tool calls, so a window of `git status` calls read "none recorded"; it now
-  says the scan stopped. `session_start`'s peer digest dropped a peer's fourth and
+  says the scan stopped, and a feed with nothing in it says "none in the 50 most
+  recent write-tool calls" rather than leaving the limit to a line after "none".
+  `session_start`'s peer digest dropped a peer's fourth and
   later areas; the peer's line now ends "(+N more)". Eight other constants the
   widened guard found already say where they cut and are allow-listed with that.
 - **`call_hierarchy` asks for the server's declaration only where it prints it.**
@@ -192,8 +195,10 @@
   whether it checks them, and a verdict with any opens `Partial verdict — clean`
   (or `No verdict`), not `No issues found — clean`. A file the project's server
   does not read (a C file in a Go project goes to `gopls`) stays "not checked",
-  and where the routing is not known the verdict names no server. Every other
-  verdict is unchanged.
+  and where the routing is not known the verdict names no server. When the same
+  label sits in both lists (a C file in a Go project beside one in a nested Swift
+  project), the files are named so the two do not read as a contradiction. Every
+  other verdict is unchanged.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

@@ -24,7 +24,7 @@ import (
 func renderFeed(writes []stats.RecentCall, limit int) string {
 	now := time.Now()
 	peers := []session.Info{{ID: "self-1", Name: "me-fox", Folder: "/ws", LastSeenAt: now}}
-	return formatWorkspaceSessions("/ws", "self-1", peers, feedRecentWrites(writes, limit), nil, now)
+	return formatWorkspaceSessions("/ws", "self-1", peers, feedRecentWrites(writes, limit), nil, now, 0)
 }
 
 // feedLine returns the first rendered line containing needle, or "" when none does.
@@ -318,31 +318,42 @@ func feedListingWith(t *testing.T, reads, edits int) string {
 
 // The feed reads the newest 50 calls to a write tool and keeps the writes among
 // them. A window of git reads pushes every write out of it, and the listing then
-// said "none recorded yet", which is false: it must say the scan stopped. The
-// controls are the three ways the note is not due: the scan reached the table's
-// end with one call to spare, the feed filled, and there was nothing to cut.
+// said "none recorded yet", which is false. With no write found the sentence that
+// says "none" carries the limit itself; with some, the note follows the list. The
+// controls are the ways neither is due: the scan reached the table's end with one
+// call to spare, the feed filled, there was nothing to cut, and a workspace with
+// nothing recorded, which keeps its plain sentence.
 func TestWorkspaceSessions_FeedSaysWhenTheScanStopped(t *testing.T) {
-	const stopped = "the scan stopped at the 50 most recent write-tool calls and found %d write(s) in them"
+	const (
+		stoppedFound = "(the scan stopped at the 50 most recent write-tool calls and found %d write(s) in them; older writes, if any, are not listed)"
+		noneInScan   = "recent writes: none in the 50 most recent write-tool calls (the scan stopped there; older writes, if any, are not listed)."
+		noneYet      = "recent writes: none recorded on this workspace yet."
+	)
 	for _, tc := range []struct {
 		name         string
 		reads, edits int
-		found        int  // writes the feed shows
-		note         bool // whether the scan-stopped note is due
+		found        int    // writes the feed shows
+		want         string // the one scan sentence due, "" when none is
 	}{
-		{name: "every write is past the scan", reads: 50, edits: 1, found: 0, note: true},
-		{name: "some are past it", reads: 45, edits: 8, found: 5, note: true},
+		{name: "every write is past the scan", reads: 50, edits: 1, found: 0, want: noneInScan},
+		{name: "some are past it", reads: 45, edits: 8, found: 5, want: fmt.Sprintf(stoppedFound, 5)},
 		{name: "the table ends exactly at the scan", reads: 49, edits: 1, found: 1},
 		{name: "the feed filled before the scan stopped", reads: 0, edits: 60, found: 10},
 		{name: "nothing to cut", reads: 3, edits: 1, found: 1},
+		{name: "nothing recorded at all", reads: 3, edits: 0, found: 0, want: noneYet},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := feedListingWith(t, tc.reads, tc.edits)
 			if got := strings.Count(out, ".go"); got != tc.found {
-				t.Fatalf("the feed shows %d writes, want %d, so the note below is judged against the wrong feed:\n%s", got, tc.found, out)
+				t.Fatalf("the feed shows %d writes, want %d, so the sentences below are judged against the wrong feed:\n%s", got, tc.found, out)
 			}
-			note := fmt.Sprintf(stopped, tc.found)
-			if has := strings.Contains(out, note); has != tc.note {
-				t.Errorf("note %q present = %v, want %v:\n%s", note, has, tc.note, out)
+			for _, s := range []string{noneInScan, fmt.Sprintf(stoppedFound, tc.found), noneYet} {
+				if has := strings.Contains(out, s); has != (s == tc.want) {
+					t.Errorf("%q present = %v, want %v:\n%s", s, has, s == tc.want, out)
+				}
+			}
+			if tc.found > 0 && tc.want != "" && strings.Index(out, tc.want) < strings.LastIndex(out, ".go") {
+				t.Errorf("the note qualifies the list, so it follows the last entry:\n%s", out)
 			}
 		})
 	}

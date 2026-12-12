@@ -72,6 +72,14 @@ func extensionOf(uri string) string {
 // with no server reports nothing because nothing looked, which reads exactly like
 // a clean file, so the verdict must say what was not checked.
 func TestDiagnostics_CleanVerdictNamesWhatWasNotChecked(t *testing.T) {
+	// A Go project with a Swift project nested in it: what is under swift/ goes to
+	// sourcekit-lsp, the rest to gopls.
+	nestedSwift := func(uri string) string {
+		if strings.Contains(uri, "/swift/") {
+			return "swift"
+		}
+		return "go"
+	}
 	for _, tt := range []struct {
 		name   string
 		files  []string
@@ -199,6 +207,52 @@ func TestDiagnostics_CleanVerdictNamesWhatWasNotChecked(t *testing.T) {
 			routed: everythingGoesTo("typescript"),
 			want:   []string{"clean (Go); not checked: json (1 file), xml (1 file)"},
 			absent: []string{"unconfirmed"},
+		},
+		// One label in both lists reads as a contradiction ("not checked: c ... unconfirmed:
+		// c"), so the files are named, relative to the directory the two lists share.
+		// The controls: different labels in each list stay bare, and a label alone in its
+		// list stays bare even beside a repeated one.
+		{
+			name:   "the same label in both lists names its files",
+			files:  []string{"main.go", "a.c", "swift/Sources/shim.c"},
+			routed: nestedSwift,
+			want: []string{"Partial verdict — clean (Go); not checked: c (1 file: a.c), because plumb has no language server or checker for that language; " +
+				"unconfirmed: c (1 file: swift/Sources/shim.c), because they go to sourcekit-lsp, and plumb cannot tell whether it checks them."},
+		},
+		{
+			name:   "the files are named relative to the directory both lists share",
+			files:  []string{"main.go", "svc/goside/a.c", "svc/swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file: goside/a.c)", "unconfirmed: c (1 file: swift/shim.c)"},
+			absent: []string{"svc/"},
+		},
+		{
+			name:   "a long list of files for a repeated label says how many more",
+			files:  []string{"main.go", "d.c", "c.c", "b.c", "a.c", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (4 files: a.c, b.c, c.c and 1 more)", "unconfirmed: c (1 file: swift/shim.c)"},
+			absent: []string{"d.c"},
+		},
+		{
+			name:   "a file list of exactly the limit names them all",
+			files:  []string{"main.go", "c.c", "b.c", "a.c", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (3 files: a.c, b.c, c.c)"},
+			absent: []string{"more)"},
+		},
+		{
+			name:   "different labels in each list stay bare",
+			files:  []string{"main.go", "a.c", "swift/Sources/shim.cpp"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file), because", "unconfirmed: cpp (1 file), because"},
+			absent: []string{"a.c)", "shim.cpp", "file:"},
+		},
+		{
+			name:   "a label alone in its list stays bare beside a repeated one",
+			files:  []string{"main.go", "a.c", "x.md", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file: a.c), markdown (1 file), because"},
+			absent: []string{"x.md"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -509,8 +509,8 @@ var cutSites = []cutSite{
 	{
 		n: 44, name: "workspace_sessions recent writes, scan of the newest calls", consts: []string{"ceiling"},
 		own: "the scan stopped at the 50 most recent write-tool calls", why: "the feed is the newest writes, so the note sits under its last entry, where a banner above the session list would describe the wrong thing",
-		over:  func(t *testing.T) string { t.Helper(); return feedListingWith(t, 50, 1) },
-		under: func(t *testing.T) string { t.Helper(); return feedListingWith(t, 49, 1) },
+		over:  func(t *testing.T) string { t.Helper(); return feedListingWith(t, 43, 8) },
+		under: func(t *testing.T) string { t.Helper(); return feedListingWith(t, 42, 8) },
 	},
 	{
 		n: 45, name: "session_start peer digest, 3 areas per peer", consts: []string{"peerDigestAreas"},

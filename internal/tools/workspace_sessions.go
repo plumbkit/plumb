@@ -247,10 +247,11 @@ func (t *WorkspaceSessions) runSync(workspace string, caller wsCaller, recentLim
 	writes := feedRecentWrites(scanned, recentLimit)
 
 	annotations := annotateWrites(workspace, writes, caller.sw.peerAware, caller.topo)
-	base := formatWorkspaceSessions(workspace, caller.id, peers, writes, annotations, now)
+	stoppedAt := 0
 	if scanStopped && len(writes) < recentLimit {
-		base += feedScanNote(fetch, len(writes))
+		stoppedAt = fetch
 	}
+	base := formatWorkspaceSessions(workspace, caller.id, peers, writes, annotations, now, stoppedAt)
 	return base + t.collabBlock(workspace, caller, now)
 }
 
@@ -300,7 +301,9 @@ func annotateWrites(workspace string, writes []stats.RecentCall, peerAware bool,
 // formatWorkspaceSessions renders the result string. Pure function with no I/O.
 // annotations maps a write's absolute file path to a best-effort topology label
 // (enclosing package/symbol); nil or a missing entry renders the bare path.
-func formatWorkspaceSessions(workspace, selfSessID string, peers []session.Info, writes []stats.RecentCall, annotations map[string]string, now time.Time) string {
+// scanStoppedAt is how many of the newest write-tool calls the feed's scan read
+// before it stopped short of the oldest, 0 when it did not.
+func formatWorkspaceSessions(workspace, selfSessID string, peers []session.Info, writes []stats.RecentCall, annotations map[string]string, now time.Time, scanStoppedAt int) string {
 	var sb strings.Builder
 
 	// ── my session ─────────────────────────────────────────────────────────
@@ -333,7 +336,7 @@ func formatWorkspaceSessions(workspace, selfSessID string, peers []session.Info,
 	}
 
 	// ── recent writes ──────────────────────────────────────────────────────
-	writeRecentWrites(&sb, workspace, writes, annotations, now)
+	writeRecentWrites(&sb, workspace, writes, annotations, now, scanStoppedAt)
 	return sb.String()
 }
 
@@ -361,9 +364,15 @@ func peerLine(p session.Info, selfSessID string, now time.Time) string {
 }
 
 // writeRecentWrites renders the recent-writes block, appending a best-effort
-// topology annotation (keyed by absolute path) to each entry when present.
-func writeRecentWrites(sb *strings.Builder, workspace string, writes []stats.RecentCall, annotations map[string]string, now time.Time) {
+// topology annotation (keyed by absolute path) to each entry when present. A scan
+// that stopped short (scanStoppedAt > 0) says so in the sentence that reports the
+// feed, so an empty feed does not read as a claim about the whole workspace.
+func writeRecentWrites(sb *strings.Builder, workspace string, writes []stats.RecentCall, annotations map[string]string, now time.Time, scanStoppedAt int) {
 	if len(writes) == 0 {
+		if scanStoppedAt > 0 {
+			sb.WriteString(feedNoneInScan(scanStoppedAt))
+			return
+		}
 		sb.WriteString("\nrecent writes: none recorded on this workspace yet.\n")
 		return
 	}
@@ -400,6 +409,9 @@ func writeRecentWrites(sb *strings.Builder, workspace string, writes []stats.Rec
 		}
 		sb.WriteString(feedOutcomeMarker(w))
 		sb.WriteString("\n")
+	}
+	if scanStoppedAt > 0 {
+		sb.WriteString(feedScanNote(scanStoppedAt, len(writes)))
 	}
 }
 

@@ -401,7 +401,9 @@ recent-write entries to return.
   at least 50 and at most 250) and keeps the writes among them; when those held
   fewer than `recent_limit` writes and older calls were not read, the section ends
   "the scan stopped at the N most recent write-tool calls" instead of leaving a
-  window of `git status` calls to read as "none recorded".
+  window of `git status` calls to read as "none recorded". A feed with no write
+  in it says "none in the N most recent write-tool calls", so the limit qualifies
+  the "none" itself.
 
 Read-only. Workspace-boundary-guarded (no other workspace's session data is
 ever exposed). Backed by `internal/session` (session files) and
@@ -735,7 +737,10 @@ publishes nothing for a broken `tsconfig.json`). A verdict with any such file
 opens `Partial verdict — clean (Go)`, or `No verdict` when nothing else was
 checked, so it is never mistaken for `No issues found — clean`. The same file in
 a project whose server does not read it (a C file in a Go project goes to `gopls`)
-is `not checked`, and where the routing is not known no server is named.
+is `not checked`, and where the routing is not known no server is named. When
+the same label would appear in both lists (a C file in a Go project beside one in a
+nested Swift project), each entry names its files, relative to the directory they
+share, so the two do not read as a contradiction.
 
 The same honesty applies to a **cold** server. While a language server is
 still completing its handshake it does not fail — it simply has not published
@@ -920,7 +925,9 @@ sorts, so the order is true of the whole tree up to there; past it the notice sa
 the ranking covers only the first 5,000 matches the walk found, and the way on is
 a narrower `pattern` or `path`, since a larger `max_results` cannot help. A ranking
 that `max_results` trimmed under that bound says it ranked every match and kept
-the first `max_results`, because the walk did not stop. Glob patterns support brace alternation (`*.{ts,tsx}`), including
+the first `max_results`, because the walk did not stop; one whose walk ended on its
+deadline says it timed out and how many matches it reached, again pointing at a
+narrower `pattern` or `path`. Glob patterns support brace alternation (`*.{ts,tsx}`), including
 nested and repeated groups; an expansion past 256 alternatives or 10 levels of
 nesting is refused rather than truncated. `include_details` renders each entry
 with a `[FILE]`/`[DIR]`/`[LINK]` marker, its size and modified time (symlinks

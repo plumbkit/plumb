@@ -43,7 +43,7 @@ func TestFormatWorkspaceSessions_Alone(t *testing.T) {
 	peers := []session.Info{
 		{ID: "self-1", Name: "lone-otter", Folder: "/ws", LastSeenAt: now},
 	}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now, 0)
 
 	if !strings.Contains(out, "you:  lone-otter") {
 		t.Errorf("expected own session name in output:\n%s", out)
@@ -69,7 +69,7 @@ func TestFormatWorkspaceSessions_MultiplePeersAndWrites(t *testing.T) {
 		{Tool: "edit_file", SessionName: "brave-lake", CalledAt: now.Add(-30 * time.Second), Success: true, InputJSON: `{"file_path":"/ws/internal/pool.go"}`},
 		{Tool: "git", SessionName: "brave-lake", CalledAt: now.Add(-2 * time.Minute), Success: true, InputJSON: `{"subcommand":"commit"}`},
 	}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now, 0)
 
 	if strings.Contains(out, "no change applied") {
 		t.Errorf("successful writes must not carry the failure marker:\n%s", out)
@@ -109,7 +109,7 @@ func TestFormatWorkspaceSessions_MultiplePeersAndWrites(t *testing.T) {
 func TestFormatWorkspaceSessions_AloneOmitsAddressabilityHint(t *testing.T) {
 	now := time.Now()
 	peers := []session.Info{{ID: "self-1", Name: "me-fox", Folder: "/ws", LastSeenAt: now}}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now, 0)
 	if strings.Contains(out, "leave_note") {
 		t.Errorf("a solo session has nobody to address; expected no leave_note hint:\n%s", out)
 	}
@@ -133,7 +133,7 @@ func TestFormatWorkspaceSessions_ListsActiveLSPs(t *testing.T) {
 			Adapter:    "gopls", // legacy record: only the primary
 		},
 	}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now, 0)
 
 	if !strings.Contains(out, "LSP gopls, vscode-html-language-server") {
 		t.Errorf("expected the full active-LSP set for the multi-language session:\n%s", out)
@@ -199,7 +199,7 @@ func TestFormatWorkspaceSessions_UnknownSelf(t *testing.T) {
 	peers := []session.Info{
 		{ID: "peer-2", Name: "brave-lake", Folder: "/ws", LastSeenAt: now},
 	}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, nil, nil, now, 0)
 	if !strings.Contains(out, "you:  (unknown)") {
 		t.Errorf("missing self should render as (unknown):\n%s", out)
 	}
@@ -236,7 +236,7 @@ func TestFormatWorkspaceSessions_CommitAttribution(t *testing.T) {
 			InputJSON: `{"subcommand":"add","files":["x.go"]}`,
 		},
 	}
-	out := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now)
+	out := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now, 0)
 
 	if !strings.Contains(out, "a1b2c3d feat: add guard") {
 		t.Errorf("expected the commit's short SHA and subject:\n%s", out)
