@@ -19,7 +19,7 @@ func newTaskLanguageSession(t *testing.T, ws, primary string, tasks map[string]c
 		ctx:   context.Background(),
 	}
 	s.mutate(func(v *sessionView) {
-		v.acquiredRoot = ws
+		v.acquiredRoot, v.configRoot = ws, ws
 		v.acquiredLanguage = primary
 		v.tasks = tasks
 	})

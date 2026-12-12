@@ -73,6 +73,15 @@
   skipped for a write made through it. `config.ProjectOf` now starts from the
   directory's symlink-free spelling, and bounds the walk at the home directory
   the same way, so the home bound also holds when `HOME` is itself a symlink.
+- **A call racing a connection's first attach is held to the project's config,
+  not the global one.** A first attach publishes the workspace pin and then
+  applies the project's `.plumb/config.toml`; a call landing in that gap was
+  answered from the global blocks as if they were the project's, so the
+  project's `[edits]` `strict`, its `[history]` `sensitive_globs`, its
+  `[collab]` policy and its `[[command]]` allow-list were not in force for it.
+  The per-call resolvers now treat the connection's config as the project's only
+  once it has been applied for that root (as they already did across a re-pin),
+  and read the project from disk until then.
 
 ## 0.40.0 (2026-12-12)
 

@@ -105,7 +105,7 @@ func (s *connSession) collabPolicyAt(root string) tools.CollabPolicy {
 	if root == "" {
 		return tools.CollabPolicy{}
 	}
-	if root == view.configRoot || (view.configRoot == "" && root == view.acquiredRoot) {
+	if onConfigRoot(&view, root) {
 		return collabPolicyOf(view.collab)
 	}
 	if s.store == nil {
