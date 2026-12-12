@@ -326,9 +326,11 @@ func (t *findReplaceTool) findReplaceProcessFile(ctx context.Context, path strin
 		return 0, nil, nil, fmt.Errorf("find_replace: %w", err)
 	}
 	unlock := lockPath(path)
-	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) {
+	// The worker context is cancelled only to stop claiming more files; this one is
+	// claimed and its write does not listen, so its dirty check must not either.
+	if err := checkDirtyWrite(context.WithoutCancel(ctx), t.deps, path, a.DirtyOk, "find_replace", "proceed"); err != nil {
 		unlock()
-		return 0, nil, nil, fmt.Errorf("find_replace: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to proceed", path)
+		return 0, nil, nil, dirtyWrite(err)
 	}
 	count, oldData, newData := findReplaceScanFile(path, a, re, false, true)
 	if count == 0 {

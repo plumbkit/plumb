@@ -29,9 +29,32 @@ func staleRead(err error) error {
 		toolerror.WithTool("read_file"))
 }
 
-// dirtyWrite classifies the uncommitted-changes guard on a write.
+// dirtyWrite classifies the uncommitted-changes guard on a write: a file with
+// uncommitted changes is KindDirtyFile, and a check that could not run (the
+// refusal wraps errDirtyCheckFailed) is KindDirtyCheckFailed. Both are cleared by
+// dirty_ok, but only the first says there is work to review, so a client keyed on
+// the kind must not read the second that way.
 func dirtyWrite(err error) error {
+	if errors.Is(err, errDirtyCheckFailed) {
+		return toolerror.Wrap(err, toolerror.KindDirtyCheckFailed, toolerror.ClassPassDirtyOk,
+			toolerror.WithReason("The uncommitted-changes check could not run; fix git or the repository and retry, or retry with dirty_ok: true to proceed without the check."))
+	}
 	return toolerror.Wrap(err, toolerror.KindDirtyFile, toolerror.ClassPassDirtyOk)
+}
+
+// dirtyNoOverride classifies the same two refusals for a tool that has no dirty_ok
+// to offer (mutation_test: a clean file is what makes `git checkout` a guaranteed
+// recovery, so it refuses a dirty one outright). The kind says what went wrong,
+// exactly as dirtyWrite's does; the class is ClassNone, because a client keyed on
+// pass_dirty_ok would retry with a flag the call does not accept. What the caller
+// can do is in the reason, and is not an argument: commit or stash, or fix git.
+func dirtyNoOverride(err error) error {
+	if errors.Is(err, errDirtyCheckFailed) {
+		return toolerror.Wrap(err, toolerror.KindDirtyCheckFailed, toolerror.ClassNone,
+			toolerror.WithReason("The uncommitted-changes check could not run, and this tool has no dirty_ok override; fix git or the repository, then call again."))
+	}
+	return toolerror.Wrap(err, toolerror.KindDirtyFile, toolerror.ClassNone,
+		toolerror.WithReason("This tool refuses a file with uncommitted changes and has no dirty_ok override; commit or stash them, then call again."))
 }
 
 // staleOverride classifies a refusal the caller can knowingly override with a

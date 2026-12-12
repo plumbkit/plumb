@@ -67,7 +67,7 @@ func TestDirtyCheck_DoesNotTakeIndexLock(t *testing.T) {
 	}
 
 	// The production dirty-guard path.
-	_ = pathIsDirty(context.Background(), file)
+	_ = pathDirtiness(context.Background(), file, false).dirty
 
 	after, err := os.Stat(indexPath)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestDirtyCheck_WorksWithStaleIndexLockPresent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !pathIsDirty(context.Background(), file) {
+	if !pathDirtiness(context.Background(), file, false).dirty {
 		t.Error("dirty check reported clean while a stale index.lock was present — " +
 			"a destructive write would be allowed through the guard")
 	}

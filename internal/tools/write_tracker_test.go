@@ -165,19 +165,19 @@ func TestDirtyBlocksWrite_SessionAware(t *testing.T) {
 
 	ctx := context.Background()
 	w := NewWriteTracker()
-	if !dirtyBlocksWrite(ctx, WriteDeps{Writes: w}, f) {
+	if !writeDirtiness(ctx, WriteDeps{Writes: w}, f).blocks() {
 		t.Fatal("a dirty file plumb did not write should block")
 	}
 	w.Record(f)
-	if dirtyBlocksWrite(ctx, WriteDeps{Writes: w}, f) {
+	if writeDirtiness(ctx, WriteDeps{Writes: w}, f).blocks() {
 		t.Fatal("a dirty file plumb wrote this session should not block")
 	}
 	// A nil tracker falls back to the strict dirty check.
-	if !dirtyBlocksWrite(ctx, WriteDeps{}, f) {
+	if !writeDirtiness(ctx, WriteDeps{}, f).blocks() {
 		t.Fatal("a nil tracker should still block a dirty file")
 	}
 	// The guard is a no-op when block_dirty_writes is disabled.
-	if dirtyBlocksWrite(ctx, WriteDeps{Writes: NewWriteTracker(), BlockDirtyFn: func() bool { return false }}, f) {
+	if writeDirtiness(ctx, WriteDeps{Writes: NewWriteTracker(), BlockDirtyFn: func() bool { return false }}, f).blocks() {
 		t.Fatal("a disabled dirty-guard should never block")
 	}
 }
@@ -193,7 +193,7 @@ func TestDirtyBlocksMove_SessionAware(t *testing.T) {
 	if err := os.WriteFile(u, []byte("new\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if dirtyBlocksMove(ctx, WriteDeps{Writes: NewWriteTracker()}, u) {
+	if moveDirtiness(ctx, WriteDeps{Writes: NewWriteTracker()}, u).blocks() {
 		t.Fatal("an untracked source should not block a move")
 	}
 
@@ -208,11 +208,11 @@ func TestDirtyBlocksMove_SessionAware(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := NewWriteTracker()
-	if !dirtyBlocksMove(ctx, WriteDeps{Writes: w}, f) {
+	if !moveDirtiness(ctx, WriteDeps{Writes: w}, f).blocks() {
 		t.Fatal("a tracked, modified source should block a move")
 	}
 	w.Record(f)
-	if dirtyBlocksMove(ctx, WriteDeps{Writes: w}, f) {
+	if moveDirtiness(ctx, WriteDeps{Writes: w}, f).blocks() {
 		t.Fatal("a source plumb wrote this session should not block a move")
 	}
 }

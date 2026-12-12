@@ -233,6 +233,12 @@ func TestMutationTest_AWorktreeUnderANonGitHolderIsRefused(t *testing.T) {
 // work-tree, carry on", and a worktree mutant was tested against the main checkout.
 // The .git links on disk still say which tree is which: a run that would need
 // re-rooting is refused with git's reason; one that stays put runs as it always did.
+//
+// The fake refuses only git's placement probe. A git that refused `status` too
+// would stop every row at preflight, which refuses a file git cannot vouch for as
+// clean (TestMutationTest_RefusesWhenGitCannotSayWhetherTheFileIsClean), before
+// re-rooting is asked; this is the case where the file's own check passes and the
+// placement is what git cannot answer.
 func TestMutationTest_WhenGitCannotAnswer(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -249,7 +255,7 @@ func TestMutationTest_WhenGitCannotAnswer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newWorktreeEnv(t, "", tc.mainKills, false)
 			e.reopenAt(tc.session(e))
-			fakeUnusableGit(t)
+			fakeUnusableGit(t, true)
 
 			out, err := e.run(t, e.mutant(tc.file(e), "42", "43"))
 			if tc.refused {
@@ -265,20 +271,33 @@ func TestMutationTest_WhenGitCannotAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("a mutant where the commands already run must run as it always did: %v", err)
 			}
-			if !strings.Contains(out, "[1] KILLED") || !strings.Contains(out, "no git safety net") {
-				t.Errorf("want a kill plus the no-safety-net warning; got:\n%s", out)
+			// The file is in a repository (its .git is on disk and its status was read), so
+			// there is a `git checkout` to fall back on and nothing to warn about.
+			if !strings.Contains(out, "[1] KILLED") || strings.Contains(out, "no git safety net") {
+				t.Errorf("want a kill and no no-safety-net warning; got:\n%s", out)
 			}
 			e.requireAllRanIn(t, e.root)
 		})
 	}
 }
 
-// fakeUnusableGit puts a git first on PATH that refuses every repository the way
-// git does for one owned by another user.
-func fakeUnusableGit(t *testing.T) {
+// fakeUnusableGit puts a git first on PATH that refuses a repository the way git
+// does for one owned by another user. With probesOnly it refuses only `rev-parse`,
+// the placement probe, and runs every other command as the real git does; without,
+// it refuses everything, `status` included.
+func fakeUnusableGit(t *testing.T, probesOnly bool) {
 	t.Helper()
+	refuse := "echo \"fatal: detected dubious ownership in repository at '$PWD'\" >&2\nexit 128\n"
+	script := "#!/bin/sh\n" + refuse
+	if probesOnly {
+		realGit, err := exec.LookPath("git")
+		if err != nil {
+			t.Skip("git not on PATH")
+		}
+		script = "#!/bin/sh\ncase \"$*\" in *rev-parse*)\n" + refuse + ";;\nesac\nexec " + shellQuote(realGit) + " \"$@\"\n"
+	}
 	bin := t.TempDir()
-	gwWrite(t, bin, "git", "#!/bin/sh\necho \"fatal: detected dubious ownership in repository at '$PWD'\" >&2\nexit 128\n")
+	gwWrite(t, bin, "git", script)
 	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil { //nolint:gosec // G302: the fake must be executable
 		t.Fatal(err)
 	}

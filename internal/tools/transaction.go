@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -300,50 +298,6 @@ func (t *TransactionApply) txCanonicalPaths(ctx context.Context, ops []txOperati
 	}
 	sort.Slice(out, func(i, j int) bool { return key[out[i]] < key[out[j]] })
 	return out, nil
-}
-
-// txDirtyCheck batches paths by directory and refuses if any are dirty and not
-// written by plumb this session. It is a no-op when dirty_ok is set; a path is
-// checked only where the dirty guard holds for it (blockDirtyAt).
-func txDirtyCheck(ctx context.Context, deps WriteDeps, paths []string, dirtyOk bool) error {
-	if dirtyOk {
-		return nil
-	}
-	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return !deps.blockDirtyAt(ctx, p) })
-	type dirBatch struct {
-		bases []string
-		fulls []string
-	}
-	batches := make(map[string]*dirBatch, len(paths))
-	for _, p := range paths {
-		dir := filepath.Dir(p)
-		if batches[dir] == nil {
-			batches[dir] = &dirBatch{}
-		}
-		batches[dir].bases = append(batches[dir].bases, filepath.Base(p))
-		batches[dir].fulls = append(batches[dir].fulls, p)
-	}
-	// The caller's own write record, as edit_file uses: on a shared connection
-	// another agent's uncommitted plumb write is still work this caller would lose.
-	writes := deps.writes(ctx)
-	var dirtyPaths []string
-	for dir, batch := range batches {
-		dirty := dirtyBasenamesInDir(ctx, dir, batch.bases, false)
-		for i, base := range batch.bases {
-			if dirty[base] && !writes.Wrote(batch.fulls[i]) {
-				dirtyPaths = append(dirtyPaths, batch.fulls[i])
-			}
-		}
-	}
-	if len(dirtyPaths) > 0 {
-		sort.Strings(dirtyPaths)
-		return dirtyWrite(&editLogicErr{fmt.Errorf(
-			"transaction_apply: %d file(s) have uncommitted changes; "+
-				"review and commit first, or pass dirty_ok: true to overwrite:\n  %s",
-			len(dirtyPaths), strings.Join(dirtyPaths, "\n  "),
-		)})
-	}
-	return nil
 }
 
 // txPhase1Validate validates every operation in memory. No writes happen. reads

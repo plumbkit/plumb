@@ -41,9 +41,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -467,112 +465,6 @@ func concurrentWriteDetected(path string, res writeResult, skew time.Duration) b
 	// been touched by anyone — our rename set it to approximately tempWrittenAt.
 	// If mtime is much newer than our write, a third party wrote after us.
 	return mtime.After(res.tempWrittenAt.Add(skew))
-}
-
-// dirtyBasenamesInDir runs one git status --porcelain call for a set of files
-// within dir, returning a set of dirty basenames. Returns nil (no dirty files)
-// when git is not on PATH or dir is not inside a git repository.
-//
-// Batching files from the same directory avoids spawning one git process per
-// file in transaction_apply. Git errors (not a repo, unreachable, etc.) are
-// silently treated as "not dirty" to avoid false positives.
-//
-// skipUntracked controls how untracked files (porcelain "??") are reported. A
-// destructive write (overwrite, edit, delete) that lands on an untracked file
-// destroys content git cannot recover, so those callers pass false and an
-// untracked file counts as dirty. A move/copy (rename_file, copy_file)
-// preserves the source content, so those callers pass true to skip untracked
-// files and avoid blocking on a brand-new file that has nothing at HEAD to lose.
-func dirtyBasenamesInDir(ctx context.Context, dir string, files []string, skipUntracked bool) map[string]bool {
-	if _, err := exec.LookPath("git"); err != nil {
-		return nil
-	}
-	args := make([]string, 0, 4+len(files))
-	args = append(args, "status", "--porcelain", "--")
-	for _, f := range files {
-		// Literal: a basename is never a glob, so it matches only itself in dir.
-		args = append(args, ":(literal)"+f)
-	}
-	// Read-only: never take .git/index.lock (see gitReadArgv). This runs on
-	// every destructive write, so it is the likeliest source of a stranded lock.
-	cmd := gitCommand(ctx, gitReadArgv(args)...) //nolint:gosec // G204: argv is package literals plus `files`, which are basenames within dir supplied by plumb's own write path and passed after the "--" separator, so they cannot be read as flags
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil || len(out) == 0 {
-		return nil
-	}
-	dirty := make(map[string]bool)
-	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
-		if len(line) < 4 {
-			continue
-		}
-		// Porcelain v1: "XY filename" where XY are two status characters.
-		// Untracked entries are "??"; skip them only for callers that preserve
-		// content (move/copy), since an untracked file has no committed state.
-		if skipUntracked && line[0] == '?' {
-			continue
-		}
-		// Rename format: "R  old -> new" — take the new name after " -> ".
-		name := line[3:]
-		if i := strings.Index(name, " -> "); i >= 0 {
-			name = name[i+4:]
-		}
-		// Porcelain paths are relative to the REPOSITORY root, not to dir, so a file
-		// below the root reads "sub/y.txt". The literal pathspecs confine every
-		// line to dir, so its basename is the file asked about.
-		dirty[filepath.Base(strings.TrimSpace(name))] = true
-	}
-	return dirty
-}
-
-// pathIsDirty reports whether path has uncommitted changes that a destructive
-// write (overwrite, edit, delete) would lose. Untracked files count as dirty:
-// their entire content is uncommitted, so overwriting or deleting one is
-// unrecoverable. Returns false when git is not on PATH or path is not inside a
-// git repository. Git errors are silently treated as not dirty to avoid
-// blocking writes.
-func pathIsDirty(ctx context.Context, path string) bool {
-	return dirtyBasenamesInDir(ctx, filepath.Dir(path), []string{filepath.Base(path)}, false)[filepath.Base(path)]
-}
-
-// pathIsDirtyIgnoringUntracked is the move/copy variant of pathIsDirty: it
-// reports uncommitted changes to content already in git history but does not
-// count untracked files as dirty. rename_file and copy_file preserve the
-// source content, so a brand-new (untracked) source need not be committed first.
-func pathIsDirtyIgnoringUntracked(ctx context.Context, path string) bool {
-	return dirtyBasenamesInDir(ctx, filepath.Dir(path), []string{filepath.Base(path)}, true)[filepath.Base(path)]
-}
-
-// dirtyBlocksWrite reports whether a destructive write to path (overwrite, edit,
-// delete) must be refused for dirtiness: the guard is enabled ([edits]
-// block_dirty_writes) AND the file is dirty (untracked files included —
-// overwriting or deleting one is unrecoverable) AND plumb did not write it
-// earlier this session. A file plumb wrote this session is its own uncommitted
-// work, so re-editing it is never blocked; pre-existing uncommitted work still
-// is. The caller gates on dirty_ok, which overrides this entirely.
-func dirtyBlocksWrite(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirtyAt(ctx, path) {
-		return false
-	}
-	if d.writes(ctx).Wrote(path) {
-		return false
-	}
-	defer callphase.Begin(ctx, callphase.DirtyCheck)()
-	return pathIsDirty(ctx, path)
-}
-
-// dirtyBlocksMove is the move/copy (content-preserving) variant of
-// dirtyBlocksWrite: untracked sources don't count, and a source plumb wrote
-// this session is never blocked. It, too, is a no-op when the guard is disabled.
-func dirtyBlocksMove(ctx context.Context, d WriteDeps, path string) bool {
-	if !d.blockDirtyAt(ctx, path) {
-		return false
-	}
-	if d.writes(ctx).Wrote(path) {
-		return false
-	}
-	defer callphase.Begin(ctx, callphase.DirtyCheck)()
-	return pathIsDirtyIgnoringUntracked(ctx, path)
 }
 
 // notifyLSP tells the server "this file on disk just changed" via

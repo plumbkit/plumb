@@ -230,12 +230,14 @@ func (t *MoveSymbol) preflight(ctx context.Context, deps *WriteDeps, srcPath, ds
 			return rateLimitError("move_symbol", lim)
 		}
 	}
-	if deps != nil && !dirtyOK {
-		if dirtyBlocksWrite(ctx, *deps, srcPath) {
-			return dirtyWrite(fmt.Errorf("move_symbol: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to proceed", srcPath))
+	if deps != nil {
+		if err := checkDirtyWrite(ctx, *deps, srcPath, dirtyOK, "move_symbol", "proceed"); err != nil {
+			return dirtyWrite(err)
 		}
-		if fileExists(dstPath) && dirtyBlocksWrite(ctx, *deps, dstPath) {
-			return dirtyWrite(fmt.Errorf("move_symbol: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to proceed", dstPath))
+		if fileExists(dstPath) {
+			if err := checkDirtyWrite(ctx, *deps, dstPath, dirtyOK, "move_symbol", "proceed"); err != nil {
+				return dirtyWrite(err)
+			}
 		}
 	}
 	return nil

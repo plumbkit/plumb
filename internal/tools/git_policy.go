@@ -122,8 +122,9 @@ func gateGit(tier gitTier, p GitPolicy, confirm bool) error {
 // force push that relies on the current branch for its destination (`+HEAD`, or
 // no refspec so push.default chooses it) is also refused when any branch is
 // protected, since it could land on one. The cost of that safe bias is that a
-// force push must name its destination branch explicitly. Enforced regardless of
-// confirm.
+// force push must name its destination branch explicitly. A refspec is compared
+// without regard to case, since the remote may not tell Main from main. Enforced
+// regardless of confirm.
 func checkPushProtection(a gitToolArgs, p GitPolicy, tier gitTier) error {
 	if tier != tierNetwork {
 		return nil
@@ -140,7 +141,13 @@ func checkPushProtection(a gitToolArgs, p GitPolicy, tier gitTier) error {
 		return nil
 	}
 	for _, arg := range a.Args {
-		if isProtectedBranch(arg, p.ProtectedBranches) {
+		// Folded, unlike the rebase check, which reads this repository's core.ignoreCase
+		// for a branch of this repository: a pushed refspec names a branch on the
+		// remote, whose file system and case rules are not knowable from here, and on
+		// a case-insensitive remote `HEAD:Main` rewrites the protected main. Refusing
+		// every casing costs a force push to a branch that differs from a protected one
+		// only in case; allowing one could cost the protected branch.
+		if isProtectedBranch(arg, p.ProtectedBranches, true) {
 			return pushRefusedOutright(fmt.Errorf("git push: force-pushing protected branch %q is not permitted", arg))
 		}
 	}
@@ -250,7 +257,12 @@ func looksLikeGitURL(s string) bool {
 	return at >= 0 && colon > at // scp-like user@host:path
 }
 
-func isProtectedBranch(arg string, protected []string) bool {
+// isProtectedBranch reports whether a branch name or refspec names one of the
+// protected branches. ignoreCase compares the names without regard to case, for a
+// branch of a repository whose core.ignoreCase is on: there refs/heads/Main and
+// refs/heads/main are one ref, so "Main" is the protected "main". It never
+// touches the refs/heads/ prefix, which git always spells in lower case.
+func isProtectedBranch(arg string, protected []string, ignoreCase bool) bool {
 	if strings.HasPrefix(arg, "-") {
 		return false
 	}
@@ -261,7 +273,7 @@ func isProtectedBranch(arg string, protected []string) bool {
 		// branch of that literal name, so a refspec heads/main is main.
 		name = strings.TrimPrefix(name, "heads/")
 		for _, pb := range protected {
-			if name == pb {
+			if name == pb || (ignoreCase && strings.EqualFold(name, pb)) {
 				return true
 			}
 		}

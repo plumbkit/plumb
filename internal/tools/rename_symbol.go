@@ -445,8 +445,10 @@ func (t *RenameSymbol) preflightTargets(ctx context.Context, files []string, a r
 		if err := t.guard.check(ctx, f); err != nil {
 			return fmt.Errorf("rename_symbol: %w", err)
 		}
-		if deps != nil && !a.DirtyOK && dirtyBlocksWrite(ctx, *deps, f) {
-			return fmt.Errorf("rename_symbol: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to proceed", f)
+		if deps != nil {
+			if err := checkDirtyWrite(ctx, *deps, f, a.DirtyOK, "rename_symbol", "proceed"); err != nil {
+				return dirtyWrite(err)
+			}
 		}
 	}
 	return nil

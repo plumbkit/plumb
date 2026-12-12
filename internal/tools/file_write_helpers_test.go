@@ -343,7 +343,7 @@ func TestPathIsDirty_OutsideGitRepo(t *testing.T) {
 	if err := os.WriteFile(f, []byte("content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if pathIsDirty(context.Background(), f) {
+	if pathDirtiness(context.Background(), f, false).dirty {
 		t.Error("expected not dirty for file outside any git repository")
 	}
 }
@@ -357,7 +357,7 @@ func TestPathIsDirty_CleanCommittedFile(t *testing.T) {
 	gitExec(t, dir, "add", "clean.txt")
 	gitExec(t, dir, "commit", "-m", "add clean")
 
-	if pathIsDirty(context.Background(), f) {
+	if pathDirtiness(context.Background(), f, false).dirty {
 		t.Error("expected not dirty for a committed, unmodified file")
 	}
 }
@@ -375,7 +375,7 @@ func TestPathIsDirty_ModifiedTrackedFile(t *testing.T) {
 	if err := os.WriteFile(f, []byte("modified content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !pathIsDirty(context.Background(), f) {
+	if !pathDirtiness(context.Background(), f, false).dirty {
 		t.Error("expected dirty for a committed file with working-tree modifications")
 	}
 }
@@ -387,12 +387,12 @@ func TestPathIsDirty_UntrackedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An untracked file's entire content is uncommitted, so a destructive write
-	// (overwrite/delete) would lose it — pathIsDirty must treat it as dirty.
-	if !pathIsDirty(context.Background(), f) {
+	// (overwrite/delete) would lose it — pathDirtiness must treat it as dirty.
+	if !pathDirtiness(context.Background(), f, false).dirty {
 		t.Error("expected dirty for an untracked file (its content is unrecoverable on overwrite/delete)")
 	}
 	// The move/copy variant preserves content, so an untracked source is fine.
-	if pathIsDirtyIgnoringUntracked(context.Background(), f) {
+	if pathDirtiness(context.Background(), f, true).dirty {
 		t.Error("expected not dirty for an untracked file under the move/copy variant")
 	}
 }
@@ -410,7 +410,7 @@ func TestPathIsDirtyIgnoringUntracked_ModifiedTrackedFile(t *testing.T) {
 	}
 	// Only untracked files are exempted: a tracked file with working-tree edits
 	// is still dirty under the move/copy variant.
-	if !pathIsDirtyIgnoringUntracked(context.Background(), f) {
+	if !pathDirtiness(context.Background(), f, true).dirty {
 		t.Error("expected dirty for a tracked, modified file even under the move/copy variant")
 	}
 }
@@ -429,7 +429,7 @@ func TestPathIsDirty_GitIgnoredFile(t *testing.T) {
 	if err := os.WriteFile(f, []byte("log content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if pathIsDirty(context.Background(), f) {
+	if pathDirtiness(context.Background(), f, false).dirty {
 		t.Error("expected not dirty for a gitignored file")
 	}
 }

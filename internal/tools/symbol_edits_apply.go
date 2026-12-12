@@ -178,8 +178,8 @@ func semanticWritePreflight(ctx context.Context, deps *WriteDeps, toolName, path
 	if lim := deps.limiter(ctx); lim != nil && !lim.Allow() {
 		return rateLimitError(toolName, lim)
 	}
-	if !dirtyOK && dirtyBlocksWrite(ctx, *deps, path) {
-		return fmt.Errorf("%s: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to proceed", toolName, path)
+	if err := checkDirtyWrite(ctx, *deps, path, dirtyOK, toolName, "proceed"); err != nil {
+		return dirtyWrite(err)
 	}
 	return nil
 }

@@ -105,7 +105,9 @@ func (t *Git) checkWorktreeBoundary(ctx context.Context, a gitToolArgs) error {
 //     reaches. Its HEAD reflog goes with the directory, so removing it leaves
 //     those commits dangling with nothing naming them.
 //   - a target whose state plumb cannot prove clean, where a caller who thought
-//     they were removing an empty probe directory should hear why plumb paused.
+//     they were removing an empty probe directory should hear why plumb paused:
+//     one git cannot be asked about (the dirty guard's failed check) pauses the
+//     same way.
 //
 // The refusal names what would be lost and both ways forward. That is the
 // decision confirm:true asks the caller to make knowingly; a bare "refused"
@@ -132,7 +134,12 @@ func (t *Git) checkWorktreeRemove(ctx context.Context, a gitToolArgs) error {
 	if err := refuseOrphanedHead(ctx, target, force); err != nil {
 		return err
 	}
-	dirty := dirtyBasenamesInDir(ctx, target, nil, false)
+	dirty, err := dirtyBasenamesInDir(ctx, target, nil, false)
+	if err != nil {
+		return fmt.Errorf("git worktree remove %s: %s (%w), so plumb cannot tell what removing it would discard. "+
+			"Check it with `git -C %s status`, or re-run with confirm:true to remove it anyway",
+			target, errDirtyCheckFailed, err, target)
+	}
 	if len(dirty) == 0 {
 		if !force {
 			return nil

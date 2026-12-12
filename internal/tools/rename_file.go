@@ -223,9 +223,8 @@ func renameFilePreconditions(ctx context.Context, deps WriteDeps, from, to strin
 	if info.IsDir() {
 		return fmt.Errorf("rename_file: %q is a directory — refusing to move recursively", from)
 	}
-	if !a.DirtyOk && dirtyBlocksMove(ctx, deps, from) {
-		return dirtyWrite(fmt.Errorf("rename_file: %q has uncommitted changes; "+
-			"review and commit first, or pass dirty_ok: true to proceed", from))
+	if err := checkDirtyMove(ctx, deps, from, a.DirtyOk, "rename_file", "proceed"); err != nil {
+		return dirtyWrite(err)
 	}
 	if !a.Overwrite {
 		if _, err := os.Stat(to); err == nil {

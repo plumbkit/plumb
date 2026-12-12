@@ -98,6 +98,29 @@ re-editing a file plumb wrote this session is never blocked. If it fires too
 often for your workflow (you iterate on uncommitted WIP), disable the guard
 with `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
 
+## "… the uncommitted-changes check could not run" on a write
+
+The file is inside a git work tree, but plumb could not ask git whether it is
+dirty: git is not installed or not on the daemon's `PATH`, or it refused the
+repository (an unsafe owner, a config or index it cannot parse, or a `.git` file
+that links to a directory that is gone, which is what a linked worktree is left
+with when its administrative directory under the main repository's
+`.git/worktrees` is removed, or the main repository moved or deleted). The guard
+refuses rather than guess that the file is clean. The message carries git's own
+words; fix that (or run `git status` in the directory to see the same error), or
+pass `dirty_ok: true` to write without the check.
+
+Whether a file is in a work tree is git's answer, so none of these is refused for
+this: a file outside every git work tree, one that does not exist yet, and one
+that git says is in no repository however much `.git` lies around it. That is an
+empty `.git` directory, a `.git` directory holding only a `HEAD`, a repository
+whose `HEAD` git cannot parse (git answers "not a git repository" for all three),
+a repository above a `GIT_CEILING_DIRECTORIES` entry, and a `.git` file with no
+`gitdir:` line in it. Only when git cannot be asked at all does plumb read the
+disk, as git would: a `.git` directory counts if it holds a `HEAD` and the
+`objects` and `refs` directories, and a `.git` file counts if it holds a
+`gitdir:` line, whether or not the directory it names is still there.
+
 ## The TUI / `plumb sessions` is stuck on "resolving…"
 
 The session attached but no workspace resolved. The workspace resolves on the

@@ -2,6 +2,22 @@
 
 ## 0.41.0 (unreleased)
 
+### Security
+
+- **A branch named `Main` is protected as `main` on a case-insensitive
+  repository.** `git` compared the checked-out branch with `[git]
+  protected_branches` byte for byte, so where `core.ignoreCase` is on (the
+  default for a macOS or Windows checkout) and `refs/heads/Main` is the same ref
+  as `refs/heads/main`, a `rebase` of `Main` ran at the write tier and rewrote
+  the protected `main` it names. The comparison now ignores case when
+  `core.ignoreCase` is on and stays exact when it is not. A force push's
+  refspec, which names a branch on the remote, is compared without regard to
+  case whatever this repository says: the remote's file system, which plumb
+  cannot see, decides whether `Main` and `main` are one ref, so `push --force
+  origin HEAD:Main` is refused as a force-push of `main`. The cost is that a
+  branch differing from a protected one only in case cannot be force-pushed
+  through plumb.
+
 ### Added
 
 - **Rebasing your own branch runs at the write tier.** `git` lowers
@@ -58,6 +74,46 @@
 
 ### Fixed
 
+- **The dirty guard recognises a file whose name git quotes.** The guard read
+  `git status --porcelain`, which prints a name with a space, a quote, a
+  backslash or a non-ASCII character in double quotes with octal escapes, and it
+  compared that text with the plain name, so `héllo.go` or `a"q.go` read as
+  clean and a write to it was never refused for uncommitted work. It now reads the
+  NUL-separated form, which never quotes, and one parser serves every caller
+  (the write tools, `transaction_apply`, the worktree-removal guard and the
+  filter that tells git's own writes from a peer's); a rename or copy's source
+  path is read as part of its record, not as an entry of its own.
+- **The dirty guard fails closed inside a git work tree.** When git was missing,
+  or `git status` failed, the guard answered "not dirty" and the write went ahead
+  over uncommitted work it had not been able to look at. It now refuses, with a
+  message that says the uncommitted-changes check could not run (and why) and
+  that `dirty_ok: true` overrides it, in `write_file`, `edit_file`,
+  `delete_file`, `find_replace`, `rename_file`, `copy_file`, `rename_symbol`,
+  `move_symbol`, the symbol edits and `transaction_apply`. `file_status` reports
+  `git_dirty: unknown`, and `git worktree remove` pauses for `confirm:true`.
+  Outside any git work tree, and for a file that is not on disk yet, nothing is
+  refused, as before. What is a work tree is git's answer, not a walk of the
+  disk: a directory git says is in no repository is never refused, whatever
+  `.git` lies above it, so a `GIT_CEILING_DIRECTORIES` entry, an empty `.git`
+  (a marker a workspace fixture drops to be taken for a project root), one
+  holding only a HEAD, and a repository whose HEAD git cannot parse all read as
+  git reads them. Only when git cannot answer at all (no git, a config it cannot
+  parse, an owner it does not trust) does a repository found on disk, as git
+  would accept it, count. A `.git` file is written only by git, for a linked
+  worktree or a submodule, and git fails on one whose directory is gone rather
+  than walking past it, so a file beside one is refused (the check could not
+  run) whether or not its target survives; an empty or HEAD-only `.git`
+  directory, and a `.git` file with no `gitdir:` line, are still not
+  repositories. A refusal for a check that could not run carries its
+  own error kind, `dirty_check_failed`, so a client keyed on `dirty_file` is not
+  told there is work to review when plumb only could not look; `rename_symbol`,
+  the symbol edits and `find_replace` classify their dirty refusals now too, where
+  they reported none. `mutation_test` makes the same decision: a file in a work
+  tree that git cannot say is clean is refused, where it ran with a "no git
+  safety net" warning. Its two refusals (a dirty file, a check that could not
+  run) carry those same kinds but the remediation class `none`, not
+  `pass_dirty_ok`, since the tool has no `dirty_ok` to pass; before, they
+  carried no classification.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

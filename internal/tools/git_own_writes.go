@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"path/filepath"
-	"strings"
 )
 
 // git_own_writes.go keeps plumb's own git operations from being reported as a
@@ -106,18 +105,9 @@ func gitProducedPaths(repoRoot string, changed map[string]int64) map[string]int6
 		return nil
 	}
 	notGits := map[string]bool{}
-	entries := strings.Split(string(out), "\x00")
-	for i := 0; i < len(entries); i++ {
-		e := entries[i]
-		if len(e) < 4 {
-			continue
-		}
-		xy, path := e[:2], e[3:]
-		if xy[0] == 'R' || xy[0] == 'C' {
-			i++ // porcelain -z follows a rename/copy with its source path
-		}
-		if !statusIsGits(xy) {
-			notGits[lockPathKey(filepath.Join(repoRoot, filepath.FromSlash(path)))] = true
+	for _, e := range parsePorcelainZ(out) {
+		if !statusIsGits(e.xy) {
+			notGits[lockPathKey(filepath.Join(repoRoot, filepath.FromSlash(e.path)))] = true
 		}
 	}
 	kept := make(map[string]int64, len(changed))

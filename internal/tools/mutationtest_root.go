@@ -74,9 +74,11 @@ import (
 // a safe.directory entry, or no git on the daemon's PATH), the nearest .git is read
 // directly instead (diskProbe) and the same rule applied to what it says. Such an
 // answer is good enough to leave a command where it is — the behaviour before
-// re-rooting existed, with preflight's "no git safety net" warning already saying
-// git could not vouch for the file — but never to MOVE one: a run that would need
-// re-rooting on a guess is refused with git's own reason.
+// re-rooting existed — but never to MOVE one: a run that would need re-rooting on
+// a guess is refused with git's own reason. (A mutated file that git cannot say is
+// clean never gets this far: preflight refuses it, as the write tools' dirty guard
+// does. This fallback is for the commands' directory, and for a placement git
+// cannot answer for a file whose status it read.)
 
 // mutationReroot records that one resolved command was moved to another
 // work-tree, for the report and for a baseline refusal to say where it ran.

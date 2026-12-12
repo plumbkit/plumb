@@ -47,22 +47,37 @@ func diskTree(top, dotGit string, info os.FileInfo) (gitTree, bool) {
 	if !ok {
 		return gitTree{}, false
 	}
-	data, err := readGoConfigFile(filepath.Join(gitDir, "commondir"))
-	if errors.Is(err, os.ErrNotExist) {
+	common, linked, err := commonDirOf(gitDir)
+	if err != nil {
+		return gitTree{}, false
+	}
+	if !linked {
 		// A submodule's git directory, not a worktree's — unless it is a submodule
 		// checked out INSIDE a linked worktree (<common>/worktrees/<id>/modules/…),
 		// whose twin is the main checkout's copy. Without git to name the
 		// superproject, that shape is the evidence, and it counts as linked.
 		return gitTree{top: top, common: gitDir, linked: inWorktreeModules(gitDir)}, true
 	}
-	if err != nil {
-		return gitTree{}, false
+	return gitTree{top: top, common: common, linked: true}, true
+}
+
+// commonDirOf is the common git directory of gitDir: gitDir itself, or, when it
+// holds a commondir file (a linked worktree's directory does), the directory that
+// file names, relative to gitDir. linked reports the second case. A commondir that
+// exists and cannot be read is an error; one that is absent is not.
+func commonDirOf(gitDir string) (common string, linked bool, err error) {
+	data, err := readGoConfigFile(filepath.Join(gitDir, "commondir"))
+	if errors.Is(err, os.ErrNotExist) {
+		return gitDir, false, nil
 	}
-	common := strings.TrimSpace(string(data))
+	if err != nil {
+		return "", false, err
+	}
+	common = strings.TrimSpace(string(data))
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(gitDir, common)
 	}
-	return gitTree{top: top, common: paths.Canonical(common), linked: true}, true
+	return paths.Canonical(common), true, nil
 }
 
 // inWorktreeModules reports whether gitDir lies under a "worktrees/<id>/modules/"

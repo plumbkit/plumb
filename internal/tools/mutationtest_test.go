@@ -779,28 +779,28 @@ func TestGitCleanliness(t *testing.T) {
 		if err := os.WriteFile(loose, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if inRepo, dirty := gitCleanliness(context.Background(), loose); inRepo || dirty {
-			t.Errorf("a file outside a repo: inRepo=%v dirty=%v, want false/false", inRepo, dirty)
+		if inRepo, v := gitCleanliness(context.Background(), loose); inRepo || v.blocks() {
+			t.Errorf("a file outside a repo: inRepo=%v verdict=%+v, want false and not blocking", inRepo, v)
 		}
 	})
 
 	env := newMutationEnv(t, "committed\n")
-	if inRepo, dirty := gitCleanliness(context.Background(), env.file); !inRepo || dirty {
-		t.Errorf("a committed file: inRepo=%v dirty=%v, want true/false", inRepo, dirty)
+	if inRepo, v := gitCleanliness(context.Background(), env.file); !inRepo || v.blocks() {
+		t.Errorf("a committed file: inRepo=%v verdict=%+v, want true and not blocking", inRepo, v)
 	}
 	if err := os.WriteFile(env.file, []byte("changed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if inRepo, dirty := gitCleanliness(context.Background(), env.file); !inRepo || !dirty {
-		t.Errorf("a modified file: inRepo=%v dirty=%v, want true/true", inRepo, dirty)
+	if inRepo, v := gitCleanliness(context.Background(), env.file); !inRepo || !v.dirty || v.err != nil {
+		t.Errorf("a modified file: inRepo=%v verdict=%+v, want true and dirty", inRepo, v)
 	}
 	// Untracked counts as dirty: nothing at HEAD to recover.
 	untracked := filepath.Join(env.root, "new.txt")
 	if err := os.WriteFile(untracked, []byte("new\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if inRepo, dirty := gitCleanliness(context.Background(), untracked); !inRepo || !dirty {
-		t.Errorf("an untracked file: inRepo=%v dirty=%v, want true/true", inRepo, dirty)
+	if inRepo, v := gitCleanliness(context.Background(), untracked); !inRepo || !v.dirty || v.err != nil {
+		t.Errorf("an untracked file: inRepo=%v verdict=%+v, want true and dirty", inRepo, v)
 	}
 }
 
