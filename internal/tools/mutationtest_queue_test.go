@@ -48,7 +48,7 @@ func timeoutErrorFor(t *testing.T, holder mutationHolder) error {
 	s := &mutationSlot{held: true, holder: holder}
 	w := &mutationWaiter{ready: make(chan struct{})}
 	s.queue = []*mutationWaiter{w}
-	return s.timeoutError(w)
+	return s.timeoutError(w, time.Minute, false)
 }
 
 // The slot goes to callers in the order they arrived, not in whatever order the
@@ -432,5 +432,47 @@ func TestMutationTest_ConcurrentCallsRunOneAtATime(t *testing.T) {
 		if !strings.Contains(outs[i], "SURVIVED") {
 			t.Errorf("call %d should reach its own verdict:\n%s", i, outs[i])
 		}
+	}
+}
+
+// A call that asked for no progress is capped lower than one that did: nothing tells
+// its client it is alive, so a client with an idle timeout would drop it without a
+// cancel and its run would later take the slot for a report nobody can receive.
+func TestMutationTest_SilentCallWaitsLessThanOneThatReportsProgress(t *testing.T) {
+	front := newMutationEnv(t, "answer = 42\n")
+	front.installScript(t, front.testScript, holdSlotScript)
+	front.commitAll(t)
+	back := newMutationEnv(t, "answer = 42\n")
+	back.commitAll(t)
+	shortQueue(t, 600*time.Millisecond, 8)
+	prev := mutationSilentQueueWait
+	mutationSilentQueueWait = 100 * time.Millisecond
+	t.Cleanup(func() { mutationSilentQueueWait = prev })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := front.tool.Execute(ctx, oneMutant(t, front.file))
+		done <- err
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Logf("slot holder returned after cancellation: %v", err)
+		}
+	})
+	waitForFile(t, filepath.Join(front.root, "test-started"))
+
+	send, frames := servedTool(t, back.tool)
+	send(toolCallFrame("mutation_test", 1, oneMutant(t, back.file), map[string]any{"progressToken": "p"}))
+	withProgress, _ := awaitResponse(t, frames, 1, 30*time.Second)
+	send(toolCallFrame("mutation_test", 2, oneMutant(t, back.file), nil))
+	silent, _ := awaitResponse(t, frames, 2, 30*time.Second)
+
+	if !strings.Contains(withProgress, "waited 600ms") || strings.Contains(withProgress, "asked for no progress") {
+		t.Errorf("a call that reports progress waits the full limit:\n%s", withProgress)
+	}
+	if !strings.Contains(silent, "waited 100ms") || !strings.Contains(silent, "asked for no progress") {
+		t.Errorf("a call that asked for no progress is capped lower, and says why:\n%s", silent)
 	}
 }

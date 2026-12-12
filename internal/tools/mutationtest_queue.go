@@ -29,6 +29,12 @@ var (
 	// mutationQueueWait is how long a call waits for its turn before giving up with
 	// a timeout that names the holder. A var only so a test can shorten it.
 	mutationQueueWait = 10 * time.Minute
+	// mutationSilentQueueWait is the shorter wait of a call that asked for no progress.
+	// Nothing tells its client the call is alive, so a client with an idle timeout drops
+	// it without a cancel (5 minutes for an http or sse server) and the call would later
+	// take the slot, and run, for a report nobody can receive. A var only so a test can
+	// shorten it.
+	mutationSilentQueueWait = 4 * time.Minute
 	// mutationQueueMax is how many calls may wait at once; one more is refused
 	// outright. A queue is for a few agents taking turns, and a long one means runs
 	// are piling up faster than they finish. A var only so a test can shorten it.
@@ -78,7 +84,11 @@ func (s *mutationSlot) enqueue(h mutationHolder) (w *mutationWaiter, immediate b
 // await blocks until w is handed the slot, reporting progress every
 // mutationHeartbeat, and gives up on ctx's cancellation or after mutationQueueWait.
 func (s *mutationSlot) await(ctx context.Context, w *mutationWaiter) (func(), error) {
-	deadline := time.NewTimer(mutationQueueWait)
+	limit, silent := mutationQueueWait, !mcp.HasProgress(ctx)
+	if silent {
+		limit = min(limit, mutationSilentQueueWait)
+	}
+	deadline := time.NewTimer(limit)
 	defer deadline.Stop()
 	tick := time.NewTicker(mutationHeartbeat)
 	defer tick.Stop()
@@ -91,7 +101,12 @@ func (s *mutationSlot) await(ctx context.Context, w *mutationWaiter) (func(), er
 			s.abandon(w)
 			return nil, fmt.Errorf("mutation_test: cancelled while waiting for its turn; nothing was run: %w", ctx.Err())
 		case <-deadline.C:
-			err := s.timeoutError(w)
+			select {
+			case <-w.ready: // the turn came as the wait ran out: take it
+				return s.release, nil
+			default:
+			}
+			err := s.timeoutError(w, limit, silent)
 			s.abandon(w)
 			return nil, err
 		case <-tick.C:
@@ -153,13 +168,18 @@ func (s *mutationSlot) reportQueued(ctx context.Context, w *mutationWaiter, beat
 	mcp.ReportProgress(ctx, progress, 0, fmt.Sprintf("mutation_test: queued, %d of %d waiting; in front: %s", position, total, h.describeBriefly(time.Now())))
 }
 
-// timeoutError is the answer to a call that waited mutationQueueWait without a turn.
-func (s *mutationSlot) timeoutError(w *mutationWaiter) error {
+// timeoutError is the answer to a call that waited limit without a turn. silent says
+// the call asked for no progress, which is why its limit was the shorter one.
+func (s *mutationSlot) timeoutError(w *mutationWaiter, limit time.Duration, silent bool) error {
 	position, total, h := s.queued(w)
 	now := time.Now()
+	why := ""
+	if silent {
+		why = " This call asked for no progress, so its wait is capped where a client's idle timeout could drop it; send a progressToken to wait longer."
+	}
 	return fmt.Errorf("mutation_test: waited %s for its turn and did not get one — %s%s. Nothing was run and no file was touched. "+
-		"Runs go one at a time, in the order they arrived, and this one was %d of %d in line. Retry when the run in front is done. %s",
-		mutationQueueWait, h.describe(now), h.etaClause(now), position, total, slotFreesNote)
+		"Runs go one at a time, in the order they arrived, and this one was %d of %d in line. Retry when the run in front is done.%s %s",
+		limit, h.describe(now), h.etaClause(now), position, total, why, slotFreesNote)
 }
 
 // queueFullError is the refusal for a call that finds the line already at its limit.

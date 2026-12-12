@@ -2113,8 +2113,9 @@ in, first out, and the slot is handed straight to the next in line, so a late
 arrival cannot jump the queue and two runs never overlap. A waiting call reports
 progress (`queued, 2 of 3 waiting; in front: a run at mutant 3/5 (about 12m left at
 its pace so far)`) every minute to a client that asked for it, and gives way to a
-cancel or a closed connection like a running one. It waits at most ten minutes, and
-at most eight calls wait: past either it ends with nothing run and nothing touched,
+cancel or a closed connection like a running one. It waits at most ten minutes
+(four for a call that asked for no progress, which a client's idle timeout could
+drop without a cancel), and at most eight calls wait: past either it ends with nothing run and nothing touched,
 naming the run in front (its session name and id, workspace, how long ago it
 started, and its progress: checking its mutants, the unmutated baseline, or mutant
 *k* of *n* and the step it is on), its place in the line and an estimate from that

@@ -74,8 +74,9 @@
 - **A second `mutation_test` call waits its turn.** Only one run can use the
   build and test toolchain at a time, so a call that found another in progress
   was refused and left the agent to poll with full tool calls. It now joins a
-  first-in-first-out line (at most eight calls, waiting at most ten minutes),
-  reports progress while it waits to a client that asked for it, and gives way
+  first-in-first-out line (at most eight calls, waiting at most ten minutes, or
+  four for a call that asked for no progress), reports progress while it waits to
+  a client that asked for it, and gives way
   to a cancel or a closed connection like a running call. The slot is handed
   straight to the next in line, so two runs still never overlap. A call that
   outwaits the limit, or finds the line full, ends with nothing run and nothing
