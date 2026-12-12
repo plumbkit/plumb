@@ -10,7 +10,6 @@ package cli
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +19,11 @@ import (
 
 // daemonInfoLSPRow runs the registered daemon_info as the caller in ctx and
 // returns the "lsp:" row it printed, failing when there is none.
-func daemonInfoLSPRow(t *testing.T, ctx context.Context, c *agentLSPStateConn) string {
+func daemonInfoLSPRow(t *testing.T, ctx context.Context, s *connSession) string {
 	t.Helper()
 	srv := mcp.New(mcp.ServerInfo{Name: "test", Version: "0"})
-	c.s.daemonCensus = func() string { return testCensusRow }
-	c.s.registerAllTools(srv, time.Now())
+	s.daemonCensus = func() string { return testCensusRow }
+	s.registerAllTools(srv, time.Now())
 	tool, ok := srv.Lookup("daemon_info")
 	if !ok {
 		t.Fatal("daemon_info is not registered")
@@ -52,15 +51,18 @@ func daemonInfoLSPRow(t *testing.T, ctx context.Context, c *agentLSPStateConn) s
 //     not that the connection's is ready.
 //   - A caller whose own server IS running is shown that server's state, which
 //     proves the row is resolved for the caller rather than blanked.
+//   - A call with no identity on the shared connection is told it is
+//     unattributed, not that nothing is attached; a lone caller that merely holds
+//     no workspace still reads "none attached" (the control for that).
 func TestDaemonInfo_LSPRowIsTheCallers(t *testing.T) {
 	const connectionRow = "ready (go, diagnostics: pull)"
 
 	t.Run("the other project has no server started", func(t *testing.T) {
 		c := newAgentLSPStateConn(t, onMain, inWorktree, onMain)
-		if got := daemonInfoLSPRow(t, c.coord, c); got != connectionRow {
+		if got := daemonInfoLSPRow(t, c.coord, c.s); got != connectionRow {
 			t.Errorf("the owner's lsp row = %q, want its own %q", got, connectionRow)
 		}
-		got := daemonInfoLSPRow(t, c.subC, c)
+		got := daemonInfoLSPRow(t, c.subC, c.s)
 		if got != "none attached" {
 			t.Errorf("an agent pinned to another project is shown lsp row %q, want %q "+
 				"(the connection's %q describes a different project)", got, "none attached", connectionRow)
@@ -69,48 +71,37 @@ func TestDaemonInfo_LSPRowIsTheCallers(t *testing.T) {
 
 	t.Run("the other project has its own server", func(t *testing.T) {
 		c := newAgentLSPStateConn(t, onMain, inWorktree, onMain, inWorktree)
-		if got := daemonInfoLSPRow(t, c.coord, c); got != connectionRow {
+		if got := daemonInfoLSPRow(t, c.coord, c.s); got != connectionRow {
 			t.Errorf("the owner's lsp row = %q, want its own %q", got, connectionRow)
 		}
-		got := daemonInfoLSPRow(t, c.subC, c)
+		got := daemonInfoLSPRow(t, c.subC, c.s)
 		if !strings.HasPrefix(got, "warming (go") || strings.Contains(got, "pull") {
 			t.Errorf("an agent pinned to the worktree is shown lsp row %q, want its own warming server, "+
 				"not the connection's %q", got, connectionRow)
 		}
 	})
 
-	t.Run("a caller holding no workspace is shown none", func(t *testing.T) {
+	// An unattributable caller has no project, so "none attached" would be a claim
+	// about a server that is not its to describe; it is told why there is no row.
+	t.Run("a caller with no identity on a shared connection is told it is unattributed", func(t *testing.T) {
 		c := newAgentLSPStateConn(t, onMain, inWorktree, onMain)
-		if got := daemonInfoLSPRow(t, context.Background(), c); got != "none attached" {
-			t.Errorf("an unattributable caller on a shared connection is shown lsp row %q, want %q", got, "none attached")
+		const want = "unknown (this call carries no agent identity)"
+		if got := daemonInfoLSPRow(t, context.Background(), c.s); got != want {
+			t.Errorf("an unattributable caller on a shared connection is shown lsp row %q, want %q", got, want)
 		}
 	})
-}
 
-// TestDaemonInfoLSPStatusWiredPerCaller pins the registration the tests above
-// exercise. The parity guard (TestCallerScopedToolWiring) sees func values, not
-// what a closure calls, so a registration that went back to a closure over
-// acquiredLanguageName, lspWarming, lspDiagMode and routedLanguageNames would
-// pass it; the accessor has to be the per-caller resolver itself.
-func TestDaemonInfoLSPStatusWiredPerCaller(t *testing.T) {
-	src, err := os.ReadFile("conn_register.go")
-	if err != nil {
-		t.Fatalf("reading conn_register.go: %v", err)
-	}
-	body := registerAllToolsBody(string(src))
-	if body == "" {
-		t.Fatal("could not locate registerAllTools in conn_register.go — was it renamed?")
-	}
-	if !strings.Contains(body, "WithLSPStatusFor(s.lspStatusFor)") {
-		t.Error("daemon_info is not registered with WithLSPStatusFor(s.lspStatusFor)")
-	}
-	// acquiredLanguageName is still called here for the Swift build-server hint,
-	// behind callerOnConnectionRoot, so it is not pinned; the rest have no other use.
-	for _, leaked := range []string{"s.lspWarming()", "s.lspDiagMode()", "s.routedLanguageNames()"} {
-		if strings.Contains(body, leaked) {
-			t.Errorf("registerAllTools calls the connection-level %s", leaked)
+	// The control for the case above: a caller that is not on a shared connection
+	// and simply holds no workspace has an identity (the connection's own), so
+	// the honest answer for it is still that nothing is attached.
+	t.Run("a lone caller holding no workspace is shown none attached", func(t *testing.T) {
+		store, ss := newOriginStore(t)
+		s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, ss, newSharedBudgets())
+		t.Cleanup(s.close)
+		if got := daemonInfoLSPRow(t, context.Background(), s); got != "none attached" {
+			t.Errorf("a lone caller with no workspace is shown lsp row %q, want %q", got, "none attached")
 		}
-	}
+	})
 }
 
 // TestDaemonInfo_LSPRowRoutedLanguagesAreTheConnectionsOwn pins the field the
@@ -127,10 +118,10 @@ func TestDaemonInfo_LSPRowRoutedLanguagesAreTheConnectionsOwn(t *testing.T) {
 	p.activated = map[string]struct{}{"python": {}}
 	p.mu.Unlock()
 
-	if got := daemonInfoLSPRow(t, c.coord, c); !strings.HasSuffix(got, "; routed: python") {
+	if got := daemonInfoLSPRow(t, c.coord, c.s); !strings.HasSuffix(got, "; routed: python") {
 		t.Errorf("the owner's lsp row = %q, want the connection's routed language named", got)
 	}
-	if got := daemonInfoLSPRow(t, c.subC, c); strings.Contains(got, "python") {
+	if got := daemonInfoLSPRow(t, c.subC, c.s); strings.Contains(got, "python") {
 		t.Errorf("an agent pinned to another project is told the connection's routed languages: %q", got)
 	}
 }

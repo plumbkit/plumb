@@ -101,16 +101,16 @@ func TestProcessArgv_ReadsThisProcess(t *testing.T) {
 	}
 }
 
-// TestRootCommand_HasNoFlags is the premise processIsPlumbDaemon's argv[1] rule
-// rests on: no flag can precede a daemon's subcommand and still start one. The
-// root's own --version/-v is the one allowed exception, because it is local to
-// the root: cobra hands `plumb -v daemon` to the daemon command, which rejects
-// the unknown flag, so no daemon runs with anything before its subcommand. A
-// persistent root flag, or any other local one, would be inherited by (or
-// accepted ahead of) the subcommand, so it must revisit that rule and the
+// TestRootCommand_OnlyFlagIsLocalVersion is the premise processIsPlumbDaemon's
+// argv[1] rule rests on: no flag can precede a daemon's subcommand and still
+// start one. The root's own --version/-v is the one allowed exception, because it
+// is local to the root: cobra hands `plumb -v daemon` to the daemon command, which
+// rejects the unknown flag, so no daemon runs with anything before its
+// subcommand. A persistent root flag, or any other local one, would be inherited
+// by (or accepted ahead of) the subcommand, so it must revisit that rule and the
 // census's isPlumbDaemonArgv rather than leave `plumb --flag daemon`
 // unrecognised.
-func TestRootCommand_HasNoFlags(t *testing.T) {
+func TestRootCommand_OnlyFlagIsLocalVersion(t *testing.T) {
 	t.Run("no persistent flags", func(t *testing.T) {
 		rootCmd.PersistentFlags().VisitAll(func(f *pflag.Flag) {
 			t.Errorf("the root command has a persistent --%s flag, which every subcommand inherits: processIsPlumbDaemon requires argv[1] == \"daemon\" because it had none", f.Name)

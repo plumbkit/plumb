@@ -24,9 +24,11 @@ var rootCmd = &cobra.Command{
 		if showVersion, _ := cmd.Flags().GetBool("version"); showVersion {
 			// The root is annotated to skip the banner (the bare TUI launch), so
 			// print it here: `plumb version` shows it on a terminal, and the flag
-			// must say the same thing. Never into a pipe (printLogoIfNeeded).
-			printLogoIfNeeded(os.Stdout)
-			return writeVersion(cmd.OutOrStdout(), false)
+			// must say the same thing. Never into a pipe (printLogoIfNeeded). Both go
+			// to the command's own writer, so the banner cannot part from the line.
+			out := cmd.OutOrStdout()
+			printLogoIfNeeded(out)
+			return writeVersion(out, false)
 		}
 		tui.Version = Version
 		// Counted in the background so the dashboard never waits on it.

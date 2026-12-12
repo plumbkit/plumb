@@ -134,13 +134,15 @@ func (s *connSession) lspGoWorkOffIn(ws string) string {
 // reads "none attached" (the server has not started, as session_start also says)
 // rather than the connection's "ready". The routed languages are the set that has
 // served the CONNECTION and cannot be attributed to a caller, so only a caller on
-// the connection's root is told them. A caller holding no workspace, which on a
-// shared connection is one that cannot be attributed to any conversation, is
-// told none: the empty root would otherwise resolve to the connection's primary.
+// the connection's root is told them. A caller holding no workspace is shown no
+// server: the empty root would otherwise resolve to the connection's primary. On a
+// shared connection that caller cannot be attributed to any conversation, and is
+// told so (Unattributed) rather than that nothing is attached, which is a claim
+// about a project it does not have.
 func (s *connSession) lspStatusFor(ctx context.Context) tools.LSPStatus {
 	ws := s.workspaceFor(ctx)
 	if ws == "" {
-		return tools.LSPStatus{}
+		return tools.LSPStatus{Unattributed: s.anonymousOnSharedConnection(ctx)}
 	}
 	lang, started := s.lspServerIn(ws)
 	if !started {

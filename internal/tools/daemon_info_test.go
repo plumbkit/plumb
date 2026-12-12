@@ -282,6 +282,10 @@ func TestDaemonInfoLSPStatusRow(t *testing.T) {
 		{"no primary, several routed", &LSPStatus{Routed: []string{"go", "html"}}, "lsp:            none attached (primary); routed: go, html"},
 		{"ready with a routed secondary", &LSPStatus{Language: "go", Routed: []string{"html"}}, "lsp:            ready (go); routed: html"},
 		{"warming with a routed secondary", &LSPStatus{Language: "go", Warming: true, Routed: []string{"html"}}, "lsp:            warming (go); routed: html"},
+		// Not "none attached": an unattributable call has no project to have a
+		// server attached to, and what it is told must say why it is told nothing.
+		{"unattributed call", &LSPStatus{Unattributed: true}, "lsp:            unknown (this call carries no agent identity)"},
+		{"unattributed wins over a stale language", &LSPStatus{Unattributed: true, Language: "go", Routed: []string{"html"}}, "lsp:            unknown (this call carries no agent identity)"},
 		{"accessor unwired omits the row", nil, ""},
 	}
 	for _, tt := range tests {

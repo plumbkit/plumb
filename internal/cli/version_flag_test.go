@@ -56,3 +56,35 @@ func TestRootVersionFlag(t *testing.T) {
 		})
 	}
 }
+
+// TestRootVersionFlag_BannerGoesToTheCommandsWriter pins where the banner lands.
+// It and the version line both belong to the command's writer: written to
+// os.Stdout while the line went to the command's own writer, the banner and the
+// line could end up in different places (a captured buffer, a redirected
+// command), which is also why the test above could not see it. A buffer is not a
+// pipe, so the banner is expected there; the line arriving last is the control
+// that the writer under test is the one that was read.
+func TestRootVersionFlag_BannerGoesToTheCommandsWriter(t *testing.T) {
+	line, err := runRoot(t, "version")
+	if err != nil {
+		t.Fatalf("plumb version: %v", err)
+	}
+
+	saved := logoPrinted
+	t.Cleanup(func() { logoPrinted = saved })
+	for _, flag := range []string{"--version", "-v"} {
+		t.Run(flag, func(t *testing.T) {
+			logoPrinted = false // the banner prints once per process
+			got, err := runRoot(t, flag)
+			if err != nil {
+				t.Fatalf("plumb %s: %v", flag, err)
+			}
+			if !strings.HasSuffix(got, line) {
+				t.Fatalf("plumb %s printed %q, want it to end with the version line %q", flag, got, line)
+			}
+			if banner := strings.TrimSuffix(got, line); strings.TrimSpace(banner) == "" {
+				t.Errorf("plumb %s wrote no banner to the command's writer: it went to os.Stdout", flag)
+			}
+		})
+	}
+}

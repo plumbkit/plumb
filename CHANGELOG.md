@@ -78,10 +78,12 @@
   reports the server of the project the caller is pinned to (`none attached`
   until a call has started one there, as `session_start` also says), and the
   routed languages, which belong to the connection, only to a caller on the
-  connection's own project. A single conversation sees what it always did. The
-  registration guard now also lists `lspWarming` and `lspDiagMode`, and a test
-  pins the wiring, because a closure over the connection's accessors is
-  invisible to the guard's walk.
+  connection's own project. A call that carries no agent identity on such a
+  connection has no project to describe, so its row reads `unknown (this call
+  carries no agent identity)` rather than `none attached`. A single conversation
+  sees what it always did. The registration guard now also lists `lspWarming` and
+  `lspDiagMode`, and tests run the registered tool as each caller, because a
+  closure over the connection's accessors is invisible to the guard's walk.
 - **The reconnect note no longer calls a stale serve proxy harmless.** When a
   daemon came back at a different version, the one-shot `plumb-note` said the
   mismatch was harmless whatever the gap, so a proxy at 0.30.1 under a 0.40.0

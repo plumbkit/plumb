@@ -20,7 +20,7 @@ type ConfigStatus struct {
 
 // LSPStatus is a snapshot of the session's primary language-server state,
 // surfaced by daemon_info as a three-state row: ready, warming, or none
-// attached.
+// attached; or unknown, when the call cannot be attributed to a project at all.
 type LSPStatus struct {
 	Language string        // attached LSP language; "" or "none" means no server is attached
 	Warming  bool          // the server is attached but its handshake has not completed
@@ -37,6 +37,11 @@ type LSPStatus struct {
 	// language server was attached while one was answering their queries. Empty
 	// for the common single-language session.
 	Routed []string
+	// Unattributed marks a call that carries no agent identity on a connection
+	// several conversations share. It has no project, so no server state is its
+	// own to report: the row says so rather than "none attached", which would tell
+	// it that no server is running for it.
+	Unattributed bool
 }
 
 // ProtocolStatus is a snapshot of the initialize-time MCP protocol
@@ -444,6 +449,9 @@ func formatLSPStatusRow(s LSPStatus) string {
 // is qualified as "(primary)" when something IS routed, so the row never reads as
 // "no language server is serving you" while one is.
 func primaryLSPRow(s LSPStatus) string {
+	if s.Unattributed {
+		return "unknown (this call carries no agent identity)"
+	}
 	if s.Language == "" || s.Language == "none" {
 		if len(s.Routed) > 0 {
 			return "none attached (primary)"

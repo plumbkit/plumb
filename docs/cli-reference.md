@@ -3,10 +3,12 @@
 Every `plumb` command, argument, and flag. Run `plumb <command> --help` for the
 same information at the terminal.
 
-Plumb has **no global flags**. Daemon logging is controlled through
-[configuration](configuration.md) (`log_level`, `log_format`, `log_file`), the
-`PLUMB_LOG_*` environment variables, and — at runtime — the
-[`log-level`](#plumb-log-level) command.
+Plumb has **no global flags**: no flag is inherited by a subcommand. The one
+flag on the bare command is `plumb --version` (`-v`), which prints what
+[`plumb version`](#plumb-version) prints and is rejected by every subcommand.
+Daemon logging is controlled through [configuration](configuration.md)
+(`log_level`, `log_format`, `log_file`), the `PLUMB_LOG_*` environment
+variables, and — at runtime — the [`log-level`](#plumb-log-level) command.
 
 Many commands resolve the *workspace* by walking up from the given path (or the
 current directory) until they find a `.plumb/` marker, a language root marker
