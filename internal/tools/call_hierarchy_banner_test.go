@@ -27,9 +27,17 @@ const (
 
 // The phrases each banner state may and may not carry.
 const (
-	claimsNoOffer  = "does not offer call hierarchy"
+	claimsNoOffer  = "declared no call hierarchy"
 	claimsNoSymbol = "no callable symbol"
 	oldAbsentClaim = "provides no call hierarchy"
+
+	// claimsLacks is what a missing declaration does not support: typescript-language-server
+	// answers prepareCallHierarchy without declaring it, so no server is told it lacks it.
+	claimsLacks = "does not offer call hierarchy"
+	// indexingCaveat is what a declaring server's empty answer must admit it cannot rule out.
+	indexingCaveat = "has not finished indexing"
+	// answersUndeclared is the evidence the undeclared claim carries.
+	answersUndeclared = "typescript-language-server answers it without declaring it"
 )
 
 func fixtureCaps(t *testing.T, file string) *protocol.ServerCapabilities {
@@ -100,8 +108,9 @@ func requireAbsent(t *testing.T, out string, unwanted ...string) {
 }
 
 // The three states of the banner: a server that declares no call hierarchy is
-// said not to offer it; one that declares it but resolved no item found no
-// callable symbol; one whose capabilities are not known makes no claim at all.
+// said to have declared none, with the evidence that this is not proof it lacks
+// it; one that declares it but resolved no item found no callable symbol, or had
+// not finished indexing; one whose capabilities are not known makes no claim at all.
 func TestCallHierarchyBanner_FollowsTheDeclaredCapability(t *testing.T) {
 	store, uri := newCallGraphStore(t)
 	zls, gopls := fixtureCaps(t, zlsFixture), fixtureCaps(t, goplsFixture)
@@ -115,33 +124,33 @@ func TestCallHierarchyBanner_FollowsTheDeclaredCapability(t *testing.T) {
 	}{
 		{
 			name: "reconstructed, zls declares no call hierarchy", caps: zls, store: store,
-			want:   []string{"reconstructed", claimsNoOffer, "(declared absent)", "Callers (incoming)", "Bottom"},
-			absent: []string{claimsNoSymbol, oldAbsentClaim},
+			want:   []string{"reconstructed", claimsNoOffer, answersUndeclared, "Callers (incoming)", "Bottom"},
+			absent: []string{claimsNoSymbol, oldAbsentClaim, claimsLacks, "declared absent"},
 		},
 		{
 			name: "reconstructed, gopls declares it but resolved no item", caps: gopls, store: store,
-			want:   []string{"reconstructed", "declares call hierarchy but found " + claimsNoSymbol, "Callers (incoming)", "Bottom"},
-			absent: []string{claimsNoOffer, "declared absent", oldAbsentClaim},
+			want:   []string{"reconstructed", "declares call hierarchy but found " + claimsNoSymbol, indexingCaveat, "Callers (incoming)", "Bottom"},
+			absent: []string{claimsNoOffer, "declared absent", oldAbsentClaim, claimsLacks},
 		},
 		{
 			name: "reconstructed, capabilities not yet known", caps: nil, store: store,
 			want:   []string{"reconstructed", "no call hierarchy item came back", "Bottom"},
-			absent: []string{claimsNoOffer, "declared absent", claimsNoSymbol, oldAbsentClaim},
+			absent: []string{claimsNoOffer, "declared absent", claimsNoSymbol, oldAbsentClaim, claimsLacks, indexingCaveat},
 		},
 		{
 			name: "empty, zls declares no call hierarchy", caps: zls,
-			want:   []string{"No call hierarchy item found", claimsNoOffer, "(declared absent)"},
-			absent: []string{claimsNoSymbol, oldAbsentClaim},
+			want:   []string{"No call hierarchy item found", claimsNoOffer, answersUndeclared},
+			absent: []string{claimsNoSymbol, oldAbsentClaim, claimsLacks, "declared absent"},
 		},
 		{
 			name: "empty, gopls declares it but resolved no item", caps: gopls,
-			want:   []string{"No call hierarchy item found", "declares call hierarchy but found " + claimsNoSymbol},
-			absent: []string{claimsNoOffer, "declared absent", oldAbsentClaim},
+			want:   []string{"No call hierarchy item found", "declares call hierarchy but found " + claimsNoSymbol, indexingCaveat},
+			absent: []string{claimsNoOffer, "declared absent", oldAbsentClaim, claimsLacks},
 		},
 		{
 			name: "empty, capabilities not yet known", caps: nil,
 			want:   []string{"No call hierarchy item found at the given position."},
-			absent: []string{claimsNoOffer, "declared absent", claimsNoSymbol, oldAbsentClaim},
+			absent: []string{claimsNoOffer, "declared absent", claimsNoSymbol, oldAbsentClaim, claimsLacks, indexingCaveat},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,6 +211,11 @@ func TestCallHierarchyBanner_NoServerIsToldSomethingItsDeclarationContradicts(t 
 			absent := strings.Contains(out, claimsNoOffer) || strings.Contains(out, oldAbsentClaim)
 			noSymbol := strings.Contains(out, claimsNoSymbol)
 			if (declares && absent) || (!declares && noSymbol) {
+				bad = true
+			}
+			// No declaration, however empty, supports "lacks": typescript-language-server
+			// answers without one, so no server is told it does not offer the request.
+			if strings.Contains(out, claimsLacks) {
 				bad = true
 			}
 		}

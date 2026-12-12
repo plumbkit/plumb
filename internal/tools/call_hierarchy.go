@@ -228,7 +228,13 @@ func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited ti
 		// Its own declaration says which (see support), and the answer claims no more
 		// than that. Try the topology call graph before snapping or surfacing the
 		// original error / empty result.
-		sup := t.support(ctx, q.uri, err)
+		//
+		// The declaration is read only where a banner prints it. Reading it can start
+		// the owning server and wait out its start grace (CapabilitiesFor on the
+		// routing proxy), and most paths through here print nothing: a failed request,
+		// a position that missed, a symbol the graph cannot resolve, a type. Those
+		// must not pay for, or provoke, a respawn.
+		sup := func() callHierarchySupport { return t.support(ctx, q.uri, err) }
 		if out, ok := t.topologyCallHierarchy(ctx, lspCtx, q, sup); ok {
 			return out, nil
 		}
@@ -238,7 +244,7 @@ func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited ti
 			}
 			return "", queryErr("call_hierarchy", q.symbolName, err)
 		}
-		return sup.emptyResult() + coldLSPEmptyNote(t.warmup, q.uri), nil
+		return sup().emptyResult() + coldLSPEmptyNote(t.warmup, q.uri), nil
 	}
 	return t.renderLSP(ctx, q, items[0])
 }
@@ -346,10 +352,12 @@ func writeCallHierarchySection(sb *strings.Builder, heading string, refs []callR
 // mapped to the enclosing symbol at each call site — this catches callers the
 // topology call graph misses (e.g. calls inside Zig `test "…" {}` blocks).
 // Callees come from the topology call graph, since references cannot answer
-// "what does this call". sup is what the server declared about call hierarchy,
-// and the banner says no more than that. ok is false when neither source can
-// resolve the symbol, so the caller keeps the original LSP behaviour.
-func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup callHierarchySupport) (string, bool) {
+// "what does this call". sup yields what the server declared about call
+// hierarchy, and the banner says no more than that; it is called only once the
+// reconstruction is certain to print one (see executeByPosition). ok is false when
+// neither source can resolve the symbol, so the caller keeps the original LSP
+// behaviour.
+func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup func() callHierarchySupport) (string, bool) {
 	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false
@@ -377,7 +385,7 @@ func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q cal
 		"(reconstructed — %s; "+
 		"callers via LSP references, callees via topology; approximate)%s\n\n",
 		centre.Name, string(centre.Kind), centre.Path, centre.StartLine,
-		sup.reconstructedCause(), staleIndexSuffixFor(store, time.Now()))
+		sup().reconstructedCause(), staleIndexSuffixFor(store, time.Now()))
 	if q.direction == "incoming" || q.direction == "both" {
 		// lspCallers takes the ATTEMPT context, not the live one: a server that
 		// never answers has already spent lspCtx, so this returns nil at once

@@ -108,6 +108,37 @@ func TestDiagnostics_CleanVerdictNamesWhatWasNotChecked(t *testing.T) {
 			files: []string{"a.go", "b.go"},
 			want:  []string{legacyCleanVerdict},
 		},
+		// Files a language server is sent although their language names none. They
+		// are not "not checked" (the project's server reads them) and not clean (a
+		// server handed a file does not thereby report on it: typescript-language-server
+		// publishes nothing for a broken tsconfig.json).
+		{
+			name:   "a tsconfig.json beside go is unconfirmed, not unchecked",
+			files:  []string{"main.go", "app/tsconfig.json"},
+			want:   []string{"clean (Go); unconfirmed: tsconfig.json (1 file)", "typescript-language-server", "cannot tell whether it checks them"},
+			absent: []string{"not checked", "all tracked files are clean"},
+		},
+		{
+			name:   "C and Objective-C are unconfirmed, and nothing else was checked",
+			files:  []string{"a.c", "b.c", "c.m"},
+			want:   []string{"No verdict — unconfirmed: c (2 files), objc (1 file)", "sourcekit-lsp", "says nothing about them"},
+			absent: []string{"No issues found", "not checked"},
+		},
+		{
+			name:   "unconfirmed and not checked are told apart in one verdict",
+			files:  []string{"main.go", "pom.xml", "App.svelte"},
+			want:   []string{"clean (Go); not checked: svelte (1 file), because", "unconfirmed: pom.xml (1 file), because jdtls"},
+			absent: []string{"all tracked files are clean"},
+		},
+		{
+			// The controls for the three above, in the other direction: a json file that
+			// is no project's configuration, and an xml file that is not a pom, have no
+			// server sent them, so they stay plainly not checked.
+			name:   "other json and xml stay not checked",
+			files:  []string{"main.go", "data/config.json", "build/other.xml"},
+			want:   []string{"clean (Go); not checked: json (1 file), xml (1 file)"},
+			absent: []string{"unconfirmed"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			aggregate, batch := verdictViaBothSites(t, trackedCleanSet(t, tt.files...))
