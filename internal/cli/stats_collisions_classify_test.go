@@ -501,9 +501,11 @@ func TestBuildCollisionReport_RecordedCauses(t *testing.T) {
 	withCause := func(c string) stats.StaleRefusal {
 		return refusal("me", "", mtimeMsg(collisionFile, cur)+"  cause: "+c+" — detail\n")
 	}
+	// "touched" is a word the guards no longer write; rows that carry it stay readable.
+	// The last row was recorded before attribution: no cause line.
 	rep := buildReport(t, covered(), withCause("peer"), withCause("peer"), withCause("outside plumb"), withCause("unknown (history off)"),
-		refusal("me", "", mtimeMsg(collisionFile, cur))) // recorded before attribution: no cause line
-	want := map[string]int{"peer": 2, "outside plumb": 1, "unknown": 1}
+		withCause("touched"), refusal("me", "", mtimeMsg(collisionFile, cur)))
+	want := map[string]int{"peer": 2, "outside plumb": 1, "unknown": 1, "touched": 1}
 	for k, v := range want {
 		if rep.Recorded[k] != v {
 			t.Errorf("recorded[%q] = %d, want %d (%v)", k, rep.Recorded[k], v, rep.Recorded)

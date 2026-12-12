@@ -54,7 +54,9 @@ var (
 	refusalPath   = regexp.MustCompile(`"(/[^"]+)"`)
 	refusalSHA    = regexp.MustCompile(`current\s+sha256:\s*([0-9a-f]{64})`)
 	// recordedCause is the stable line the guards add since attribution shipped
-	// ("  cause: peer — …"). Refusals recorded before that carry none.
+	// ("  cause: peer — …"). Refusals recorded before that carry none. "touched" is
+	// no longer written (a rewrite of the same bytes is accepted now) but stays
+	// here, so the rows that carry it are still tallied.
 	recordedCause = regexp.MustCompile(`(?m)^\s*cause: (peer|self|outside plumb|touched|unknown)\b`)
 )
 

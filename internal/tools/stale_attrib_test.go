@@ -635,6 +635,20 @@ func TestStaleAttribution_UnchangedContentCitesOnlyItsOwnWrite(t *testing.T) {
 	})
 }
 
+// The guards compare content, so they never refuse an unchanged file for a token that
+// is not older than the session's own state. Were one to, the attribution says it does
+// not know, rather than naming a writer (or a "touched" cause that no longer exists).
+func TestStaleAttribution_UnchangedContentWithNoOlderTokenIsUnknown(t *testing.T) {
+	ws, path := newAttribFile(t, "alpha\nbeta\n")
+	deps := attribDeps(ws, (&fakeWriterLog{ok: true}).fn)
+	readAs(t, deps, path) // the session's record now equals the file, and no token says otherwise
+
+	got := causeText(deps.classifyStale(context.Background(), path, staleEvidence{}), time.Now())
+	if !strings.HasPrefix(got, "unknown (") || !strings.Contains(got, "the version you read") {
+		t.Errorf("unchanged content with no older token should be unknown, got %q", got)
+	}
+}
+
 // captureSlog routes the default logger into a buffer for the test's duration.
 // The tests that use it are serial, so the swap cannot catch a parallel test's
 // output.

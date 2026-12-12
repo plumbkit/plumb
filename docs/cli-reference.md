@@ -1298,7 +1298,9 @@ keeps both because they disagree:
 
 The report is a cross-tabulation of the two. Refusals recorded since attribution
 shipped also carry the cause the refusal itself stated (`cause: peer`, `self`,
-`outside plumb`, `touched` or `unknown`), tallied at the end.
+`outside plumb` or `unknown`, and `touched` in rows from before the guards
+compared content, when a rewrite of the same bytes was refused), tallied at the
+end.
 
 | Flag | Default | Effect |
 |---|---|---|

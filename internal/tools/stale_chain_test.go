@@ -195,11 +195,6 @@ func TestCauseText(t *testing.T) {
 			none: []string{"peer"},
 		},
 		{
-			name: "touched says only the timestamp moved",
-			v:    staleVerdict{cause: causeTouched},
-			want: []string{"cause: touched", "byte-identical", "only the modification time moved"},
-		},
-		{
 			name: "unknown carries its reason and is not outside plumb",
 			v:    unknownVerdict("history off"),
 			want: []string{"cause: unknown (history off)"},
