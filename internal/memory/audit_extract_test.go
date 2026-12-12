@@ -1,0 +1,112 @@
+package memory
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func file(ref string) Candidate        { return Candidate{Kind: AnchorFile, Ref: ref} }
+func weakFile(ref string) Candidate    { return Candidate{Kind: AnchorFile, Ref: ref, Weak: true} }
+func symbol(ref string) Candidate      { return Candidate{Kind: AnchorSymbol, Ref: ref} }
+func flag(ref string) Candidate        { return Candidate{Kind: AnchorFlag, Ref: ref} }
+func weakFlag(ref string) Candidate    { return Candidate{Kind: AnchorFlag, Ref: ref, Weak: true} }
+func makeTargetC(ref string) Candidate { return Candidate{Kind: AnchorMake, Ref: ref} }
+func symbolIn(ref, f string) Candidate { return Candidate{Kind: AnchorSymbol, Ref: ref, File: f} }
+
+func TestExtractCandidates(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []Candidate
+	}{
+		{"backtick path", "see `internal/mcp/server.go` for it", []Candidate{file("internal/mcp/server.go")}},
+		{"bare prose path with a known extension", "edit store.go. Then stop.", []Candidate{file("store.go")}},
+		{"bare prose slash word is not a path", "use the read/write split and a/b", nil},
+		{"backtick slash word is a weak path", "the repo `owner/repo`", []Candidate{weakFile("owner/repo")}},
+		{"trailing slash says directory", "under `internal/mcp/`", []Candidate{file("internal/mcp")}},
+		{"line suffix is dropped", "see `store.go:441` and `store.go:10-20`", []Candidate{file("store.go")}},
+		{"leading dot-slash is dropped", "run `./scripts/check.sh`", []Candidate{file("scripts/check.sh")}},
+		{"dot directory", "the `.plumb/memories/` folder", []Candidate{file(".plumb/memories")}},
+		{"extensionless file name", "run `Makefile` targets", []Candidate{file("Makefile")}},
+		{"path#symbol gives both, tied together", "`internal/memory/store.go#Delete`", []Candidate{file("internal/memory/store.go"), symbolIn("Delete", "internal/memory/store.go")}},
+		{"a forge line anchor is not a symbol", "`store.go#L12`", []Candidate{file("store.go")}},
+		{"exported symbol", "`ReadMeta` returns the header", []Candidate{symbol("ReadMeta")}},
+		{"unexported camel symbol", "`runGit` locks the repo", []Candidate{symbol("runGit")}},
+		{"receiver method", "`Server.Start` is called", []Candidate{symbol("Server.Start")}},
+		{"a symbol in plain prose is a word", "ReadMeta is how it reads", nil},
+		{"acronym, snake_case and kebab are not symbols", "`LSP` `read_file` `check-brief` `plain`", nil},
+		{"package-qualified stdlib name is not a symbol", "`fmt.Println` and `os.Exit`", nil},
+		{"file name beats receiver.method reading", "`README.md`", []Candidate{file("README.md")}},
+		{"flag inside a plumb command is strong", "run `plumb history --since 7d --json`", []Candidate{flag("--since"), flag("--json")}},
+		{"flag followed by punctuation", "pass --since, then --until. Also --json: yes", []Candidate{weakFlag("--since"), weakFlag("--until"), weakFlag("--json")}},
+		{"flag in prose is weak", "pass --workspace to it", []Candidate{weakFlag("--workspace")}},
+		{"flag inside another tool's command is weak", "`gh pr merge --squash`", []Candidate{weakFlag("--squash")}},
+		{"flag value is cut", "`plumb stats --limit=5`", []Candidate{flag("--limit")}},
+		{"a lone double dash is not a flag", "wait -- what -- or ---", nil},
+		{"make target", "run `make check-brief`", []Candidate{makeTargetC("check-brief")}},
+		{"make with options and several targets", "`make -C plumb verify-full > out.log`", []Candidate{makeTargetC("verify-full")}},
+		{"make targets stop at a pipe", "`make verify | tail`", []Candidate{makeTargetC("verify")}},
+		{"make variable and option values", "`make -j 4 VAR=1 build test`", []Candidate{makeTargetC("build"), makeTargetC("test")}},
+		{"make in prose is not a command", "make sure the build is green", nil},
+		{"url, absolute, home, variable, glob and placeholder", "`https://x.io/a/b.go` `/etc/hosts` `~/a/b.go` `$HOME/a.go` `internal/**/*.go` `<name>.md`", nil},
+		{"parent traversal", "`../outside/file.go`", nil},
+		{"bare extension tokens", "`.py` and `_test.go` and `*.go`", nil},
+		{"markdown link keeps its target", "[the note](other-note.md) and [x](docs/a.md)", []Candidate{file("other-note.md"), file("docs/a.md")}},
+		{"fenced block words and make lines", "```\n$ make verify\ngo test ./internal/cli/store.go\n```\n", []Candidate{makeTargetC("verify"), file("internal/cli/store.go")}},
+		{"duplicates collapse", "`a/b.go` then `a/b.go` and a/b.go", []Candidate{file("a/b.go")}},
+		{"empty", "", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ExtractCandidates(tc.body)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ExtractCandidates(%q)\n got  %+v\n want %+v", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestChooseBaseline(t *testing.T) {
+	mod := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	first := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+	mtime := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		meta    AuditMeta
+		first   time.Time
+		want    time.Time
+		wantSrc string
+	}{
+		{"modified wins over everything", AuditMeta{Modified: mod, Created: created}, first, mod, BaselineModified},
+		{"created next", AuditMeta{Created: created}, first, created, BaselineCreated},
+		{"first commit next", AuditMeta{}, first, first, BaselineGit},
+		{"mtime last, and labelled unreliable", AuditMeta{}, time.Time{}, mtime, BaselineMtime},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, src := ChooseBaseline(tc.meta, tc.first, mtime)
+			if !got.Equal(tc.want) || src != tc.wantSrc {
+				t.Errorf("ChooseBaseline = %v, %q; want %v, %q", got, src, tc.want, tc.wantSrc)
+			}
+		})
+	}
+	if BaselineMtime != "file mtime (unreliable)" {
+		t.Errorf("the mtime fallback must be labelled unreliable, got %q", BaselineMtime)
+	}
+}
+
+func TestRaiseBaseline(t *testing.T) {
+	base := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	later := base.Add(24 * time.Hour)
+	if got, raised := RaiseBaseline(base, later); !raised || !got.Equal(later) {
+		t.Errorf("a later floor must raise the baseline, got %v %v", got, raised)
+	}
+	if got, raised := RaiseBaseline(later, base); raised || !got.Equal(later) {
+		t.Errorf("an earlier floor must change nothing, got %v %v", got, raised)
+	}
+	if got, raised := RaiseBaseline(base, time.Time{}); raised || !got.Equal(base) {
+		t.Errorf("a zero floor must change nothing, got %v %v", got, raised)
+	}
+}

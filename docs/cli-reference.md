@@ -36,6 +36,7 @@ language `none`.
 | [`plumb namespace`](#plumb-namespace) | Create, renew, release and list namespaces for isolated end-to-end runs |
 | [`plumb mail`](#plumb-mail) | Report whether a session has unread agent-to-agent messages |
 | [`plumb history`](#plumb-history) | Review the diffs of every file write plumb made |
+| [`plumb memory audit`](#plumb-memory-audit) | Report which memories are most likely out of date, from the repository's history (read-only) |
 | [`plumb stats`](#plumb-stats) | Show tool-call statistics (alias: `status`) |
 | [`plumb stats collisions`](#plumb-stats-collisions) | How often a write was refused because the file changed, and who changed it |
 | [`plumb trace`](#plumb-trace) | One session's tool calls in order, what each cost, and the patterns worth fixing |
@@ -1142,6 +1143,66 @@ A change recorded without a diff shows its content marker in brackets: at the en
 - `[withheld:overflow]`: the write queue overflowed or the row could not be written in full, so only its metadata was kept.
 
 Redaction does not use a marker. A stored diff shows each secret it masked as a labelled placeholder (`[REDACTED:aws-key]` and so on), and the JSON output counts them in `redactions`.
+
+---
+
+## `plumb memory audit`
+
+```
+plumb memory audit [--workspace PATH] [--dir DIR]... [--client claude-code]
+                   [--since T] [--json | --brief]
+```
+
+Memories are prose about code, and code moves. `plumb memory audit` reads each
+memory's text, takes the files, directories, symbols, flags and `make` targets
+it names, and checks them against the repository's history, so the memories
+most likely to be wrong today come first. It runs without the daemon, stores
+nothing, writes nothing (the memory files and the repository are only read),
+adds no MCP tool and needs no schema or anchors in the memories.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--workspace <path>` | current workspace | Workspace whose repository the memories are checked against. |
+| `--dir <dir>` | `<workspace>/.plumb/memories` | A directory of markdown memories. Repeatable; replaces the default. |
+| `--client claude-code` | none | Also audit Claude Code's memory directory for the workspace: `<config dir>/projects/<slug>/memory`, the config dir being `$CLAUDE_CONFIG_DIR` or `~/.claude`, and the slug the workspace path with every character that is not an ASCII letter or digit replaced by `-` (`/Users/x/proj` is `-Users-x-proj`). |
+| `--since <T>` | none | Ignore code changes before `T` (RFC 3339, `YYYY-MM-DD`, or an age like `30d`): a memory older than `T` is audited as though written at `T`. |
+| `--json` | `false` | Print the report as JSON. The shape is stable and carries no clock reading, so two runs over the same files and history print the same bytes. |
+| `--brief` | `false` | Print only the names of the memories the audit found a reason to doubt (suspect, unresolved, ambiguous), one per line; how many it could not check goes to stderr. Cannot be combined with `--json`. |
+
+**What it reports, per memory.**
+
+- **Baseline:** the date the memory is taken to describe the code as of: its
+  `metadata.modified`, else `created_at`, else the first commit that added the
+  file, else the file's modification time, which a checkout or a copy resets and
+  the report labels unreliable.
+- **Changed since the baseline:** for each file or directory the text names and
+  the repository tracks, the number of commits that touched it since the
+  baseline and the newest of them. One `git log --name-only` pass per repository
+  serves every memory (a checked-out submodule is its own repository), and a
+  path written inside a submodule resolves through its trailing path.
+- **Unresolved or ambiguous:** a path that no longer exists; a symbol declared
+  in no Go file, or in two or more (write `path#Symbol` to say which); a
+  `--flag` that no code, script or config registers or spells out; a `make`
+  target no makefile defines. Symbol checks are labelled *approximate, Go
+  declarations*: a line regex over tracked `.go` files.
+- **Routing:** `paths:` globs that match no tracked file. When the glob would
+  match behind a checked-out submodule's prefix, the cause is *wrong root* and
+  the report gives the prefixed glob.
+- **Kind and roles:** from Claude's `type:` header, else the name and opening
+  lines. A `feedback` memory is a lesson: the code it names is where it was
+  learnt, so that code changing or going away is reported but never makes it
+  suspect. `project` and `reference` memories describe state.
+
+**Verdicts**, listed worst first and by name within a verdict: `suspect` (a
+subject anchor changed after the baseline), `unresolved`, `ambiguous`,
+`undetermined` and `ok`. `ok` needs evidence: a file or directory that was
+compared with history and did not change. A memory with nothing to compare, a
+directory outside git, a repository with no commits and a shallow clone are
+`undetermined`, never `ok`. The report ends with what it could not determine.
+A path that exists but is not tracked, a slash-separated word that matches
+nothing and a flag outside a `plumb` command are reported as undetermined, not
+held against the memory. Plumb's own `episodic-` and `finding-` memories and a
+client's `MEMORY` index are skipped.
 
 ---
 

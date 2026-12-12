@@ -20,6 +20,24 @@
 
 ### Added
 
+- **`plumb memory audit` reports which memories are most likely out of date.**
+  A memory is prose about code, and code moves; the audit reads each memory's
+  text, takes the files, directories, symbols, flags and `make` targets it
+  names, and checks them against the repository's history. A memory written
+  before a commit that changed what it describes is `suspect`; one naming a path
+  that is gone, a symbol declared nowhere, or a flag or `make` target that no
+  longer appears is `unresolved`, and a symbol declared in two files is
+  `ambiguous` unless written `path#Symbol`. A `feedback` memory's anchors are
+  where its lesson was learnt, so they are reported but never make it suspect.
+  `paths:` globs that match nothing are reported too, with the *wrong root*
+  cause (and the prefixed glob) when they would match behind a submodule's
+  prefix. One `git log --name-only` pass per repository serves every memory.
+  A directory outside git, a repository with no commits and a shallow clone
+  report `undetermined`, never `ok`, and the report says what it could not
+  determine. It runs without the daemon, writes nothing, adds no MCP tool and
+  needs no stored anchors; `--client claude-code` adds Claude Code's own memory
+  directory for the project, `--since` ignores older changes, and `--json` and
+  `--brief` give machine and names-only output.
 - **Rebasing your own branch runs at the write tier.** `git` lowers
   `rebase <upstream>` and `rebase --onto <newbase> <upstream>` from destructive
   to write when HEAD is on a branch that `[git] protected_branches` does not

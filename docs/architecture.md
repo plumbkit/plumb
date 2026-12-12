@@ -74,7 +74,7 @@ Grouped by layer, lowest first.
 | `internal/sessionstate` | The per-connection state that survives a daemon restart (read tracking, pinned workspace, identity) |
 | `internal/stats` | Global SQLite tool-call statistics, row-scoped by workspace and session (WAL, per-tool summary, P95, client-aware, `user_version` 26); also holds the `episodic_memories` table for idle-session summaries |
 | `internal/history` | The write-diff history store (`history.db`): every file change plumb makes, as a compressed diff linked to its tool call |
-| `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`) |
+| `internal/memory` | Per-workspace markdown memory store (`<workspace>/.plumb/memories/`); also the pure half of `plumb memory audit` (`audit_*.go`): which code names a memory's prose mentions, which date it describes the code as of, and the verdict that follows from what was found |
 | `internal/collab` | The per-workspace store behind intents and the mailbox (`collab.db`) |
 | `internal/cache` | Sharded TTL cache + LSP invalidator |
 | `internal/contexthints` | The bounded observation ledger and per-agent allowance behind advisory context hints |
@@ -96,14 +96,14 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
-| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL |
+| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
 
 **Presentation**
 
 | Package | Role |
 |---|---|
 | `cmd/plumb` | Entry point — calls `cli.Execute()` |
-| `internal/cli` | Cobra subcommands (see the [CLI reference](cli-reference.md)); the daemon, its control socket and the resilient `serve` proxy; per-connection session wiring; workspace + topology pools; client setup and hooks |
+| `internal/cli` | Cobra subcommands (see the [CLI reference](cli-reference.md)); the daemon, its control socket and the resilient `serve` proxy; per-connection session wiring; workspace + topology pools; client setup and hooks; the daemon-free `plumb memory audit` report (`memory_cmd.go`) |
 | `internal/tui` | Bubble Tea v2 TUI: dashboard widgets, sessions, memory, logs, settings, stats, and recent calls |
 | `internal/web` | The opt-in, loopback-only web UI, hosted inside the daemon (see [Web UI](web.md)) |
 | `cmd/smoke`, `cmd/clientsmoke` | Test-only end-to-end harnesses: `smoke` drives a real `plumb serve` over the MCP wire protocol; `clientsmoke` checks plumb through each supported client CLI (on demand, behind build tags) |
