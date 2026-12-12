@@ -485,13 +485,13 @@ func (t *MutationTest) preflightOne(ctx context.Context, spec mutantSpec) (mutat
 	}
 	inRepo, verdict := gitCleanliness(ctx, path)
 	if verdict.err != nil {
-		return mutationTarget{}, fmt.Errorf("%w (%w). mutation_test refuses with no override when git cannot say whether the file is clean: "+
+		return mutationTarget{}, dirtyNoOverride(fmt.Errorf("%w (%w). mutation_test refuses with no override when git cannot say whether the file is clean: "+
 			"a clean file is what makes `git checkout` a guaranteed recovery if restoration ever fails or the daemon dies mid-run. Fix git or the repository first",
-			errDirtyCheckFailed, verdict.err)
+			errDirtyCheckFailed, verdict.err))
 	}
 	if verdict.dirty {
-		return mutationTarget{}, errors.New("has uncommitted changes (untracked counts). " +
-			"mutation_test refuses a dirty file with no override: a clean file is what makes `git checkout` a guaranteed recovery if restoration ever fails or the daemon dies mid-run. Commit or stash first")
+		return mutationTarget{}, dirtyNoOverride(errors.New("has uncommitted changes (untracked counts). " +
+			"mutation_test refuses a dirty file with no override: a clean file is what makes `git checkout` a guaranteed recovery if restoration ever fails or the daemon dies mid-run. Commit or stash first"))
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // G304: path is resolved against the pinned workspace and passed the boundary guard above
 	if err != nil {

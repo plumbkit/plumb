@@ -42,6 +42,21 @@ func dirtyWrite(err error) error {
 	return toolerror.Wrap(err, toolerror.KindDirtyFile, toolerror.ClassPassDirtyOk)
 }
 
+// dirtyNoOverride classifies the same two refusals for a tool that has no dirty_ok
+// to offer (mutation_test: a clean file is what makes `git checkout` a guaranteed
+// recovery, so it refuses a dirty one outright). The kind says what went wrong,
+// exactly as dirtyWrite's does; the class is ClassNone, because a client keyed on
+// pass_dirty_ok would retry with a flag the call does not accept. What the caller
+// can do is in the reason, and is not an argument: commit or stash, or fix git.
+func dirtyNoOverride(err error) error {
+	if errors.Is(err, errDirtyCheckFailed) {
+		return toolerror.Wrap(err, toolerror.KindDirtyCheckFailed, toolerror.ClassNone,
+			toolerror.WithReason("The uncommitted-changes check could not run, and this tool has no dirty_ok override; fix git or the repository, then call again."))
+	}
+	return toolerror.Wrap(err, toolerror.KindDirtyFile, toolerror.ClassNone,
+		toolerror.WithReason("This tool refuses a file with uncommitted changes and has no dirty_ok override; commit or stash them, then call again."))
+}
+
 // staleOverride classifies a refusal the caller can knowingly override with a
 // force-style flag — the write_file overwrite_changed guard and undo_edit's
 // changed-under-you guards. It is the same "your view is stale" family as

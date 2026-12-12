@@ -82,14 +82,17 @@ const (
 	// changed on disk.
 	KindUnreadOrStale Kind = "unread_or_stale"
 	// KindDirtyFile is the uncommitted-changes guard on a write: the file has
-	// uncommitted changes.
+	// uncommitted changes. Whether the call can be made to proceed is the
+	// remediation's class, not the kind's: pass_dirty_ok on a tool with a dirty_ok
+	// argument, none on one that refuses a dirty file outright (mutation_test).
 	KindDirtyFile Kind = "dirty_file"
 	// KindDirtyCheckFailed is the same guard unable to look: the file is in a git
 	// work tree and git could not say whether it is dirty (git missing, or a
 	// repository it cannot read), so the write is refused rather than guessed at.
 	// It is not KindDirtyFile, which tells a caller there is work to review; this
-	// one says only that plumb could not check, and the remedy is to fix git or to
-	// retry with dirty_ok: true.
+	// one says only that plumb could not check, and the remedy is to fix git or, on
+	// a tool that has the argument, to retry with dirty_ok: true (the class says
+	// which: pass_dirty_ok, or none).
 	KindDirtyCheckFailed Kind = "dirty_check_failed"
 	// KindWorkspaceBoundary is a path outside the connection's allowed roots,
 	// or a path-bearing call on a connection with nothing pinned.

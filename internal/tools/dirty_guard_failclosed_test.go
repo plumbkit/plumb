@@ -14,9 +14,12 @@ import (
 // says the check could not run and that dirty_ok: true overrides. Outside any
 // repository there is no uncommitted work to lose, so nothing changes there.
 
-// breakUnparseableConfig names the breaker below that leaves git a repository it
-// can find but not read.
-const breakUnparseableConfig = "git cannot parse the repository's config"
+// breakUnparseableConfig and breakDanglingGitLink name breakers below that leave
+// git a repository it can find but not read.
+const (
+	breakUnparseableConfig = "git cannot parse the repository's config"
+	breakDanglingGitLink   = "the .git file names a directory that is gone"
+)
 
 // gitBreakers each make `git status` unusable for a repository that exists on disk.
 // Each leaves git able to find the repository and unable to answer for it: a HEAD
@@ -33,6 +36,20 @@ var gitBreakers = map[string]func(t *testing.T, repo string){
 	breakUnparseableConfig: func(t *testing.T, repo string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(repo, ".git", "config"), []byte("[core\n\tbad\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	},
+	// The repository's .git is a gitdir link to a directory that no longer exists,
+	// which is what a linked worktree is left with when its administrative directory
+	// is pruned: git fails ("gitfile does not point to a valid repository") rather
+	// than walking up, and the working files it tracked are still here.
+	breakDanglingGitLink: func(t *testing.T, repo string) {
+		t.Helper()
+		dotGit := filepath.Join(repo, ".git")
+		if err := os.RemoveAll(dotGit); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dotGit, []byte("gitdir: "+filepath.Join(repo, "gone")+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	},

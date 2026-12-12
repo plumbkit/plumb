@@ -139,8 +139,9 @@ func anyOnDisk(dir string, files []string) bool {
 //     .git, for an empty .git, for one holding only a HEAD, and for a repository
 //     whose HEAD it cannot parse. A walk of the disk would find a .git in each.
 //   - git could not say (no git binary, a config it cannot parse, an owner it does
-//     not trust). It never looked, so the disk decides: a repository there that git
-//     would take is one whose uncommitted work cannot be seen.
+//     not trust, a .git file naming a directory that is gone). It never looked, so
+//     the disk decides: a repository there that git would take, or a gitdir link
+//     git fails on, is one whose uncommitted work cannot be seen.
 func insideWorkTree(ctx context.Context, dir string) bool {
 	switch probeGitDir(ctx, dir).place {
 	case placeTree:
@@ -153,10 +154,9 @@ func insideWorkTree(ctx context.Context, dir string) bool {
 
 // repositoryOnDisk reports whether a git repository is at or above dir, read from
 // the disk as git's own discovery accepts one, for when git cannot be asked. A .git
-// directory counts only if it is a git directory (gitDirectoryOnDisk); a .git file
-// counts only if it links to one, which is how a linked worktree and a submodule
-// are marked. Anything else is not a repository to git, which walks past it, and
-// so does this.
+// directory counts only if it is a git directory (gitDirectoryOnDisk), and a
+// directory that is not one is not a repository to git, which walks past it, and so
+// does this. A .git FILE counts whenever it is a gitdir link (dotGitIsRepository).
 func repositoryOnDisk(dir string) bool {
 	for d := paths.Canonical(dir); ; {
 		if dotGitIsRepository(filepath.Join(d, ".git"), d) {
@@ -171,7 +171,18 @@ func repositoryOnDisk(dir string) bool {
 }
 
 // dotGitIsRepository reports whether the entry at dotGit, in the directory top,
-// marks a repository: a git directory, or a link to one.
+// marks a repository: a git directory, or a gitdir link.
+//
+// The two are not alike. An empty directory or one holding a HEAD is what a
+// fixture or a stray mkdir leaves, and git walks past it. A .git file is written
+// only by git, for a linked worktree or a submodule, so a parseable link says a
+// repository was here whether or not its target survives: a worktree whose
+// directory under the main repository's .git/worktrees was removed still holds
+// the working files that repository tracked, and git fails on it ("gitfile does
+// not point to a valid repository") rather than walking up. Counting the link
+// whatever it names is what refuses a write over those files, where reading the
+// target would have waved it through. A file that holds no gitdir line is not
+// git's, and does not count.
 func dotGitIsRepository(dotGit, top string) bool {
 	info, err := os.Lstat(dotGit)
 	if err != nil {
@@ -180,15 +191,16 @@ func dotGitIsRepository(dotGit, top string) bool {
 	if info.IsDir() {
 		return gitDirectoryOnDisk(dotGit)
 	}
-	target, ok := readGitLink(dotGit, top)
-	return ok && gitDirectoryOnDisk(target)
+	_, ok := readGitLink(dotGit, top)
+	return ok
 }
 
 // gitDirectoryOnDisk reports whether dir looks like a git directory to git's own
 // test: a HEAD, and the objects and refs of its common directory, which is dir
-// itself unless a commondir file names another (a linked worktree's directory
-// holds only a HEAD and its link back). A directory with only a HEAD is not one,
-// and git answers "not a git repository" for it.
+// itself unless a commondir file names another, as it does in a linked worktree's
+// administrative directory (a HEAD and a link back, nothing else). A directory
+// with only a HEAD is not one, and git answers "not a git repository" for it.
+// It is asked of a .git directory; a .git file is read by dotGitIsRepository.
 func gitDirectoryOnDisk(dir string) bool {
 	common, _, err := commonDirOf(dir)
 	if err != nil {

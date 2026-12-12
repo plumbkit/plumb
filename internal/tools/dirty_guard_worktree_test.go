@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
 // Whether the dirty guard applies to a path is git's call, not the guard's. A
@@ -19,6 +20,10 @@ import (
 
 // notARepositoryMarkers are the .git entries git walks past: it answers "not a git
 // repository" for each, and so does the disk reading used when git cannot be asked.
+// A .git file that IS a gitdir link is another matter (see
+// TestDirtyGuard_AGitLinkGitCannotFollowIsARepository): only git writes one, and
+// git does not walk past it. The last marker is the boundary of that rule, a file
+// that is not a link at all.
 var notARepositoryMarkers = []struct {
 	name string
 	mark func(t *testing.T, dotGit string)
@@ -38,10 +43,9 @@ var notARepositoryMarkers = []struct {
 			t.Fatal(err)
 		}
 	}},
-	{"a .git file naming a directory that is no repository", func(t *testing.T, dotGit string) {
+	{"a .git file that holds no gitdir line, so is not git's", func(t *testing.T, dotGit string) {
 		t.Helper()
-		gone := filepath.Join(filepath.Dir(dotGit), "nowhere")
-		if err := os.WriteFile(dotGit, []byte("gitdir: "+gone+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(dotGit, []byte("not a link\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}},
@@ -162,11 +166,10 @@ func TestDirtyGuard_FollowsGitOnARealRepository(t *testing.T) {
 }
 
 // TestDirtyGuard_WithoutGitALinkedWorktreeIsStillARepository: with no git to ask,
-// the disk decides, and it must accept every shape git accepts. A linked
-// worktree's .git is a file naming a git directory that holds only a HEAD and a
-// link (commondir) to the main repository's objects and refs; a reading that
-// wanted objects and refs in the directory itself would call every worktree "no
-// repository" and wave a write through. The file is clean in both rows, so the
+// the disk decides, and a linked worktree's .git file (a gitdir link to the main
+// repository's administrative directory for it, which holds only a HEAD and a link
+// back) must still mark a repository, or every worktree would read as "no
+// repository" and a write be waved through. The file is clean in both rows, so the
 // first, with git working, is the control: only the missing git differs.
 func TestDirtyGuard_WithoutGitALinkedWorktreeIsStillARepository(t *testing.T) {
 	for _, gitInstalled := range []bool{true, false} {
@@ -187,6 +190,91 @@ func TestDirtyGuard_WithoutGitALinkedWorktreeIsStillARepository(t *testing.T) {
 				t.Errorf("a write in a linked worktree with no git to ask: err = %v, want the check-could-not-run refusal", err)
 			}
 		})
+	}
+}
+
+// TestDirtyGuard_AGitLinkGitCannotFollowIsARepository: a .git FILE is written only
+// by git, for a linked worktree or a submodule, and git does not walk past one it
+// cannot follow: it fails ("gitfile does not point to a valid repository"), so the
+// working files beside it hold uncommitted work git cannot look at. The guard
+// refuses a write there, as for any check that could not run, and dirty_ok: true
+// overrides. The first row is the real case, a worktree pruned from under its
+// files, and it is dirty to git until then (the control inside it); the others show
+// the rule does not depend on how the link's target is bad. The empty and HEAD-only
+// .git DIRECTORIES that git does walk past, and a .git file with no link in it, are
+// the allowed controls in TestDirtyGuard_AMarkerGitDoesNotAcceptIsNotARepository.
+func TestDirtyGuard_AGitLinkGitCannotFollowIsARepository(t *testing.T) {
+	requireGit(t)
+	linkInOutsideDir := func(target func(t *testing.T, dir string) string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			dir := outsideAnyRepository(t)
+			if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+target(t, dir)+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			f := filepath.Join(dir, "plain.txt")
+			if err := os.WriteFile(f, []byte("old\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return f
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		build func(t *testing.T) string // arranges the repository and returns a file in it
+	}{
+		{"a linked worktree whose administrative directory was removed", func(t *testing.T) string {
+			t.Helper()
+			repo := initGitRepo(t)
+			wt := filepath.Join(t.TempDir(), "wt")
+			gitExec(t, repo, "worktree", "add", "-q", "-b", "wt", wt)
+			f := committedFile(t, wt)
+			if err := os.WriteFile(f, []byte("uncommitted work\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// The control: while git can see the worktree the file is dirty to it.
+			if te := mustClassify(t, dirtyGuardSurfaces["write_file"](t, f)); te.Kind != toolerror.KindDirtyFile {
+				t.Fatalf("before the removal: kind = %q, want %q", te.Kind, toolerror.KindDirtyFile)
+			}
+			if err := os.RemoveAll(filepath.Join(repo, ".git", "worktrees", "wt")); err != nil {
+				t.Fatal(err)
+			}
+			return f
+		}},
+		{"a .git file naming a directory that does not exist", linkInOutsideDir(func(_ *testing.T, dir string) string {
+			return filepath.Join(dir, "nowhere")
+		})},
+		{"a .git file naming a relative directory that does not exist", linkInOutsideDir(func(*testing.T, string) string {
+			return "../nowhere"
+		})},
+		{"a .git file naming an existing directory that is no git directory", linkInOutsideDir(func(t *testing.T, dir string) string {
+			t.Helper()
+			empty := filepath.Join(dir, "empty")
+			if err := os.Mkdir(empty, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return empty
+		})},
+	} {
+		for _, gitInstalled := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, git installed: %v", c.name, gitInstalled), func(t *testing.T) {
+				f := c.build(t)
+				if !gitInstalled {
+					t.Setenv("PATH", t.TempDir())
+				}
+
+				te := mustClassify(t, dirtyGuardSurfaces["write_file"](t, f))
+				if te.Kind != toolerror.KindDirtyCheckFailed {
+					t.Errorf("kind = %q, want %q: git could not look, and nobody checked that the file is dirty", te.Kind, toolerror.KindDirtyCheckFailed)
+				}
+				if !strings.Contains(te.Error(), "could not run") {
+					t.Errorf("the refusal does not say the check could not run: %v", te)
+				}
+				if _, err := callWriteFile(t, map[string]any{"file_path": f, "content": "new\n", "dirty_ok": true}); err != nil {
+					t.Errorf("dirty_ok: true did not override the failed check: %v", err)
+				}
+			})
+		}
 	}
 }
 

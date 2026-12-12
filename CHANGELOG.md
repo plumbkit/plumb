@@ -99,13 +99,21 @@
   holding only a HEAD, and a repository whose HEAD git cannot parse all read as
   git reads them. Only when git cannot answer at all (no git, a config it cannot
   parse, an owner it does not trust) does a repository found on disk, as git
-  would accept it, count. A refusal for a check that could not run carries its
+  would accept it, count. A `.git` file is written only by git, for a linked
+  worktree or a submodule, and git fails on one whose directory is gone rather
+  than walking past it, so a file beside one is refused (the check could not
+  run) whether or not its target survives; an empty or HEAD-only `.git`
+  directory, and a `.git` file with no `gitdir:` line, are still not
+  repositories. A refusal for a check that could not run carries its
   own error kind, `dirty_check_failed`, so a client keyed on `dirty_file` is not
   told there is work to review when plumb only could not look; `rename_symbol`,
   the symbol edits and `find_replace` classify their dirty refusals now too, where
   they reported none. `mutation_test` makes the same decision: a file in a work
   tree that git cannot say is clean is refused, where it ran with a "no git
-  safety net" warning.
+  safety net" warning. Its two refusals (a dirty file, a check that could not
+  run) carry those same kinds but the remediation class `none`, not
+  `pass_dirty_ok`, since the tool has no `dirty_ok` to pass; before, they
+  carried no classification.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a
