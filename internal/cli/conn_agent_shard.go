@@ -280,18 +280,25 @@ func (s *connSession) sessionWorkspaceFor(ctx context.Context) string {
 // sessionstate pin lookup shardFor does, on the response path, for an agent
 // whose call never needed one.
 func (s *connSession) recordedRootFor(agentID string) string {
-	if agentID == "" {
-		return ""
-	}
-	s.shardsMu.Lock()
-	sh := s.shards[agentID]
-	s.shardsMu.Unlock()
+	sh := s.knownShard(agentID)
 	if sh == nil {
 		return ""
 	}
 	sh.mu.RLock()
 	defer sh.mu.RUnlock()
 	return sh.root
+}
+
+// knownShard is the shard agentID already has, or nil: unlike shardOf it never
+// creates one, so a path that only asks who an agent is cannot give it state,
+// trackers or a pin it never made a call to earn.
+func (s *connSession) knownShard(agentID string) *agentShard {
+	if agentID == "" {
+		return nil
+	}
+	s.shardsMu.Lock()
+	defer s.shardsMu.Unlock()
+	return s.shards[agentID]
 }
 
 // policyFor returns the PathPolicy for the logical agent in ctx, falling back

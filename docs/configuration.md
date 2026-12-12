@@ -886,7 +886,11 @@ Hybrid memory v1 (0.9.16): `write_memory` accepts `paths` globs (stored as
 frontmatter, driving `relevant_memories` and hints), and an idle session that
 wrote workspace files also leaves a durable `episodic-*` markdown memory —
 redacted, provenance-stamped, indexed, and pruned to the newest
-`generated_memory_keep`.
+`generated_memory_keep`. On a connection several agents share (other
+conversations, a conversation's subagents) each conversation, with its subagents,
+idles into a summary and a memory file of its own, when it has made a call since
+its last; so `generated_memory_keep` counts one per conversation rather than one
+per connection, and `episodic_budget_bytes` bounds each summary.
 
 Three behaviours worth knowing: **per-project `generated_summaries` is one-way**
 — a project may *disable* episodic summaries under a global opt-in, but may no
