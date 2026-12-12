@@ -293,8 +293,7 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	}
 	// The recorded and printed version is the one the body was read from (see
 	// read_snapshot.go), not the stat above, which only served the checks before it.
-	mtime, sha := snap.mtime, snap.sha
-	t.readTracker(ctx).Record(fpath, mtime, sha)
+	t.readTracker(ctx).Record(fpath, snap.mtime, snap.sha)
 
 	firstLine := firstWindowLine(body.start)
 	largeNote := t.largeReadNote(fpath, len(body.content), !body.cut.IsZero(), body.ranged)
@@ -302,7 +301,7 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		// Whole-file reads only: a slice's line numbers and half-hunks would mislead.
 		largeNote += conflictReadNote(body.content)
 	}
-	return t.formatOutput(mtime, sha, body.content, snap.size, firstLine, body.hasLines, body.cut, t.outsideLabel(ctx, fpath), concurrentNote, largeNote), nil
+	return t.formatOutput(snap, body.content, firstLine, body.hasLines, body.cut, t.outsideLabel(ctx, fpath), concurrentNote, largeNote), nil
 }
 
 // readBody is the decoded result of reading (a slice of) a file.
@@ -374,20 +373,18 @@ func (t *ReadFile) largeReadNote(path string, size int, truncated, ranged bool) 
 // (mtime + optional sha + indent), an optional edit-lane hint line for clients
 // whose native Edit tool conflicts with plumb's read-state, a blank separator,
 // then the (possibly truncated) content.
-func (t *ReadFile) formatOutput(mtime time.Time, sha, content string, baseline int64, firstLine int, number bool, cut answer.Cut, outsideLabel, concurrentNote, largeNote string) string {
+func (t *ReadFile) formatOutput(snap fileSnapshot, content string, firstLine int, number bool, cut answer.Cut, outsideLabel, concurrentNote, largeNote string) string {
 	var sb strings.Builder
-	mtimeStr := mtime.Format(time.RFC3339Nano)
+	mtimeStr := snap.mtime.Format(time.RFC3339Nano)
+	baseline := snap.size
 	// lines/chars describe the body actually returned (a ranged read reflects the
-	// slice). chars is rune count, not bytes — context-window limits are
+	// slice), and lines says how long the file is when the body is only a window of
+	// it. chars is rune count, not bytes — context-window limits are
 	// character-denominated and bytes mislead for any non-ASCII text
 	// (from dogfooding feedback). baseline is the whole-file byte size, so
 	// the savings scorer can value a ranged read against the cost of reading it all.
-	lines, chars := displayLineCount(content), utf8.RuneCountInString(content)
-	if sha != "" {
-		fmt.Fprintf(&sb, "# plumb-read mtime=%s sha256=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, sha, classifyIndent(content), lines, chars, baseline)
-	} else {
-		fmt.Fprintf(&sb, "# plumb-read mtime=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, classifyIndent(content), lines, chars, baseline)
-	}
+	lines, chars := linesField(displayLineCount(content), snap.lines), utf8.RuneCountInString(content)
+	sb.WriteString(readHeader(mtimeStr, snap.sha, classifyIndent(content), lines, chars, baseline))
 	// Ahead of every other note: it qualifies the lines/chars just printed. Those
 	// describe what was RETURNED, while baseline is the real file size, and a
 	// reader who does not know the body was cut will read them as the file's.

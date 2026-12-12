@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -137,6 +136,7 @@ func searchScanFile(p searchPathPair, re *regexp.Regexp, contextLines int, budge
 func scanDirect(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, budget *searchHitBudget, lineNo, skippedLines *int) *searchFileMatch {
 	var hitNums []int
 	var formatted []string
+	clipped := 0
 	for scanner.Scan() {
 		data := scanner.Bytes()
 		if re.Match(data) {
@@ -144,14 +144,14 @@ func scanDirect(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, bud
 				break
 			}
 			hitNums = append(hitNums, *lineNo)
-			formatted = append(formatted, fmt.Sprintf("  %d:> %s", *lineNo, strings.TrimRight(string(data), "\r")))
+			formatted = append(formatted, searchDisplayLine(*lineNo, searchHitMarker, data, matchLoc(re, data), &clipped))
 		}
 		*lineNo++
 	}
 	if scanner.Err() != nil {
 		*skippedLines++
 	}
-	return buildSearchFileMatch(p, formatted, hitNums, *skippedLines)
+	return buildSearchFileMatch(p, formatted, hitNums, *skippedLines, clipped)
 }
 
 func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp, contextLines int, budget *searchHitBudget, lineNo, skippedLines *int) *searchFileMatch {
@@ -160,7 +160,7 @@ func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp
 	ring := make([]searchLine, contextLines)
 	ringCount, ringHead := 0, 0
 	postContextRemaining := 0
-	lastEmitted := 0
+	lastEmitted, clipped := 0, 0
 
 	for scanner.Scan() {
 		data := scanner.Bytes()
@@ -171,12 +171,12 @@ func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp
 				break
 			}
 			hitNums = append(hitNums, *lineNo)
-			flushRing(ring, ringCount, ringHead, contextLines, &lastEmitted, &formatted)
+			flushRing(ring, ringCount, ringHead, contextLines, &lastEmitted, &formatted, &clipped)
 			ringCount = 0
-			emitMatchLine(*lineNo, data, &lastEmitted, &formatted)
+			emitLine(*lineNo, searchHitMarker, data, matchLoc(re, data), &lastEmitted, &formatted, &clipped)
 			postContextRemaining = contextLines
 		} else if postContextRemaining > 0 {
-			emitContextLine(*lineNo, data, &lastEmitted, &formatted)
+			emitLine(*lineNo, searchContextMarker, data, nil, &lastEmitted, &formatted, &clipped)
 			postContextRemaining--
 		} else {
 			pushRing(ring, *lineNo, data, &ringHead, &ringCount, contextLines)
@@ -186,35 +186,25 @@ func scanWithContext(p searchPathPair, scanner *bufio.Scanner, re *regexp.Regexp
 	if scanner.Err() != nil {
 		*skippedLines++
 	}
-	return buildSearchFileMatch(p, formatted, hitNums, *skippedLines)
+	return buildSearchFileMatch(p, formatted, hitNums, *skippedLines, clipped)
 }
 
-func flushRing(ring []searchLine, ringCount, ringHead, contextLines int, lastEmitted *int, formatted *[]string) {
+func flushRing(ring []searchLine, ringCount, ringHead, contextLines int, lastEmitted *int, formatted *[]string, clipped *int) {
 	if ringCount <= 0 {
 		return
 	}
 	startIdx := (ringHead - ringCount + contextLines) % contextLines
 	for k := range ringCount {
 		item := ring[(startIdx+k)%contextLines]
-		if item.number > *lastEmitted {
-			*formatted = append(*formatted, fmt.Sprintf("  %d:  %s", item.number, strings.TrimRight(string(item.data), "\r")))
-			*lastEmitted = item.number
-		}
+		emitLine(item.number, searchContextMarker, item.data, nil, lastEmitted, formatted, clipped)
 	}
 }
 
-func emitMatchLine(lineNo int, data []byte, lastEmitted *int, formatted *[]string) {
+// emitLine appends one displayed line unless an earlier one already covered its
+// number (overlapping context windows share lines), advancing *lastEmitted.
+func emitLine(lineNo int, marker string, data []byte, loc []int, lastEmitted *int, formatted *[]string, clipped *int) {
 	if lineNo > *lastEmitted {
-		trimmed := strings.TrimRight(string(data), "\r")
-		*formatted = append(*formatted, fmt.Sprintf("  %d:> %s", lineNo, trimmed))
-		*lastEmitted = lineNo
-	}
-}
-
-func emitContextLine(lineNo int, data []byte, lastEmitted *int, formatted *[]string) {
-	if lineNo > *lastEmitted {
-		trimmed := strings.TrimRight(string(data), "\r")
-		*formatted = append(*formatted, fmt.Sprintf("  %d:  %s", lineNo, trimmed))
+		*formatted = append(*formatted, searchDisplayLine(lineNo, marker, data, loc, clipped))
 		*lastEmitted = lineNo
 	}
 }
@@ -234,7 +224,7 @@ func pushRing(ring []searchLine, lineNo int, data []byte, ringHead, ringCount *i
 	}
 }
 
-func buildSearchFileMatch(p searchPathPair, formatted []string, hitNums []int, skippedLines int) *searchFileMatch {
+func buildSearchFileMatch(p searchPathPair, formatted []string, hitNums []int, skippedLines, clipped int) *searchFileMatch {
 	if len(hitNums) == 0 {
 		if skippedLines > 0 {
 			return &searchFileMatch{relPath: p.rel, skippedLines: skippedLines}
@@ -248,6 +238,7 @@ func buildSearchFileMatch(p searchPathPair, formatted []string, hitNums []int, s
 		hitLineNums:  hitNums,
 		hits:         len(hitNums),
 		skippedLines: skippedLines,
+		clipped:      clipped,
 	}
 }
 

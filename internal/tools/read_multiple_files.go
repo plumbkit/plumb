@@ -201,7 +201,7 @@ const readMultipleFilesEditHint = "# To edit any of these files: use edit_file (
 // shape), so read_multiple_files can pull the per-file facts back out of its
 // inner reader's already-rendered output and restate them compactly rather
 // than reimplementing read_file's own formatting.
-var rmfHeaderRe = regexp.MustCompile(`^# plumb-read mtime=(\S+)(?: sha256=(\S+))? indent=(\S+) lines=(\d+) chars=(\d+) baseline=(\d+)\n`)
+var rmfHeaderRe = regexp.MustCompile(`^# plumb-read mtime=(\S+)(?: sha256=(\S+))? indent=(\S+) lines=(\d+(?: of \d+)?) chars=(\d+) baseline=(\d+)\n`)
 
 // rmfParsed is one file's provenance header, pulled out of its inner reader's
 // rendered output, plus everything that followed the header line (any
@@ -233,9 +233,8 @@ func parseReadFileHeader(content string) rmfParsed {
 // is already stated by the '### path' heading above it, so the per-file line
 // drops the "plumb-read " prefix and states mtime, sha256, lines, chars, and
 // baseline exactly as read_file does — UNCONDITIONALLY, including chars and
-// baseline. A windowed batch read still returns lines=N for just the slice;
-// baseline is the only signal in the response that N is a slice of a much
-// bigger file rather than the whole thing (review fix: this used to be
+// baseline. A windowed batch read still returns lines=N of M, N for just the
+// slice; baseline is the byte-size twin of that "of M" (review fix: this used to be
 // dropped per file on the theory that it "describes the same whole-file read
 // three ways" as mtime/sha — true for an UNRANGED read, false for a ranged
 // one, where baseline and lines diverge on purpose). indent is the one field

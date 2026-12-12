@@ -160,6 +160,7 @@ type searchFileMatch struct {
 	hitLineNums  []int
 	hits         int
 	skippedLines int
+	clipped      int // displayed lines cut to a window around the match (search_in_files_clip.go)
 }
 
 func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -191,11 +192,12 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 	}
 	withheldNote := withheldSymlinkNote(withheld)
 	results, totalLines, totalSkipped, truncated := t.runParallelScan(ctx, paths, a, re)
-	fallbackNote := ""
+	fallbackNote, retried := "", false
 	usedRegex := useRegexOn(a.UseRegex)
 	if len(results) == 0 && walkErr == nil && ctx.Err() == nil {
 		if retry := regexRetryMatcher(a.Pattern, a.UseRegex, a.CaseSensitive); retry != nil {
 			results, totalLines, totalSkipped, truncated = t.runParallelScan(ctx, paths, a, retry)
+			retried = true
 			if len(results) > 0 {
 				// From here on the search is a regex one: no literal-mode hint.
 				fallbackNote, usedRegex = "Note: "+regexFallbackLabel+"\n\n", true
@@ -215,7 +217,7 @@ func (t *SearchInFiles) Execute(ctx context.Context, raw json.RawMessage) (strin
 			return "", walkErr
 		}
 		return pathNote + fmt.Sprintf("No matches for %q.", a.Pattern) +
-			literalRegexHint(a.Pattern, usedRegex, false) + withheldNote, nil
+			noMatchHint(a.Pattern, usedRegex, retried) + withheldNote, nil
 	}
 
 	ann := t.annotateWithSymbols(ctx, a, results)
@@ -291,31 +293,10 @@ func resolveSearchRoot(ctx context.Context, a searchInFilesArgs, ws WorkspaceFn,
 	return root, "", "", nil
 }
 
+// compileSearchRegex builds search_in_files' matcher through the one compiler
+// read_file and git's output window share, so the case rules (smart-case only when
+// case_sensitive is omitted; an explicit false forces insensitivity for an
+// uppercase pattern) and the invalid-regex message cannot drift between them.
 func compileSearchRegex(a searchInFilesArgs) (*regexp.Regexp, error) {
-	// Smart-case applies only when the caller said nothing: case-sensitive when
-	// the pattern contains an uppercase letter, insensitive otherwise. An EXPLICIT
-	// case_sensitive wins either way — including false, which forces
-	// insensitivity for an uppercase pattern. That is why the field is a *bool:
-	// collapsing nil and false made `case_sensitive: false` a silent no-op, so a
-	// deliberate case-insensitive search for an uppercase pattern (and the
-	// -i / ignore_case alias that rewrites to exactly this) ran case-SENSITIVE and
-	// answered "No matches". find_replace and search_memories always honoured the
-	// explicit value; these two did not.
-	caseSensitive := !allLower(a.Pattern)
-	if a.CaseSensitive != nil {
-		caseSensitive = *a.CaseSensitive
-	}
-	flags := ""
-	if !caseSensitive {
-		flags = "(?i)"
-	}
-	if useRegexOn(a.UseRegex) {
-		re, err := regexp.Compile(flags + a.Pattern)
-		if err != nil {
-			return nil, fmt.Errorf("search_in_files: invalid regex %q: %w", a.Pattern, err)
-		}
-		return re, nil
-	}
-	// Literal mode (default): QuoteMeta so metacharacters match themselves.
-	return regexp.MustCompile(flags + regexp.QuoteMeta(a.Pattern)), nil
+	return compileToolPattern("search_in_files", a.Pattern, useRegexOn(a.UseRegex), a.CaseSensitive)
 }

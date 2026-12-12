@@ -103,7 +103,7 @@ files:
 			sb.WriteByte('\n')
 			linesShown++
 			// After a hit line (marker ":> "), append the enclosing symbol.
-			if fileAnn != nil && strings.Contains(l, ":> ") && hitIdx < len(fm.hitLineNums) {
+			if fileAnn != nil && strings.Contains(l, searchHitMarker) && hitIdx < len(fm.hitLineNums) {
 				lineNo := fm.hitLineNums[hitIdx]
 				hitIdx++
 				if name, ok := fileAnn[lineNo]; ok {
@@ -133,6 +133,11 @@ func formatSearchOutput(results []*searchFileMatch, ann map[string]map[int]strin
 	if totalSkipped > 0 {
 		summary += fmt.Sprintf(" (%d oversized line(s) skipped)", totalSkipped)
 	}
+	clipped := 0
+	for _, fm := range results {
+		clipped += fm.clipped
+	}
+	summary += clippedLinesNote(clipped)
 	if budgetHit {
 		// Say "also" when the max_results cap already reported a truncation, so the
 		// two lines read as one story rather than as contradicting counts.

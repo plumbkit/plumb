@@ -1,7 +1,10 @@
 package tools
 
 import (
+	"errors"
+	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 )
 
@@ -117,9 +120,59 @@ func literalRegexHint(pattern string, useRegex, matched bool) string {
 	if syntax == "" {
 		return ""
 	}
+	// "Pass use_regex: true" is no advice for a pattern RE2 cannot compile: say why
+	// instead, so the reader fixes the pattern rather than the flag.
+	if _, err := regexp.Compile(pattern); err != nil {
+		return "\nNote: the pattern contains regex syntax (" + syntax + "), but as a regex it does not compile (" +
+			regexProblem(err) + "), so it was matched literally." + re2Advice(pattern)
+	}
 	return "\nNote: the pattern contains regex syntax (" + syntax +
 		") but use_regex is false, so it was matched literally. " +
 		"Pass use_regex: true to treat it as a pattern."
+}
+
+// regexProblem says what RE2 objected to and where: "missing closing ) at `(beta`"
+// for a *syntax.Error, whose message otherwise buries it after "error parsing
+// regexp", and the error's own text for anything else.
+func regexProblem(err error) string {
+	if se, ok := errors.AsType[*syntax.Error](err); ok {
+		return fmt.Sprintf("%s at `%s`", se.Code, se.Expr)
+	}
+	return err.Error()
+}
+
+// re2Gaps are constructs agents carry over from PCRE or grep that Go's RE2 reads
+// differently or refuses outright, each with what to write instead.
+var re2Gaps = []struct{ token, advice string }{
+	{`\|`, `in RE2 \| is a literal bar; alternation is a bare |`},
+	{`\<`, `RE2 has no \< or \>; use \b for a word boundary`},
+	{`\>`, `RE2 has no \< or \>; use \b for a word boundary`},
+	{`(?=`, `RE2 has no lookahead or lookbehind`},
+	{`(?!`, `RE2 has no lookahead or lookbehind`},
+	{`(?<=`, `RE2 has no lookahead or lookbehind`},
+	{`(?<!`, `RE2 has no lookahead or lookbehind`},
+	{`\1`, `RE2 has no backreferences`},
+}
+
+// re2Advice is the one-sentence reminder for the first re2Gaps construct pattern
+// uses, with a leading space, or "" when it uses none.
+func re2Advice(pattern string) string {
+	for _, g := range re2Gaps {
+		if strings.Contains(pattern, g.token) {
+			return " " + strings.ToUpper(g.advice[:1]) + g.advice[1:] + "."
+		}
+	}
+	return ""
+}
+
+// invalidRegexError is the refusal for a use_regex pattern RE2 cannot compile. It
+// names what RE2 objected to and where, says what RE2 lacks when the pattern
+// reaches for a PCRE or grep construct, and offers the literal reading: the
+// shared message of every tool that compiles a pattern through compileToolPattern.
+func invalidRegexError(tool, pattern string, err error) error {
+	return badArgument(fmt.Errorf("%s: invalid regex %q: %s (Go RE2 syntax).%s To match this text literally instead, "+
+		"omit use_regex (literal is the default) or escape the operators ( ) [ ] { } * + ? . | ^ $ with a backslash",
+		tool, pattern, regexProblem(err), re2Advice(pattern)))
 }
 
 // escapedRegexMeta matches a backslash-escaped metacharacter such as `\(`. It is
@@ -131,6 +184,21 @@ var escapedRegexMeta = regexp.MustCompile(`\\[(){}\[\]*+?|^$]`)
 // found, so the reader knows the matcher changed and how to keep it literal.
 const regexFallbackLabel = "no literal match; matched as a regex instead " +
 	"(pass use_regex:true to say so, or use_regex:false to keep the search literal)."
+
+// triedBothNote closes a no-match answer for a search that ran twice: the literal
+// text found nothing, so the pattern was retried as a regex (see regexRetryMatcher),
+// and that found nothing either. Without it the literal-mode hint ("matched
+// literally, pass use_regex: true") invites a third call that cannot differ.
+const triedBothNote = "\nNote: the pattern has regex syntax, so it was tried both as literal text and as a Go RE2 regex; neither matched."
+
+// noMatchHint is the note that follows a "No matches" answer: triedBothNote when
+// the regex retry ran and found nothing too, else the literal-mode hint.
+func noMatchHint(pattern string, useRegex, retried bool) string {
+	if retried {
+		return triedBothNote
+	}
+	return literalRegexHint(pattern, useRegex, false)
+}
 
 // useRegexOn reports whether the caller asked for regex matching. use_regex is a
 // *bool on the tools that retry, so that "absent" (nil: eligible for the retry)
