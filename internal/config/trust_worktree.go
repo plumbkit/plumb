@@ -59,7 +59,7 @@ func (s *TrustStore) familyCheckouts(root string) []string {
 	}
 	// Every spelling of root itself is excluded, not just the one it was named by:
 	// the worktree is not its own sibling.
-	own := spellingsOf(m, root)
+	own := lookupOf(m, root).held
 	var out []string
 	for other, rec := range m {
 		if !slices.Contains(own, other) && rec.PolicyHash != "" && checkoutCommonDir(other) == common {

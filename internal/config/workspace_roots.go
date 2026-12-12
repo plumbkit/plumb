@@ -36,7 +36,17 @@ type WorkspaceRootsStore struct {
 type WorkspaceRoots struct {
 	ExtraRoots []string `json:"extra_roots,omitempty"`
 	ReadRoots  []string `json:"read_roots,omitempty"`
+	// Target is the directory, symlink-free, that the spelling this grant is keyed by
+	// named when it was recorded (spellings.go); the store fills it on a write and
+	// Get leaves it empty. A spelling that has since been retargeted, such as a
+	// symlink pointed somewhere else, no longer finds the grant. Empty on a grant
+	// written before it was remembered.
+	Target string `json:"target,omitempty"`
 }
+
+// pointedAt is the directory the grant's spelling named when it was written, or
+// "" for a grant that predates remembering it.
+func (w WorkspaceRoots) pointedAt() string { return w.Target }
 
 // NewWorkspaceRootsStore returns a store backed by <DataDir>/workspace_roots.json.
 func NewWorkspaceRootsStore() *WorkspaceRootsStore {
@@ -65,8 +75,8 @@ func (s *WorkspaceRootsStore) load() (map[string]WorkspaceRoots, error) {
 }
 
 // Get returns the roots granted to root, found under any spelling of its
-// directory (spellings.go). A read error fails closed (empty grant), so a corrupt
-// or unreadable store never widens access.
+// directory that still names it (spellings.go). A read error fails closed (empty
+// grant), so a corrupt or unreadable store never widens access.
 func (s *WorkspaceRootsStore) Get(root string) WorkspaceRoots {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -74,7 +84,7 @@ func (s *WorkspaceRootsStore) Get(root string) WorkspaceRoots {
 	if err != nil {
 		return WorkspaceRoots{}
 	}
-	return heldRoots(m, spellingsOf(m, root))
+	return heldRoots(m, lookupOf(m, root).found)
 }
 
 // heldRoots is what the directory is granted under the given spellings of it:
@@ -118,8 +128,9 @@ func (s *WorkspaceRootsStore) SetReadRoots(root string, roots []string) error {
 // update applies mutate to root's grant under the lock and writes the store,
 // pruning a grant left with no roots so the file never accumulates empties. The
 // grant is what Get reports, and it is written back as one record under the
-// spelling the directory is already recorded with, any other spelling's record
-// removed: a record left behind would be found, and grant, again.
+// spelling the directory is already recorded with, stamped with the directory it is
+// for, and every other record for the directory removed, a retargeted link's
+// included: a record left behind would be found, and grant, again.
 func (s *WorkspaceRootsStore) update(root string, mutate func(*WorkspaceRoots)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,15 +138,15 @@ func (s *WorkspaceRootsStore) update(root string, mutate func(*WorkspaceRoots)) 
 	if err != nil {
 		return err
 	}
-	spellings := spellingsOf(m, root)
-	key := recordKey(spellings, root)
-	wr := heldRoots(m, spellings)
+	lk := lookupOf(m, root)
+	wr := heldRoots(m, lk.found)
 	mutate(&wr)
-	for _, spelling := range spellings {
-		delete(m, spelling)
+	for _, held := range lk.held {
+		delete(m, held)
 	}
 	if len(wr.ExtraRoots) > 0 || len(wr.ReadRoots) > 0 {
-		m[key] = wr
+		wr.Target = lk.dir
+		m[lk.key()] = wr
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return fmt.Errorf("creating data dir: %w", err)

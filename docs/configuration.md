@@ -413,9 +413,15 @@ additive to the global config roots and shown by `plumb config show --workspace
 <dir>` with a `data-dir grant` source. As with a trust grant, the workspace is the
 directory and not one way of writing its path: roots granted through a symlinked
 spelling of it (macOS's `/var/...` for `/private/var/...`, or a link to the
-checkout) apply when it is attached by the real path, and the reverse. Reading
-never rewrites the file; setting or clearing a root through either spelling
-changes the one record the workspace has.
+checkout) apply when it is attached by the real path, and the reverse. A grant
+remembers the directory its spelling named when it was recorded and applies only
+while the spelling still names it, so a link pointed somewhere else does not lend
+its read-write roots to the new target; clearing the roots through the directory
+they were granted for, or through the link, removes the grant. A grant recorded
+before plumb remembered the directory is found by where its spelling points now,
+until the next time its roots are set or cleared. Reading never rewrites the file;
+setting or clearing a root through either spelling changes the one record the
+workspace has.
 
 The workspace boundary itself is enforced per-connection by a **`PathPolicy`**
 (`internal/tools/pathpolicy.go`): an allowlist of roots tagged read-only or
@@ -1466,10 +1472,24 @@ in the project, so a repository cannot mark itself trusted.
 
 A grant belongs to a directory, not to one way of writing its path. One recorded
 under a symlinked spelling (macOS's `/var/...` for `/private/var/...`, or a link
-to the checkout) is found through the real path, and the reverse, and
-`plumb trust --revoke` through either spelling removes it. Finding a grant never
-rewrites `trust.json`; recording a new one replaces the directory's record in
-place, under the spelling it already has.
+to the checkout) is found through the real path, and the reverse. Each record
+remembers the directory its spelling named when you ran `plumb trust`, and is
+found only while the spelling still names it. So a link that is later pointed
+somewhere else does not lend the grant to its new target, which you never
+trusted, and the grant is not found through the link or through the old target
+either; pointing the link back restores it. `plumb trust` through the directory
+you mean grants it afresh. `plumb trust --revoke` through the directory it was
+granted for, or through the spelling it was recorded under, removes the record,
+so a retargeted link leaves no grant behind to return later; revoking through the
+link's new target removes nothing, because that directory holds no grant.
+Finding a grant never rewrites `trust.json`; recording a new one replaces the
+directory's record in place, under the spelling it already has.
+
+A record written before plumb remembered the directory has none to compare. It is
+found as it always was, by where its spelling points now, so a symlink recorded
+that way still follows the link when it is retargeted. It stops doing so the next
+time `plumb trust` records the directory; re-running `plumb trust` on a workspace
+reached through a link is the way to bring it forward.
 
 The grant is **bound to content**. Each part is hashed independently, so editing a
 task command does not disturb the LSP grant — but rewriting a trusted `command`

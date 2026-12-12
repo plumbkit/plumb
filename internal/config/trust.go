@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,7 +61,16 @@ type trustRecord struct {
 	// sections are forced back to the global config, exactly as they were before
 	// trust existed.
 	PolicyHash string `json:"policy_hash,omitempty"`
+	// Target is the directory, symlink-free, that the spelling this record is keyed by
+	// named when the grant was recorded (spellings.go). A spelling that has since been
+	// retargeted, such as a symlink pointed somewhere else, no longer finds the
+	// grant. Empty on a record written before it was remembered.
+	Target string `json:"target,omitempty"`
 }
+
+// pointedAt is the directory the record's spelling named when it was written, or
+// "" for a record that predates remembering it.
+func (r trustRecord) pointedAt() string { return r.Target }
 
 // TaskCommandSpec identifies one project-supplied task command for trust
 // binding: its language, slot, and the exact command string.
@@ -135,7 +145,7 @@ func (s *TrustStore) IsTrusted(root string) bool {
 	if err != nil {
 		return false
 	}
-	for _, key := range spellingsOf(m, root) {
+	for _, key := range lookupOf(m, root).found {
 		if m[key].Trusted {
 			return true
 		}
@@ -170,15 +180,19 @@ func (s *TrustStore) TaskGrant(root string, cmds []TaskCommandSpec) (trusted boo
 
 // SetTrusted records (trusted=true) or clears (false) the coarse grant for root,
 // persisting the change atomically. A record already held under another spelling
-// of root's directory is the one changed, and clearing removes every spelling's
+// of root's directory is the one changed, and clearing removes every record for
+// the directory, including one whose spelling has since been pointed elsewhere
 // (spellings.go).
 //
 // Setting reads the existing record and flips only Trusted, so BOTH bound hashes
 // survive a coarse re-grant (e.g. the TUI Commands tab marking a workspace
 // trusted-by-authorship). Assigning a fresh trustRecord here instead would
 // silently revoke the task and capability bindings — the easy mistake this
-// comment exists to prevent. Clearing removes the whole record, so revocation is
-// total.
+// comment exists to prevent. It also stamps the directory the record is for, so a
+// record written before that was remembered is protected from then on; a record
+// that is no longer for this directory (its spelling was retargeted) is replaced,
+// not flipped, so its hashes do not carry over. Clearing removes the whole record,
+// so revocation is total.
 func (s *TrustStore) SetTrusted(root string, trusted bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,14 +200,17 @@ func (s *TrustStore) SetTrusted(root string, trusted bool) error {
 	if err != nil {
 		return err
 	}
-	spellings := spellingsOf(m, root)
+	lk := lookupOf(m, root)
 	if trusted {
-		key := recordKey(spellings, root)
-		rec := m[key]
-		rec.Trusted = true
+		key := lk.key()
+		var rec trustRecord
+		if slices.Contains(lk.found, key) {
+			rec = m[key] // a record still for this directory keeps its bound hashes
+		}
+		rec.Trusted, rec.Target = true, lk.dir
 		m[key] = rec
 	} else {
-		for _, key := range spellings {
+		for _, key := range lk.held {
 			delete(m, key)
 		}
 	}
@@ -239,8 +256,10 @@ func (s *TrustStore) PolicyGrant(root string, spec ProjectPolicySpec) (trusted b
 // too, covering the shared non-task surfaces.
 //
 // The grant replaces the record already held for root's directory, in place under
-// the spelling it is recorded with, and drops any other spelling's: a record kept
-// for an older content would approve that content again (spellings.go).
+// the spelling it is recorded with, and drops any other record for it: a record kept
+// for an older content would approve that content again (spellings.go). It records
+// the directory the grant is for, so the grant does not follow a symlink that is
+// later pointed elsewhere.
 func (s *TrustStore) SetTrustedForProject(root string, cmds []TaskCommandSpec, spec ProjectPolicySpec) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -248,16 +267,17 @@ func (s *TrustStore) SetTrustedForProject(root string, cmds []TaskCommandSpec, s
 	if err != nil {
 		return err
 	}
-	spellings := spellingsOf(m, root)
-	key := recordKey(spellings, root)
-	// Every spelling goes, the one being written included: it is set again below.
-	for _, spelling := range spellings {
-		delete(m, spelling)
+	lk := lookupOf(m, root)
+	// Every record for the directory goes, the one being written included: it is set
+	// again below.
+	for _, held := range lk.held {
+		delete(m, held)
 	}
-	m[key] = trustRecord{
+	m[lk.key()] = trustRecord{
 		Trusted:    true,
 		TaskHash:   canonicalTaskHash(cmds),
 		PolicyHash: canonicalPolicyHash(spec),
+		Target:     lk.dir,
 	}
 	return s.save(m)
 }
