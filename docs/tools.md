@@ -187,7 +187,8 @@ names/descriptions, top-5 tool usage, 5 recently-modified files, 3 recent
 commits, the live git tool policy (whether commits/destructive/push are
 enabled), and active diagnostics. When `[collab] peer_awareness` is on and other
 sessions are active on the workspace, it also appends an "Active peers" digest
-naming them and the areas (directories/packages) they recently touched. Idempotent.
+naming them and the areas (directories/packages) they recently touched, up to three
+per peer, with "(+N more)" ending the line of a peer that touched more. Idempotent.
 
 **Last session.** When `[memory] generated_summaries` is on, the packet ends with a
 `## Last session` block: what the caller's own most recent idle session did ("In
@@ -396,6 +397,11 @@ recent-write entries to return.
   file you are about to edit appears here, re-read it first. When
   `[collab] peer_awareness` is on and the topology index has the file, each entry
   is annotated with its enclosing package/symbol (best-effort, `source=topology`).
+  The feed reads the newest calls to a write tool (five for each entry asked for,
+  at least 50 and at most 250) and keeps the writes among them; when those held
+  fewer than `recent_limit` writes and older calls were not read, the section ends
+  "the scan stopped at the N most recent write-tool calls" instead of leaving a
+  window of `git status` calls to read as "none recorded".
 
 Read-only. Workspace-boundary-guarded (no other workspace's session data is
 ever exposed). Backed by `internal/session` (session files) and
@@ -408,7 +414,11 @@ intent (an unverified claim, distinct from the observed `recent_writes`); when
 `[collab] mailbox` is on it lists the messages addressed to the caller that are
 still unread (listed, not claimed here — reading them is `check_messages`' job),
 including mail bound to the caller in the daemon-level store, matched by identity
-whichever workspace it was sent from. Neither ever creates `collab.db`.
+whichever workspace it was sent from. Neither ever creates `collab.db`. With
+`[collab] mailbox` on it also lists, under `your recent notes` and `conversation
+volume`, up to eight of the caller's sent notes (newest first) and eight live
+conversations (busiest first); a section with more says "the 8 most recent are
+shown" or "the 8 busiest are shown" under its last row.
 
 ---
 
@@ -714,12 +724,18 @@ A clean result names what was not looked at. "All tracked files are clean" is
 only said when something checks every tracked file; otherwise the verdict lists
 the languages with no language server or checker (`not checked: svelte (2
 files)`), because a file nothing looked at reads exactly like a clean one. A file
-of a language with no adapter that the project's own server is sent anyway (a
-`pom.xml` for `jdtls`, a `tsconfig.json` or `jsconfig.json` for
-`typescript-language-server`, C, C++ and Objective-C for `sourcekit-lsp`) is
-listed apart as `unconfirmed`: it is not "not checked", since a server reads it,
-and not clean either, since a server handed a file does not thereby report on it
-(`typescript-language-server` publishes nothing for a broken `tsconfig.json`).
+of a language with no adapter goes to whichever server the project's own language
+routes it to, and where that is a server that reads it (a `pom.xml` in a Java
+project for `jdtls`, a `tsconfig.json` or `jsconfig.json` under TypeScript for
+`typescript-language-server`, C, C++ and Objective-C in a Swift project for
+`sourcekit-lsp`) the file is listed apart as `unconfirmed`, naming that server:
+it is not "not checked", since a server reads it, and not clean either, since a
+server handed a file does not thereby report on it (`typescript-language-server`
+publishes nothing for a broken `tsconfig.json`). A verdict with any such file
+opens `Partial verdict — clean (Go)`, or `No verdict` when nothing else was
+checked, so it is never mistaken for `No issues found — clean`. The same file in
+a project whose server does not read it (a C file in a Go project goes to `gopls`)
+is `not checked`, and where the routing is not known no server is named.
 
 The same honesty applies to a **cold** server. While a language server is
 still completing its handshake it does not fail — it simply has not published
@@ -902,7 +918,9 @@ Glob/regex file or directory finder, and plumb's directory lister. **Inputs:**
 `.gitignore`. A `size` or `modified` ranking walks up to 5,000 matches before it
 sorts, so the order is true of the whole tree up to there; past it the notice says
 the ranking covers only the first 5,000 matches the walk found, and the way on is
-a narrower `pattern` or `path`, since a larger `max_results` cannot help. Glob patterns support brace alternation (`*.{ts,tsx}`), including
+a narrower `pattern` or `path`, since a larger `max_results` cannot help. A ranking
+that `max_results` trimmed under that bound says it ranked every match and kept
+the first `max_results`, because the walk did not stop. Glob patterns support brace alternation (`*.{ts,tsx}`), including
 nested and repeated groups; an expansion past 256 alternatives or 10 levels of
 nesting is refused rather than truncated. `include_details` renders each entry
 with a `[FILE]`/`[DIR]`/`[LINK]` marker, its size and modified time (symlinks

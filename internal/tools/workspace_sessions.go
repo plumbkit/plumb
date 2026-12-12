@@ -237,14 +237,20 @@ func (t *WorkspaceSessions) runSync(workspace string, caller wsCaller, recentLim
 	// feedRecentWrites drops the rows that were not writes (read-tier git
 	// subcommands, dry-run previews), so extra rows are needed for the feed to
 	// still fill recentLimit entries after filtering.
-	var writes []stats.RecentCall
+	// One row past the fetch limit says whether the scan stopped short of the table.
+	fetch := feedFetchLimit(recentLimit)
+	var scanned []stats.RecentCall
 	if db, dbErr := stats.SharedReadOnly(); dbErr == nil && db != nil {
-		writes, _ = db.RecentWritesByWorkspace(workspace, ns, writeToolNames, feedFetchLimit(recentLimit))
+		scanned, _ = db.RecentWritesByWorkspace(workspace, ns, writeToolNames, fetch+1)
 	}
-	writes = feedRecentWrites(writes, recentLimit)
+	scanned, scanStopped := trimTo(scanned, fetch)
+	writes := feedRecentWrites(scanned, recentLimit)
 
 	annotations := annotateWrites(workspace, writes, caller.sw.peerAware, caller.topo)
 	base := formatWorkspaceSessions(workspace, caller.id, peers, writes, annotations, now)
+	if scanStopped && len(writes) < recentLimit {
+		base += feedScanNote(fetch, len(writes))
+	}
 	return base + t.collabBlock(workspace, caller, now)
 }
 

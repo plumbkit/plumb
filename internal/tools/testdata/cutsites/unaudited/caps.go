@@ -15,6 +15,16 @@ const (
 	maxFooPerGroup = 3
 )
 
+// The spellings the first three missed: a budget, a ceiling, an areas count and a
+// per-subject count. The count of areas is the one the real tree cut a result at
+// with no notice.
+const (
+	fooBudget     = 2000
+	fooCeiling    = 250
+	fooAreas      = 3
+	fooPerSubject = 5
+)
+
 func local() int {
 	// A function-local cap is a cap too; the real tree has two.
 	const maxBarLines = 5

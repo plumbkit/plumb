@@ -12,7 +12,7 @@ import (
 )
 
 // capName matches a constant that bounds something a result carries, by any of
-// three spellings a cap has taken:
+// four spellings a cap has taken:
 //
 //   - a name holding "max" and ending in the unit of what it bounds. "max" is
 //     matched anywhere in the name, not only at its start, because several caps
@@ -23,10 +23,15 @@ import (
 //     maxNamedTests);
 //   - a name ending in Limit or Cap, with no "max" in it, which the first spelling
 //     missed: reachabilitySampleLimit, findFilesSortScanCap, collabNoteBodyCap;
-//   - a name that opens with "max" and ends in anything (maxPerCategory).
+//   - a name that opens with "max" and ends in anything (maxPerCategory);
+//   - a name that ends in Budget, Ceiling or Areas, or in Per and one capitalised
+//     word (contextGapPerSubject, contextNamedPerPackage, peerDigestAreas,
+//     graphNodeBudget). The first three spellings missed all of those, and two of
+//     them cut a result with no word of it. Per is matched with its case and must
+//     end the name, so "operator" and PerCallIdentityRemedy are not caps.
 //
-// The three overlap on purpose: a name any one of them matches is audited.
-var capName = regexp.MustCompile(`(?i)(max.*(bytes|lines|results|paths|files|nodes|entries|rows|matches|sites|symbols|tests|packages|memories|names)|(limit|cap))$|^max`)
+// The four overlap on purpose: a name any one of them matches is audited.
+var capName = regexp.MustCompile(`(?i)(max.*(bytes|lines|results|paths|files|nodes|entries|rows|matches|sites|symbols|tests|packages|memories|names)|(limit|cap|budget|ceiling|areas))$|^max|(?-i:Per[A-Z][a-z]+$)`)
 
 // unauditedCaps reports every constant in the .go files of dir (test files
 // excluded) whose name reads as a cap and is not in audited. It parses every
@@ -96,14 +101,15 @@ func TestCapConstantsAreAudited(t *testing.T) {
 // TestCapConstantsAreAudited_Control proves the guard can fail, in both
 // directions: a testdata package declaring maxFooResults, a function-local
 // maxBarLines and one cap of each other spelling (fooSampleLimit, fooScanCap,
-// maxFooPerGroup) is reported when the table does not know them, and reports
+// maxFooPerGroup, fooBudget, fooCeiling, fooAreas, fooPerSubject) is reported when
+// the table does not know them, and reports
 // nothing when it does. Without it a scan that matched no declaration at all
 // would pass, and a pattern narrowed back to its first spelling would too.
 // retryCount, in the audited fixture, is the negative control: not a cap.
 func TestCapConstantsAreAudited_Control(t *testing.T) {
 	dir := filepath.Join("testdata", "cutsites", "unaudited")
 	got := unauditedCaps(t, dir, auditedCapNames())
-	want := []string{"fooSampleLimit", "fooScanCap", "maxBarLines", "maxFooPerGroup", "maxFooResults"}
+	want := []string{"fooAreas", "fooBudget", "fooCeiling", "fooPerSubject", "fooSampleLimit", "fooScanCap", "maxBarLines", "maxFooPerGroup", "maxFooResults"}
 	if !slices.Equal(got, want) {
 		t.Errorf("unaudited fixture: got %v, want %v", got, want)
 	}

@@ -184,10 +184,9 @@ func (t *FindFiles) Execute(ctx context.Context, raw json.RawMessage) (string, e
 
 	hits, truncated, withheld, walkErr := findFilesWalkTree(ctx, a, cfg)
 	withheldNote := withheldSymlinkNote(withheld)
-	// A walk cut short while ranking stopped at the scan cap, not at max_results,
-	// and the ranking below is then over those matches only. Decided before the
-	// list is trimmed to max_results, which sets truncated for a different reason.
-	scanCapped := truncated && a.ranked() && findFilesSortScanCap > a.MaxResults
+	// Decided before the list is trimmed to max_results and the walk's own stop is
+	// forgotten.
+	why := findFilesWhyOf(a, truncated, walkErr, len(hits))
 	sortFindFileHits(hits, a.SortBy)
 	if len(hits) > a.MaxResults {
 		hits, truncated = hits[:a.MaxResults], true
@@ -199,7 +198,7 @@ func (t *FindFiles) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		}
 		return cfg.note + out + withheldNote, nil
 	}
-	return withLeadNotes(cfg.note, formatFindFilesOutput(hits, a, cfg.root, truncated, scanCapped, walkErr)) + withheldNote, nil
+	return withLeadNotes(cfg.note, formatFindFilesOutput(hits, a, cfg.root, truncated, why, walkErr)) + withheldNote, nil
 }
 
 func parseFindFilesArgs(raw json.RawMessage) (findFilesArgs, error) {

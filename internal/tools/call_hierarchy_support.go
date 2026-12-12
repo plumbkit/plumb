@@ -88,8 +88,10 @@ func (t *CallHierarchy) support(ctx context.Context, uri string, prepareErr erro
 const (
 	// undeclaredClaim says what the handshake showed and what that does not prove.
 	// The one server measured to answer call hierarchy without declaring it is named,
-	// so the caveat is evidence and not a hedge.
-	undeclaredClaim = "this language server declared no call hierarchy (typescript-language-server answers it without declaring it, so that is not proof this one lacks it)"
+	// so the caveat is evidence and not a hedge. Neither claim holds a parenthesis:
+	// the banner wraps its cause in one, and a bracket inside a bracket reads as two
+	// asides.
+	undeclaredClaim = "this language server declared no call hierarchy, though typescript-language-server answers it without declaring it, so that is not proof this one lacks it"
 	// indexingCaveat qualifies "found no callable symbol": a declaring server may
 	// answer empty while it indexes, and plumb has no view of that.
 	indexingCaveat = "or has not finished indexing, which plumb cannot see: re-run if the project has just opened"
@@ -104,7 +106,7 @@ func (s callHierarchySupport) reconstructedCause() string {
 	case callHierarchyUndeclared:
 		return undeclaredClaim
 	case callHierarchyDeclared:
-		return "the language server declares call hierarchy but found no callable symbol at this position (" + indexingCaveat + ")"
+		return "the language server declares call hierarchy but found no callable symbol at this position, " + indexingCaveat
 	default:
 		return "no call hierarchy item came back from the language server"
 	}
@@ -119,7 +121,7 @@ func (s callHierarchySupport) emptyResult() string {
 	case callHierarchyUndeclared:
 		return lead + ": " + undeclaredClaim + "."
 	case callHierarchyDeclared:
-		return lead + ": the language server declares call hierarchy but found no callable symbol there (" + indexingCaveat + ")."
+		return lead + ": the language server declares call hierarchy but found no callable symbol there, " + indexingCaveat + "."
 	default:
 		return lead + "."
 	}

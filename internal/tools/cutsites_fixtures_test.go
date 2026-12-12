@@ -139,13 +139,13 @@ func cutRouteStore(t *testing.T, n int) *topology.Store {
 	var src strings.Builder
 	src.WriteString("package wide\n")
 	for i := range n {
-		fmt.Fprintf(&src, "\nfunc HandleFunc%c() {}\n", 'A'+i)
+		fmt.Fprintf(&src, "\nfunc HandleFunc%03d() {}\n", i)
 	}
 	writeWS(t, ws, "wide.go", src.String())
 	store := openGoTopology(t, ws)
 	// The index is built in the background, and a name is one whole search token,
 	// so the last function is what says every one is in.
-	last := fmt.Sprintf("HandleFunc%c", 'A'+n-1)
+	last := fmt.Sprintf("HandleFunc%03d", n-1)
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if hits, _ := store.Search(context.Background(), last, topology.SearchOpts{Limit: 5}); len(hits) > 0 {

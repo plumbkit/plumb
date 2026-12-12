@@ -76,13 +76,76 @@ func TestPeerAreas_OnlyLandedWrites(t *testing.T) {
 	}
 
 	var st SessionStart
-	areas := st.peerAreas(ws)
+	areas, _ := st.peerAreas(ws)
 	got := strings.Join(areas["p1"], ", ")
 	if strings.Contains(got, "refuseddir") {
 		t.Errorf("a refused write contributed an 'observed write' area: %q", got)
 	}
 	if !strings.Contains(got, "landeddir") {
 		t.Errorf("the landed write's area is missing: %q", got)
+	}
+}
+
+// peerDigestWith is the Active peers digest for a peer that wrote one file under
+// each of dirs, the first the newest.
+func peerDigestWith(t *testing.T, dirs ...string) string {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	ws := t.TempDir()
+	db, err := stats.Open()
+	if err != nil {
+		t.Fatalf("stats.Open: %v", err)
+	}
+	defer db.Close()
+	now := time.Now()
+	for i, d := range dirs {
+		if err := db.Record(stats.Call{
+			SessionID: "p1", Workspace: ws, Tool: "edit_file", Success: true,
+			CalledAt:  now.Add(-time.Duration(i) * time.Second),
+			InputJSON: `{"file_path":"` + ws + `/` + d + `/a.go"}`,
+		}); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	var st SessionStart
+	return st.formatPeerDigest(ws, []session.Info{{ID: "p1", Name: "swift-falcon", Folder: ws, LastSeenAt: now}})
+}
+
+// A peer's line names at most peerDigestAreas areas, and the rest were dropped
+// without a word. They are counted now: each distinct area past the cap once, however
+// often it was written, and not at all when the peer wrote exactly the cap's worth.
+func TestFormatPeerDigest_CountsTheAreasPastTheCap(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		dirs   []string // newest first
+		want   string
+		noMore bool
+	}{
+		{name: "one past", dirs: []string{"d1", "d2", "d3", "d4"}, want: "(+1 more)"},
+		{name: "a dropped area written often counts once", dirs: []string{"d1", "d2", "d3", "d4", "d4", "d4", "d5"}, want: "(+2 more)"},
+		{name: "exactly the cap", dirs: []string{"d1", "d2", "d3"}, noMore: true},
+		{name: "under the cap", dirs: []string{"d1"}, noMore: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := peerDigestWith(t, tc.dirs...)
+			if !strings.Contains(out, "d1/") || !strings.Contains(out, "recently touched") {
+				t.Fatalf("the peer's areas are not listed, so the notice below proves nothing:\n%s", out)
+			}
+			if tc.noMore {
+				if strings.Contains(out, "more)") {
+					t.Errorf("nothing was dropped, so nothing is counted:\n%s", out)
+				}
+				return
+			}
+			if !strings.Contains(out, tc.want) {
+				t.Errorf("want %q on the peer's line:\n%s", tc.want, out)
+			}
+			for _, dropped := range []string{"d4/", "d5/"} {
+				if strings.Contains(out, dropped) {
+					t.Errorf("%s is past the cap and is listed as well as counted:\n%s", dropped, out)
+				}
+			}
+		})
 	}
 }
 

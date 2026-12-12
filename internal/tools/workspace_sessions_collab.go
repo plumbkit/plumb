@@ -29,11 +29,31 @@ const collabNoteBodyCap = 240
 
 // collabSentCap and collabVolumeCap bound each section. A listing is read by a
 // human scanning for something wrong; an unbounded list of every note ever sent
-// buries the one row that matters.
+// buries the one row that matters. A section that was cut says so under its last
+// row, because a reader told nothing takes eight rows for all of them.
 const (
 	collabSentCap   = 8
 	collabVolumeCap = 8
 )
+
+// collabListing is what the two observational sections show, and whether each was
+// trimmed to its cap.
+type collabListing struct {
+	sent    []collab.Row
+	sentCut bool
+	vols    []collab.ConversationSummary
+	volsCut bool
+}
+
+// trimTo cuts rows to limit and reports whether any were past it. The queries ask
+// for one row more than the limit, so a listing that exactly fills it is not
+// reported as cut.
+func trimTo[T any](rows []T, limit int) ([]T, bool) {
+	if len(rows) <= limit {
+		return rows, false
+	}
+	return rows[:limit], true
+}
 
 // writeCollabSent renders the caller's own recent notes and whether each has
 // been read yet.
@@ -49,7 +69,7 @@ const (
 // addressed to someone else, and a sender's own outbox is not a licence to
 // re-display content in a surface a human may screenshot or paste. The metadata
 // answers the question the section exists for.
-func writeCollabSent(sb *strings.Builder, sent []collab.Row, now time.Time) {
+func writeCollabSent(sb *strings.Builder, sent []collab.Row, cut bool, now time.Time) {
 	if len(sent) == 0 {
 		return
 	}
@@ -68,6 +88,9 @@ func writeCollabSent(sb *strings.Builder, sent []collab.Row, now time.Time) {
 			fmt.Fprintf(sb, ", conversation %s", r.ConversationID)
 		}
 		fmt.Fprintf(sb, "  (%s ago)\n", humaniseAge(now.Sub(r.CreatedAt)))
+	}
+	if cut {
+		fmt.Fprintf(sb, "  (the %d most recent are shown; older notes are not listed)\n", collabSentCap)
 	}
 	sb.WriteString("  \"pending\" means nobody has claimed it yet — plumb does not push, " +
 		"so a peer idle on its human has not seen it. It is not a refusal.\n")
@@ -96,7 +119,7 @@ func addresseeLabel(r collab.Row) string {
 //
 // Labelled observational so nobody reads it as a control. Nothing here throttles
 // or refuses; it is a number on a screen.
-func writeConversationVolumes(sb *strings.Builder, vols []collab.ConversationSummary, now time.Time) {
+func writeConversationVolumes(sb *strings.Builder, vols []collab.ConversationSummary, cut bool, now time.Time) {
 	if len(vols) == 0 {
 		return
 	}
@@ -107,6 +130,9 @@ func writeConversationVolumes(sb *strings.Builder, vols []collab.ConversationSum
 			fmt.Fprintf(sb, ", %d unread", v.Pending)
 		}
 		fmt.Fprintf(sb, ", last %s ago\n", humaniseAge(now.Sub(v.LastAt)))
+	}
+	if cut {
+		fmt.Fprintf(sb, "  (the %d busiest are shown; quieter conversations are not listed)\n", collabVolumeCap)
 	}
 }
 
@@ -132,18 +158,19 @@ func writeConversationVolumes(sb *strings.Builder, vols []collab.ConversationSum
 // write.
 func (t *WorkspaceSessions) collabObservations(
 	ctx context.Context, store *collab.Store, workspace string, caller wsCaller, now time.Time,
-) (sent []collab.Row, vols []collab.ConversationSummary) {
+) (listing collabListing) {
 	callerID := caller.id
 	if callerID != "" {
+		var sent []collab.Row
 		// Every identity the caller's notes may be authored under: an owner
 		// listed under a row of its own authors under its connection's mailbox ID,
 		// so the row's ID alone would show it an empty outbox.
 		for _, id := range callerIdentities(caller) {
-			if rows, err := store.SentBy(ctx, id, now, collabSentCap); err == nil {
+			if rows, err := store.SentBy(ctx, id, now, collabSentCap+1); err == nil {
 				sent = append(sent, rows...)
 			}
 			if g := t.globalStoreIfExists(); g != nil {
-				if rows, err := g.SentBy(ctx, id, now, collabSentCap); err == nil {
+				if rows, err := g.SentBy(ctx, id, now, collabSentCap+1); err == nil {
 					sent = append(sent, rows...)
 				}
 			}
@@ -157,9 +184,7 @@ func (t *WorkspaceSessions) collabObservations(
 		sort.SliceStable(sent, func(i, j int) bool {
 			return sent[i].CreatedAt.After(sent[j].CreatedAt)
 		})
-		if len(sent) > collabSentCap {
-			sent = sent[:collabSentCap]
-		}
+		listing.sent, listing.sentCut = trimTo(sent, collabSentCap)
 	}
 
 	// Scoped to the caller's own threads. An uninvolved session has no business
@@ -169,7 +194,9 @@ func (t *WorkspaceSessions) collabObservations(
 		Name: caller.name, ID: callerID,
 		InheritedIDs: caller.inherited, Workspace: workspace,
 	}
-	local, err := store.ConversationSummaries(ctx, self, now, collabVolumeCap)
+	// Each source is asked for one conversation past the cap, so the merge below can
+	// tell a listing that was cut from one that exactly fills it.
+	local, err := store.ConversationSummaries(ctx, self, now, collabVolumeCap+1)
 	if err != nil {
 		local = nil
 	}
@@ -177,7 +204,7 @@ func (t *WorkspaceSessions) collabObservations(
 	if g := t.globalStoreIfExists(); g != nil {
 		reader := collab.Claimant{Workspace: workspace, CrossProject: caller.sw.crossProject}
 		if rows, gErr := g.ConversationSummariesForWorkspace(
-			ctx, reader, now, collabVolumeCap,
+			ctx, reader, now, collabVolumeCap+1,
 		); gErr == nil {
 			aimed = rows
 		}
@@ -186,15 +213,16 @@ func (t *WorkspaceSessions) collabObservations(
 		// is not evidence of having been in another project's thread.
 		bySelf := self
 		bySelf.Name = ""
-		if rows, gErr := g.ConversationSummaries(ctx, bySelf, now, collabVolumeCap); gErr == nil {
+		if rows, gErr := g.ConversationSummaries(ctx, bySelf, now, collabVolumeCap+1); gErr == nil {
 			own = rows
 		}
 	}
 	// Merged rather than concatenated: one thread can hold notes in both stores
 	// under the same id, and listing it twice would overstate the number of
 	// conversations while understating each one's length.
-	vols = collab.MergeConversationSummaries(collabVolumeCap, local, mergeSameStore(own, aimed))
-	return sent, vols
+	merged := collab.MergeConversationSummaries(collabVolumeCap+1, local, mergeSameStore(own, aimed))
+	listing.vols, listing.volsCut = trimTo(merged, collabVolumeCap)
+	return listing
 }
 
 // pendingFor is every note waiting for the caller, newest first: this
@@ -286,9 +314,9 @@ func (t *WorkspaceSessions) collabBlock(workspace string, caller wsCaller, now t
 	// and a human scanning for a message addressed to them should not have to read
 	// past a volume table to find it.
 	if mailboxOn {
-		sent, vols := t.collabObservations(ctx, store, workspace, caller, now)
-		writeCollabSent(&sb, sent, now)
-		writeConversationVolumes(&sb, vols, now)
+		observed := t.collabObservations(ctx, store, workspace, caller, now)
+		writeCollabSent(&sb, observed.sent, observed.sentCut, now)
+		writeConversationVolumes(&sb, observed.vols, observed.volsCut, now)
 	}
 	return sb.String()
 }

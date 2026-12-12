@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -270,6 +271,80 @@ func TestWorkspaceSessions_ExecuteFiltersAndMarks(t *testing.T) {
 	}
 	if landed := feedLine(out, "landed.go"); landed == "" || strings.Contains(landed, "failed") {
 		t.Errorf("the landed write must surface unmarked, got %q in:\n%s", landed, out)
+	}
+}
+
+// feedListingWith is the live workspace_sessions answer for a workspace whose
+// newest `reads` calls to a write tool are read-only git calls and whose `edits`
+// older ones landed, with the default recent_limit of 10.
+func feedListingWith(t *testing.T, reads, edits int) string {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	ws := t.TempDir()
+	selfID, err := registerID(session.Info{ID: "self-feed", Name: "self-feed", Folder: ws})
+	if err != nil {
+		t.Fatalf("register self: %v", err)
+	}
+	db, err := stats.Open()
+	if err != nil {
+		t.Fatalf("stats.Open: %v", err)
+	}
+	defer db.Close()
+	now := time.Now()
+	for i := range reads {
+		if err := db.Record(stats.Call{
+			SessionID: "peer", SessionName: "brave-lake", Workspace: ws, Tool: "git", Success: true,
+			CalledAt: now.Add(-time.Duration(i+1) * time.Second), InputJSON: `{"subcommand":"status"}`,
+		}); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	for i := range edits {
+		if err := db.Record(stats.Call{
+			SessionID: "peer", SessionName: "brave-lake", Workspace: ws, Tool: "edit_file", Success: true,
+			CalledAt:  now.Add(-time.Duration(reads+i+1) * time.Second),
+			InputJSON: fmt.Sprintf(`{"file_path":"%s/landed%02d.go"}`, ws, i),
+		}); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	tool := NewWorkspaceSessions(func() string { return ws }, func() string { return selfID })
+	out, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	return out
+}
+
+// The feed reads the newest 50 calls to a write tool and keeps the writes among
+// them. A window of git reads pushes every write out of it, and the listing then
+// said "none recorded yet", which is false: it must say the scan stopped. The
+// controls are the three ways the note is not due: the scan reached the table's
+// end with one call to spare, the feed filled, and there was nothing to cut.
+func TestWorkspaceSessions_FeedSaysWhenTheScanStopped(t *testing.T) {
+	const stopped = "the scan stopped at the 50 most recent write-tool calls and found %d write(s) in them"
+	for _, tc := range []struct {
+		name         string
+		reads, edits int
+		found        int  // writes the feed shows
+		note         bool // whether the scan-stopped note is due
+	}{
+		{name: "every write is past the scan", reads: 50, edits: 1, found: 0, note: true},
+		{name: "some are past it", reads: 45, edits: 8, found: 5, note: true},
+		{name: "the table ends exactly at the scan", reads: 49, edits: 1, found: 1},
+		{name: "the feed filled before the scan stopped", reads: 0, edits: 60, found: 10},
+		{name: "nothing to cut", reads: 3, edits: 1, found: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := feedListingWith(t, tc.reads, tc.edits)
+			if got := strings.Count(out, ".go"); got != tc.found {
+				t.Fatalf("the feed shows %d writes, want %d, so the note below is judged against the wrong feed:\n%s", got, tc.found, out)
+			}
+			note := fmt.Sprintf(stopped, tc.found)
+			if has := strings.Contains(out, note); has != tc.note {
+				t.Errorf("note %q present = %v, want %v:\n%s", note, has, tc.note, out)
+			}
+		})
 	}
 }
 

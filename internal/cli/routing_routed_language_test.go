@@ -85,6 +85,42 @@ func TestRoutingProxy_RoutedLanguageWithoutTheLanguageGoesToTheRoot(t *testing.T
 	}
 }
 
+// A file in a project no active language owns has no server of its own, and route()
+// defers it to the connection's primary; the report must say the primary's language
+// then, or a clean verdict would name no server for a file that went to one. The
+// controls: with no primary there is nowhere for it to go, and a primary with no
+// language is nowhere either.
+func TestRoutingProxy_RoutedLanguageFallsBackToThePrimary(t *testing.T) {
+	// No language is active here, so nothing owns the file and the root has no language.
+	pool := routedLanguagePool(t)
+	bare := paths.Canonical(t.TempDir())
+	mustWrite(t, filepath.Join(bare, ".plumb", "context.md"), "# context\n")
+	notes := filepath.Join(bare, "notes.txt")
+	mustWrite(t, notes, "text\n")
+	uri := paths.PathToURI(notes)
+
+	// The premise: the file really resolves to no language, so the fallback is what answers.
+	if _, language, err := pool.resolveFileTarget(notes); err != nil || (language != "" && language != LanguageNone) {
+		t.Fatalf("the fixture must resolve to no language, got %q, %v", language, err)
+	}
+
+	withPrimary := newRoutingProxy(pool)
+	withPrimary.setPrimary(paths.Canonical(t.TempDir()), "go", nil)
+	if got := withPrimary.RoutedLanguage(uri); got != "go" {
+		t.Errorf("RoutedLanguage = %q, want go: route() defers a file no language owns to the primary", got)
+	}
+
+	if got := newRoutingProxy(pool).RoutedLanguage(uri); got != "" {
+		t.Errorf("RoutedLanguage = %q with no primary, want empty: no server is there to take it", got)
+	}
+
+	noLanguage := newRoutingProxy(pool)
+	noLanguage.setPrimary(paths.Canonical(t.TempDir()), LanguageNone, nil)
+	if got := noLanguage.RoutedLanguage(uri); got != "" {
+		t.Errorf("RoutedLanguage = %q for a primary with no language, want empty", got)
+	}
+}
+
 // RoutedLanguage must report what route() would do, not what a bare extension
 // lookup would: it asks the same resolution, and starts nothing.
 func TestRoutingProxy_RoutedLanguageAgreesWithResolveFileTarget(t *testing.T) {

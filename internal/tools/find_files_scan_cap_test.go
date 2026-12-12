@@ -1,6 +1,9 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,6 +20,7 @@ func TestFindFiles_RankedScanCapNamesItsOwnCause(t *testing.T) {
 	line := cutNotice(t, out)
 	for _, want := range []string{
 		fmt.Sprintf("ranked only the first %d matches", findFilesSortScanCap),
+		fmt.Sprintf("10 of %d+ results shown", findFilesSortScanCap),
 		"re-run with a narrower pattern or path",
 	} {
 		if !strings.Contains(line, want) {
@@ -27,16 +31,109 @@ func TestFindFiles_RankedScanCapNamesItsOwnCause(t *testing.T) {
 		t.Errorf("max_results is not what stopped this walk, and raising it cannot help:\n%s", line)
 	}
 
-	// The controls, one on each side of the scan cap. Under it the ranking saw every
-	// match, so the walk did not stop and the list was cut at max_results alone; a
-	// name sort never lifts the early stop, so it stops at max_results whatever the
-	// tree holds.
-	small := runFindFiles(t, map[string]any{"path": flatTree(t, 50), "sort_by": "size", "max_results": 10})
-	if line := cutNotice(t, small); !strings.Contains(line, "stopped at max_results=10") || !strings.Contains(line, "max_results=N") {
-		t.Errorf("a ranked list cut by max_results alone keeps that cause and remedy:\n%s", line)
+	// The scan cap is also the ceiling when max_results is asked for at its own
+	// maximum: the walk then stops at 5000 matches, which is the scan cap whichever
+	// name it is given, and the order is just as much in doubt.
+	atMax := runFindFiles(t, map[string]any{"path": dir, "sort_by": "modified", "max_results": findFilesSortScanCap})
+	if line := cutNotice(t, atMax); !strings.Contains(line, "ranked only the first") || strings.Contains(line, "stopped at max_results") {
+		t.Errorf("a ranking asked for at max_results=%d still stopped at the scan cap:\n%s", findFilesSortScanCap, line)
 	}
+
+	// A name sort never lifts the early stop, so it stops at max_results whatever
+	// the tree holds, and says that.
 	byName := runFindFiles(t, map[string]any{"path": dir, "max_results": 10})
-	if line := cutNotice(t, byName); !strings.Contains(line, "stopped at max_results=10") {
+	if line := cutNotice(t, byName); !strings.Contains(line, "the walk stopped at max_results=10") {
 		t.Errorf("a name-sorted walk stops at max_results however big the tree:\n%s", line)
+	}
+}
+
+// TestFindFiles_RankedListTrimmedByMaxResultsDidNotStopTheWalk: under the scan cap a
+// size or modified ranking finishes its walk and ranks every match, and max_results
+// then keeps the first few. The walk did not stop, so the notice may not say it did
+// (it said "the walk stopped at max_results=10"); it knows how many matches there
+// were, so it says that, and the way on is the one that can help.
+func TestFindFiles_RankedListTrimmedByMaxResultsDidNotStopTheWalk(t *testing.T) {
+	out := runFindFiles(t, map[string]any{"path": flatTree(t, 50), "sort_by": "size", "max_results": 10})
+	line := cutNotice(t, out)
+	for _, want := range []string{
+		"10 of 50 results shown",
+		"sort_by=size ranked all 50 matches and max_results=10 kept the first 10",
+		"re-run with max_results=N",
+	} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the notice must say %q:\n%s", want, line)
+		}
+	}
+	for _, bad := range []string{"the walk stopped", "50+", "10+"} {
+		if strings.Contains(line, bad) {
+			t.Errorf("the walk finished and the total is known, so the notice must not say %q:\n%s", bad, line)
+		}
+	}
+
+	// Positive control: ranked with room for every match, nothing is cut at all.
+	whole := runFindFiles(t, map[string]any{"path": flatTree(t, 50), "sort_by": "size", "max_results": 50})
+	if strings.Contains(whole, "TRUNCATED") {
+		t.Errorf("a ranking that kept every match is not cut:\n%s", whole)
+	}
+}
+
+// TestFindFilesWhyOf pins what a short list is said to have been cut from, case by
+// case, because the formatter prefers the scan-cap cause and so would hide a
+// rankedOf set alongside it, or one set for a list that nothing trimmed.
+func TestFindFilesWhyOf(t *testing.T) {
+	ranked := findFilesArgs{SortBy: "size", MaxResults: 10}
+	byName := findFilesArgs{SortBy: "name", MaxResults: 10}
+	beyondCap := findFilesArgs{SortBy: "size", MaxResults: findFilesSortScanCap + 1}
+	walkErr := errors.New("walk failed")
+	for _, tc := range []struct {
+		name    string
+		a       findFilesArgs
+		stopped bool
+		err     error
+		matches int
+		want    findFilesWhy
+	}{
+		{"a ranking stopped at the scan cap names the cap and no total", ranked, true, nil, findFilesSortScanCap, findFilesWhy{scanCapped: true}},
+		{"a name sort stopped at max_results names neither", byName, true, nil, 10, findFilesWhy{}},
+		{"a ranking asked past the scan cap stopped at its own max_results", beyondCap, true, nil, findFilesSortScanCap + 1, findFilesWhy{}},
+		{"a finished ranking that kept the first few knows its total", ranked, false, nil, 50, findFilesWhy{rankedOf: 50}},
+		{"a finished ranking one past max_results knows its total", ranked, false, nil, 11, findFilesWhy{rankedOf: 11}},
+		{"a list that fills max_results exactly was not trimmed", ranked, false, nil, 10, findFilesWhy{}},
+		{"a list under max_results was not trimmed", ranked, false, nil, 3, findFilesWhy{}},
+		{"a walk that ended on an error ranked only part of the tree", ranked, false, walkErr, 50, findFilesWhy{}},
+	} {
+		if got := findFilesWhyOf(tc.a, tc.stopped, tc.err, tc.matches); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A ranking whose walk ended on the deadline found only some of the matches, so it
+// cannot say it ranked all of them. The control is the same call with a walk that
+// finishes, which does say it.
+func TestFindFiles_RankedListFromAWalkThatTimedOutDoesNotClaimToHaveRankedAll(t *testing.T) {
+	raw, err := json.Marshal(map[string]any{"path": flatTree(t, 50), "sort_by": "size", "max_results": 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	timedOut, err := NewFindFiles(nil).Execute(newExpiringCtx(10), raw)
+	if err != nil {
+		t.Fatalf("find_files: %v", err)
+	}
+	// "3+" is a floor: the walk did not finish, so how many matches there were is not
+	// known. Without it the check below would be judged against a walk that finished.
+	if !strings.Contains(timedOut, "3 of 3+ results shown") {
+		t.Fatalf("the walk must end early with a list max_results trimmed, or the check below proves nothing:\n%s", timedOut)
+	}
+	if strings.Contains(timedOut, "ranked all") {
+		t.Errorf("a walk that timed out ranked only the matches it reached:\n%s", timedOut)
+	}
+
+	finished, err := NewFindFiles(nil).Execute(context.Background(), raw)
+	if err != nil {
+		t.Fatalf("find_files: %v", err)
+	}
+	if !strings.Contains(finished, "ranked all 50 matches") {
+		t.Errorf("the same call over a finished walk ranks all of them:\n%s", finished)
 	}
 }

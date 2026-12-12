@@ -56,8 +56,31 @@ const reachabilityLayerLimit = 60
 
 // reachabilityRouteCandidateLimit bounds how many topology_routes candidates
 // seed the default root set — this is a root count, not a result list, so it
-// stays small.
+// stays small. A candidate past it is not used, and the roots line says so
+// (reachabilityCandidateCapNote).
 const reachabilityRouteCandidateLimit = 50
+
+// reachabilityCandidateCapNote ends the roots line when the default root set was
+// seeded from reachabilityRouteCandidateLimit candidates and more matched.
+func reachabilityCandidateCapNote() string {
+	return fmt.Sprintf(" (candidate roots capped at %d: more route candidates matched and were not used; pass roots to name others)",
+		reachabilityRouteCandidateLimit)
+}
+
+// reachabilityRouteSeeds runs topology_routes' entry-point matching for the default
+// root set. It asks for one candidate past the limit, so a set that exactly fills
+// the limit is not reported as capped; capped says a further candidate matched and
+// was dropped, which the caller carries to the roots line.
+func reachabilityRouteSeeds(ctx context.Context, store *topology.Store) (routes []routeEntry, capped bool, err error) {
+	routes, err = (&TopologyRoutes{}).run(ctx, store, topologyRoutesArgs{Limit: reachabilityRouteCandidateLimit + 1}, routePatterns(""))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(routes) > reachabilityRouteCandidateLimit {
+		return routes[:reachabilityRouteCandidateLimit], true, nil
+	}
+	return routes, false, nil
+}
 
 // executeReachability handles topology_impact mode="reachability": package
 // (directory) level reachability from entry points, over "imports" edges
@@ -107,31 +130,47 @@ func (t *TopologyImpact) executeReachability(ctx context.Context, store *topolog
 // string — an explicit root that does not match any indexed directory is
 // reported unresolved rather than silently dropped or guessed at.
 func (t *TopologyImpact) resolveReachabilityRoots(ctx context.Context, store *topology.Store, g *topology.PackageGraph, a topologyImpactArgs) (roots []string, candidateDirs map[string]bool, note string, err error) {
-	candidateDirs = map[string]bool{}
 	if len(a.Roots) == 0 {
-		roots = append(roots, g.MainDirs()...)
-		cands, cerr := reachabilityRouteCandidates(ctx, store)
-		if cerr != nil {
-			return nil, nil, "", cerr
-		}
-		for _, d := range cands {
-			resolved, ok := g.ResolveDir(d)
-			if !ok {
-				continue
-			}
-			candidateDirs[resolved] = true
-			roots = append(roots, resolved)
-		}
-		roots = dedupSortedStrings(roots)
-		if len(roots) == 0 {
-			note = " (no `package main` directory and no topology_routes candidate found — pass roots explicitly)"
-		}
-		return roots, candidateDirs, note, nil
+		return defaultReachabilityRoots(ctx, store, g)
 	}
+	roots, note = explicitReachabilityRoots(g, a.Roots)
+	return roots, map[string]bool{}, note, nil
+}
 
+// defaultReachabilityRoots is the root set a call that names none gets: every
+// `package main` directory plus the topology_routes candidates, which candidateDirs
+// labels. note carries the cap on those candidates, and the absence of any root.
+func defaultReachabilityRoots(ctx context.Context, store *topology.Store, g *topology.PackageGraph) (roots []string, candidateDirs map[string]bool, note string, err error) {
+	candidateDirs = map[string]bool{}
+	roots = append(roots, g.MainDirs()...)
+	cands, capped, err := reachabilityRouteCandidates(ctx, store)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if capped {
+		note = reachabilityCandidateCapNote()
+	}
+	for _, d := range cands {
+		resolved, ok := g.ResolveDir(d)
+		if !ok {
+			continue
+		}
+		candidateDirs[resolved] = true
+		roots = append(roots, resolved)
+	}
+	roots = dedupSortedStrings(roots)
+	if len(roots) == 0 {
+		note += " (no `package main` directory and no topology_routes candidate found — pass roots explicitly)"
+	}
+	return roots, candidateDirs, note, nil
+}
+
+// explicitReachabilityRoots resolves the roots the caller named, and words the ones
+// it could not: those no indexed directory matches, and those that are not Go.
+func explicitReachabilityRoots(g *topology.PackageGraph, named []string) (roots []string, note string) {
 	seen := map[string]bool{}
 	var unresolved, outOfScope []string
-	for _, r := range a.Roots {
+	for _, r := range named {
 		if r == "main" {
 			for _, d := range g.MainDirs() {
 				if !seen[d] {
@@ -162,7 +201,7 @@ func (t *TopologyImpact) resolveReachabilityRoots(ctx context.Context, store *to
 	if len(outOfScope) > 0 {
 		note += fmt.Sprintf(" (non-Go roots out of scope: %s)", strings.Join(outOfScope, ", "))
 	}
-	return roots, candidateDirs, note, nil
+	return roots, note
 }
 
 // reachabilityRouteCandidates reuses topology_routes' entry-point pattern
@@ -170,13 +209,12 @@ func (t *TopologyImpact) resolveReachabilityRoots(ctx context.Context, store *to
 // `package main` directories — labelled candidate-seeded by the caller since,
 // per topology_routes' own contract, these are name/signature matches, not
 // confirmed entry points.
-func reachabilityRouteCandidates(ctx context.Context, store *topology.Store) ([]string, error) {
-	routes, err := (&TopologyRoutes{}).run(ctx, store, topologyRoutesArgs{Limit: reachabilityRouteCandidateLimit}, routePatterns(""))
+func reachabilityRouteCandidates(ctx context.Context, store *topology.Store) (dirs []string, capped bool, err error) {
+	routes, capped, err := reachabilityRouteSeeds(ctx, store)
 	if err != nil {
-		return nil, fmt.Errorf("topology_impact: reachability: route candidates: %w", err)
+		return nil, false, fmt.Errorf("topology_impact: reachability: route candidates: %w", err)
 	}
 	seen := map[string]bool{}
-	var dirs []string
 	for _, r := range routes {
 		d := path.Dir(r.Node.Path)
 		if !seen[d] {
@@ -185,7 +223,7 @@ func reachabilityRouteCandidates(ctx context.Context, store *topology.Store) ([]
 		}
 	}
 	sort.Strings(dirs)
-	return dirs, nil
+	return dirs, capped, nil
 }
 
 func dedupSortedStrings(items []string) []string {

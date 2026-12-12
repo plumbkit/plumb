@@ -76,35 +76,48 @@ var capAllowList = map[string]string{
 
 	// Caps the audit's pattern matched only after it was widened from "max…" names
 	// to every *Limit and *Cap name. Each says what the reader sees at the cut.
-	"collabNoteBodyCap":               "a display clamp on one peer note or intent body in workspace_sessions; textfmt.ClampBytes ends the text with an ellipsis where it cut, and check_messages delivers the note whole",
-	"collabSentCap":                   "bounds workspace_sessions' own-outbox section, newest first, under the heading \"your recent notes\"; a listing read for what is wrong now, not a history, so the cut is not counted",
-	"collabVolumeCap":                 "bounds workspace_sessions' conversation-volume section, newest first, headed \"live notes\"; a listing read for what is wrong now, not a history, so the cut is not counted",
-	"crossDeviceCacheCap":             "bounds an in-memory set of staging directories and drops it whole on overflow; it renders nothing",
-	"failOnNewErrorsSizeLimit":        "a fail_on_new_errors write to a file past it is refused up-front with an error, before anything is written; nothing is cut",
-	"goConfigReadLimit":               "bounds how much of a go.work, go.mod or go env file is read to configure the Go environment; none of it is shown",
-	"maxBraceDepth":                   "a glob whose braces nest deeper is refused with the expander's own error; nothing is cut",
-	"maxBraceExpansions":              "a glob that expands to more alternatives is refused with the expander's own error; nothing is cut",
-	"maxBraceGroups":                  "a glob with more brace groups is refused with the expander's own error; nothing is cut",
-	"maxCappedFilesListed":            "minimal_diff_review names the first ten files it did not analyse and ends the list with \"...and N more\"; the count above the list is exact",
-	"maxClosestCandidates":            "bounds the cost of hunting the near-match shown with an edit_file mismatch error; a hint on the error path, not a result",
-	"maxConcurrentPulls":              "bounds diagnostic requests in flight at once; it does not bound what comes back",
-	"maxCutPathsNamed":                "the notice that read_multiple_files leads with names the first five cut files and ends \", and N more\"; its shown and total counts are exact",
-	"maxEditRetries":                  "retries after a concurrent write; an edit that still races is reported as an error, not cut",
-	"maxMutants":                      "a mutation_test request over it is refused with an error naming the maximum; nothing is cut",
-	"maxMutationStepSeconds":          "a per-step timeout over it is refused with an error naming the maximum; nothing is cut",
-	"maxMyersDistance":                "aliases the diff algorithm's work bound; past it the change is described as a whole-file replacement, which the diff echo then cuts at maxDiffLines (row 14)",
-	"maxPeerIntentBodyRunes":          "each peer intent quoted in a git advisory is ellipsised where it was cut",
-	"maxPeerIntentWarnings":           "the git advisory quotes the first three matching peer intents and ends \"… and N more peer intent claim(s)\"",
-	"maxSubmoduleDepth":               "bounds the climb through nested superprojects; past it the probe's reason reads \"submodules nested more than 16 deep\"",
-	"maxSymbolSuggestions":            "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
-	"maxTaskTargets":                  "a run_task target with more words is refused with an error naming the maximum; nothing is cut",
-	"maxWithheldNamed":                "the advisory for symlinks withheld at the boundary names the first five and states the count",
-	"maxWriterName":                   "a peer's own display name, scrubbed and ellipsised before a model reads it; no list is cut",
-	"peerDigestWriteLimit":            "how many recent writes session_start scans to build its Active peers digest: an observation window over recent activity, not a listing of all of it",
-	"reachabilityLayerLimit":          "the layers shape ends its list \"[+N more SCC(s)]\" on a line of its own, and the 4,800 B cap (row 38) leads when it cuts",
-	"reachabilitySampleLimit":         "each sample list ends \"[+N more]\" beside the list it cuts, under a count line that is exact, and the roots header does the same",
-	"reachabilityRouteCandidateLimit": "bounds how many topology_routes name matches seed the DEFAULT root set; the roots header states how many roots were used and labels each candidate-seeded, and roots= replaces the whole default. A candidate past the cap is not named",
+	"collabNoteBodyCap":        "a display clamp on one peer note or intent body in workspace_sessions; textfmt.ClampBytes ends the text with an ellipsis where it cut, and check_messages delivers the note whole",
+	"crossDeviceCacheCap":      "bounds an in-memory set of staging directories and drops it whole on overflow; it renders nothing",
+	"failOnNewErrorsSizeLimit": "a fail_on_new_errors write to a file past it is refused up-front with an error, before anything is written; nothing is cut",
+	"goConfigReadLimit":        "bounds how much of a go.work, go.mod or go env file is read to configure the Go environment; none of it is shown",
+	"maxBraceDepth":            "a glob whose braces nest deeper is refused with the expander's own error; nothing is cut",
+	"maxBraceExpansions":       "a glob that expands to more alternatives is refused with the expander's own error; nothing is cut",
+	"maxBraceGroups":           "a glob with more brace groups is refused with the expander's own error; nothing is cut",
+	"maxCappedFilesListed":     "minimal_diff_review names the first ten files it did not analyse and ends the list with \"...and N more\"; the count above the list is exact",
+	"maxClosestCandidates":     "bounds the cost of hunting the near-match shown with an edit_file mismatch error; a hint on the error path, not a result",
+	"maxConcurrentPulls":       "bounds diagnostic requests in flight at once; it does not bound what comes back",
+	"maxCutPathsNamed":         "the notice that read_multiple_files leads with names the first five cut files and ends \", and N more\"; its shown and total counts are exact",
+	"maxEditRetries":           "retries after a concurrent write; an edit that still races is reported as an error, not cut",
+	"maxMutants":               "a mutation_test request over it is refused with an error naming the maximum; nothing is cut",
+	"maxMutationStepSeconds":   "a per-step timeout over it is refused with an error naming the maximum; nothing is cut",
+	"maxMyersDistance":         "aliases the diff algorithm's work bound; past it the change is described as a whole-file replacement, which the diff echo then cuts at maxDiffLines (row 14)",
+	"maxPeerIntentBodyRunes":   "each peer intent quoted in a git advisory is ellipsised where it was cut",
+	"maxPeerIntentWarnings":    "the git advisory quotes the first three matching peer intents and ends \"… and N more peer intent claim(s)\"",
+	"maxSubmoduleDepth":        "bounds the climb through nested superprojects; past it the probe's reason reads \"submodules nested more than 16 deep\"",
+	"maxSymbolSuggestions":     "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
+	"maxTaskTargets":           "a run_task target with more words is refused with an error naming the maximum; nothing is cut",
+	"maxWithheldNamed":         "the advisory for symlinks withheld at the boundary names the first five and states the count",
+	"maxWriterName":            "a peer's own display name, scrubbed and ellipsised before a model reads it; no list is cut",
+	"peerDigestWriteLimit":     "how many recent writes session_start scans to build its Active peers digest: an observation window over recent activity, not a listing of all of it",
+	"reachabilityLayerLimit":   "the layers shape ends its list \"[+N more SCC(s)]\" on a line of its own, and the 4,800 B cap (row 38) leads when it cuts",
+	"reachabilitySampleLimit":  "each sample list ends \"[+N more]\" beside the list it cuts, under a count line that is exact, and the roots header does the same",
+
+	// Caps the audit's pattern matched only after it was widened again, to names that
+	// end in Budget, Ceiling, Areas or Per and a unit. Each says what the reader sees.
+	"contextGapPerSubject":      "gap candidates one declaration contributes; the rest are counted into the pack's gaps as \"N further gap candidate(s) beyond their quota are not listed\"",
+	"contextNamedPerPackage":    "the first tests of a package named on its run-first line, which ends \"N more are not named\" beside the list it cuts",
+	"contextSamePkgPerSeed":     "same-package callers one declaration lists; the pack's gaps count the rest as \"N further same-package name match(es) beyond the per-declaration cap of N were not listed\"",
+	"contextTestCallersPerDecl": "test callers one declaration lists, an alias of the same-package cap; the pack's gaps count the rest as \"N further test caller(s) beyond the per-declaration cap\"",
+	"graphNodeBudget":           "the dependent-discovery traversal's node budget; a traversal it cuts is announced by graphCutMarker, which TestTopologyAffected_ReportsATraversalCut pins",
+	"resultBudgetCharsPerToken": "the ratio that turns a client's token limit into a byte budget; it cuts nothing itself, and the cut it sets is row 37's",
+	"snippetBudget":             "the excerpts of the agent's own old_string quoted back in an edit error; textfmt.Ellipsis ends one with an ellipsis where it cut, and the agent has the text it sent",
+	"staleLookupBudget":         "a time bound on one history lookup on a refusal path; past it the refusal says the writer is unknown rather than naming none",
 }
+
+// cutSiteRows is how many rows the audit has. It is the number a deleted row would
+// leave behind: TestCutSites_NoRowIsMissing counts up to it, so removing the last
+// row fails instead of passing, and adding one is a decision taken here.
+const cutSiteRows = 45
 
 // cutSites is the audit. Rows are in the order of the sized-answers plan's table;
 // 38 onward were not in it, and were found by TestCapConstantsAreAudited.
@@ -469,6 +482,42 @@ var cutSites = []cutSite{
 			return runFindFiles(t, map[string]any{"path": flatTree(t, 5), "sort_by": "size", "max_results": 10})
 		},
 	},
+	{
+		n: 41, name: "topology_impact reachability, 50 candidate roots", consts: []string{"reachabilityRouteCandidateLimit"},
+		own: "candidate roots capped at 50", why: "the answer is a summary of reachable and unreachable packages, not a list the cap trims, so a banner above it would describe the wrong thing; what the cap trims is the default root set, and the note sits on the roots line, beside the roots it qualifies",
+		over: func(t *testing.T) string {
+			t.Helper()
+			return reachabilityOnce(t, candidateRootStore(t, reachabilityRouteCandidateLimit+1), `{"mode":"reachability"}`)
+		},
+		under: func(t *testing.T) string {
+			t.Helper()
+			return reachabilityOnce(t, candidateRootStore(t, reachabilityRouteCandidateLimit), `{"mode":"reachability"}`)
+		},
+	},
+	{
+		n: 42, name: "workspace_sessions, 8 sent notes", consts: []string{"collabSentCap"},
+		own: "the 8 most recent are shown; older notes are not listed", why: "the listing is a set of sections, each its own cut, so a banner above all of them would not say which one was; the section says it under its last row",
+		over:  func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabSentCap+1) },
+		under: func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabSentCap) },
+	},
+	{
+		n: 43, name: "workspace_sessions, 8 conversations", consts: []string{"collabVolumeCap"},
+		own: "the 8 busiest are shown; quieter conversations are not listed", why: "the listing is a set of sections, each its own cut, so a banner above all of them would not say which one was; the section says it under its last row",
+		over:  func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabVolumeCap+1) },
+		under: func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabVolumeCap) },
+	},
+	{
+		n: 44, name: "workspace_sessions recent writes, scan of the newest calls", consts: []string{"ceiling"},
+		own: "the scan stopped at the 50 most recent write-tool calls", why: "the feed is the newest writes, so the note sits under its last entry, where a banner above the session list would describe the wrong thing",
+		over:  func(t *testing.T) string { t.Helper(); return feedListingWith(t, 50, 1) },
+		under: func(t *testing.T) string { t.Helper(); return feedListingWith(t, 49, 1) },
+	},
+	{
+		n: 45, name: "session_start peer digest, 3 areas per peer", consts: []string{"peerDigestAreas"},
+		own: "(+1 more)", why: "one line per peer, so the count ends the line it qualifies; a banner above the digest would not say whose areas were cut",
+		over:  func(t *testing.T) string { t.Helper(); return peerDigestWith(t, "d1", "d2", "d3", "d4") },
+		under: func(t *testing.T) string { t.Helper(); return peerDigestWith(t, "d1", "d2", "d3") },
+	},
 }
 
 // TestCutSites runs the audit: every row, over its cap and under it.
@@ -496,7 +545,7 @@ func TestCutSites_NoRowIsMissing(t *testing.T) {
 	for _, s := range cutSites {
 		seen[s.n]++
 	}
-	for n := 1; n <= 40; n++ {
+	for n := 1; n <= cutSiteRows; n++ {
 		if seen[n] != 1 {
 			t.Errorf("row %d appears %d times in cutSites, want exactly once", n, seen[n])
 		}

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/plumbkit/plumb/internal/stats"
 )
@@ -91,8 +92,8 @@ func dryRunDisabled(inputJSON string) bool {
 // feedFetchLimit is how many raw rows runSync requests for a feed of `limit`
 // entries: filtering drops the rows that were not writes, so the fetch
 // over-provisions (×5, floor 50) while staying bounded (cap 250) — the feed can
-// honestly run short in a pathological all-reads window rather than scanning
-// the whole table.
+// run short in a window of mostly reads rather than scanning the whole table,
+// and when it does, feedScanNote says so.
 func feedFetchLimit(limit int) int {
 	const factor, floor, ceiling = 5, 50, 250
 	n := max(limit*factor, floor)
@@ -100,6 +101,14 @@ func feedFetchLimit(limit int) int {
 		n = ceiling
 	}
 	return n
+}
+
+// feedScanNote ends a feed that ran short because the scan stopped, not because
+// the workspace has no more writes: the newest `scanned` calls to a write tool held
+// only `found` writes, and older calls were not read. Without it a window of
+// mostly git reads shows as "none recorded yet", which is false.
+func feedScanNote(scanned, found int) string {
+	return fmt.Sprintf("  (the scan stopped at the %d most recent write-tool calls and found %d write(s) in them; older writes, if any, are not listed)\n", scanned, found)
 }
 
 // feedRecentWrites reduces raw recent write-tool rows to the entries the

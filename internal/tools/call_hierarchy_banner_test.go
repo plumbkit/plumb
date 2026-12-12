@@ -98,6 +98,21 @@ func requireContains(t *testing.T, out string, wants ...string) {
 	}
 }
 
+// maxParenDepth is the deepest nesting of parentheses in s.
+func maxParenDepth(s string) int {
+	depth, deepest := 0, 0
+	for _, r := range s {
+		switch r {
+		case '(':
+			depth++
+			deepest = max(deepest, depth)
+		case ')':
+			depth--
+		}
+	}
+	return deepest
+}
+
 func requireAbsent(t *testing.T, out string, unwanted ...string) {
 	t.Helper()
 	for _, u := range unwanted {
@@ -157,7 +172,25 @@ func TestCallHierarchyBanner_FollowsTheDeclaredCapability(t *testing.T) {
 			out := askCallHierarchy(t, tt.caps, tt.store, uri)
 			requireContains(t, out, tt.want...)
 			requireAbsent(t, out, tt.absent...)
+			// The banner puts its cause in one parenthesis; a second inside it reads as
+			// two asides, which the undeclared and the declared causes both did.
+			first, _, _ := strings.Cut(out, "\n")
+			if d := maxParenDepth(first); d > 1 {
+				t.Errorf("the banner nests parentheses %d deep:\n%s", d, first)
+			}
 		})
+	}
+}
+
+// The control for the depth check: the old wording, which the check must reject,
+// and a banner with a plain aside, which it must accept.
+func TestCallHierarchyBanner_ParenDepthControl(t *testing.T) {
+	nested := "(reconstructed — this language server declared no call hierarchy (typescript-language-server answers it without declaring it); approximate)"
+	if maxParenDepth(nested) != 2 {
+		t.Errorf("the nested banner reads as depth %d, want 2", maxParenDepth(nested))
+	}
+	if d := maxParenDepth("Call hierarchy for Mid (function) at demo.go:4 (reconstructed — one aside; approximate)"); d != 1 {
+		t.Errorf("two sibling asides read as depth %d, want 1", d)
 	}
 }
 

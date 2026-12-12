@@ -45,10 +45,11 @@ func (t *TopologyImpact) executeFunctionReachability(ctx context.Context, store 
 func (t *TopologyImpact) resolveFunctionRoots(ctx context.Context, store *topology.Store, g *topology.FunctionGraph, selectors []string) ([]int64, map[int64]bool, string, error) {
 	var roots []int64
 	var unresolved []string
+	var capNote string
 	candidates := map[int64]bool{}
 	if len(selectors) == 0 {
 		var err error
-		roots, candidates, err = t.defaultFunctionRoots(ctx, store, g)
+		roots, candidates, capNote, err = t.defaultFunctionRoots(ctx, store, g)
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -61,12 +62,12 @@ func (t *TopologyImpact) resolveFunctionRoots(ctx context.Context, store *topolo
 	}
 	roots = dedupFunctionIDs(g, roots)
 	sort.Slice(roots, func(i, j int) bool { return functionNodeLess(g.Nodes[roots[i]], g.Nodes[roots[j]]) })
-	note := ""
+	note := capNote
 	if len(unresolved) > 0 {
-		note = fmt.Sprintf(" (unresolved roots, skipped: %s)", strings.Join(unresolved, ", "))
+		note += fmt.Sprintf(" (unresolved roots, skipped: %s)", strings.Join(unresolved, ", "))
 	}
 	if len(selectors) == 0 && len(roots) == 0 {
-		note = " (no package-main main function or route candidate found — pass roots as file.go#Symbol)"
+		note += " (no package-main main function or route candidate found — pass roots as file.go#Symbol)"
 	}
 	return roots, candidates, note, nil
 }
@@ -81,12 +82,15 @@ func functionMainRoots(g *topology.FunctionGraph) []int64 {
 	return roots
 }
 
-func (t *TopologyImpact) defaultFunctionRoots(ctx context.Context, store *topology.Store, g *topology.FunctionGraph) ([]int64, map[int64]bool, error) {
-	roots := functionMainRoots(g)
-	candidates := map[int64]bool{}
-	routes, err := (&TopologyRoutes{}).run(ctx, store, topologyRoutesArgs{Limit: reachabilityRouteCandidateLimit}, routePatterns(""))
+// defaultFunctionRoots is the root set a call that names none gets: the main
+// functions plus route candidates. note is the roots-line note for a candidate
+// set that was capped, empty otherwise.
+func (t *TopologyImpact) defaultFunctionRoots(ctx context.Context, store *topology.Store, g *topology.FunctionGraph) (roots []int64, candidates map[int64]bool, note string, err error) {
+	roots = functionMainRoots(g)
+	candidates = map[int64]bool{}
+	routes, capped, err := reachabilityRouteSeeds(ctx, store)
 	if err != nil {
-		return nil, nil, fmt.Errorf("topology_impact: function reachability: route candidates: %w", err)
+		return nil, nil, "", fmt.Errorf("topology_impact: function reachability: route candidates: %w", err)
 	}
 	for _, route := range routes {
 		if _, ok := g.Nodes[route.Node.ID]; ok {
@@ -94,7 +98,10 @@ func (t *TopologyImpact) defaultFunctionRoots(ctx context.Context, store *topolo
 			candidates[route.Node.ID] = true
 		}
 	}
-	return roots, candidates, nil
+	if capped {
+		note = reachabilityCandidateCapNote()
+	}
+	return roots, candidates, note, nil
 }
 
 func explicitFunctionRoots(g *topology.FunctionGraph, selectors []string) ([]int64, []string, error) {
