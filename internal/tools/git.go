@@ -188,6 +188,7 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 		return t.runCleanClone(ctx, a, window)
 	}
 	child := gitChildSpecFor(policy)
+	child.Owner = strings.TrimSpace(t.sessionNameAt(ctx))
 	if a.Wait {
 		// A caller that asked to wait gets the real result: a detach deadline at the
 		// write bound makes gitChildSpec.detachAfter report that no foreground deadline

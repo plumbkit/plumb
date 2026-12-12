@@ -44,6 +44,9 @@ type gitChildSpec struct {
 	// running in the background before it answers (git_wait.go). ZERO is no wait: a
 	// read always answers at once, noting the write. It is set by waiting().
 	JoinBackground time.Duration
+	// Owner is the calling session's name, recorded on a child that outlives its call
+	// so a peer that finds it running can tell whose it is. "" for a caller with no name.
+	Owner string
 }
 
 // gitChildSpecFor adapts a resolved GitPolicy into the spec runGit needs.

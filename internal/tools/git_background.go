@@ -62,6 +62,7 @@ type gitBackgroundOp struct {
 	sub      string
 	pid      int
 	started  time.Time
+	owner    string // the session that started it, "" when it had no name
 	// headAtDetach is HEAD as of the moment the call stopped waiting, as
 	// "abc1234 (main)", or "" when it could not be read. For a commit that is
 	// the HEAD it started from (HEAD moves when the commit lands); for a verb
@@ -106,6 +107,9 @@ func (op *gitBackgroundOp) finish(failed bool, outcome string) {
 // describe is the one-line identity of the op, shared by every message.
 func (op *gitBackgroundOp) describe() string {
 	s := fmt.Sprintf("git %s (pid %d, started %s", op.sub, op.pid, op.started.Format(time.RFC3339))
+	if op.owner != "" {
+		s += ", by session " + op.owner
+	}
 	if op.headAtDetach != "" {
 		s += ", HEAD " + op.headAtDetach + " when it detached"
 	}
@@ -263,6 +267,7 @@ func (r *gitChildRun) awaitOrDetach(cmd *exec.Cmd, wait func() error) (*gitBackg
 		sub:          r.sub,
 		pid:          cmd.Process.Pid,
 		started:      r.start,
+		owner:        r.child.Owner,
 		headAtDetach: gitHeadSummary(r.execCtx, r.repoRoot),
 		detachedAt:   r.detachAfter,
 		done:         make(chan struct{}),

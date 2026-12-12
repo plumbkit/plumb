@@ -104,6 +104,32 @@ func TestGit_ReadWithWaitJoinsTheDetachedCommit(t *testing.T) {
 	}
 }
 
+// A write left running belongs to a session, and a peer that finds it needs to know
+// whose before deciding whether to wait for it or to ask: every message that
+// describes the op, whether a read's note or a write's refusal, names that session.
+func TestGit_BackgroundNoteNamesTheSessionThatStartedIt(t *testing.T) {
+	dir, _, tool, _ := waitRepo(t, 4, 500*time.Millisecond)
+	if out, err := callGit(t, tool, map[string]any{"subcommand": "commit", "message": "slow", "repo": dir}); err != nil || !strings.Contains(out, "STILL RUNNING") {
+		t.Fatalf("setup: the commit should detach: %v\n%s", err, out)
+	}
+	peer := NewGit(WriteDeps{}, func() GitPolicy {
+		return GitPolicy{AllowWrites: true, WriteTimeout: 30 * time.Second, DetachAfter: 500 * time.Millisecond}
+	}).WithSession(func() string { return "sess-b" }, func() string { return "beta" })
+
+	out, err := callGit(t, peer, map[string]any{"subcommand": "status", "args": []string{"--short"}, "repo": dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "still running in the background") || !strings.Contains(out, "by session alpha") {
+		t.Errorf("a peer's read should be told whose write is running:\n%s", out)
+	}
+
+	_, err = callGit(t, peer, map[string]any{"subcommand": "commit", "message": "mine", "repo": dir})
+	if err == nil || !strings.Contains(err.Error(), "by session alpha") {
+		t.Errorf("a peer's write is refused while it runs, and the refusal should name whose it is: %v", err)
+	}
+}
+
 // The control: without wait a read answers at once and only notes the write.
 func TestGit_ReadWithoutWaitDoesNotWait(t *testing.T) {
 	dir, _, tool, deadline := waitRepo(t, 4, 500*time.Millisecond)
