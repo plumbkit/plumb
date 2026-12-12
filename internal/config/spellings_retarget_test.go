@@ -191,6 +191,39 @@ func TestTrust_ARecordWithoutATargetFollowsItsLinkAsItAlwaysDid(t *testing.T) {
 	}
 }
 
+// A coarse grant through a link keeps the hashes bound to the content it already
+// holds, but not when the link has been pointed at another directory: those hashes
+// belong to the directory it used to name, and would approve the one it names now
+// the moment their content matches.
+func TestTrust_ACoarseGrantKeepsItsBindingsOnlyWhileTheLinkNamesTheSameDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		retarget  bool
+		wantBound bool
+	}{
+		{"a link that was not retargeted keeps them", false, true},
+		{"a retargeted link starts a record of its own", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRetargetable(t)
+			s := tempTrustStore(t)
+			trustForProject(t, s, f.link)
+			if tc.retarget {
+				f.pointAt(t, f.second)
+			}
+			if err := s.SetTrusted(f.link, true); err != nil {
+				t.Fatal(err)
+			}
+			if !s.IsTrusted(f.link) {
+				t.Error("the coarse grant was not recorded")
+			}
+			if got := policyTrusted(t, s, f.link) && tasksTrusted(t, s, f.link); got != tc.wantBound {
+				t.Errorf("bound hashes carried over = %v, want %v", got, tc.wantBound)
+			}
+		})
+	}
+}
+
 func TestWorkspaceRootsStore_AGrantMadeThroughALinkDoesNotFollowItWhenItIsRetargeted(t *testing.T) {
 	f := newRetargetable(t)
 	s := newRootsStore(t)
