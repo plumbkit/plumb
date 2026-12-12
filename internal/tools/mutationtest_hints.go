@@ -32,10 +32,27 @@ func notAppliedHint(content, old, display string, withhold bool) string {
 			b.WriteString("    hint: " + note + "\n")
 		}
 	}
-	if diff := closestMatchDiff(content, old, display, withhold); diff != "" {
-		b.WriteString(indentBlock(strings.TrimRight(diff, "\n"), "    ") + "\n")
+	if hint := closestRegionHint(content, old, display, withhold); hint != "" {
+		b.WriteString(indentBlock(strings.TrimRight(hint, "\n"), "    ") + "\n")
 	}
 	return b.String()
+}
+
+// closestRegionHint is the nearest region of the file to a mutant's old_string: as a
+// diff, or, for a path whose content a response withholds, as line numbers alone.
+// edit_file's own withheld hint offers a RANGE-mode retry, which mutation_test does
+// not have: a mutant is an old_string and a new_string, so the only retry is a
+// corrected old_string, and the lines say where to look.
+func closestRegionHint(content, old, display string, withhold bool) string {
+	if !withhold {
+		return closestMatchDiff(content, old, display, false)
+	}
+	r, ok := locateClosest(content, old)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s\n  %s\n  Correct old_string to match lines %d\u2013%d exactly and run again; no file content is shown for a sensitive path.\n",
+		r.position(), withheldSensitiveNote, r.start+1, r.end)
 }
 
 // indentDriftNote names the first line of old that matches the file's nearest

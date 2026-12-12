@@ -19,6 +19,45 @@ const minClosestSimilarity = 0.5
 // anchor exists — i.e. the single-line-typo path.
 const charAnchorFloor = 0.5
 
+// closestRegion is the stretch of a file most like a not-found old_string: lines
+// [start, end) of the file, 0-based, with both sides split into lines for diffing.
+type closestRegion struct {
+	start, end int
+	old, file  []string
+}
+
+// locateClosest finds the region of content most like searched, or reports false
+// when nothing is similar enough to be more than noise. Both edit_file and
+// mutation_test read their near-miss hint from it, so they cannot disagree about
+// which region is "closest"; each words its own retry advice.
+func locateClosest(content, searched string) (closestRegion, bool) {
+	oldLines := diffSplitLines(searched)
+	contentLines := diffSplitLines(content)
+	if len(oldLines) == 0 || len(contentLines) == 0 {
+		return closestRegion{}, false
+	}
+	start, score := bestClosestWindow(oldLines, contentLines)
+	if start < 0 || score < minClosestSimilarity {
+		return closestRegion{}, false
+	}
+	return closestRegion{start: start, end: min(start+len(oldLines), len(contentLines)), old: oldLines, file: contentLines}, true
+}
+
+// position is the opening line of every near-miss hint; it reveals no content.
+func (r closestRegion) position() string {
+	return fmt.Sprintf("  closest match in the file is near line %d", r.start+1)
+}
+
+// diff renders the region as a labelled unified diff against the searched text, or
+// "" when the two do not differ.
+func (r closestRegion) diff(path string) string {
+	diff := renderUnifiedDiff(path, computeEditScript(r.old, r.file[r.start:r.end]))
+	if diff == "" {
+		return ""
+	}
+	return r.position() + " (\"-\" = your old_string, \"+\" = current file content; suggestion only, not applied):\n" + diff
+}
+
 // closestMatchDiff returns a labelled unified diff between a not-found
 // old_string (searched, after newline normalisation) and the most similar
 // region actually present in content, or "" when nothing is similar enough.
@@ -33,36 +72,17 @@ const charAnchorFloor = 0.5
 // response withholds must not leak it through this error instead, and the line
 // numbers reveal no content.
 func closestMatchDiff(content, searched, path string, withhold bool) string {
-	oldLines := diffSplitLines(searched)
-	contentLines := diffSplitLines(content)
-	if len(oldLines) == 0 || len(contentLines) == 0 {
+	r, ok := locateClosest(content, searched)
+	if !ok {
 		return ""
 	}
-
-	bestStart, bestScore := bestClosestWindow(oldLines, contentLines)
-	if bestStart < 0 || bestScore < minClosestSimilarity {
-		return ""
+	if !withhold {
+		return r.diff(path)
 	}
-
-	end := min(bestStart+len(oldLines), len(contentLines))
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "  closest match in the file is near line %d", bestStart+1)
-	if withhold {
-		fmt.Fprintf(&b, "\n  %s\n  Retry with RANGE mode at lines %d\u2013%d: "+
-			`{"start_line": %d, "end_line": %d, "new_string": ...}`+
-			" \u2014 no file content is shown for a sensitive path.\n",
-			withheldSensitiveNote, bestStart+1, end, bestStart+1, end)
-		return b.String()
-	}
-	script := computeEditScript(oldLines, contentLines[bestStart:end])
-	diff := renderUnifiedDiff(path, script)
-	if diff == "" {
-		return ""
-	}
-	b.WriteString(" (\"-\" = your old_string, \"+\" = current file content; suggestion only, not applied):\n")
-	b.WriteString(diff)
-	return b.String()
+	return fmt.Sprintf("%s\n  %s\n  Retry with RANGE mode at lines %d\u2013%d: "+
+		`{"start_line": %d, "end_line": %d, "new_string": ...}`+
+		" \u2014 no file content is shown for a sensitive path.\n",
+		r.position(), withheldSensitiveNote, r.start+1, r.end, r.start+1, r.end)
 }
 
 // multiLineHintMinLines is the old_string line count at which notFoundError

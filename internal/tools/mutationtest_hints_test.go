@@ -42,6 +42,23 @@ func TestNotAppliedHint_WithholdsASensitiveFile(t *testing.T) {
 	}
 }
 
+// edit_file can retry a near miss in RANGE mode; mutation_test takes an old_string
+// and a new_string and nothing else. Advice to use a mode the tool does not have
+// sends the caller looking for a parameter that is not there, so the withheld hint
+// names the lines to compare against and the one thing that can be done: correct
+// old_string.
+func TestNotAppliedHint_WithheldAdviceUsesOnlyWhatMutationTestAccepts(t *testing.T) {
+	got := notAppliedHint(driftedIndentFile, "\tif ok {\n\t\tdo()\n\t}", "secrets.env", true)
+	for _, banned := range []string{"RANGE", "start_line", "end_line", "new_string\": ..."} {
+		if strings.Contains(got, banned) {
+			t.Errorf("mutation_test has no %q to retry with:\n%s", banned, got)
+		}
+	}
+	if !strings.Contains(got, "old_string") || !strings.Contains(got, "lines ") {
+		t.Errorf("the hint should send the caller back to old_string, against named lines:\n%s", got)
+	}
+}
+
 // A text unlike anything in the file has no near match to offer, and says nothing
 // rather than point at noise.
 func TestNotAppliedHint_SaysNothingWhenNothingIsClose(t *testing.T) {
