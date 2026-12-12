@@ -74,7 +74,9 @@ type Cut struct {
 
 	// Regrow is how to get the rest when no handle exists: the call's own
 	// parameter ("max_results=N", "start_line=201") or the call that returns it.
-	// It reads after "re-run with".
+	// It reads after "re-run with" and after "none kept", both of which the
+	// notice already says, so it is a bare phrase: not "none kept: …", and not one
+	// that opens with "with".
 	Regrow string
 }
 

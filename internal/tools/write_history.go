@@ -241,7 +241,8 @@ type writeHistoryResult struct {
 	HaveCall     bool
 	Offset       int
 	Limit        int
-	Total        int // call_id mode: the call's changes in this workspace
+	More         bool // list mode: a row exists past this page, proven by fetching one extra
+	Total        int  // call_id mode: the call's changes in this workspace
 	MaxDiffBytes int
 }
 
@@ -384,13 +385,19 @@ func (t *WriteHistory) runList(ctx context.Context, rdr *history.Reader, ws stri
 		Agent:     agent,
 		Tool:      a.Tool,
 		File:      filePath,
-		Limit:     a.Limit,
-		Offset:    a.Offset,
+		// One row past the page: a full page alone cannot say whether another row
+		// follows, and a notice that claims more than it knows is worse than none.
+		Limit:  a.Limit + 1,
+		Offset: a.Offset,
 	}
 
 	entries, err := rdr.List(filter)
 	if err != nil {
 		return writeHistoryResult{}, fmt.Errorf("listing history: %w", err)
+	}
+	more := len(entries) > a.Limit
+	if more {
+		entries = entries[:a.Limit]
 	}
 	for i := range entries {
 		t.withholdIfSensitive(ctx, &entries[i])
@@ -402,6 +409,7 @@ func (t *WriteHistory) runList(ctx context.Context, rdr *history.Reader, ws stri
 		Entries:   entries,
 		Offset:    a.Offset,
 		Limit:     a.Limit,
+		More:      more,
 	}, nil
 }
 

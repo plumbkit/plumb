@@ -184,6 +184,10 @@ func (t *FindFiles) Execute(ctx context.Context, raw json.RawMessage) (string, e
 
 	hits, truncated, withheld, walkErr := findFilesWalkTree(ctx, a, cfg)
 	withheldNote := withheldSymlinkNote(withheld)
+	// A walk cut short while ranking stopped at the scan cap, not at max_results,
+	// and the ranking below is then over those matches only. Decided before the
+	// list is trimmed to max_results, which sets truncated for a different reason.
+	scanCapped := truncated && a.ranked() && findFilesSortScanCap > a.MaxResults
 	sortFindFileHits(hits, a.SortBy)
 	if len(hits) > a.MaxResults {
 		hits, truncated = hits[:a.MaxResults], true
@@ -195,7 +199,7 @@ func (t *FindFiles) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		}
 		return cfg.note + out + withheldNote, nil
 	}
-	return withLeadNotes(cfg.note, formatFindFilesOutput(hits, a, cfg.root, truncated, walkErr)) + withheldNote, nil
+	return withLeadNotes(cfg.note, formatFindFilesOutput(hits, a, cfg.root, truncated, scanCapped, walkErr)) + withheldNote, nil
 }
 
 func parseFindFilesArgs(raw json.RawMessage) (findFilesArgs, error) {
@@ -286,13 +290,16 @@ func buildFindFilesConfig(ctx context.Context, a findFilesArgs, ws WorkspaceFn, 
 	}, nil
 }
 
+// ranked reports whether the listing is ordered by something the walk cannot
+// deliver early: size or modification time, not path.
+func (a findFilesArgs) ranked() bool { return a.SortBy == "size" || a.SortBy == "modified" }
+
 func findFilesWalkTree(ctx context.Context, a findFilesArgs, cfg findFilesConfig) ([]findFileHit, bool, []string, error) {
-	ranked := a.SortBy == "size" || a.SortBy == "modified"
 	collectCap := a.MaxResults
-	if ranked && findFilesSortScanCap > collectCap {
+	if a.ranked() && findFilesSortScanCap > collectCap {
 		collectCap = findFilesSortScanCap
 	}
-	w := &findFilesWalker{ctx: ctx, cfg: cfg, a: a, collectCap: collectCap, stat: ranked || a.IncludeDetails}
+	w := &findFilesWalker{ctx: ctx, cfg: cfg, a: a, collectCap: collectCap, stat: a.ranked() || a.IncludeDetails}
 	opts := walkOptions{
 		root:          cfg.root,
 		maxDepth:      a.MaxDepth,

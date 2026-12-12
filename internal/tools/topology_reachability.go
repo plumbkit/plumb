@@ -366,7 +366,7 @@ func reachabilityCut(shown, total int) answer.Cut {
 	return answer.Cut{
 		Unit: "lines", Shown: shown, Total: total,
 		Cause:  "the " + textfmt.HumanBytes(reachabilityMaxBytes) + " reachability response cap",
-		Regrow: "none kept: ask for less (roots, path_to, or granularity)",
+		Regrow: "a narrower call",
 		Narrow: []string{"roots", "path_to", "granularity"},
 	}
 }
