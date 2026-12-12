@@ -138,6 +138,23 @@ func TestOwnsEpisodic_OnASharedConnection(t *testing.T) {
 			t.Errorf("%s: ownsEpisodic = %v, want %v", c.name, got, c.want)
 		}
 	}
+
+	// An owner pinned off the connection's root is listed there under a roster row
+	// of its own, so its session ID becomes that row's. Its summaries are still
+	// recorded under the CONNECTION's ID, and they are still its own.
+	sh := s.shardOf("conv")
+	sh.mu.Lock()
+	sh.rosterID, sh.rosterName = "owner-row", "owner-row-name"
+	sh.mu.Unlock()
+	if id := s.sessionIDFor(owner); id != "owner-row" {
+		t.Fatalf("control: the owner's session ID is %q, want its roster row's", id)
+	}
+	if !s.ownsEpisodic(owner, connSummary) {
+		t.Error("an owner holding a roster row no longer owns the summary recorded under its connection")
+	}
+	if s.ownsEpisodic(sub, "owner-row") {
+		t.Error("a subagent owns the summary of its parent's roster row")
+	}
 }
 
 // TestRenderEpisodic_HasNoSubject: the stored text says what was done, not who
