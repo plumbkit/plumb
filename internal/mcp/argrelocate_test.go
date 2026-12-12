@@ -231,6 +231,24 @@ func TestRelocate_GuardLiftingFlagTheToolDoesNotDeclareIsNotAccepted(t *testing.
 	}
 }
 
+// The flag message is for the guard-lifting flags and no other key: an ordinary
+// unknown parameter inside an item is refused as unknown and sent nowhere.
+func TestRelocate_FlagMessageIsOnlyForGuardLiftingFlags(t *testing.T) {
+	sh := mustShape(t, editLikeDirtySchema)
+	_, _, err := resolveArgs(sh, json.RawMessage(`{"file_path":"/x","edits":[{"new_string":"b","bogus":true}]}`), "edit_like")
+	if err == nil {
+		t.Fatal("an unknown key inside an item must be refused")
+	}
+	if !strings.Contains(err.Error(), `unknown parameter "edits[].bogus"`) {
+		t.Errorf("the refusal should name the key as unknown, got: %v", err)
+	}
+	for _, banned := range []string{"does not accept", "pass it once"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("the guard-lifting flag message must not answer an ordinary key (%q): %v", banned, err)
+		}
+	}
+}
+
 // The flag belongs at the top level of the call whatever the nesting of the array it
 // was found in, so the check is the top level's declaration and not the array's own
 // enclosing object's: here dirty_ok is declared at the top and not inside opts, and
