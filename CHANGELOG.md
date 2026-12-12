@@ -321,9 +321,10 @@
   through the other spelling left it in force; they share the one lookup now.
   Each record remembers the directory its spelling named when it was written and
   is found only while the spelling still names it, so a symlink pointed
-  somewhere else lends neither its trust nor its read-write roots to the new
-  target, and a revoke still removes the record through the directory it was
-  granted for or through the link. A record written before that was remembered
+  somewhere else lends neither its trust, nor the grant a linked worktree borrows
+  from it, nor its read-write roots to the new target, and a revoke or a new
+  grant still replaces the record through the directory it was granted for or
+  through the link. A record written before that was remembered
   is judged, as it always was, by where its spelling points now, until it is
   next written.
   `TestApplyProjectConfig_AGrantRecordedUnderEitherSpellingIsInherited` holds the

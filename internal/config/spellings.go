@@ -113,10 +113,20 @@ func lookupOf[V spelled](m map[string]V, root string) lookup {
 // directory: its spelling names the directory now and, when the record remembers
 // one, named it when it was written.
 func (lk lookup) finds(key, target string) bool {
-	if target != "" && target != lk.dir {
+	if retargeted(target, lk.dir) {
 		return false
 	}
 	return key == lk.own || paths.Canonical(key) == lk.dir
+}
+
+// retargeted reports whether a record that remembers target, keyed by a spelling
+// that names dir now, was written for another directory: the spelling has been
+// pointed elsewhere since. A record that remembers none is never retargeted, so
+// it is judged as it always was. The one test serves the lookup above and every
+// other place that reads a record's key off the disk (trust_worktree.go), so no
+// reader follows a link a record was not made for.
+func retargeted(target, dir string) bool {
+	return target != "" && target != dir
 }
 
 // key is the key a write to the directory's record uses: the spelling it is

@@ -224,6 +224,106 @@ func TestTrust_ACoarseGrantKeepsItsBindingsOnlyWhileTheLinkNamesTheSameDirectory
 	}
 }
 
+// newRetargetedFamily is newRetargetable where second is also the main checkout
+// of a git repository, and wt is a linked worktree of it holding the same config
+// as both directories, so only the grants, never the content, tell them apart.
+func newRetargetedFamily(t *testing.T) (f retargetable, wt string) {
+	t.Helper()
+	requireGitBinary(t)
+	f = newRetargetable(t)
+	initConfigRepo(t, f.second, worktreeTrustConfig)
+	wt = filepath.Join(f.second, ".claude", "worktrees", "wt")
+	gitCmd(t, f.second, "worktree", "add", "-q", "-b", "feature", wt, "main")
+	return f, wt
+}
+
+// A linked worktree borrows a grant from another checkout of its repository
+// (trust_worktree.go), and finds that checkout by following the record's key on
+// the disk. A record made through a link for another directory must not be taken
+// for a checkout of the repository because the link has since been pointed at it.
+func TestTrust_AWorktreeSharesALinkRecordOnlyWhileTheLinkNamesWhatItWasGrantedFor(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		grantedAt func(f retargetable) string // where the link points when it is granted
+		legacy    bool
+		want      bool // the worktree shares the link's record afterwards
+	}{
+		// Control: the link names the repository when it is granted, so the record
+		// is a checkout's and the sharing under test is real.
+		{"granted while the link named the repository", func(f retargetable) string { return f.second }, false, true},
+		{"granted for another directory, which the link was then pointed away from", func(f retargetable) string { return f.first }, false, false},
+		{"granted before records remembered their directory", func(f retargetable) string { return f.first }, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, wt := newRetargetedFamily(t)
+			s := tempTrustStore(t)
+			f.pointAt(t, tc.grantedAt(f))
+			trustForProject(t, s, f.link)
+			if tc.legacy {
+				withoutTargets(t, s)
+			}
+			f.pointAt(t, f.second)
+
+			if got := policyTrusted(t, s, wt) && tasksTrusted(t, s, wt); got != tc.want {
+				t.Errorf("worktree trusted through the link's record = %v, want %v", got, tc.want)
+			}
+			var want []string
+			if tc.want {
+				want = []string{canonRoot(f.link)}
+			}
+			if got := s.familyCheckouts(wt); !slices.Equal(got, want) {
+				t.Errorf("familyCheckouts = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A worktree is not its own sibling, and nor is a grant that was made for it
+// through a link that names another checkout of its repository now.
+func TestTrust_AWorktreesOwnGrantThroughARetargetedLinkIsNotASiblingsGrant(t *testing.T) {
+	f, wt := newRetargetedFamily(t)
+	s := tempTrustStore(t)
+	f.pointAt(t, wt)
+	trustForProject(t, s, f.link)
+	if !policyTrusted(t, s, wt) || !tasksTrusted(t, s, wt) {
+		t.Fatal("control: the grant made through the link is not found for the worktree it named")
+	}
+	if got := s.familyCheckouts(wt); len(got) != 0 {
+		t.Fatalf("control: the worktree is its own sibling through the link: %q", got)
+	}
+
+	f.pointAt(t, f.second)
+	if policyTrusted(t, s, wt) || tasksTrusted(t, s, wt) {
+		t.Error("the worktree's grant followed the link to another checkout and came back as a sibling's")
+	}
+	if got := s.familyCheckouts(wt); len(got) != 0 {
+		t.Errorf("familyCheckouts = %q, want none: the link's record was made for the worktree", got)
+	}
+}
+
+// A re-grant through the directory replaces what it was granted through a link
+// that has since been pointed elsewhere, because that record returns the moment the
+// link is put back, and approves the content it was made for.
+func TestTrust_AGrantThroughTheDirectoryDropsTheRecordOfALinkThatNoLongerNamesIt(t *testing.T) {
+	f := newRetargetable(t)
+	s := tempTrustStore(t)
+	trustForProject(t, s, f.link)
+	f.pointAt(t, f.second)
+	writeProjectConfig(t, f.first, otherConfig)
+	trustForProject(t, s, f.first)
+
+	if got := recordedKeys(t, s); !slices.Equal(got, []string{canonRoot(f.first)}) {
+		t.Errorf("records = %q, want only the directory's, with the link's replaced", got)
+	}
+	// Put the link back and the content as it was approved: only a record the
+	// re-grant left behind would approve it.
+	f.pointAt(t, f.first)
+	writeProjectConfig(t, f.first, worktreeTrustConfig)
+	if policyTrusted(t, s, f.first) || tasksTrusted(t, s, f.first) {
+		t.Error("an approval that the re-grant replaced came back when the link was put back")
+	}
+}
+
 func TestWorkspaceRootsStore_AGrantMadeThroughALinkDoesNotFollowItWhenItIsRetargeted(t *testing.T) {
 	f := newRetargetable(t)
 	s := newRootsStore(t)

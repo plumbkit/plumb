@@ -1511,7 +1511,10 @@ directory carrying a forged `.git` file, or a whole forged layout of its own,
 does not qualify. A shared grant lives on the checkout it was recorded for:
 `session_start`, `plumb config show` and the daemon log name that checkout, and
 `plumb trust --revoke` in the worktree removes nothing but says where to revoke
-it (`plumb trust --revoke <that checkout>`). The coarse grant behind
+it (`plumb trust --revoke <that checkout>`). A grant recorded through a symlink is
+a checkout's only while the link still names the directory it was made for: a link
+pointed at another checkout of the repository since does not lend that record to the
+repository's worktrees. The coarse grant behind
 `[[command]]`, `[commands]` and the Xcode build server is not content-bound, so it
 stays per path. When a tier is refused because an untrusted project config asked
 for it, the `git` tool's refusal says so and names the `plumb trust` command for
