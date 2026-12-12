@@ -224,9 +224,8 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 			return err
 		}
 	}
-	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) {
-		return dirtyWrite(fmt.Errorf("write_file: %q has uncommitted changes; "+
-			"review and commit first, or pass dirty_ok: true to overwrite", path))
+	if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "write_file", "overwrite"); err != nil {
+		return dirtyWrite(err)
 	}
 	if err := verifyExpectedVersion("write_file", path, a.ExpectedMtime, a.ExpectedSha, t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
 		return err

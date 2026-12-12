@@ -98,7 +98,11 @@ These apply across many tools:
   `dry_run: true` — they preview the change. Pass `dry_run: false` to apply.
 - **`dirty_ok`.** Filesystem and semantic write tools refuse to touch a file
   with uncommitted git changes that plumb did not write this session, unless
-  you pass `dirty_ok: true`. Disable the guard entirely with
+  you pass `dirty_ok: true`. Inside a git work tree the guard fails closed: if
+  git is missing or cannot read the repository, the write is refused with a
+  message saying the uncommitted-changes check could not run, and `dirty_ok:
+  true` overrides it. A file outside every work tree, or not yet on disk, is
+  never refused. Disable the guard entirely with
   `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
 - **`await_diagnostics` / `fail_on_new_errors`.** `edit_file`, `write_file` and
   `transaction_apply` append the language server's diagnostics for what they
@@ -887,7 +891,8 @@ with the label as a `# plumb-note:` header line.
 ### `file_status`
 Lightweight, read-only "did this file change under me?" probe — no content
 read. **Inputs:** `paths` (array, 1–50, required). Per path reports `git_dirty`
-(uncommitted vs git HEAD/index — untracked counts as dirty),
+(uncommitted vs git HEAD/index — untracked counts as dirty; `unknown` when the
+file is in a git work tree that git could not be asked about),
 `changed_since_plumb_wrote` (on-disk mtime advanced since plumb last wrote it
 this session), `last_writer` (`plumb` | `external` | `unknown`), `mtime`, and
 `size`. Missing files are reported, not an error. Does **not** satisfy strict
@@ -1555,7 +1560,9 @@ them.
   and `rebase --onto <newbase> <upstream>`, with no other option and neither
   revision dash-leading, `^`-negated or a range, are a write when HEAD is on a
   branch that `[git] protected_branches` does not name (read as the full ref,
-  so a tag of the same name changes nothing), `core.logAllRefUpdates`
+  so a tag of the same name changes nothing; compared without regard to case
+  where `core.ignoreCase` is on, because there `Main` is the same ref as
+  `main`), `core.logAllRefUpdates`
   is not false, and no commit in `<upstream>..HEAD` is reachable from a remote
   branch other than the branch's own published copy (its upstream or push
   destination, when that is the same-named branch on its remote). Rebasing your

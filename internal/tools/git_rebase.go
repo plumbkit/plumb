@@ -22,9 +22,11 @@ import (
 //
 //   - starting a rebase, `rebase <upstream>` or `rebase --onto <newbase>
 //     <upstream>` and nothing else, when HEAD is on a branch, the branch is not
-//     protected, core.logAllRefUpdates keeps the old tip in the reflog, and no
-//     commit the rebase would replay (`<upstream>..HEAD`) is on a remote branch
-//     other than this branch's own published copy. Rebasing a branch you have
+//     protected (names compare without case where core.ignoreCase is on, since
+//     there refs/heads/Main is refs/heads/main), core.logAllRefUpdates keeps
+//     the old tip in the reflog, and no commit the rebase would replay
+//     (`<upstream>..HEAD`) is on a remote branch other than this branch's own
+//     published copy. Rebasing a branch you have
 //     pushed for review is a write; the force-push that publishes it stays at
 //     the network tier, with its own protected-branch guard.
 //   - resuming one: `--continue` when a rebase is in progress, the index has no
@@ -144,9 +146,10 @@ func plainRevision(rev string) bool {
 // rebaseStartFacts is what lowering a rebase start needs to know about the
 // repository.
 type rebaseStartFacts struct {
-	branch string // the checked-out branch; "" when HEAD is detached
-	reflog bool   // core.logAllRefUpdates keeps the old tip in the reflog
-	shared bool   // a commit to be replayed is on another remote branch
+	branch     string // the checked-out branch; "" when HEAD is detached
+	reflog     bool   // core.logAllRefUpdates keeps the old tip in the reflog
+	shared     bool   // a commit to be replayed is on another remote branch
+	ignoreCase bool   // core.ignoreCase: refs/heads/Main is refs/heads/main, so branch names compare without case
 }
 
 // rebaseProbe asks git about the repository a rebase targets. Its funcs close
@@ -184,7 +187,7 @@ func refineRebase(args []string, tier gitTier, probe *rebaseProbe, policy GitPol
 		return tier, fmt.Sprintf("git could not answer what the rebase would replay (%v)", err)
 	case f.branch == "":
 		return tier, "HEAD is detached, so no branch reflog would keep the old tip"
-	case isProtectedBranch(f.branch, policy.ProtectedBranches):
+	case isProtectedBranch(f.branch, policy.ProtectedBranches, f.ignoreCase):
 		return tier, fmt.Sprintf("branch %q is protected", f.branch)
 	case !f.reflog:
 		return tier, "core.logAllRefUpdates is false, so the reflog would not keep the old tip"
@@ -295,6 +298,9 @@ func gitRebaseStart(run gitProbeRun, upstream string) (rebaseStartFacts, error) 
 		return f, err // detached: f.branch stays ""
 	}
 	f.branch = branch
+	if f.ignoreCase, err = gitConfigBool(run, "core.ignoreCase"); err != nil {
+		return f, err
+	}
 	if f.reflog, err = gitLogsRefUpdates(run); err != nil {
 		return f, err
 	}
@@ -304,6 +310,21 @@ func gitRebaseStart(run gitProbeRun, upstream string) (rebaseStartFacts, error) 
 	}
 	f.shared, err = replayedOnOtherRemote(run, upstream, own)
 	return f, err
+}
+
+// gitConfigBool reads a boolean setting through git's own parsing (yes, on and 1
+// are true as well), reporting false for one that is not set. A value git cannot
+// read as a boolean is an error, so the caller keeps its call destructive instead
+// of guessing.
+func gitConfigBool(run gitProbeRun, key string) (bool, error) {
+	out, err := run("config", "--bool", "--get", key)
+	if exitedWithOne(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(out)) == "true", nil
 }
 
 // gitLogsRefUpdates reports whether core.logAllRefUpdates leaves branch

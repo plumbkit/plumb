@@ -2,6 +2,18 @@
 
 ## 0.41.0 (unreleased)
 
+### Security
+
+- **A branch named `Main` is protected as `main` on a case-insensitive
+  repository.** `git` compared the checked-out branch with `[git]
+  protected_branches` byte for byte, so where `core.ignoreCase` is on (the
+  default for a macOS or Windows checkout) and `refs/heads/Main` is the same ref
+  as `refs/heads/main`, a `rebase` of `Main` ran at the write tier and rewrote
+  the protected `main` it names. The comparison now ignores case when
+  `core.ignoreCase` is on and stays exact when it is not. A force push still
+  compares its refspec exactly, since the remote, not this repository, decides
+  whether `Main` and `main` differ.
+
 ### Added
 
 - **Rebasing your own branch runs at the write tier.** `git` lowers
@@ -58,6 +70,27 @@
 
 ### Fixed
 
+- **The dirty guard recognises a file whose name git quotes.** The guard read
+  `git status --porcelain`, which prints a name with a space, a quote, a
+  backslash or a non-ASCII character in double quotes with octal escapes, and it
+  compared that text with the plain name, so `héllo.go` or `a"q.go` read as
+  clean and a write to it was never refused for uncommitted work. It now reads the
+  NUL-separated form, which never quotes, and one parser serves every caller
+  (the write tools, `transaction_apply`, the worktree-removal guard and the
+  filter that tells git's own writes from a peer's); a rename or copy's source
+  path is read as part of its record, not as an entry of its own.
+- **The dirty guard fails closed inside a git work tree.** When git was missing,
+  or `git status` failed, the guard answered "not dirty" and the write went ahead
+  over uncommitted work it had not been able to look at. It now refuses, with a
+  message that says the uncommitted-changes check could not run (and why) and
+  that `dirty_ok: true` overrides it, in `write_file`, `edit_file`,
+  `delete_file`, `find_replace`, `rename_file`, `copy_file`, `rename_symbol`,
+  `move_symbol`, the symbol edits and `transaction_apply`. `file_status` reports
+  `git_dirty: unknown`, and `git worktree remove` pauses for `confirm:true`.
+  Outside any git work tree, and for a file that is not on disk yet, nothing is
+  refused, as before. An empty `.git` directory (a marker a workspace fixture
+  drops to be taken for a project root) is not a repository: git walks past it,
+  so the guard does too.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

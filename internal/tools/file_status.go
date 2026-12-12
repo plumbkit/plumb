@@ -98,7 +98,7 @@ func (t *FileStatus) Name() string                 { return "file_status" }
 func (t *FileStatus) InputSchema() json.RawMessage { return fileStatusSchema }
 
 func (t *FileStatus) Description() string {
-	return "Read-only \"did this file change under me?\" probe, without reading content. Per path: git_dirty (untracked counts), changed_since_plumb_wrote (mtime advanced since plumb's last write this session), last_writer (plumb = unchanged since plumb wrote it; external = changed since; unknown = plumb has not written it this session), mtime and size. Use it before re-editing to decide whether to re-read. Missing files are reported, not errors. It does not count as a read for strict mode."
+	return "Read-only \"did this file change under me?\" probe, without reading content. Per path: git_dirty (true, false, or unknown when git could not be asked inside a work tree; untracked counts), changed_since_plumb_wrote (mtime advanced since plumb's last write this session), last_writer (plumb = unchanged since plumb wrote it; external = changed since; unknown = plumb has not written it this session), mtime and size. Use it before re-editing to decide whether to re-read. Missing files are reported, not errors. It does not count as a read for strict mode."
 }
 
 type fileStatusArgs struct {
@@ -111,7 +111,7 @@ type fileStatusArgs struct {
 type fileStatusResult struct {
 	path         string
 	exists       bool
-	gitDirty     bool
+	gitDirty     dirtyVerdict
 	changedSince bool
 	lastWriter   string
 	mtime        time.Time
@@ -190,7 +190,7 @@ func (t *FileStatus) inspect(ctx context.Context, raw string) fileStatusResult {
 	res.exists = true
 	res.mtime = info.ModTime()
 	res.size = info.Size()
-	res.gitDirty = pathIsDirty(ctx, resolved)
+	res.gitDirty = pathDirtiness(ctx, resolved, false)
 	res.changedSince, res.lastWriter = t.writerStatus(ctx, resolved, info.ModTime())
 	return res
 }
@@ -230,7 +230,7 @@ func writeFileStatusEntry(sb *strings.Builder, r fileStatusResult) {
 		return
 	}
 	fmt.Fprintf(sb, "  exists: true\n")
-	fmt.Fprintf(sb, "  git_dirty: %t\n", r.gitDirty)
+	fmt.Fprintf(sb, "  git_dirty: %s\n", r.gitDirty)
 	fmt.Fprintf(sb, "  changed_since_plumb_wrote: %t\n", r.changedSince)
 	fmt.Fprintf(sb, "  last_writer: %s\n", r.lastWriter)
 	fmt.Fprintf(sb, "  mtime: %s\n", r.mtime.Format(time.RFC3339Nano))

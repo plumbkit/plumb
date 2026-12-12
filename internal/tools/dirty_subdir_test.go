@@ -39,16 +39,16 @@ func TestPathIsDirtyBelowTheRepositoryRoot(t *testing.T) {
 
 	ctx := context.Background()
 	for _, f := range files {
-		if pathIsDirty(ctx, f) {
+		if pathDirtiness(ctx, f, false).dirty {
 			t.Errorf("control: committed %s reported dirty", f)
 		}
 		if err := os.WriteFile(f, []byte("uncommitted work\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if !pathIsDirty(ctx, f) {
+		if !pathDirtiness(ctx, f, false).dirty {
 			t.Errorf("modified %s was not reported dirty", f)
 		}
-		if !pathIsDirtyIgnoringUntracked(ctx, f) {
+		if !pathDirtiness(ctx, f, true).dirty {
 			t.Errorf("modified tracked %s was not reported dirty by the move/copy check", f)
 		}
 	}
@@ -56,10 +56,10 @@ func TestPathIsDirtyBelowTheRepositoryRoot(t *testing.T) {
 	if err := os.WriteFile(untracked, []byte("new\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !pathIsDirty(ctx, untracked) {
+	if !pathDirtiness(ctx, untracked, false).dirty {
 		t.Error("an untracked file below the root was not reported dirty")
 	}
-	if pathIsDirtyIgnoringUntracked(ctx, untracked) {
+	if pathDirtiness(ctx, untracked, true).dirty {
 		t.Error("control: the move/copy check counted an untracked file")
 	}
 }
@@ -93,12 +93,12 @@ func TestDirtyBasenamesAreLiteral(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(deep, "x.txt"), []byte("uncommitted\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	dirty := dirtyBasenamesInDir(context.Background(), repo, []string{"*.txt", "x.txt"}, false)
+	dirty := dirtyNames(t, repo, []string{"*.txt", "x.txt"}, false)
 	if dirty["x.txt"] || dirty["*.txt"] {
 		t.Errorf("clean files at the root were reported dirty through a glob: %v", dirty)
 	}
 	// Control: the dirty file is reported when asked about in its own directory.
-	if !dirtyBasenamesInDir(context.Background(), deep, []string{"x.txt"}, false)["x.txt"] {
+	if !dirtyNames(t, deep, []string{"x.txt"}, false)["x.txt"] {
 		t.Error("control: the modified deep/x.txt was not reported dirty")
 	}
 }

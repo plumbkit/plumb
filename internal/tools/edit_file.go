@@ -404,9 +404,8 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 			return &editLogicErr{err}
 		}
 	}
-	if !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) && !conflictEditOfUnmergedPath(ctx, a, path) {
-		return dirtyWrite(&editLogicErr{fmt.Errorf("edit_file: %q has uncommitted changes; "+
-			"review and commit first, or pass dirty_ok: true to proceed", path)})
+	if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "edit_file", "proceed"); err != nil && !conflictEditOfUnmergedPath(ctx, a, path) {
+		return dirtyWrite(&editLogicErr{err})
 	}
 	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
 		return err

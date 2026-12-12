@@ -196,9 +196,10 @@ func (t *DeleteFile) classifyDeleteTargets(ctx context.Context, a deleteFileArgs
 		if info.IsDir() && !a.AllowDir {
 			return nil, fmt.Errorf("delete_file: %q is a directory — pass allow_dir: true to delete an empty directory", path)
 		}
-		if !info.IsDir() && !a.DirtyOk && dirtyBlocksWrite(ctx, t.deps, path) {
-			return nil, dirtyWrite(fmt.Errorf("delete_file: %q has uncommitted changes; "+
-				"review and commit first, or pass dirty_ok: true to proceed", path))
+		if !info.IsDir() {
+			if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "delete_file", "proceed"); err != nil {
+				return nil, dirtyWrite(err)
+			}
 		}
 		targets = append(targets, deleteTarget{path: path, isDir: info.IsDir(), size: info.Size()})
 	}

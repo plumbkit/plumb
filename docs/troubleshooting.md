@@ -98,6 +98,17 @@ re-editing a file plumb wrote this session is never blocked. If it fires too
 often for your workflow (you iterate on uncommitted WIP), disable the guard
 with `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
 
+## "… the uncommitted-changes check could not run" on a write
+
+The file is inside a git work tree, but plumb could not ask git whether it is
+dirty: git is not installed or not on the daemon's `PATH`, or it refused the
+repository (an unsafe owner, a damaged `HEAD` or index). The guard refuses
+rather than guess that the file is clean. The message carries git's own words;
+fix that (or run `git status` in the directory to see the same error), or pass
+`dirty_ok: true` to write without the check. A file outside every git work tree,
+and one that does not exist yet, are never refused for this; nor is one under an
+empty `.git` directory, which git does not take for a repository either.
+
 ## The TUI / `plumb sessions` is stuck on "resolving…"
 
 The session attached but no workspace resolved. The workspace resolves on the
