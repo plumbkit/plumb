@@ -333,7 +333,7 @@ config. `plumb web --port` overrides it for a single launch.
 | `post_write_cross_file` | bool | `true` | `PLUMB_POST_WRITE_CROSS_FILE` | After a write, compare workspace diagnostics against a pre-write baseline and flag NEW errors the edit introduced in OTHER files (the "edit A silently breaks B" case). The edited file's own diagnostics block keeps priority. |
 | `post_write_cross_file_settle_ms` | int | `200` | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | Bounded grace the cross-file sweep waits, after the edited file's own diagnostics land, for dependent-file re-publishes before comparing. `0` compares immediately. |
 | `concurrent_write_skew_ms` | int | `100` | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | Clock-skew allowance for `edit_file`'s concurrent-write detector. Raise on slow/network filesystems. |
-| `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. |
+| `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. A diff over the response cap is cut at a hunk boundary where it can be and ends with how many hunks are not shown (`… (diff truncated: 11 more hunks not shown; the full diff is in write_history, mode=show)`). |
 | `relay_write_diff` | bool | `false` | `PLUMB_RELAY_WRITE_DIFF` | When a write response shows a diff, append one line asking the agent to include that diff in its reply to the user. Emitted once per response, only when content was actually shown (never for a withheld or empty diff). Off by default: the diff is already in the tool result, where the transcript shows it, and asking the agent to repeat it costs output tokens the diff itself does not. Turn it on globally, or for one project, to have the agent surface changes in its own words. An ordinary setting rather than a one-way safety knob. |
 | `block_dirty_writes` | bool | `true` | `PLUMB_BLOCK_DIRTY_WRITES` | Refuse a destructive write (`write_file`, `edit_file`, `delete_file`, `find_replace`, `rename_file`, `copy_file`, `transaction_apply`) to a file with uncommitted git changes that plumb did not write this session, unless `dirty_ok: true`. Set false to disable the guard — for a workflow that iterates on uncommitted WIP. Re-editing a file plumb wrote this session is never blocked either way. Inside a git work tree the guard fails closed: when git cannot be asked (missing, or unable to read the repository) the write is refused, with a message saying so, unless `dirty_ok: true`. |
 | `fsync` | bool | `true` | `PLUMB_FSYNC` | Fsync-before-ack: fsync the staged temp file before the atomic rename and the parent directory after it, so an acknowledged write (and plumb's own state files) survive a hard crash or power cut. Set false to skip both fsyncs — restores the old behaviour for benchmarks and exotic filesystems that refuse fsync. **Daemon-global** (the only `[edits]` key that is): it gates write primitives shared by every session, so it is resolved from global config (or `PLUMB_FSYNC`) once at daemon start and re-read live on a global reload; a per-project `.plumb/config.toml` override is ignored, because honouring it would let the last workspace to attach set the durability contract for every other live session. |
@@ -540,12 +540,19 @@ finishes:
 - every further write, destructive or network call on that repository is
   refused with that explanation, and nothing is run;
 - reads (`status`, `log`, `diff`, …) keep working and carry a note that the
-  operation is still in flight.
+  operation is still in flight. A read passed `wait: true` waits up to
+  `detach_after` for the operation to finish and leads with its outcome, so a
+  caller repeats one call instead of polling.
 
 Once it has finished, the next `git` call from each session leads with the
 outcome — `landed as <sha> <subject>`, or `FAILED` with git's and the hook's
 output. A call whose wait for the per-repository lock reaches the deadline runs
 nothing and says so.
+
+A write passed `wait: true` is not detached at all: the call is held open for the
+real result, up to `write_timeout`, and reports progress every 15 seconds to a
+client that asked for it. Use it when a hook is known to be slow and the client's
+own timeout allows.
 
 `0` means the default. A value at or above `write_timeout` never detaches, which
 restores the old wait-it-out behaviour. It sits in `[git]`, so a project value
@@ -1841,7 +1848,7 @@ cargo's one positional is already `{target}`; cargo already lists every test, so
 rust has no `{verbose}`). `typescript`, `swift` and `zig` carry neither.
 
 The filter is validated like a target but admits what a test-name expression
-needs: letters, digits, space and `._/:@|^$*+?()[]-`, up to 256 characters, not
+needs: letters, digits, space and `._/:@|^$*+?()[]-`, up to 1000 characters, not
 starting with `-` or a space (a bare `{run}` would otherwise put a flag such as
 `-exec=…` on the command line). It reaches the command as **one** argv element and
 no shell ever sees it, so `TestA|TestB` and `slow and not db` are inert text.

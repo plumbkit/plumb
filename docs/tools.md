@@ -154,8 +154,7 @@ These apply across many tools:
   `cause: peer — <session> changed it <age> ago (history #<n>)`;
   `cause: self` (your own later write or read is newer than the token you passed);
   `cause: outside plumb` (no recorded write accounts for the change: an editor,
-  formatter, git or a native tool); `cause: touched` (the same bytes, only the
-  modification time moved); or `cause: unknown (<reason>)`. The line is read from
+  formatter, git or a native tool); or `cause: unknown (<reason>)`. The line is read from
   the change history's before/after sha chain (`[history]`), looked up only once
   a guard has refused, so a clean write pays nothing. `outside plumb` is a claim
   that history was recording the whole time since your read and lost nothing, so
@@ -178,6 +177,13 @@ These apply across many tools:
   a refusal after such a prune can still say `outside plumb`. Another agent
   sharing your own connection (a sub-agent) is named with `(same connection)`,
   since it carries your session's name.
+  A change that moved only the modification time (a `touch`, a formatter, or
+  `mutation_test` restoring the bytes it mutated) is not a change: when your
+  recorded read of the file holds the same content, or the `expected_sha` you pass
+  matches it, the write goes through whatever the clock says. Your record of your
+  own writes survives a re-pin of the session to another workspace for the files
+  under the new root, so your own files are not later refused as someone else's
+  uncommitted changes.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.
@@ -883,7 +889,9 @@ Each content line carries a display-only 1-based line-number gutter (`<n>\t`,
 A whole-file read of a file with git conflict markers adds a header line
 `# conflicts: N hunks, lines a-b, …` numbering the hunks for `edit_file`'s
 conflict mode (or naming the line where the markers are malformed); a ranged or
-truncated read leaves it out.
+truncated read leaves it out. The header's `lines=` counts the lines the read
+returned, and says how many the file has when that is more: `lines=41 of 153`,
+so a window is never mistaken for a short file.
 
 **Search-within-file mode.** Pass `pattern` to search the file instead of
 windowing: each matching line is returned with its 1-based line number (and
@@ -924,7 +932,8 @@ Go RE2 regex when `use_regex`), `use_regex`, `context_lines` (0–50, like
 records each file's FULL mtime/sha in the read tracker (identical to
 `read_file`'s own ranged-read behaviour — strict mode is mtime-based, not
 range-based) and its per-file header still carries `baseline` (the whole-file
-byte size), so a `lines=2` slice is distinguishable from a 2,000-line file.
+byte size), so a `lines=2` slice is distinguishable from a 2,000-line file; its
+`lines=` field also names the file's length (`lines=2 of 2000`).
 The 20-path cap is unchanged by slicing. When every successfully-read file
 agrees on one indent convention (3 or more files), it is stated once in a
 `# plumb-read-batch indent=…` preamble instead of being repeated per file.
@@ -964,6 +973,19 @@ e.g. `**/*.{go,md}`), `exclude` (array of globs), `case_sensitive`,
 `max_file_bytes`, `include_enclosing_symbol` (bool — annotates each hit with the
 deepest enclosing LSP symbol; requires LSP). Total output is capped at 200 KiB;
 truncation is labelled.
+
+A matched line longer than 400 bytes (a minified bundle, a lockfile, generated
+JSON) is clipped around the match, never from its start, with `…` marking each
+cut side, so one line cannot spend the whole output cap; a final note counts the
+lines clipped and points at `read_file` with `start_line`/`end_line` for a line
+whole. Context lines are clipped the same way, and a clipped line never splits a
+character.
+
+A `use_regex: true` pattern that does not compile is refused with the position and
+reason from Go's RE2 parser, and, for the syntax PCRE has and RE2 does not
+(`\|`, `\<`/`\>`, lookahead and lookbehind, back-references), a line saying so
+and what to write instead. When a literal search that found nothing was retried as
+a regex and that found nothing too, the result says both readings were tried.
 
 A literal-mode search whose pattern contains regex syntax appends a one-line
 note saying so, since the alternative reading of a clean "No matches" is "these
@@ -1049,7 +1071,14 @@ relying on the exactly-once match alone, e.g. after a formatter touched the
 file), `apply_partial` (bool — apply each edit independently and report each
 one's result instead of rolling the batch back; not with strict mode, and unsafe
 when agents share the file), `dirty_ok`, `await_diagnostics`,
-`fail_on_new_errors` (see [Conventions](#conventions)).
+`fail_on_new_errors` (see [Conventions](#conventions)). A response diff over its
+size cap ends with a line saying whether the last hunk shown is cut short and how
+many hunks are not shown, and where the full diff is (`write_history`, `mode=show`).
+`dirty_ok` and the other
+flags that lift a guard (`confirm`, `force`, `reconcile`, `overwrite_changed`,
+`allow_dir`) belong to the whole call, beside `edits`: inside an `edits` entry
+they are refused with a message saying where to put them, never honoured and never
+silently dropped.
 Replacing an entire declaration? Prefer `replace_symbol_body` (see *LSP
 semantic edits* above) — addressed by `name_path`, no coordinates needed.
 
@@ -1740,10 +1769,18 @@ call timeout) returns a success result saying the operation is **still running
 in the background** — pid, start time, HEAD at that moment — instead of blocking until
 the client gives up while the commit lands anyway. The child is not killed. A call
 that passes `wait: true` is held open for the real result instead (including a
-refusing hook's own output), still bounded by `[git] write_timeout`.
+refusing hook's own output), still bounded by `[git] write_timeout`; a client
+that asked for progress hears from it every 15 seconds while it waits.
 Until it finishes, further non-read calls on that repository are refused (reads
 still run, with a note); afterwards the next call from each session reports
-`landed as <sha>` or the failure with git's output. See
+`landed as <sha>` or the failure with git's output.
+
+**Waiting for a detached write.** The still-running result says how: call `git`
+again with `wait: true` and any read (`status` will do). It waits up to the same
+`detach_after` for the running write, then leads its output with the outcome, or
+says the write is still running and you call again. Each wait is bounded, ends at
+once when the call is cancelled, and reports progress when the client asked for
+it. Without `wait` a read answers immediately with a note. See
 [Configuration → When the call stops waiting](configuration.md#when-the-call-stops-waiting).
 
 No git child opens an editor or a credential prompt: each runs with
@@ -1804,7 +1841,9 @@ default the pinned workspace; for a submodule pass a path inside it, since run
 from the superproject git records only its pointer), `confirm` (bool),
 `expected_head` (a revision `HEAD` must resolve to, or a write, destructive or
 network call is refused), `wait` (bool — wait for a mutating git child instead of
-detaching it, bounded by `[git] write_timeout`), `clean_clone` (bool, `merge-tree`
+detaching it, bounded by `[git] write_timeout`; on a read, wait up to
+`[git] detach_after` for a write left running in the background and report its
+outcome), `clean_clone` (bool, `merge-tree`
 only — preview the merge in a clean clone, as a fresh checkout would see it), and
 for the read tier an output window: `start_line` / `end_line` (1-based; counted in
 the command's own output, so for `show <rev>:<path>` they window that file's
@@ -2067,12 +2106,19 @@ same decision the write tools' `dirty_ok` guard makes; only a file in no work
 tree runs, with a warning that there is no `git checkout` to fall back on. Both
 refusals carry the error kinds the write tools use (`dirty_file`,
 `dirty_check_failed`) but a remediation class of `none`, since this tool has no
-`dirty_ok` to pass: commit or stash the file, or fix git, then call again. One run at a time per daemon; a
-second call is refused rather than queued, since concurrent runs would read each
-other's breakage as their own result. The refusal names the run in the way: its
-session name and id, workspace, how long ago it started, and its progress
-(checking its mutants, the unmutated baseline, or mutant *k* of *n* and the step
-it is on). The slot stays per daemon, not per workspace: workspaces nest (a
+`dirty_ok` to pass: commit or stash the file, or fix git, then call again. One run at a time per daemon;
+concurrent runs would read each other's breakage as their own result, so a second
+call **waits its turn** instead of being sent away to poll. Calls are served first
+in, first out, and the slot is handed straight to the next in line, so a late
+arrival cannot jump the queue and two runs never overlap. A waiting call reports
+progress (`queued, 2 of 3 waiting; in front: a run at mutant 3/5 (about 12m left at
+its pace so far)`) every minute to a client that asked for it, and gives way to a
+cancel or a closed connection like a running one. It waits at most ten minutes, and
+at most eight calls wait: past either it ends with nothing run and nothing touched,
+naming the run in front (its session name and id, workspace, how long ago it
+started, and its progress: checking its mutants, the unmutated baseline, or mutant
+*k* of *n* and the step it is on), its place in the line and an estimate from that
+run's pace. The slot stays per daemon, not per workspace: workspaces nest (a
 superproject and its submodule are two workspaces over one tree), so two of them
 can mutate and build the same files.
 
@@ -2101,6 +2147,27 @@ client that asks for progress is never refused or stopped by it.
 The `test_run` filter refuses a leading inline flag that `go test -run` would
 apply to part of the pattern only (see `{run}` in
 [configuration](configuration.md)): `(?i)a|b` is case-insensitive for `a` alone.
+It is limited to 1000 characters (the most a Go regular expression's repeat count
+allows), a limit the parameter description states and a refusal names.
+
+**The report leads with the verdict.** The first line is the count (`summary: 3
+killed · 1 survived · 0 invalid`), then which mutants survived or were invalid and
+the restoration check, then each mutant's result, and last how the run was
+configured (the compile gate, the test command, the directory it ran in and the
+`GOWORK` decision). Paths inside the work tree print relative to it, and a Go test's
+temporary directory (`.testcache/<test>/001`) prints as `$TMP`; a line of test
+output over 240 characters is cut with `…`. An invalid mutant says why and where to
+look:
+
+- a mutant whose `old_string` matched nothing names the line of the file nearest
+  to it and shows the difference, and when only the indentation differs says so
+  (`line 2 of old_string has 2 tabs where file line 3 has 3 tabs`), the usual
+  fault in a multi-line `old_string`; a file whose content a response withholds
+  (`[history] sensitive_globs`) gets the position only. An `old_string` that
+  matched more than once lists the lines it matched at;
+- a mutant that does not compile because it left a variable or import unused
+  names the symbol and the line (`leaves "total" declared and not used
+  (pkg/x.go:42)`) and the usual repair: keep it referenced with `_ = total`.
 
 ### `agent_config`
 Read and (when the user enabled `[agent_config_writes]`) write a small allowlist

@@ -50,7 +50,7 @@ Output is capped — 200 lines for `log` and `blame`, 100 KiB overall — so ask
 
 Pre-commit hooks always run, so a commit can fail on a hook. Read that output before retrying — re-running unchanged will fail identically.
 
-A hook slower than `[git] detach_after` (45 s by default) makes the call return **still running in the background** instead of a result. That is not a failure: do not retry. Further writes to the repository are refused until it finishes; follow it with `status` or `log -1`, and the next `git` call reports whether it landed (with the SHA) or failed (with the hook's output).
+A hook slower than `[git] detach_after` (45 s by default) makes the call return **still running in the background** instead of a result. That is not a failure: do not retry. Further writes to the repository are refused until it finishes. To wait for it, call `git(subcommand="status", wait=true)`: it waits up to the same deadline and leads with whether the commit landed (with the SHA) or failed (with the hook's output), or says it is still running, in which case call it again. Without `wait` a read answers at once and only notes the commit. To avoid detaching in the first place when you know the hook is slow, pass `wait=true` on the commit itself; that holds the call open (up to `[git] write_timeout`, reporting progress) and returns the real result.
 
 ## Destructive and network subcommands
 
