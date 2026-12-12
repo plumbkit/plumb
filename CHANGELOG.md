@@ -33,8 +33,12 @@
   cause (and the prefixed glob) when they would match behind a submodule's
   prefix. One `git log --name-only` pass per repository serves every memory.
   A directory outside git, a repository with no commits and a shallow clone
-  report `undetermined`, never `ok`, and the report says what it could not
-  determine. It runs without the daemon, writes nothing, adds no MCP tool and
+  report `undetermined`, never `ok`, as does a memory dated only by its file's
+  modification time or only by dates in the future (a future date is passed over
+  for the next source, and `--since` in the future is refused). A bare name that
+  several files share is `ambiguous`, an unreadable memory file is listed rather
+  than failing the run, suspects come busiest first, and the report says what it
+  could not determine. It runs without the daemon, writes nothing, adds no MCP tool and
   needs no stored anchors; `--client claude-code` adds Claude Code's own memory
   directory for the project, `--since` ignores older changes, and `--json` and
   `--brief` give machine and names-only output.

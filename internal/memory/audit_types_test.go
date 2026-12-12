@@ -3,6 +3,7 @@ package memory
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +152,16 @@ func TestJudge(t *testing.T) {
 		{"only undetermined anchors is undetermined", JudgeInput{Anchors: []AnchorResult{anchor(file, RoleSubject, StateUndetermined)}}, VerdictUndetermined, "no file or directory anchor"},
 		{"an undetermined anchor does not hide an unchanged one", JudgeInput{Anchors: []AnchorResult{anchor(file, RoleSubject, StateUndetermined), anchor(file, RoleSubject, StateUnchanged)}}, VerdictOK, ""},
 		{"origin anchors that were all undetermined is undetermined", JudgeInput{Anchors: []AnchorResult{anchor(file, RoleOrigin, StateUndetermined)}}, VerdictUndetermined, "no file or directory anchor"},
+
+		// A doubt about the memory's date (Baseline.Doubt) caps ok and nothing else.
+		{"doubt turns an otherwise ok subject anchor undetermined", JudgeInput{Doubt: "file modification time is unreliable", Anchors: []AnchorResult{anchor(file, RoleSubject, StateUnchanged)}}, VerdictUndetermined, "file modification time is unreliable"},
+		{"doubt turns an otherwise ok origin-only memory undetermined", JudgeInput{Doubt: "no usable date", Anchors: []AnchorResult{anchor(file, RoleOrigin, StateUnchanged)}}, VerdictUndetermined, "no usable date"},
+		{"doubt leaves a changed anchor suspect", JudgeInput{Doubt: "file modification time is unreliable", Anchors: []AnchorResult{anchor(file, RoleSubject, StateChanged)}}, VerdictSuspect, "1 anchored file"},
+		{"doubt leaves an unresolved anchor unresolved", JudgeInput{Doubt: "no usable date", Anchors: []AnchorResult{anchor(file, RoleSubject, StateUnresolved)}}, VerdictUnresolved, "no longer resolves"},
+		{"doubt leaves an ambiguous anchor ambiguous", JudgeInput{Doubt: "no usable date", Anchors: []AnchorResult{anchor(sym, RoleSubject, StateAmbiguous)}}, VerdictAmbiguous, "more than one declaration"},
+		{"doubt names itself as the reason nothing could be compared", JudgeInput{Doubt: "no usable date", Anchors: []AnchorResult{anchor(file, RoleSubject, StateUndetermined)}}, VerdictUndetermined, "no usable date"},
+		{"doubt does not hide the lack of anchors", JudgeInput{Doubt: "no usable date"}, VerdictUndetermined, "no anchors"},
+		{"control: no doubt, the same anchors are ok", JudgeInput{Anchors: []AnchorResult{anchor(file, RoleSubject, StateUnchanged)}}, VerdictOK, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,6 +194,41 @@ func TestSortEntriesAndTally(t *testing.T) {
 	counts := Tally(entries)
 	if counts[VerdictSuspect] != 2 || counts[VerdictOK] != 2 || counts[VerdictAmbiguous] != 0 || len(counts) != len(Verdicts) {
 		t.Errorf("Tally = %v: every verdict must have a key", counts)
+	}
+}
+
+func TestSortEntries_SuspectsBusiestFirst(t *testing.T) {
+	changed := func(role Role, n int) AnchorResult {
+		return AnchorResult{Kind: AnchorFile, Role: role, State: StateChanged, Commits: n}
+	}
+	suspect := func(source, name string, anchors ...AnchorResult) AuditEntry {
+		return AuditEntry{Source: source, Name: name, Verdict: VerdictSuspect, Anchors: anchors}
+	}
+	entries := []AuditEntry{
+		suspect("s", "calm", changed(RoleSubject, 1)),
+		suspect("s", "alpha", changed(RoleSubject, 2)),
+		suspect("s", "busy", changed(RoleSubject, 1), changed(RoleSubject, 9)), // its busiest anchor, not the sum
+		suspect("a", "tie-b", changed(RoleSubject, 2)),
+		suspect("s", "origin-noise", changed(RoleSubject, 1), changed(RoleOrigin, 50)), // an origin anchor never counts
+		{Source: "s", Name: "ok-busy", Verdict: VerdictOK, Anchors: []AnchorResult{changed(RoleSubject, 99)}},
+		{Source: "s", Name: "unresolved-first", Verdict: VerdictUnresolved},
+	}
+	SortEntries(entries)
+	order := make([]string, 0, len(entries))
+	for _, e := range entries {
+		order = append(order, e.Source+"/"+e.Name)
+	}
+	// busiest desc; ties by source then name; an origin anchor adds nothing; the
+	// count never reorders anything but suspects.
+	want := []string{"s/busy", "a/tie-b", "s/alpha", "s/calm", "s/origin-noise", "s/unresolved-first", "s/ok-busy"}
+	if !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v\nwant    %v", order, want)
+	}
+	again := slices.Clone(entries)
+	slices.Reverse(again)
+	SortEntries(again)
+	if !reflect.DeepEqual(again, entries) {
+		t.Errorf("the order must not depend on the order the entries arrive in")
 	}
 }
 

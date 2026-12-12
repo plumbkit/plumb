@@ -17,7 +17,9 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -44,8 +46,12 @@ type MemoryAuditRequest struct {
 	Sources   []MemoryAuditSource
 	// Since raises every memory's baseline to at least this time (zero: no
 	// floor), so a run can ask what changed after a date whatever the memories
-	// say about themselves.
+	// say about themselves. A time after Now is refused: nothing can have changed
+	// after it.
 	Since time.Time
+	// Now is the clock. A date after it is not one a memory can carry, so it is
+	// not used as a baseline. Nil means time.Now; a test sets it.
+	Now func() time.Time
 }
 
 // maxAuditCandidates bounds the paths listed for one ambiguous anchor.
@@ -65,8 +71,7 @@ type auditMemory struct {
 	body                    string
 	mtime                   time.Time
 	cands                   []memory.Candidate
-	baseline                time.Time
-	baselineSource          string
+	baseline                memory.Baseline
 }
 
 // auditRun is the state of one audit.
@@ -76,6 +81,7 @@ type auditRun struct {
 	blind  string
 	screen *auditScreen
 	floor  time.Time
+	now    time.Time
 
 	// firstAdds caches the one first-commit pass per source directory.
 	firstAdds map[string]map[string]time.Time
@@ -83,17 +89,28 @@ type auditRun struct {
 	// to a sibling memory by file name is pointing at a memory, not at code.
 	memFiles map[string]bool
 
+	// unreadable names the memory files that could not be read, with the cause.
+	unreadable []string
+
 	// tallies for the report's limits
-	mtimeBaselines, floored, absentSub, weakUnresolved int
-	sawSymbol                                          bool
+	mtimeBaselines, noBaseline, floored, absentSub, weakUnresolved int
+	sawSymbol                                                      bool
 }
 
 func runMemoryAudit(ctx context.Context, req MemoryAuditRequest, run auditRunner) (memory.AuditReport, error) {
+	now := time.Now()
+	if req.Now != nil {
+		now = req.Now()
+	}
+	if req.Since.After(now) {
+		return memory.AuditReport{}, fmt.Errorf("--since %s is in the future (it is %s): nothing can have changed after it",
+			req.Since.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339))
+	}
 	corpus, err := loadAuditCorpus(req.Sources)
 	if err != nil {
 		return memory.AuditReport{}, err
 	}
-	a := &auditRun{ctx: ctx, floor: req.Since, memFiles: corpus.files, firstAdds: map[string]map[string]time.Time{}}
+	a := &auditRun{ctx: ctx, floor: req.Since, now: now, memFiles: corpus.files, firstAdds: map[string]map[string]time.Time{}, unreadable: corpus.unreadable}
 	a.repo, a.blind = openAuditRepo(ctx, run, req.Workspace)
 	a.setBaselines(corpus.memories, req.Workspace)
 	a.prepare(corpus.memories)
@@ -117,10 +134,15 @@ type auditCorpus struct {
 	sources  []memory.AuditSource
 	// files is every markdown file name in them, skipped or not.
 	files map[string]bool
+	// unreadable is "source/file (cause)" for each markdown file that could not
+	// be read. It is left out of the audit and named in the report's limits.
+	unreadable []string
 }
 
 // loadAuditCorpus reads every markdown file of each source. A directory that
-// does not exist is reported as missing; one that cannot be read is an error.
+// does not exist is reported as missing; one that cannot be read is an error. A
+// file that cannot be read (a dangling symlink, a permission) is not: one bad
+// file must not hide the audit of the rest, so it is skipped and listed.
 func loadAuditCorpus(srcs []MemoryAuditSource) (auditCorpus, error) {
 	c := auditCorpus{sources: make([]memory.AuditSource, 0, len(srcs)), files: map[string]bool{}}
 	for _, src := range srcs {
@@ -141,7 +163,9 @@ func loadAuditCorpus(srcs []MemoryAuditSource) (auditCorpus, error) {
 			c.files[f.Name()] = true
 			m, err := readAuditMemory(src, f.Name())
 			if err != nil {
-				return auditCorpus{}, err
+				entry.Unreadable++
+				c.unreadable = append(c.unreadable, src.Label+"/"+f.Name()+" ("+readCause(err)+")")
+				continue
 			}
 			if m.meta.Skip {
 				entry.Skipped++
@@ -159,11 +183,11 @@ func readAuditMemory(src MemoryAuditSource, file string) (*auditMemory, error) {
 	full := filepath.Join(src.Dir, file)
 	data, err := os.ReadFile(full) //nolint:gosec // G304: a file of the directory the caller named
 	if err != nil {
-		return nil, fmt.Errorf("reading memory %s: %w", full, err)
+		return nil, err
 	}
 	info, err := os.Stat(full)
 	if err != nil {
-		return nil, fmt.Errorf("reading memory %s: %w", full, err)
+		return nil, err
 	}
 	name := strings.TrimSuffix(file, ".md")
 	meta, body := memory.ParseAuditMeta(name, data)
@@ -176,23 +200,31 @@ func readAuditMemory(src MemoryAuditSource, file string) (*auditMemory, error) {
 // setBaselines gives every memory the date it is taken to describe the code as
 // of. The first-commit fallback is one git pass per source directory, and only
 // for a directory inside the workspace's repository that holds a memory with
-// neither date in its header.
+// no usable date in its header (none, or none that is not in the future).
 func (a *auditRun) setBaselines(mems []*auditMemory, workspace string) {
 	for _, m := range mems {
 		var first time.Time
-		if m.meta.Modified.IsZero() && m.meta.Created.IsZero() {
+		if !a.usable(m.meta.Modified) && !a.usable(m.meta.Created) {
 			first = a.firstAdd(m, workspace)
 		}
-		m.baseline, m.baselineSource = memory.ChooseBaseline(m.meta, first, m.mtime)
-		if m.baselineSource == memory.BaselineMtime {
+		m.baseline = memory.ChooseBaseline(m.meta, first, m.mtime, a.now)
+		switch {
+		case m.baseline.At.IsZero():
+			a.noBaseline++
+		case m.baseline.Weak:
 			a.mtimeBaselines++
 		}
-		if raised, ok := memory.RaiseBaseline(m.baseline, a.floor); ok {
+		if raised, ok := m.baseline.Raise(a.floor); ok {
 			m.baseline = raised
-			m.baselineSource += "; raised to --since"
 			a.floored++
 		}
 	}
+}
+
+// usable reports whether t is a date a memory can have been written on: set, and
+// not after the audit's clock.
+func (a *auditRun) usable(t time.Time) bool {
+	return !t.IsZero() && !t.After(a.now)
 }
 
 // firstAdd is the time of the commit that first added m's file, or zero when
@@ -224,9 +256,11 @@ func (a *auditRun) prepare(mems []*auditMemory) {
 	}
 	var wants screenWants
 	wants.symbols = map[string]bool{}
-	for i, m := range mems {
-		if i == 0 || m.baseline.Before(a.repo.since) {
-			a.repo.since = m.baseline.Add(-time.Second)
+	for _, m := range mems {
+		// The history pass reads back to the earliest usable baseline; a memory with
+		// none is not compared with history at all.
+		if at := m.baseline.At; !at.IsZero() && (a.repo.since.IsZero() || at.Before(a.repo.since)) {
+			a.repo.since = at.Add(-time.Second)
 		}
 		for _, c := range m.cands {
 			switch c.Kind {
@@ -249,18 +283,20 @@ func (a *auditRun) entry(m *auditMemory) memory.AuditEntry {
 	role := memory.DefaultRole(kind)
 	e := memory.AuditEntry{
 		Name: m.name, Source: m.source, Kind: kind, KindSource: kindSource, Role: role,
-		Baseline: m.baseline.UTC().Format(time.RFC3339), BaselineSource: m.baselineSource,
-		Anchors: []memory.AnchorResult{},
+		BaselineSource: m.baseline.Source, Anchors: []memory.AnchorResult{},
+	}
+	if !m.baseline.At.IsZero() {
+		e.Baseline = m.baseline.At.UTC().Format(time.RFC3339)
 	}
 	if a.repo != nil {
 		for _, c := range m.cands {
 			if !a.isMemoryLink(c) {
-				e.Anchors = append(e.Anchors, a.anchor(c, role, m.baseline))
+				e.Anchors = append(e.Anchors, a.anchor(c, role, m.baseline.At))
 			}
 		}
 		e.Routing = a.repo.routingIssues(m.meta.Paths)
 	}
-	e.Verdict, e.Reason = memory.Judge(memory.JudgeInput{Blind: a.blind, Anchors: e.Anchors})
+	e.Verdict, e.Reason = memory.Judge(memory.JudgeInput{Blind: a.blind, Doubt: m.baseline.Doubt(), Anchors: e.Anchors})
 	return e
 }
 
@@ -328,6 +364,10 @@ func (a *auditRun) pathAnchor(res *memory.AnchorResult, c memory.Candidate, base
 // compare counts the commits that touched res.Path since baseline, from the
 // history pass of the repository that holds it.
 func (a *auditRun) compare(res *memory.AnchorResult, baseline time.Time) {
+	if baseline.IsZero() {
+		res.State, res.Note = memory.StateUndetermined, "the memory has no usable date to compare with"
+		return
+	}
 	prefix, rel := a.repo.ownerOf(res.Path)
 	h, err := a.repo.historyOf(a.ctx, prefix)
 	if err != nil {
@@ -381,6 +421,16 @@ func (a *auditRun) symbolAnchor(res *memory.AnchorResult, c memory.Candidate) {
 	}
 }
 
+// readCause is why a file could not be read, without the path the operating
+// system repeats: "permission denied", "no such file or directory".
+func readCause(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
 // capCandidates returns at most maxAuditCandidates of paths, and says so when
 // it cut any: the verdict counts the anchor whole, but a reader is told that the
 // list is not.
@@ -421,7 +471,17 @@ func (a *auditRun) limits() []string {
 		out = append(out, "Symbol checks are approximate, Go declarations: a line regex over tracked .go files, so generated or non-Go declarations read as missing.")
 	}
 	if a.mtimeBaselines > 0 {
-		out = append(out, strconv.Itoa(a.mtimeBaselines)+textfmt.Plural(a.mtimeBaselines, " memory has", " memories have")+" no date of its own: its baseline is the file modification time, which a checkout or a copy resets (unreliable).")
+		out = append(out, strconv.Itoa(a.mtimeBaselines)+textfmt.Plural(a.mtimeBaselines,
+			" memory has no date of its own: its baseline is", " memories have no date of their own: their baseline is")+
+			" the file modification time, which a checkout or a copy resets (unreliable), so it can be suspect but never ok.")
+	}
+	if a.noBaseline > 0 {
+		out = append(out, strconv.Itoa(a.noBaseline)+textfmt.Plural(a.noBaseline, " memory has", " memories have")+
+			" no usable date (every date it carries is in the future): it cannot be compared with history and is undetermined unless an anchor is gone or ambiguous.")
+	}
+	if len(a.unreadable) > 0 {
+		out = append(out, strconv.Itoa(len(a.unreadable))+textfmt.Plural(len(a.unreadable), " memory file could", " memory files could")+
+			" not be read and "+textfmt.Plural(len(a.unreadable), "was", "were")+" left out: "+strings.Join(a.unreadable, ", ")+".")
 	}
 	if a.floored > 0 {
 		out = append(out, "--since raised the baseline of "+strconv.Itoa(a.floored)+textfmt.Plural(a.floored, " memory", " memories")+": changes before it are not counted.")

@@ -2,6 +2,7 @@ package memory
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,28 +68,63 @@ func TestExtractCandidates(t *testing.T) {
 	}
 }
 
+func TestExtractCandidates_ParentSegments(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []Candidate
+	}{
+		{"a leading parent segment", "`../outside/file.go`", nil},
+		{"a parent segment in the middle", "`internal/../secret.go`", nil},
+		{"a trailing parent segment", "`internal/..`", nil},
+		{"a parent segment with a directory slash", "`../outside/`", nil},
+		{"a bare parent segment in prose", "see ../notes.md", nil},
+		{"control: a dotted name that is not a parent segment", "`internal/..hidden/file.go` and `internal/a..b/c.go`", []Candidate{file("internal/..hidden/file.go"), file("internal/a..b/c.go")}},
+		{"control: the same path without the segment", "`internal/secret.go`", []Candidate{file("internal/secret.go")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ExtractCandidates(tc.body); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ExtractCandidates(%q)\n got  %+v\n want %+v", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestChooseBaseline(t *testing.T) {
 	mod := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	first := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
 	mtime := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	future := now.Add(time.Second)
+	farFuture := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name    string
-		meta    AuditMeta
-		first   time.Time
-		want    time.Time
-		wantSrc string
+		name     string
+		meta     AuditMeta
+		first    time.Time
+		mtime    time.Time
+		want     time.Time
+		wantSrc  string
+		wantWeak bool
 	}{
-		{"modified wins over everything", AuditMeta{Modified: mod, Created: created}, first, mod, BaselineModified},
-		{"created next", AuditMeta{Created: created}, first, created, BaselineCreated},
-		{"first commit next", AuditMeta{}, first, first, BaselineGit},
-		{"mtime last, and labelled unreliable", AuditMeta{}, time.Time{}, mtime, BaselineMtime},
+		{"modified wins over everything", AuditMeta{Modified: mod, Created: created}, first, mtime, mod, BaselineModified, false},
+		{"created next", AuditMeta{Created: created}, first, mtime, created, BaselineCreated, false},
+		{"first commit next", AuditMeta{}, first, mtime, first, BaselineGit, false},
+		{"mtime last, labelled unreliable and weak", AuditMeta{}, time.Time{}, mtime, mtime, BaselineMtime, true},
+		{"a modified date in the future is passed over for created_at", AuditMeta{Modified: farFuture, Created: created}, first, mtime, created, BaselineCreated + " (" + BaselineModified + " in the future, ignored)", false},
+		{"modified and created in the future fall through to the first commit", AuditMeta{Modified: farFuture, Created: farFuture}, first, mtime, first, BaselineGit + " (" + BaselineModified + ", " + BaselineCreated + " in the future, ignored)", false},
+		{"a future mtime is passed over too", AuditMeta{}, time.Time{}, farFuture, time.Time{}, BaselineNone + ": " + BaselineMtime + " in the future", false},
+		{"every source in the future gives no baseline", AuditMeta{Modified: farFuture, Created: farFuture}, farFuture, farFuture, time.Time{}, BaselineNone + ": " + BaselineModified + ", " + BaselineCreated + ", " + BaselineGit + ", " + BaselineMtime + " in the future", false},
+		{"a date exactly now is usable", AuditMeta{Modified: now}, first, mtime, now, BaselineModified, false},
+		{"a date one second after now is not", AuditMeta{Modified: future}, first, mtime, first, BaselineGit + " (" + BaselineModified + " in the future, ignored)", false},
+		{"no date at all says so", AuditMeta{}, time.Time{}, time.Time{}, time.Time{}, BaselineNone + ": the memory carries no date", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, src := ChooseBaseline(tc.meta, tc.first, mtime)
-			if !got.Equal(tc.want) || src != tc.wantSrc {
-				t.Errorf("ChooseBaseline = %v, %q; want %v, %q", got, src, tc.want, tc.wantSrc)
+			got := ChooseBaseline(tc.meta, tc.first, tc.mtime, now)
+			if !got.At.Equal(tc.want) || got.Source != tc.wantSrc || got.Weak != tc.wantWeak {
+				t.Errorf("ChooseBaseline = %v, %q, weak %v; want %v, %q, weak %v", got.At, got.Source, got.Weak, tc.want, tc.wantSrc, tc.wantWeak)
 			}
 		})
 	}
@@ -97,16 +133,46 @@ func TestChooseBaseline(t *testing.T) {
 	}
 }
 
-func TestRaiseBaseline(t *testing.T) {
-	base := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
-	later := base.Add(24 * time.Hour)
-	if got, raised := RaiseBaseline(base, later); !raised || !got.Equal(later) {
-		t.Errorf("a later floor must raise the baseline, got %v %v", got, raised)
+func TestBaseline_Raise(t *testing.T) {
+	base := Baseline{At: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), Source: BaselineModified}
+	later := base.At.Add(24 * time.Hour)
+	if got, raised := base.Raise(later); !raised || !got.At.Equal(later) || got.Source != BaselineModified+"; raised to --since" {
+		t.Errorf("a later floor must raise the baseline, got %+v %v", got, raised)
 	}
-	if got, raised := RaiseBaseline(later, base); raised || !got.Equal(later) {
-		t.Errorf("an earlier floor must change nothing, got %v %v", got, raised)
+	if got, raised := base.Raise(base.At.Add(-time.Hour)); raised || !got.At.Equal(base.At) {
+		t.Errorf("an earlier floor must change nothing, got %+v %v", got, raised)
 	}
-	if got, raised := RaiseBaseline(base, time.Time{}); raised || !got.Equal(base) {
-		t.Errorf("a zero floor must change nothing, got %v %v", got, raised)
+	if got, raised := base.Raise(time.Time{}); raised || !got.At.Equal(base.At) {
+		t.Errorf("a zero floor must change nothing, got %+v %v", got, raised)
+	}
+	none := Baseline{Source: BaselineNone}
+	if got, raised := none.Raise(later); raised || !got.At.IsZero() {
+		t.Errorf("a floor says which changes to count, not when the memory was written, so it cannot date a memory that has no date: %+v %v", got, raised)
+	}
+	weak := Baseline{At: base.At, Source: BaselineMtime, Weak: true}
+	if got, _ := weak.Raise(later); !got.Weak || got.Doubt() == "" {
+		t.Errorf("raising a file modification time to the floor must not make it evidence: %+v", got)
+	}
+}
+
+func TestBaseline_Doubt(t *testing.T) {
+	at := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		b    Baseline
+		want string // a fragment of the cause; empty means no doubt
+	}{
+		{"a dated memory has no doubt", Baseline{At: at, Source: BaselineModified}, ""},
+		{"a git date has no doubt", Baseline{At: at, Source: BaselineGit}, ""},
+		{"a file modification time is doubted", Baseline{At: at, Source: BaselineMtime, Weak: true}, "modification time is unreliable"},
+		{"no date at all is doubted", Baseline{Source: BaselineNone + ": " + BaselineModified + " in the future"}, "no usable date"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.b.Doubt()
+			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
+				t.Errorf("Doubt = %q; want it to contain %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -160,6 +160,9 @@ type AuditSource struct {
 	// code: plumb's own episodic summaries and shared findings, and a client's
 	// index file.
 	Skipped int `json:"skipped"`
+	// Unreadable counts the markdown files that could not be read (a dangling
+	// symlink, a permission): they are left out and named in the report's limits.
+	Unreadable int `json:"unreadable,omitempty"`
 	// Missing is true when the directory does not exist.
 	Missing bool `json:"missing,omitempty"`
 }
@@ -178,18 +181,37 @@ type AuditReport struct {
 }
 
 // SortEntries orders entries by verdict, then source, then name, so the report
-// reads worst first and is the same every run.
+// reads worst first and is the same every run. Suspects come busiest first: the
+// memory whose anchor has seen the most commits since it was written is the one
+// most likely to be wrong.
 func SortEntries(entries []AuditEntry) {
 	sort.SliceStable(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
 		if ra, rb := a.Verdict.rank(), b.Verdict.rank(); ra != rb {
 			return ra < rb
 		}
+		if a.Verdict == VerdictSuspect {
+			if ca, cb := a.busiest(), b.busiest(); ca != cb {
+				return ca > cb
+			}
+		}
 		if a.Source != b.Source {
 			return a.Source < b.Source
 		}
 		return a.Name < b.Name
 	})
+}
+
+// busiest is the most commits any of the memory's own (subject) anchors has seen
+// since the baseline.
+func (e AuditEntry) busiest() int {
+	most := 0
+	for _, a := range e.Anchors {
+		if a.Role == RoleSubject && a.State == StateChanged {
+			most = max(most, a.Commits)
+		}
+	}
+	return most
 }
 
 // Tally counts entries per verdict. Every verdict has a key, so the report's
@@ -206,9 +228,11 @@ func Tally(entries []AuditEntry) map[Verdict]int {
 }
 
 // JudgeInput is what Judge needs: why history could not be read (empty when it
-// could) and the anchors with their roles and states.
+// could), why the memory's date cannot support an ok (Baseline.Doubt, empty when
+// it can) and the anchors with their roles and states.
 type JudgeInput struct {
 	Blind   string
+	Doubt   string
 	Anchors []AnchorResult
 }
 
@@ -220,7 +244,9 @@ type JudgeInput struct {
 // compared with history (a symbol checked by name cannot show change), or, for
 // a memory whose anchors are all origin, any anchor that could be checked at
 // all. A memory with nothing to check is undetermined, never ok: the audit must
-// not say "fine" about something it could not see.
+// not say "fine" about something it could not see. So is one whose date cannot
+// support it (in.Doubt): suspect, unresolved and ambiguous do not depend on the
+// date and stand, but "nothing changed since" needs a date to be measured from.
 func Judge(in JudgeInput) (Verdict, string) {
 	if in.Blind != "" {
 		return VerdictUndetermined, in.Blind
@@ -235,6 +261,8 @@ func Judge(in JudgeInput) (Verdict, string) {
 		return VerdictAmbiguous, strconv.Itoa(t.ambiguous) + textfmt.Plural(t.ambiguous, " anchor names", " anchors name") + " more than one declaration"
 	case len(in.Anchors) == 0:
 		return VerdictUndetermined, "no anchors found in the text"
+	case in.Doubt != "":
+		return VerdictUndetermined, in.Doubt
 	case t.compared > 0 || (t.checked > 0 && allOrigin(in.Anchors)):
 		return VerdictOK, ""
 	default:

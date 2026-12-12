@@ -100,9 +100,14 @@ func headerFields(head string) map[string]string {
 }
 
 // parseAuditTime reads the timestamp shapes the two writers use: RFC 3339 with or
-// without fractional seconds, a bare local-time stamp, and a date. A date is
-// taken as the start of that day in UTC, so a commit later that day counts as
-// after the memory: the audit would rather flag a same-day change than miss it.
+// without fractional seconds, a bare local-time stamp, and a date. A bare stamp or
+// date carries no zone and is read as UTC, which is the writer's own midnight
+// only in UTC. West of UTC the baseline falls before the writer's midnight, so a
+// commit from the evening before can count as after the memory and be flagged
+// though the memory covered it. East of UTC it falls after the writer's midnight
+// (by eleven hours at UTC+11), so a commit made in the first hours of that day
+// is before the baseline and is not counted: a same-day change can be missed. A
+// timestamp with a zone has no such error.
 func parseAuditTime(s string) time.Time {
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {

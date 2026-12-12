@@ -135,13 +135,16 @@ func TestMemoryAudit_PathResolution(t *testing.T) {
 	f.write("a/store.go", "package a\n")
 	f.write("b/store.go", "package b\n")
 	f.write("deep/inner/only.go", "package inner\n")
+	f.write("Makefile", "all:\n")
+	f.write("a/shared/x.go", "package shared\n")
+	f.write("b/shared/y.go", "package shared\n")
 	f.write("build/out.txt", "ignored\n")
 	if err := os.WriteFile(filepath.Join(f.root, ".gitignore"), []byte("build/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	f.commit("2026-01-10T12:00:00Z", "add")
 	f.memory("paths", "project", "2026-02-01T00:00:00Z", strings.Join([]string{
-		"`README.md` `pkg/README.md` `store.go` `a/store.go` `inner/only.go` `inner/` `deep/inner/` `owner/repo` `missing/dir/` `build/`",
+		"`README.md` `pkg/README.md` `store.go` `a/store.go` `inner/only.go` `only.go` `Makefile` `shared/` `a/shared/` `inner/` `deep/inner/` `owner/repo` `missing/dir/` `build/`",
 		"[sibling](other.md) and `other.md`.",
 	}, "\n"))
 	f.memory("other", "project", "2026-02-01T00:00:00Z", "`README.md`")
@@ -154,8 +157,14 @@ func TestMemoryAudit_PathResolution(t *testing.T) {
 		state memory.AnchorState
 		path  string
 	}{
-		{memory.AnchorFile, "README.md", memory.StateUnchanged, "README.md"},
+		// A bare name is ambiguous when several files carry it, the root one included.
+		{memory.AnchorFile, "README.md", memory.StateAmbiguous, ""},
 		{memory.AnchorFile, "pkg/README.md", memory.StateUnchanged, "pkg/README.md"},
+		// Controls: a bare name only one file carries resolves, at the root or by its trailing path.
+		{memory.AnchorFile, "Makefile", memory.StateUnchanged, "Makefile"},
+		{memory.AnchorFile, "only.go", memory.StateUnchanged, "deep/inner/only.go"},
+		{memory.AnchorDir, "shared", memory.StateAmbiguous, ""},
+		{memory.AnchorDir, "a/shared", memory.StateUnchanged, "a/shared"},
 		{memory.AnchorFile, "store.go", memory.StateAmbiguous, ""},
 		{memory.AnchorFile, "a/store.go", memory.StateUnchanged, "a/store.go"},
 		{memory.AnchorFile, "inner/only.go", memory.StateUnchanged, "deep/inner/only.go"},

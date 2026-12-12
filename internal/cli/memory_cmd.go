@@ -26,11 +26,17 @@ const clientClaudeCode = "claude-code"
 
 // newMemoryCmd builds the `plumb memory` group.
 func newMemoryCmd() *cobra.Command {
+	return newMemoryCmdWithClock(time.Now)
+}
+
+// newMemoryCmdWithClock is newMemoryCmd with the clock the audit reads, so a test
+// can pin the date a memory's own dates are measured against.
+func newMemoryCmdWithClock(now func() time.Time) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Inspect a project's memories without the daemon",
 	}
-	cmd.AddCommand(newMemoryAuditCmd())
+	cmd.AddCommand(newMemoryAuditCmd(now))
 	return cmd
 }
 
@@ -44,7 +50,7 @@ type memoryAuditOptions struct {
 	brief     bool
 }
 
-func newMemoryAuditCmd() *cobra.Command {
+func newMemoryAuditCmd(now func() time.Time) *cobra.Command {
 	var o memoryAuditOptions
 	cmd := &cobra.Command{
 		Use:   "audit",
@@ -55,7 +61,7 @@ func newMemoryAuditCmd() *cobra.Command {
 			"or ambiguous. Nothing is stored and no file is written. A memory the audit cannot check is " +
 			"undetermined, never ok.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return runMemoryAuditCmd(cmd, o) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return runMemoryAuditCmd(cmd, o, now()) },
 	}
 	f := cmd.Flags()
 	f.StringVar(&o.workspace, "workspace", "", "workspace path to audit (default: current workspace)")
@@ -68,12 +74,12 @@ func newMemoryAuditCmd() *cobra.Command {
 	return cmd
 }
 
-func runMemoryAuditCmd(cmd *cobra.Command, o memoryAuditOptions) error {
+func runMemoryAuditCmd(cmd *cobra.Command, o memoryAuditOptions, now time.Time) error {
 	ws, err := resolveMemoryAuditWorkspace(o.workspace)
 	if err != nil {
 		return err
 	}
-	req, err := o.request(ws, time.Now())
+	req, err := o.request(ws, now)
 	if err != nil {
 		return err
 	}
@@ -101,7 +107,7 @@ func resolveMemoryAuditWorkspace(flag string) (string, error) {
 
 // request turns the flags into an audit request for workspace ws.
 func (o memoryAuditOptions) request(ws string, now time.Time) (tools.MemoryAuditRequest, error) {
-	req := tools.MemoryAuditRequest{Workspace: ws}
+	req := tools.MemoryAuditRequest{Workspace: ws, Now: func() time.Time { return now }}
 	if o.since != "" {
 		since, err := parseWhen(o.since, now)
 		if err != nil {

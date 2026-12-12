@@ -2,11 +2,16 @@ package cli
 
 // memory_audit_render.go — the text and --brief forms of `plumb memory audit`.
 // Neither prints a clock reading, a duration or anything else that changes
-// between two runs over the same files and history.
+// between two runs over the same files and history. Both print file names, paths,
+// commit subjects and the memories' own words to a terminal, so every string of
+// the report goes through textfmt.TerminalSafeLine first: a memory or a file named
+// with an escape sequence is shown as caret notation, not run. --json is not
+// scrubbed; JSON escapes control characters itself.
 
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,6 +25,7 @@ import (
 // check goes to errOut: a silent brief run over a repository with no history
 // would otherwise look like a clean one.
 func renderMemoryAuditBrief(out, errOut io.Writer, rep memory.AuditReport) error {
+	rep = terminalSafeReport(rep)
 	for _, e := range rep.Entries {
 		if e.Verdict.Flagged() {
 			if _, err := fmt.Fprintln(out, e.Name); err != nil {
@@ -36,6 +42,7 @@ func renderMemoryAuditBrief(out, errOut io.Writer, rep memory.AuditReport) error
 
 // renderMemoryAuditText prints the whole report, worst verdict first.
 func renderMemoryAuditText(w io.Writer, rep memory.AuditReport) error {
+	rep = terminalSafeReport(rep)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Memory audit of %s\n", render.ContractPath(rep.Workspace))
 	fmt.Fprintf(&b, "History: %s\n", rep.Git)
@@ -62,6 +69,9 @@ func describeAuditSource(s memory.AuditSource) string {
 	desc := render.ContractPath(s.Dir) + ", " + strconv.Itoa(s.Memories) + textfmt.Plural(s.Memories, " memory", " memories")
 	if s.Skipped > 0 {
 		desc += ", " + strconv.Itoa(s.Skipped) + " skipped (generated or index)"
+	}
+	if s.Unreadable > 0 {
+		desc += ", " + strconv.Itoa(s.Unreadable) + " unreadable (left out)"
 	}
 	return desc
 }
@@ -146,8 +156,55 @@ func anchorLine(a memory.AnchorResult) string {
 	return line
 }
 
-// auditDay is the date part of an RFC 3339 timestamp.
+// auditDay is the date part of an RFC 3339 timestamp, or "none" for a memory
+// with no usable date.
 func auditDay(ts string) string {
+	if ts == "" {
+		return "none"
+	}
 	day, _, _ := strings.Cut(ts, "T")
 	return day
+}
+
+// terminalSafeReport returns rep with every string made safe to print to a
+// terminal on one line. It copies what it changes, so the report the caller holds
+// (and may go on to encode as JSON) is untouched. A commit subject and a routing
+// glob are left alone: they are printed with %q or strconv.Quote, which escape
+// control characters themselves, and the hostile-report test holds that line.
+func terminalSafeReport(rep memory.AuditReport) memory.AuditReport {
+	safe := textfmt.TerminalSafeLine
+	rep.Workspace, rep.Git = safe(rep.Workspace), safe(rep.Git)
+	rep.Sources = slices.Clone(rep.Sources)
+	for i := range rep.Sources {
+		rep.Sources[i].Label, rep.Sources[i].Dir = safe(rep.Sources[i].Label), safe(rep.Sources[i].Dir)
+	}
+	rep.Limits = slices.Clone(rep.Limits)
+	for i := range rep.Limits {
+		rep.Limits[i] = safe(rep.Limits[i])
+	}
+	rep.Entries = slices.Clone(rep.Entries)
+	for i, e := range rep.Entries {
+		e.Name, e.Source, e.Reason, e.BaselineSource = safe(e.Name), safe(e.Source), safe(e.Reason), safe(e.BaselineSource)
+		e.Anchors = slices.Clone(e.Anchors)
+		for j, a := range e.Anchors {
+			e.Anchors[j] = terminalSafeAnchor(a)
+		}
+		rep.Entries[i] = e
+	}
+	return rep
+}
+
+func terminalSafeAnchor(a memory.AnchorResult) memory.AnchorResult {
+	safe := textfmt.TerminalSafeLine
+	a.Ref, a.Path, a.Note = safe(a.Ref), safe(a.Path), safe(a.Note)
+	a.Candidates = slices.Clone(a.Candidates)
+	for i, c := range a.Candidates {
+		a.Candidates[i] = safe(c)
+	}
+	if a.Last != nil {
+		last := *a.Last
+		last.Hash, last.Date = safe(last.Hash), safe(last.Date)
+		a.Last = &last
+	}
+	return a
 }

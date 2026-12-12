@@ -141,7 +141,12 @@ func (ex *extractor) codeText(text string) {
 
 // token classifies one word. strong is true inside code.
 func (ex *extractor) token(word string, strong bool) {
-	w := strings.TrimRight(strings.Trim(word, "\"'`,;()[]{}<>!?"), ".:")
+	w := strings.Trim(word, "\"'`,;()[]{}<>!?")
+	if !strings.HasSuffix(w, "/..") {
+		// Sentence punctuation, but not a `..` segment: `internal/..` is the parent of
+		// internal, and must not be read as `internal/`.
+		w = strings.TrimRight(w, ".:")
+	}
 	if strings.HasPrefix(w, "--") {
 		name, _, _ := strings.Cut(w, "=")
 		if flagToken.MatchString(name) {
@@ -274,30 +279,87 @@ const (
 	BaselineCreated  = "created_at"
 	BaselineGit      = "first git commit"
 	BaselineMtime    = "file mtime (unreliable)"
+	// BaselineNone labels a memory none of whose dates could be used.
+	BaselineNone = "no usable date"
 )
 
-// ChooseBaseline picks the date a memory describes the code as of, and says
-// where it came from: the header's `metadata.modified`, else `created_at`, else
-// the first commit that added the file (zero when the file is not tracked), else
-// the file's modification time, which a checkout or a copy resets, so it is
-// labelled unreliable.
-func ChooseBaseline(meta AuditMeta, firstCommit, mtime time.Time) (time.Time, string) {
-	switch {
-	case !meta.Modified.IsZero():
-		return meta.Modified, BaselineModified
-	case !meta.Created.IsZero():
-		return meta.Created, BaselineCreated
-	case !firstCommit.IsZero():
-		return firstCommit.UTC(), BaselineGit
-	}
-	return mtime.UTC(), BaselineMtime
+// Baseline is the date a memory is taken to describe the code as of.
+type Baseline struct {
+	// At is the date, or the zero time when no source gave a usable one.
+	At time.Time
+	// Source is the report's label for it: where it came from, and which sources
+	// were passed over for lying in the future.
+	Source string
+	// Weak is true when At is a file modification time, which a checkout or a copy
+	// resets. A weak baseline can show a memory is stale but never that it is current.
+	Weak bool
 }
 
-// RaiseBaseline lifts a baseline to a floor (`--since`), reporting whether it
-// did. A zero floor changes nothing.
-func RaiseBaseline(baseline, floor time.Time) (time.Time, bool) {
-	if floor.IsZero() || !floor.After(baseline) {
-		return baseline, false
+// ChooseBaseline picks the date a memory describes the code as of: the header's
+// `metadata.modified`, else `created_at`, else the first commit that added the
+// file (zero when the file is not tracked), else the file's modification time.
+//
+// A date after now is not a date the memory can have been written on (a typo, a
+// clock that was wrong, a copied file), and a baseline in the future would make
+// every anchor read as unchanged since it. Such a source is passed over for the
+// next one; when every source is in the future the baseline has no date, and the
+// audit cannot compare anything with it.
+func ChooseBaseline(meta AuditMeta, firstCommit, mtime, now time.Time) Baseline {
+	sources := []struct {
+		label string
+		at    time.Time
+		weak  bool
+	}{
+		{BaselineModified, meta.Modified, false},
+		{BaselineCreated, meta.Created, false},
+		{BaselineGit, firstCommit.UTC(), false},
+		{BaselineMtime, mtime.UTC(), true},
 	}
-	return floor, true
+	var future []string
+	for _, s := range sources {
+		switch {
+		case s.at.IsZero():
+		case s.at.After(now):
+			future = append(future, s.label)
+		default:
+			return Baseline{At: s.at, Source: s.label + passedOver(future), Weak: s.weak}
+		}
+	}
+	if len(future) == 0 {
+		return Baseline{Source: BaselineNone + ": the memory carries no date"}
+	}
+	return Baseline{Source: BaselineNone + ": " + strings.Join(future, ", ") + " in the future"}
+}
+
+// passedOver is the label suffix naming the sources a baseline skipped.
+func passedOver(future []string) string {
+	if len(future) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(future, ", ") + " in the future, ignored)"
+}
+
+// Raise lifts the baseline to a floor (`--since`), reporting whether it did. A
+// zero floor changes nothing, and neither does a baseline with no date: the floor
+// says which changes to count, not when the memory was written, so it cannot
+// stand in for a date the memory lacks. A weak baseline stays weak.
+func (b Baseline) Raise(floor time.Time) (Baseline, bool) {
+	if b.At.IsZero() || floor.IsZero() || !floor.After(b.At) {
+		return b, false
+	}
+	b.At, b.Source = floor, b.Source+"; raised to --since"
+	return b, true
+}
+
+// Doubt says why a memory with this baseline cannot be reported ok, or is empty
+// when it can. Suspect, unresolved and ambiguous do not depend on the date and
+// are unaffected.
+func (b Baseline) Doubt() string {
+	switch {
+	case b.At.IsZero():
+		return "no usable date for the memory (" + b.Source + "), so no change can be compared with it"
+	case b.Weak:
+		return "the memory has no date of its own and its file modification time is unreliable, so \"unchanged since\" proves nothing"
+	}
+	return ""
 }

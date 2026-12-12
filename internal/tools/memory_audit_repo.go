@@ -33,10 +33,11 @@ import (
 type auditRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
 
 // runAuditGit is the auditRunner the CLI uses. core.quotePath=false keeps a
-// non-ASCII file name from arriving quoted.
+// non-ASCII file name from arriving quoted, and gitDirCommand makes the repository
+// the one at dir even when the process was started with GIT_DIR set.
 func runAuditGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	argv := gitReadArgv(append([]string{"-C", dir, "-c", "core.quotePath=false"}, args...))
-	out, err := gitCommand(ctx, argv...).Output()
+	out, err := gitDirCommand(ctx, argv...).Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -177,13 +178,51 @@ type pathMatch struct {
 // submodule names `internal/mcp/server.go` where the workspace sees
 // `plumb/internal/mcp/server.go`). Two or more equal-footing matches are
 // ambiguous, never picked.
+//
+// A bare name (no slash) is held to a stricter rule: it is ambiguous whenever
+// two or more files, or with no file two or more directories, carry that name
+// anywhere in the repository, the one at the root included. `config.go` in a
+// memory does not say which of them it means, and reading it as the root one
+// would pin the memory to a file it may not mean.
 func (r *auditRepo) resolvePath(ref string) pathMatch {
+	if m, ok := r.sharedBareName(ref); ok {
+		return m
+	}
 	switch {
 	case r.fileSet[ref]:
 		return pathMatch{kind: memory.AnchorFile, path: ref}
 	case r.dirSet[ref]:
 		return pathMatch{kind: memory.AnchorDir, path: ref}
 	}
+	if m, ok := r.trailingMatch(ref); ok {
+		return m
+	}
+	for _, s := range r.subs {
+		if !s.present && (ref == s.prefix || strings.HasPrefix(ref, s.prefix+"/")) {
+			return pathMatch{absentSub: s.prefix}
+		}
+	}
+	return pathMatch{}
+}
+
+// sharedBareName is the ambiguous match for a bare name (no slash) that two or
+// more files carry, or with no file two or more directories.
+func (r *auditRepo) sharedBareName(ref string) (pathMatch, bool) {
+	if strings.Contains(ref, "/") {
+		return pathMatch{}, false
+	}
+	if files := r.byBase[ref]; len(files) > 1 {
+		return pathMatch{kind: memory.AnchorFile, candidates: files}, true
+	}
+	if dirs := r.dirsByBase[ref]; len(r.byBase[ref]) == 0 && len(dirs) > 1 {
+		return pathMatch{kind: memory.AnchorDir, candidates: dirs}, true
+	}
+	return pathMatch{}, false
+}
+
+// trailingMatch finds the files, then the directories, whose path ends with
+// ref: one is a match, two or more are ambiguous.
+func (r *auditRepo) trailingMatch(ref string) (pathMatch, bool) {
 	base := path.Base(ref)
 	for _, tier := range []struct {
 		kind memory.AnchorKind
@@ -198,17 +237,12 @@ func (r *auditRepo) resolvePath(ref string) pathMatch {
 		switch len(hits) {
 		case 0:
 		case 1:
-			return pathMatch{kind: tier.kind, path: hits[0], note: "matched by its trailing path"}
+			return pathMatch{kind: tier.kind, path: hits[0], note: "matched by its trailing path"}, true
 		default:
-			return pathMatch{kind: tier.kind, candidates: hits}
+			return pathMatch{kind: tier.kind, candidates: hits}, true
 		}
 	}
-	for _, s := range r.subs {
-		if !s.present && (ref == s.prefix || strings.HasPrefix(ref, s.prefix+"/")) {
-			return pathMatch{absentSub: s.prefix}
-		}
-	}
-	return pathMatch{}
+	return pathMatch{}, false
 }
 
 // existsOnDisk reports whether ref names something in the work tree that git
