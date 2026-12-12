@@ -9,7 +9,12 @@ package cli
 // workspace, and they are what session_start's identity block and the LSP
 // notices are rendered from.
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/tools"
+)
 
 // acquiredLanguageName returns the LSP language attached to this session, or ""
 // when none is (LanguageNone, or not yet attached). session_start uses it to
@@ -117,6 +122,47 @@ func (s *connSession) lspGoWorkOffIn(ws string) string {
 		return s.sessionProxy.GoWorkOff("")
 	}
 	return s.sessionProxy.GoWorkOff(ws)
+}
+
+// lspStatusFor is daemon_info's lsp row for the CALLER in ctx: the server
+// serving the project the caller is pinned to, assembled from the ...In accessors
+// above. A caller on the connection's own root gets exactly what the connection's
+// accessors held before, so a single-conversation connection is unchanged.
+//
+// A caller pinned elsewhere is never shown the connection's row. Its own project
+// has a server only once a call has been routed there, so before that the row
+// reads "none attached" (the server has not started, as session_start also says)
+// rather than the connection's "ready". The routed languages are the set that has
+// served the CONNECTION and cannot be attributed to a caller, so only a caller on
+// the connection's root is told them. A caller holding no workspace, which on a
+// shared connection is one that cannot be attributed to any conversation, is
+// told none: the empty root would otherwise resolve to the connection's primary.
+func (s *connSession) lspStatusFor(ctx context.Context) tools.LSPStatus {
+	ws := s.workspaceFor(ctx)
+	if ws == "" {
+		return tools.LSPStatus{}
+	}
+	lang, started := s.lspServerIn(ws)
+	if !started {
+		return tools.LSPStatus{Routed: s.routedLanguagesFor(ctx)}
+	}
+	warming, elapsed := s.lspWarmingIn(ws)
+	return tools.LSPStatus{
+		Language:        lang,
+		Warming:         warming,
+		Elapsed:         elapsed,
+		DiagnosticsMode: s.lspDiagModeIn(ws),
+		Routed:          s.routedLanguagesFor(ctx),
+	}
+}
+
+// routedLanguagesFor is routedLanguageNames for a caller on the connection's own
+// root, and nothing for any other: the set is the connection's, not a caller's.
+func (s *connSession) routedLanguagesFor(ctx context.Context) []string {
+	if !s.callerOnConnectionRoot(ctx) {
+		return nil
+	}
+	return s.routedLanguageNames()
 }
 
 // servesConnectionRoot reports whether ws is answered by the connection's

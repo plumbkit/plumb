@@ -289,7 +289,7 @@ func TestDaemonInfoLSPStatusRow(t *testing.T) {
 			d := NewDaemonInfo("sess-1", "swift-falcon", "0.7.x", time.Now())
 			if tt.status != nil {
 				s := *tt.status
-				d = d.WithLSPStatus(func() LSPStatus { return s })
+				d = d.WithLSPStatusFor(func(context.Context) LSPStatus { return s })
 			}
 			out, err := d.Execute(context.Background(), nil)
 			if err != nil {

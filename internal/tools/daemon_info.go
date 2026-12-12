@@ -56,7 +56,7 @@ type daemonInfo struct {
 	startedAt     time.Time
 	configStatus  func() ConfigStatus                                // optional; nil when no store is wired
 	purpose       func() string                                      // optional; nil when no purpose accessor is wired
-	lspStatus     func() LSPStatus                                   // optional; nil when no LSP accessor is wired
+	lspStatus     func(context.Context) LSPStatus                    // optional; nil when no LSP accessor is wired
 	toolProfile   func() (profile string, hidden int, reason string) // optional; nil when no tool-profile accessor is wired
 	pinProvenance func(context.Context) PinProvenance                // optional; nil when no provenance accessor is wired
 	protocol      func() ProtocolStatus                              // optional; nil when no protocol accessor is wired
@@ -149,8 +149,7 @@ func proxyVersionRow(proxy, daemonVersion string, daemon sourceRevision) string 
 	if proxy == "" {
 		return "unknown — no serve proxy declared one (a direct client, or a proxy older than this field)"
 	}
-	const differs = " — DIFFERS from this daemon. A proxy-side change is not live in this " +
-		"session until `plumb serve` restarts, which a daemon restart does not do."
+	differs := proxyDiffersClause(proxy, daemonVersion)
 	b := parseProxyBuild(proxy)
 	if b.rev != "" && isRevision(strings.ToLower(daemon.revision)) {
 		if !sameRevision(b.rev, daemon.revision) {
@@ -170,10 +169,28 @@ func proxyVersionRow(proxy, daemonVersion string, daemon sourceRevision) string 
 	return proxy + " (same version as this daemon; build unverified, as one side carries no source revision)"
 }
 
-// WithLSPStatus wires an accessor returning the session's live language-server
-// state. Nil-safe: when unset, daemon_info omits the lsp row. Returns the
-// receiver for chaining.
-func (t *daemonInfo) WithLSPStatus(fn func() LSPStatus) *daemonInfo {
+// proxyDiffersClause is the row's closing sentence for a proxy that differs from
+// its daemon. A proxy on an older release line, not merely an older patch, is also
+// told how to finish the upgrade (ProxyBehindAdvice): the release notes require
+// every client to restart across a minor release, and an old serve lacks what the
+// daemon's fixes depend on.
+func proxyDiffersClause(proxy, daemonVersion string) string {
+	const base = " — DIFFERS from this daemon. A proxy-side change is not live in this " +
+		"session until `plumb serve` restarts, which a daemon restart does not do"
+	if order, ok := CompareReleaseLines(parseProxyBuild(proxy).version, daemonVersion); ok && order < 0 {
+		return base + "; " + ProxyBehindAdvice + "."
+	}
+	return base + "."
+}
+
+// WithLSPStatusFor wires an accessor returning the live language-server state
+// of the CALLER: on a connection shared by several conversations, the server of
+// the project the call in ctx is pinned to, not the connection's primary. There
+// is deliberately no ctx-less form: one wired to the connection's accessors told
+// every caller the connection's language, warm-up state, diagnostics mode and
+// routed languages, whatever project it was pinned to. Nil-safe: when unset,
+// daemon_info omits the lsp row. Returns the receiver for chaining.
+func (t *daemonInfo) WithLSPStatusFor(fn func(ctx context.Context) LSPStatus) *daemonInfo {
 	t.lspStatus = fn
 	return t
 }
@@ -358,17 +375,17 @@ func (t *daemonInfo) Execute(ctx context.Context, _ json.RawMessage) (string, er
 		}
 	}
 	out += t.binaryOnDiskRow()
-	out += t.serverRows()
+	out += t.serverRows(ctx)
 	out += formatSessionLatency(t.sessID())
 	return out, nil
 }
 
 // serverRows renders the optional language-server, config and tool-profile
 // rows, each present only when its accessor is wired.
-func (t *daemonInfo) serverRows() string {
+func (t *daemonInfo) serverRows(ctx context.Context) string {
 	var out string
 	if t.lspStatus != nil {
-		out += "\nlsp:            " + formatLSPStatusRow(t.lspStatus())
+		out += "\nlsp:            " + formatLSPStatusRow(t.lspStatus(ctx))
 	}
 	if t.lspPool != nil {
 		if row := t.lspPool(); row != "" {

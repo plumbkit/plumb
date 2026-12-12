@@ -1482,6 +1482,10 @@ Print the plumb build version, the Go runtime version, and — when the binary
 carries one — the source commit it was built from. The build version is stamped
 at compile time (see [Versioning in AGENTS.md](../AGENTS.md)).
 
+`plumb --version` and `plumb -v` print exactly the human line `plumb version`
+prints. The flag belongs to the root command alone: `plumb serve -v` and every
+other subcommand reject it, and `--json` is `plumb version`'s.
+
 | Flag | Default | Effect |
 |---|---|---|
 | `--json` | `false` | Print a machine-readable report instead of the human line. Suppresses the logo banner. |

@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/fsync"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // This file is the whole skill-delivery seam: which clients consume plumb's
@@ -520,8 +520,8 @@ func stripSkillMarker(data string) string {
 // inventing an ordering. Equal and newer are both false; only strictly older
 // earns the "installed by" phrasing.
 func versionOlder(a, b string) bool {
-	pa, okA := parseVersionSegments(a)
-	pb, okB := parseVersionSegments(b)
+	pa, okA := tools.VersionSegments(a)
+	pb, okB := tools.VersionSegments(b)
 	if !okA || !okB {
 		return false
 	}
@@ -538,25 +538,4 @@ func versionOlder(a, b string) bool {
 		}
 	}
 	return false
-}
-
-// parseVersionSegments splits v into its numeric release segments.
-func parseVersionSegments(v string) ([]int, bool) {
-	v = strings.TrimPrefix(v, "v")
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
-		v = v[:i]
-	}
-	if v == "" {
-		return nil, false
-	}
-	parts := strings.Split(v, ".")
-	nums := make([]int, len(parts))
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 {
-			return nil, false
-		}
-		nums[i] = n
-	}
-	return nums, true
 }

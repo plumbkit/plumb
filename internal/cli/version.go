@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -304,18 +305,25 @@ func newVersionReport(p BuildProvenance, goVersion string) versionReport {
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version information",
-	RunE: func(_ *cobra.Command, _ []string) error {
-		p := Provenance()
-		goVersion := goRuntimeVersion()
-		if versionJSON {
-			out, err := json.MarshalIndent(newVersionReport(p, goVersion), "", "  ")
-			if err != nil {
-				return fmt.Errorf("encoding version report: %w", err)
-			}
-			fmt.Println(string(out))
-			return nil
-		}
-		fmt.Print(versionLine(p, goVersion))
-		return nil
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		return writeVersion(cmd.OutOrStdout(), versionJSON)
 	},
+}
+
+// writeVersion prints what `plumb version` prints. It is shared with the root
+// command's --version/-v flag so the two cannot say different things; the writer
+// is the command's own, so a test can capture it.
+func writeVersion(w io.Writer, asJSON bool) error {
+	p := Provenance()
+	goVersion := goRuntimeVersion()
+	if asJSON {
+		out, err := json.MarshalIndent(newVersionReport(p, goVersion), "", "  ")
+		if err != nil {
+			return fmt.Errorf("encoding version report: %w", err)
+		}
+		fmt.Fprintln(w, string(out))
+		return nil
+	}
+	fmt.Fprint(w, versionLine(p, goVersion))
+	return nil
 }

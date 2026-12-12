@@ -20,7 +20,14 @@ var rootCmd = &cobra.Command{
 	Short:         "MCP server exposing LSP capabilities to LLMs",
 	SilenceUsage:  true,
 	SilenceErrors: true,
-	RunE: func(_ *cobra.Command, _ []string) error {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		if showVersion, _ := cmd.Flags().GetBool("version"); showVersion {
+			// The root is annotated to skip the banner (the bare TUI launch), so
+			// print it here: `plumb version` shows it on a terminal, and the flag
+			// must say the same thing. Never into a pipe (printLogoIfNeeded).
+			printLogoIfNeeded(os.Stdout)
+			return writeVersion(cmd.OutOrStdout(), false)
+		}
 		tui.Version = Version
 		// Counted in the background so the dashboard never waits on it.
 		go noteSubsystemUse(daemonCtrlSocketPath(), stats.SubsystemTUI)
@@ -54,6 +61,10 @@ func init() {
 	// stdout would corrupt the alt-screen or the MCP wire. printLogoIfNeeded is
 	// idempotent, so the help/error paths never double-print.
 	rootCmd.Annotations = map[string]string{annoSkipLogo: "true"}
+	// Local to the root, so `plumb serve -v` and the rest are unaffected. Cobra's
+	// own Version field is not used because Version is resolved in another
+	// file's init and the line carries the build provenance as well.
+	rootCmd.Flags().BoolP("version", "v", false, "print version information (same as `plumb version`)")
 	rootCmd.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
 		// The daemon adopts its launch locks before anything else it does, and
 		// config resolution must not sit between that handover and the lock: a

@@ -102,15 +102,32 @@ func TestProcessArgv_ReadsThisProcess(t *testing.T) {
 }
 
 // TestRootCommand_HasNoFlags is the premise processIsPlumbDaemon's argv[1] rule
-// rests on: with no root flag, nothing can precede a daemon's
-// subcommand. A root flag added later must revisit that rule (and the census's
-// isPlumbDaemonArgv) rather than leave `plumb --flag daemon` unrecognised.
+// rests on: no flag can precede a daemon's subcommand and still start one. The
+// root's own --version/-v is the one allowed exception, because it is local to
+// the root: cobra hands `plumb -v daemon` to the daemon command, which rejects
+// the unknown flag, so no daemon runs with anything before its subcommand. A
+// persistent root flag, or any other local one, would be inherited by (or
+// accepted ahead of) the subcommand, so it must revisit that rule and the
+// census's isPlumbDaemonArgv rather than leave `plumb --flag daemon`
+// unrecognised.
 func TestRootCommand_HasNoFlags(t *testing.T) {
-	for _, fs := range []*pflag.FlagSet{rootCmd.PersistentFlags(), rootCmd.Flags()} {
-		fs.VisitAll(func(f *pflag.Flag) {
-			if f.Name != "help" {
+	t.Run("no persistent flags", func(t *testing.T) {
+		rootCmd.PersistentFlags().VisitAll(func(f *pflag.Flag) {
+			t.Errorf("the root command has a persistent --%s flag, which every subcommand inherits: processIsPlumbDaemon requires argv[1] == \"daemon\" because it had none", f.Name)
+		})
+	})
+	t.Run("local flags are only help and version", func(t *testing.T) {
+		rootCmd.Flags().VisitAll(func(f *pflag.Flag) {
+			if f.Name != "help" && f.Name != "version" {
 				t.Errorf("the root command has a --%s flag: processIsPlumbDaemon requires argv[1] == \"daemon\" because it had none", f.Name)
 			}
 		})
+	})
+	// The behavioural half of the exemption. ParseFlags is exactly where cobra
+	// refuses an unknown flag before any RunE, so this cannot start a daemon.
+	for _, flag := range []string{"--version", "-v"} {
+		if err := daemonCmd.ParseFlags([]string{flag}); err == nil {
+			t.Errorf("`plumb %s daemon` would parse: the daemon must reject the root's local %s flag, or a daemon could run with argv[1] != \"daemon\"", flag, flag)
+		}
 	}
 }

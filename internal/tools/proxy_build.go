@@ -1,6 +1,10 @@
 package tools
 
-import "strings"
+import (
+	"cmp"
+	"strconv"
+	"strings"
+)
 
 // proxyBuild is a serve proxy's declared version (mcp.MetaProxyVersionKey),
 // parsed. A revision-stamped proxy declares `<version>+<rev12>[.dirty|.dirty-unknown]`
@@ -72,6 +76,60 @@ func sameRevision(a, b string) bool {
 	}
 	return isRevision(a) && strings.HasPrefix(b, a)
 }
+
+// VersionSegments splits v into its numeric release segments. A leading `v` and
+// any pre-release or build suffix (the `-rc.1` in `0.16.3-rc.1`, a Go
+// pseudo-version's `-0.2026…+dirty`) are dropped first, so a pre-release reads as
+// its release. ok is false for a version with no numeric segments, such as the
+// `dev` build stamp or a hand-typed value.
+func VersionSegments(v string) (segments []int, ok bool) {
+	v = strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	if v == "" {
+		return nil, false
+	}
+	parts := strings.Split(v, ".")
+	nums := make([]int, len(parts))
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		nums[i] = n
+	}
+	return nums, true
+}
+
+// CompareReleaseLines orders two versions by major and minor alone, the way a
+// proxy's lag matters: a serve proxy keeps the binary it started with, so one a
+// minor release behind its daemon lacks proxy-side routing and identity pieces the
+// daemon relies on, while one a patch behind runs the same release line. The
+// result is negative when a is on an older line than b, positive when newer, and
+// zero for the same line, whatever the patch. ok is false when either side has no
+// major.minor to compare (`dev`, an unparseable value), in which case nothing is
+// known about the gap.
+func CompareReleaseLines(a, b string) (order int, ok bool) {
+	pa, okA := VersionSegments(a)
+	pb, okB := VersionSegments(b)
+	if !okA || !okB || len(pa) < 2 || len(pb) < 2 {
+		return 0, false
+	}
+	if c := cmp.Compare(pa[0], pb[0]); c != 0 {
+		return c, true
+	}
+	return cmp.Compare(pa[1], pb[1]), true
+}
+
+// ProxyBehindAdvice is what to tell the user of a serve proxy on an older
+// release line than its daemon (CompareReleaseLines negative). Its one remedy is
+// to restart the client: the serve is the client's child process, and restarting
+// the daemon does not touch it. daemon_info and the reconnect note both carry it,
+// so the two cannot give different advice.
+const ProxyBehindAdvice = "restart this client to finish the upgrade (a running `plumb serve` keeps the binary " +
+	"it started with, and one from an older release line lacks the proxy-side routing and identity " +
+	"pieces this daemon relies on)"
 
 // ProxyBuildDiffers reports whether a declared proxy build is known to differ
 // from this daemon's: by revision when both sides carry one, otherwise by

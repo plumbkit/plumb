@@ -57,6 +57,38 @@ func TestProxyVersionRow(t *testing.T) {
 			absent: []string{"matches", "same version"},
 		},
 		{
+			// A proxy a minor release behind is not the same problem as a patch behind:
+			// an older serve lacks the proxy-side routing and identity the daemon's
+			// fixes depend on, and the release notes require every client to restart.
+			name:   "a proxy a minor release behind is told to restart its client",
+			proxy:  "0.30.1",
+			daemon: "0.40.0",
+			want:   []string{"0.30.1", "DIFFERS", "restart this client to finish the upgrade", "daemon restart does not"},
+			absent: []string{"harmless", "matches"},
+		},
+		{
+			name:      "the same holds when the revisions are compared",
+			proxy:     "0.30.1+c625a9920000",
+			daemon:    "0.40.0",
+			daemonRev: revA,
+			want:      []string{"DIFFERS", "c625a9920000", "restart this client to finish the upgrade"},
+		},
+		{
+			name:   "a patch-level lag names the proxy restart but is not escalated",
+			proxy:  "0.40.0",
+			daemon: "0.40.1",
+			want:   []string{"DIFFERS", "daemon restart does not"},
+			absent: []string{"finish the upgrade"},
+		},
+		{
+			// Restarting the client does nothing for a daemon that is the old side.
+			name:   "a proxy ahead of its daemon is not told to restart its client",
+			proxy:  "0.40.0",
+			daemon: "0.30.1",
+			want:   []string{"DIFFERS"},
+			absent: []string{"finish the upgrade"},
+		},
+		{
 			// False positive: a build on the release tag stamps a v.
 			name:   "a v prefix on one side alone is not a difference",
 			proxy:  "v0.30.1",
