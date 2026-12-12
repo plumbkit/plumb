@@ -146,7 +146,7 @@ func TestSecondWritersAddTheMarksTableToAnOlderFile(t *testing.T) {
 	})
 	t.Run("a prune", func(t *testing.T) {
 		p := older(t)
-		if _, err := Prune(p, time.UnixMilli(5000), ""); err != nil {
+		if _, err := Prune(t.Context(), p, time.UnixMilli(5000), ""); err != nil {
 			t.Fatalf("prune of a file from before the marks: %v", err)
 		}
 		if !hasTable(t, openRaw(t, p), "marks") {
@@ -326,7 +326,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 
 	t.Run("the newest removed row, per root", func(t *testing.T) {
 		p := build(t)
-		if res, err := Prune(p, time.UnixMilli(5000), ""); err != nil || res.Changes != 3 {
+		if res, err := Prune(t.Context(), p, time.UnixMilli(5000), ""); err != nil || res.Changes != 3 {
 			t.Fatalf("Prune = %+v, %v; want 3 rows removed", res, err)
 		}
 		if got := ms(coverageOf(t, p, wsA)); got != 2000 {
@@ -338,7 +338,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 	})
 	t.Run("a prune scoped to one workspace marks only it", func(t *testing.T) {
 		p := build(t)
-		if _, err := Prune(p, time.UnixMilli(5000), wsA); err != nil {
+		if _, err := Prune(t.Context(), p, time.UnixMilli(5000), wsA); err != nil {
 			t.Fatal(err)
 		}
 		if got := ms(coverageOf(t, p, wsA)); got != 2000 {
@@ -350,7 +350,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 	})
 	t.Run("a prune that removes nothing marks nothing", func(t *testing.T) {
 		p := build(t)
-		if res, err := Prune(p, time.UnixMilli(500), ""); err != nil || res.Changes != 0 {
+		if res, err := Prune(t.Context(), p, time.UnixMilli(500), ""); err != nil || res.Changes != 0 {
 			t.Fatalf("Prune = %+v, %v; want nothing removed", res, err)
 		}
 		if got := ms(coverageOf(t, p, wsA)); got != 0 {
@@ -366,7 +366,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 			{time.UnixMilli(5000), 2000},
 			{time.UnixMilli(10000), 9000},
 		} {
-			if _, err := Prune(p, step.before, ""); err != nil {
+			if _, err := Prune(t.Context(), p, step.before, ""); err != nil {
 				t.Fatal(err)
 			}
 			if got := ms(coverageOf(t, p, wsA)); got != step.want {
@@ -379,7 +379,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 		// (a slow writer, a clock step). Pruning it must not move the watermark back to
 		// its own time: what the first prune removed is still gone.
 		p := build(t)
-		if _, err := Prune(p, time.UnixMilli(5000), ""); err != nil {
+		if _, err := Prune(t.Context(), p, time.UnixMilli(5000), ""); err != nil {
 			t.Fatal(err)
 		}
 		s, err := Open(p, Options{})
@@ -392,7 +392,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 		if err := s.Close(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if res, err := Prune(p, time.UnixMilli(6000), ""); err != nil || res.Changes != 1 {
+		if res, err := Prune(t.Context(), p, time.UnixMilli(6000), ""); err != nil || res.Changes != 1 {
 			t.Fatalf("Prune = %+v, %v; want only the late row removed", res, err)
 		}
 		if got := ms(coverageOf(t, p, wsA)); got != 2000 {
@@ -401,7 +401,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 	})
 	t.Run("the mark outlives the rows and the workspace record", func(t *testing.T) {
 		p := build(t)
-		if _, err := Prune(p, time.UnixMilli(100000), ""); err != nil {
+		if _, err := Prune(t.Context(), p, time.UnixMilli(100000), ""); err != nil {
 			t.Fatal(err)
 		}
 		db := openRaw(t, p)
@@ -418,7 +418,7 @@ func TestPruneMarksWhatItRemoved(t *testing.T) {
 		if err := SetRecording(p, wsA, true, time.UnixMilli(500)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Prune(p, time.UnixMilli(5000), ""); err != nil {
+		if _, err := Prune(t.Context(), p, time.UnixMilli(5000), ""); err != nil {
 			t.Fatal(err)
 		}
 		c := coverageOf(t, p, wsA)

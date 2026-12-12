@@ -48,7 +48,7 @@ func (r *attribRig) flush() {
 func (r *attribRig) prune() int64 {
 	r.t.Helper()
 	r.flush()
-	res, err := history.Prune(history.DBPath(), time.Now().Add(time.Millisecond), "")
+	res, err := history.Prune(r.t.Context(), history.DBPath(), time.Now().Add(time.Millisecond), "")
 	if err != nil {
 		r.t.Fatalf("prune: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestStaleAttribution_PrunedHistoryIsUnknown(t *testing.T) {
 			t.Fatalf("B's second edit: %v\n%s", err, out)
 		}
 		rig.flush()
-		if res, err := history.Prune(history.DBPath(), cut, ""); err != nil || res.Changes != 1 {
+		if res, err := history.Prune(t.Context(), history.DBPath(), cut, ""); err != nil || res.Changes != 1 {
 			t.Fatalf("setup: the prune must remove B's first row only: %+v, %v", res, err)
 		}
 

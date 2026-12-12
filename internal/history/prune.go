@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
@@ -17,17 +18,31 @@ type PruneResult struct{ Changes, Paths, Workspaces int64 }
 // turn between chunks instead of stalling behind one long DELETE.
 const pruneChunk = 2000
 
+// pruneYield is how long a prune lets go of the lock between two chunks. Without
+// it the next chunk's transaction begins the instant the last one commits, and a
+// writer waiting under its busy timeout, which only retries on a growing sleep, is
+// usually told the lock is taken: a continuously busy daemon could starve the prune
+// into SQLITE_BUSY and the prune could hold the writer off for the whole run. A few
+// milliseconds costs the prune little (one yield per pruneChunk rows) and leaves the
+// lock free long enough for a waiter to take it.
+const pruneYield = 5 * time.Millisecond
+
 // Prune deletes changes older than before (optionally one workspace's), then
 // garbage-collects unreferenced paths (path_id AND from_path_id) and workspaces.
 // It is a second writer beside a running daemon: short transactions under the
 // sqlitex busy timeout are safe in WAL mode. It never VACUUMs (see Vacuum).
-func Prune(path string, before time.Time, workspace string) (PruneResult, error) {
+//
+// Cancelling ctx stops the prune between chunks and returns what it had removed so
+// far with ctx's error; the paths and workspaces that removal orphaned are left for
+// the next prune. Each chunk is marked and deleted together, so a stopped prune is
+// marked exactly as far as it deleted.
+func Prune(ctx context.Context, path string, before time.Time, workspace string) (PruneResult, error) {
 	db, err := openSecondWriter(path, "prune")
 	if err != nil {
 		return PruneResult{}, err
 	}
 	defer db.Close()
-	return prune(db, before, workspace, pruneChunk)
+	return prune(ctx, db, before, workspace, pruneChunk)
 }
 
 // openSecondWriter opens history.db for one short job beside the daemon's own
@@ -65,12 +80,28 @@ func chunkScope(where string) string {
 	return `seq IN (SELECT seq FROM changes WHERE ` + where + ` ORDER BY ts_ms, seq LIMIT ?)`
 }
 
-// pruneHooks are seams for tests that must act at an exact point of a chunk, which
+// pruneHooks are seams for tests that must act at an exact point of a prune, which
 // no amount of racing a real writer reaches reliably. The zero value, which is what
-// Prune uses, does nothing.
+// Prune uses, does nothing but sleep for real.
 type pruneHooks struct {
 	mid   func() // inside a chunk's transaction, after its mark and before its delete
 	after func() // after a chunk has committed, no lock held
+	// sleep is the yield between chunks (sleepCtx when nil). A test replaces it to see
+	// how long it is asked for, and what the prune does when it is cut short.
+	sleep func(ctx context.Context, d time.Duration) error
+}
+
+// sleepCtx waits d, or until ctx is done, whichever is first, and returns ctx's
+// error in the second case.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // deleteChunk deletes up to chunk of the rows in scope and raises their roots'
@@ -112,13 +143,21 @@ func deleteChunk(db *sql.DB, where string, args []any, chunk int, hooks pruneHoo
 // it goes, so history that was pruned reads as unknown rather than as a record of
 // everything that happened, and a prune cut short is exactly as marked as it is
 // deleted.
-func prune(db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
-	return pruneWith(db, before, workspace, chunk, pruneHooks{})
+func prune(ctx context.Context, db *sql.DB, before time.Time, workspace string, chunk int) (PruneResult, error) {
+	return pruneWith(ctx, db, before, workspace, chunk, pruneHooks{})
 }
 
-// pruneWith is prune with seams (pruneHooks).
-func pruneWith(db *sql.DB, before time.Time, workspace string, chunk int, hooks pruneHooks) (PruneResult, error) {
+// pruneWith is prune with seams (pruneHooks). Between two chunks, with no lock held,
+// it yields for pruneYield (see there); it does not yield after the last.
+func pruneWith(ctx context.Context, db *sql.DB, before time.Time, workspace string, chunk int, hooks pruneHooks) (PruneResult, error) {
 	var res PruneResult
+	if err := ctx.Err(); err != nil {
+		return res, fmt.Errorf("history: prune: %w", err)
+	}
+	sleep := hooks.sleep
+	if sleep == nil {
+		sleep = sleepCtx
+	}
 	where, args := pruneScope(before, workspace)
 	for {
 		n, err := deleteChunk(db, where, args, chunk, hooks)
@@ -128,6 +167,9 @@ func pruneWith(db *sql.DB, before time.Time, workspace string, chunk int, hooks 
 		res.Changes += n
 		if n < int64(chunk) {
 			break
+		}
+		if err := sleep(ctx, pruneYield); err != nil {
+			return res, fmt.Errorf("history: prune: %w", err)
 		}
 	}
 	for _, step := range []struct {

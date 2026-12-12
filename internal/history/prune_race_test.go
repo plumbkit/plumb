@@ -125,7 +125,7 @@ func TestPruneMarksRowsLandedBetweenChunks(t *testing.T) {
 			rig.land()
 		}
 	}}
-	res, err := pruneWith(rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks)
+	res, err := pruneWith(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestPruneChunkHoldsTheWriteLockFromMarkToDelete(t *testing.T) {
 			t.Errorf("the writer was refused for a reason other than the held lock: %v", err)
 		}
 	}}
-	if _, err := pruneWith(rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks); err != nil {
+	if _, err := pruneWith(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks); err != nil {
 		t.Fatal(err)
 	}
 	if tried != 3 { // 50 + 50 + 20
@@ -216,7 +216,7 @@ func TestPruneMarksTheRowsAWriterLandsWhileItRuns(t *testing.T) {
 	}()
 	<-started // the writer is landing rows before the prune begins
 
-	res, err := prune(rig.prune, time.UnixMilli(pruneCutoff), "", 50)
+	res, err := prune(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50)
 	close(stop)
 	wg.Wait()
 	if err != nil {

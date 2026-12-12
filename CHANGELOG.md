@@ -286,7 +286,9 @@
   and a change made while history was recording is still `outside plumb`. The
   start is marked when history becomes active for a project (attach, re-pin or a
   config reload) and keeps its time across a daemon restart; a prune raises the
-  watermark in the same transaction that deletes each chunk of rows. The table
+  watermark in the same transaction that deletes each chunk of rows, and waits a
+  few milliseconds between chunks with the lock free, so a busy daemon writer is
+  not starved by it, nor it by the writer; an interrupt stops it there. The table
   is created on the next read-write open without moving the schema version, so
   an older plumb still opens the file. A project's start is the moment this
   plumb first saw it recording, so a read made before upgrading answers

@@ -95,7 +95,7 @@ func TestPruneDeletesInBoundedChunks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	res, err := prune(db, time.UnixMilli(5000), "", 2) // three chunks: 2 + 2 + 1
+	res, err := prune(t.Context(), db, time.UnixMilli(5000), "", 2) // three chunks: 2 + 2 + 1
 	if err != nil || res.Changes != 5 {
 		t.Fatalf("chunked prune = %+v, %v; want all 5 changes", res, err)
 	}
@@ -179,7 +179,7 @@ func TestAStaleRevertLinkStillRecordsTheRevert(t *testing.T) {
 	if err := s.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Prune(p, time.UnixMilli(2000), ""); err != nil {
+	if _, err := Prune(t.Context(), p, time.UnixMilli(2000), ""); err != nil {
 		t.Fatal(err)
 	}
 	rev := item(OpRevert, f, []byte("b\n"), []byte("a\n"))
