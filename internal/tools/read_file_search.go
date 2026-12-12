@@ -90,10 +90,30 @@ func (t *ReadFile) searchWithinFile(ctx context.Context, fpath, concurrentNote s
 			concurrentNote += "# plumb-note: " + regexFallbackLabel + "\n"
 		}
 	}
-	mtime, sha := snap.mtime, snap.sha
-	t.readTracker(ctx).Record(fpath, mtime, sha)
+	t.readTracker(ctx).Record(fpath, snap.mtime, snap.sha)
 
-	return t.formatSearchOutput(ctx, fpath, mtime, sha, snap.size, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
+	return t.formatSearchOutput(ctx, fpath, snap, concurrentNote, a, matches, matchCount, scanned, truncated, start, end), nil
+}
+
+// readHeader renders the plumb-read header line every read_file shape shares
+// (whole file, window, pattern search), so the three cannot drift apart: the
+// savings scorer and read_multiple_files parse this one line.
+func readHeader(mtime, sha, indent, lines string, chars int, baseline int64) string {
+	if sha != "" {
+		return fmt.Sprintf("# plumb-read mtime=%s sha256=%s indent=%s lines=%s chars=%d baseline=%d\n", mtime, sha, indent, lines, chars, baseline)
+	}
+	return fmt.Sprintf("# plumb-read mtime=%s indent=%s lines=%s chars=%d baseline=%d\n", mtime, indent, lines, chars, baseline)
+}
+
+// linesField renders the header's lines= value: the lines this response carries
+// and, when that is only a window of a longer file, how long the file is —
+// "41 of 153" — so a slice never passes for the whole file. total is 0 when the
+// file's length is unknown, which leaves the bare count.
+func linesField(shown, total int) string {
+	if total > shown {
+		return fmt.Sprintf("%d of %d", shown, total)
+	}
+	return strconv.Itoa(shown)
 }
 
 // retryScanAsRegex rescans fpath as a regex after a literal scan matched nothing
@@ -132,7 +152,12 @@ func compileToolPattern(tool, pattern string, useRegex bool, caseSensitive *bool
 	if useRegex {
 		re, err := regexp.Compile(flags + pattern)
 		if err != nil {
-			return nil, fmt.Errorf("%s: invalid regex %q: %w", tool, pattern, err)
+			// Report the pattern as the caller wrote it: the (?i) prefix is plumb's, and
+			// would otherwise lead the position RE2 names.
+			if _, bare := regexp.Compile(pattern); bare != nil {
+				err = bare
+			}
+			return nil, invalidRegexError(tool, pattern, err)
 		}
 		return re, nil
 	}
@@ -253,17 +278,12 @@ func (c *matchCollector) feed(sl matchLine, matched bool) bool {
 // notes, a one-line search summary, then the gutter-rendered matches with rg
 // style "--" separators between disjoint groups, and a truncation label when the
 // output was bounded.
-func (t *ReadFile) formatSearchOutput(ctx context.Context, fpath string, mtime time.Time, sha string, baseline int64, concurrentNote string, a readFileArgs, matches []matchLine, matchCount, scanned int, truncated bool, start, end int) string {
+func (t *ReadFile) formatSearchOutput(ctx context.Context, fpath string, snap fileSnapshot, concurrentNote string, a readFileArgs, matches []matchLine, matchCount, scanned int, truncated bool, start, end int) string {
 	rawText := searchRawText(matches)
 	body := renderSearchBody(matches)
 	var sb strings.Builder
-	mtimeStr := mtime.Format(time.RFC3339Nano)
-	lines, chars := displayLineCount(body), utf8.RuneCountInString(body)
-	if sha != "" {
-		fmt.Fprintf(&sb, "# plumb-read mtime=%s sha256=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, sha, classifyIndent(rawText), lines, chars, baseline)
-	} else {
-		fmt.Fprintf(&sb, "# plumb-read mtime=%s indent=%s lines=%d chars=%d baseline=%d\n", mtimeStr, classifyIndent(rawText), lines, chars, baseline)
-	}
+	lines, chars := linesField(displayLineCount(body), snap.lines), utf8.RuneCountInString(body)
+	sb.WriteString(readHeader(snap.mtime.Format(time.RFC3339Nano), snap.sha, classifyIndent(rawText), lines, chars, snap.size))
 	// The second line, like read_file's own cut: the header stays first for the
 	// savings scorer, and the notice still reads before anything it qualifies.
 	if truncated && matchCount > 0 {

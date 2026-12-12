@@ -18,7 +18,7 @@ var gitSchema = json.RawMessage(`{
     "args": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "Arguments passed to git, e.g. [\"--oneline\",\"-10\"] for log. Not for add or commit."
+      "description": "Arguments passed to git, e.g. [\"--oneline\",\"-10\"]. Not for add or commit."
     },
     "files": {
       "type": "array",
@@ -31,7 +31,7 @@ var gitSchema = json.RawMessage(`{
     },
     "repo": {
       "type": "string",
-      "description": "A path inside the target repository (default: the attached workspace; refused if none, never the daemon's directory). For a submodule, pass a path inside it; run from the superproject, git records only its pointer."
+      "description": "A path inside the target repository (default: the attached workspace). For a submodule, pass a path inside it; run from the superproject, git records only its pointer."
     },
     "confirm": {
       "type": "boolean",
@@ -51,7 +51,7 @@ var gitSchema = json.RawMessage(`{
     },
     "wait": {
       "type": "boolean",
-      "description": "Wait for a mutating git child instead of detaching; bounded by [git] write_timeout."
+      "description": "Wait out a slow hook (over detach_after, 45s) instead of detaching, bounded by write_timeout. On a read: await a detached write's outcome."
     },
     "start_line": {
       "type": "integer",

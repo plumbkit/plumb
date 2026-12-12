@@ -24,7 +24,9 @@ import (
 // What made the single slot painful was never its scope but its opacity: a
 // refusal that named nobody, and a slot that stayed held for as long as a
 // crashed client's run took to finish. The holder record fixes the first; the
-// abandonment watch in cancelOnAbandon fixes the second.
+// abandonment watch in cancelOnAbandon fixes the second. A caller that finds the
+// slot taken waits in line for it (mutationtest_queue.go) instead of being sent
+// away to poll.
 
 // mutationRun is THE slot. Process-global by design, like pathLocks in
 // file_write_helpers.go: tool instances are per-connection, so a field on
@@ -51,33 +53,16 @@ type mutationHolder struct {
 	step      string // one of the step* phases
 }
 
-// mutationSlot is the single run slot plus a record of its holder.
+// mutationSlot is the single run slot plus a record of its holder and the line of
+// callers waiting for it.
 //
 // Concurrency: every field is guarded by mu. Only the holder moves the progress
-// fields, and only between a successful tryAcquire and its release.
+// fields, and only between a successful acquire and its release.
 type mutationSlot struct {
 	mu     sync.Mutex
 	held   bool
 	holder mutationHolder
-}
-
-// tryAcquire takes the slot for h, or reports the current holder. Never waits:
-// queueing behind a suite that may run for minutes is worse than an immediate,
-// explicit refusal the agent can act on.
-func (s *mutationSlot) tryAcquire(h mutationHolder) (current mutationHolder, ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.held {
-		return s.holder, false
-	}
-	s.held, s.holder = true, h
-	return h, true
-}
-
-func (s *mutationSlot) release() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.held, s.holder = false, mutationHolder{}
+	queue  []*mutationWaiter // first in, first out; empty whenever the slot is free
 }
 
 // atMutant records that the holder has moved on to mutant k (1-based).
@@ -121,10 +106,7 @@ var mutationHeartbeat = time.Minute
 // value strictly increases, as the spec requires.
 func enterStep(ctx context.Context, step string) (done func()) {
 	h := mutationRun.atStep(step)
-	index := 2 * h.current
-	if step == stepTest {
-		index++
-	}
+	index := h.stepIndex()
 	what := "unmutated baseline"
 	if h.current > 0 {
 		what = fmt.Sprintf("mutant %d/%d", h.current, h.mutants)
@@ -132,31 +114,11 @@ func enterStep(ctx context.Context, step string) (done func()) {
 	base, total := float64(index+1), float64(2*(h.mutants+1))
 	msg := fmt.Sprintf("mutation_test: %s, %s", what, step)
 	mcp.ReportProgress(ctx, base, total, msg)
-	if !mcp.HasProgress(ctx) {
-		return func() {}
-	}
-	stop, finished := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(finished)
-		start := time.Now()
-		tick := time.NewTicker(mutationHeartbeat)
-		defer tick.Stop()
-		for k := 1; ; k++ {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				climb := 0.9 * (1 - 1/float64(k+1)) // 0.45, 0.6, 0.675, … < 0.9
-				mcp.ReportProgress(ctx, base+climb, total, fmt.Sprintf("%s, still running (%s)", msg, roughDuration(time.Since(start))))
-			}
-		}
-	}()
-	return func() {
-		close(stop)
-		<-finished
-	}
+	start := time.Now()
+	return heartbeat(ctx, mutationHeartbeat, func(k int) (float64, float64, string) {
+		climb := 0.9 * (1 - 1/float64(k+1)) // 0.45, 0.6, 0.675, … < 0.9
+		return base + climb, total, fmt.Sprintf("%s, still running (%s)", msg, roughDuration(time.Since(start)))
+	})
 }
 
 // snapshot reports the holder and whether the slot is held.
@@ -191,15 +153,6 @@ func (h mutationHolder) describe(now time.Time) string {
 		doing = fmt.Sprintf("at mutant %d of %d, running its %s", h.current, h.mutants, h.step)
 	}
 	return fmt.Sprintf("held by %s%s, started %s ago, %s", who, where, humaniseAge(now.Sub(h.started)), doing)
-}
-
-// busyError is the refusal a second caller gets while the slot is held.
-func (h mutationHolder) busyError(now time.Time) error {
-	return fmt.Errorf("mutation_test: another mutation run is already in progress on this daemon — %s. "+
-		"Concurrent runs would read each other's breakage as their own result, so this one is refused rather than queued. "+
-		"Wait for it to finish and retry. The run is cancelled and the slot frees itself as soon as its client cancels the call or its connection closes; "+
-		"a client that silently stops waiting (Claude Code's idle timeout on a call that reports no progress) does neither, and the run then holds the slot until it finishes",
-		h.describe(now))
 }
 
 // cancelOnAbandon derives a ctx that is also cancelled when the caller abandons

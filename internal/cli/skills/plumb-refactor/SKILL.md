@@ -38,7 +38,7 @@ Use **`rename_file`** for file moves — atomic, refuses to overwrite without `o
 1. Call `read_file` and copy the `mtime=` value from the response header.
 2. Call `edit_file` with `expected_mtime` set to that value.
 
-**A file that already had uncommitted git changes is refused by default** (`[edits] block_dirty_writes`, on unless configured off). An edit, overwrite or delete of such a file — untracked files included — is refused, because those changes may be someone else's unfinished work. Files plumb itself wrote earlier in this session are exempt. Review the changes (the `git` tool's `diff`) and commit them, or, when they are yours and you mean to build on them, pass `dirty_ok: true`.
+**A file that already had uncommitted git changes is refused by default** (`[edits] block_dirty_writes`, on unless configured off). An edit, overwrite or delete of such a file — untracked files included — is refused, because those changes may be someone else's unfinished work. Files plumb itself wrote earlier in this session are exempt, and stay exempt if the session is re-pinned to another workspace that still contains them. Review the changes (the `git` tool's `diff`) and commit them, or, when they are yours and you mean to build on them, pass `dirty_ok: true` — once, at the top level of the call beside `edits`; inside an `edits` entry it is refused with a message saying so.
 
 Editing several files in the same task no longer needs one `read_file` call each: `read_multiple_files` reads up to 20 paths in a single call, and each file's own per-file header carries the `mtime`/`sha256` `edit_file` needs — the read is recorded per file exactly like `read_file`, so a later `edit_file` on any of them works under strict mode with no re-read.
 

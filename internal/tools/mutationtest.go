@@ -73,6 +73,9 @@ const (
 	maxMutationStepSeconds = 3600
 	// mutationExcerptLines is how much of a step's output the report quotes.
 	mutationExcerptLines = 12
+	// maxExcerptLineRunes bounds one quoted line: a runner that prints a whole struct
+	// or a minified diff on one line would otherwise spend the excerpt on it.
+	maxExcerptLineRunes = 240
 )
 
 // MutationTest is the mutation_test MCP tool.
@@ -104,7 +107,7 @@ var mutationTestSchema = json.RawMessage(`{
         "type": "object",
         "properties": {
           "file_path": {"type": "string", "description": "File: absolute path, file:// URI, or workspace-relative."},
-          "old_string": {"type": "string", "description": "Exact text, EXACTLY ONCE in the file (otherwise invalid, never a kill)."},
+          "old_string": {"type": "string", "description": "Exact text, EXACTLY ONCE in the file (else invalid)."},
           "new_string": {"type": "string", "description": "The mutation; must differ. Empty deletes the match (the drop-the-guard mutant)."},
           "label": {"type": "string", "description": "Short name echoed in the report."}
         },
@@ -122,7 +125,7 @@ var mutationTestSchema = json.RawMessage(`{
     },
     "test_run": {
       "type": "string",
-      "description": "Test-name filter for {run} (go -run, pytest -k), e.g. TestFoo|TestBar."
+      "description": "Test-name filter for {run} (go -run, pytest -k), e.g. TestFoo|TestBar; up to 1000 chars."
     },
     "compile_task": {
       "type": "string",
@@ -143,7 +146,7 @@ func (*MutationTest) Name() string                 { return "mutation_test" }
 func (*MutationTest) InputSchema() json.RawMessage { return mutationTestSchema }
 
 func (*MutationTest) Description() string {
-	return "Prove an assertion is real: apply an explicit mutant (file_path + exact-once old_string/new_string), check it COMPILES, run a scoped test set, classify, and restore the file. KILLED = compiled and a test failed (the assertion is real). SURVIVED = compiled and every test passed (the assertion is VACUOUS). INVALID = did not apply, compile, start or finish (proves nothing; never counted as a kill). Scope with test_target (ask topology_affected) and test_run. Runs the stored, trust-gated run_task slots from the git work tree holding the file; mutants spanning work trees are refused. Restoration is guaranteed and SHA-verified on every exit path. Refuses a file with uncommitted changes (untracked included, no override), and refuses to start unless the workspace builds and its tests pass unmutated. One run per daemon: a second call is refused, not queued."
+	return "Prove an assertion is real: apply an explicit mutant (file_path + exact-once old_string/new_string), check it COMPILES, run a scoped test set, classify, and restore the file. KILLED = compiled and a test failed (the assertion is real). SURVIVED = compiled and every test passed (the assertion is VACUOUS). INVALID = did not apply, compile, start or finish (proves nothing, never a kill). Scope with test_target (ask topology_affected) and test_run. Runs the stored, trust-gated run_task slots from the git work tree holding the file; mutants spanning work trees are refused. Restoration is SHA-verified on every exit path. Refuses a file with uncommitted changes (untracked included, no override), and refuses to start unless the workspace builds and its tests pass unmutated. One run per daemon: later calls queue FIFO (wait up to 10 min, with progress)."
 }
 
 // mutationPlan is the resolved, ready-to-run command pair for a whole run. Both
@@ -162,6 +165,9 @@ type mutationPlan struct {
 	// goWorkOff is the go.work the baseline's commands ran with GOWORK=off for
 	// (RunTaskArgv), or "": the report says so, since it changes what go builds.
 	goWorkOff string
+	// roots are the directories whose prefix the report drops from paths; set once
+	// the commands' directories are final (see reportRoots).
+	roots []string
 }
 
 func (t *MutationTest) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -183,14 +189,19 @@ func (t *MutationTest) Execute(ctx context.Context, raw json.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
-	if holder, ok := mutationRun.tryAcquire(t.holder(ctx, len(args.Mutants))); !ok {
-		return "", holder.busyError(time.Now())
-	}
-	defer mutationRun.release()
-	// Deferred after release, so it runs FIRST: the watcher is stopped before
-	// the slot is handed on.
+	// Before the slot is taken, so a call waiting for its turn gives way to a cancel
+	// or a closed connection as a running one does.
 	ctx, cancel := cancelOnAbandon(ctx)
-	defer cancel()
+	release, err := mutationRun.acquire(ctx, t.holder(ctx, len(args.Mutants)))
+	if err != nil {
+		cancel()
+		return "", err
+	}
+	// The watcher is stopped before the slot is handed on.
+	defer func() {
+		cancel()
+		release()
+	}()
 
 	targets, warnings, err := t.preflight(ctx, args.Mutants)
 	if err != nil {
@@ -215,6 +226,7 @@ func (t *MutationTest) Execute(ctx context.Context, raw json.RawMessage) (string
 		return "", err
 	}
 	baselineCost := time.Since(baselineStart)
+	plan.roots = t.reportRoots(ctx, plan)
 	if err := checkSilentBudget(ctx, time.Since(start), baselineCost, len(targets)); err != nil {
 		refund(len(targets))
 		return "", err

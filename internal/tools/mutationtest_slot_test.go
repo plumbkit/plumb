@@ -32,54 +32,6 @@ func oneMutant(t *testing.T, file string) json.RawMessage {
 	return raw
 }
 
-// TestMutationTest_RefusalNamesTheHolder: the second caller must be told WHO
-// holds the slot, since when, and how far it has got. "Another run is in
-// progress" alone left agents blocked for over an hour unable to tell a long run
-// from a stuck one, or to find the session to ask.
-func TestMutationTest_RefusalNamesTheHolder(t *testing.T) {
-	env := newMutationEnv(t, "answer = 42\n")
-	env.installScript(t, env.testScript, holdSlotScript)
-	holder := env.tool.WithSession(
-		func(context.Context) string { return "holder-bison" },
-		func(context.Context) string { return "sess-holder-1" },
-	)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		_, err := holder.Execute(ctx, oneMutant(t, env.file))
-		done <- err
-	}()
-	// Cancelled on purpose, so the holder's error is expected; it is logged
-	// rather than dropped, for a run that fails for some other reason.
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Logf("slot holder returned after cancellation: %v", err)
-		}
-	})
-	waitForFile(t, filepath.Join(env.root, "test-started"))
-
-	_, err := env.tool.Execute(context.Background(), oneMutant(t, env.file))
-	if err == nil {
-		t.Fatal("a second run while the first holds the slot must be refused")
-	}
-	msg := err.Error()
-	for _, want := range []string{
-		"already in progress", // the existing contract still holds
-		"holder-bison",        // who
-		"sess-holder-1",       // which exact session
-		env.root,              // where
-		"started",             // since when
-		"mutant 1 of 1",       // how far
-		"test command",        // doing what
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("refusal is missing %q:\n%s", want, msg)
-		}
-	}
-}
-
 // TestMutationTest_SlotFreedWhenOwnerConnectionCloses drives the run through a
 // real mcp.Server and then closes the client's side of the connection mid-mutant.
 // The run must be abandoned — the mutant cancelled, the file restored, the slot

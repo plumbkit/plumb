@@ -73,6 +73,9 @@ var capAllowList = map[string]string{
 	"defaultMaxFileBytes":          "find_replace's per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened. A bound on the scan, not on a result, so it is outside this slice, but find_replace does not say it skipped one",
 	"searchDefaultMaxFileBytes":    "search_in_files' per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened, which the tool's description states. A bound on the scan, not on a result",
 	"maxNames":                     "names the first five tests that killed one mutant, with the rest counted inline in the same line",
+	"maxAmbiguousLines":            "lists the first lines an ambiguous old_string matched at; the rest are counted in the same sentence as 'and N more'",
+	"maxExcerptLineRunes":          "one quoted line of a failing test's output in a mutation_test report, ended with an ellipsis where it was cut; the test command's own output holds the whole line",
+	"maxRunFilterLen":              "a test-name filter over it is refused with an error naming the limit; nothing is cut",
 
 	// Caps the audit's pattern matched only after it was widened from "max…" names
 	// to every *Limit and *Cap name. Each says what the reader sees at the cut.
@@ -137,7 +140,7 @@ var cutSites = []cutSite{
 		n: 2, name: "search_in_files 200 KiB output", consts: []string{"searchMaxOutputBytes"}, lead: true, remedy: "narrower path",
 		over: func(t *testing.T) string {
 			t.Helper()
-			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 5, 100, 600), "max_results": 2000})
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 8, 100, 380), "max_results": 2000})
 		},
 		under: func(t *testing.T) string {
 			t.Helper()

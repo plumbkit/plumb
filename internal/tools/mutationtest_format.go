@@ -11,34 +11,47 @@ import (
 // mutationtest_format.go renders mutation_test's report. Presentation only — no
 // classification happens here.
 //
-// The ordering is a deliberate reading order, not a data dump. An agent skims
-// the last lines of a tool result, so the summary leads with the two findings
-// that change what the agent should do next: a SURVIVED mutant (the assertion
-// is vacuous) and an INVALID one (nothing was proven, and it must not be
-// mistaken for a kill). A run where everything died says so in one line.
+// The VERDICT leads. A run is read for one thing first: did any mutant SURVIVE, was
+// any INVALID, or was every one killed — so the summary and the findings that change
+// what the agent does next come before the per-mutant detail, and the run's own
+// description (which commands, where, scoped to what) comes last, where it is
+// reference and no longer stands between the reader and the answer. Paths in the
+// detail are relative to the work tree the commands ran in (mutationtest_shorten.go).
 
 // formatMutationReport renders the whole run.
 func formatMutationReport(args mutationTestArgs, plan mutationPlan, warnings []string, results []mutationResult) string {
+	short := pathShortener(plan.roots)
 	var b strings.Builder
-	b.WriteString(mutationHeader(args, plan, len(results)))
+	b.WriteString("mutation_test — ")
+	b.WriteString(mutationSummary(results))
 	for _, w := range warnings {
 		fmt.Fprintf(&b, "⚠ no git safety net: %s\n", w)
 	}
 	b.WriteString("\n")
 	for i, r := range results {
-		b.WriteString(formatMutationResult(i+1, r))
+		b.WriteString(short(formatMutationResult(i+1, r)))
 	}
-	b.WriteString(mutationSummary(results))
+	b.WriteString(short(mutationRunDetails(args, plan)))
+	b.WriteString(mutationRanIn(plan))
 	return b.String()
 }
 
-func mutationHeader(args mutationTestArgs, plan mutationPlan, n int) string {
+// mutationRunDetails describes the run itself: the compile gate, the test command
+// and the scope it ran at.
+func mutationRunDetails(args mutationTestArgs, plan mutationPlan) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "mutation_test — %d %s\n", n, textfmt.Plural(n, "mutant", "mutants"))
+	b.WriteString("run:\n")
 	fmt.Fprintf(&b, "  compile gate: %s (%s, source=%s)\n",
 		renderSteps(plan.compile), args.CompileTask, plan.compile.Provenance)
 	fmt.Fprintf(&b, "  test command: %s (%s, source=%s)%s\n",
 		renderSteps(plan.test), args.TestTask, plan.test.Provenance, targetNote(plan.target, plan.test))
+	return b.String()
+}
+
+// mutationRanIn says where the commands ran, in full, once: the one place the report
+// spells a work-tree out, since every other path is given relative to it.
+func mutationRanIn(plan mutationPlan) string {
+	var b strings.Builder
 	seen := map[string]bool{}
 	for _, r := range plan.reroots {
 		if seen[r.dir] {
@@ -109,6 +122,7 @@ func mutationVerdictLines(r mutationResult) string {
 	var b strings.Builder
 	if !r.compile.ran {
 		fmt.Fprintf(&b, "    ✗ INVALID — %s. NOT A KILL: nothing was compiled or tested.\n", r.reason)
+		b.WriteString(r.hint)
 		return b.String()
 	}
 	fmt.Fprintf(&b, "    %s · %s\n", stepLine("compile", r.compile), stepLine("tests", r.test))
@@ -122,6 +136,7 @@ func mutationVerdictLines(r mutationResult) string {
 		b.WriteString("      The assertions covering this line do not actually test it.\n")
 	case MutationInvalid:
 		fmt.Fprintf(&b, "    ✗ INVALID — %s. NOT A KILL: the tests never got a fair run.\n", r.reason)
+		b.WriteString(r.hint)
 		b.WriteString(excerpt(failingStepOutput(r)))
 	}
 	return b.String()
@@ -216,13 +231,14 @@ func excerpt(out string) string {
 		b.WriteString("      | …\n")
 	}
 	for _, l := range lines {
-		fmt.Fprintf(&b, "      | %s\n", l)
+		fmt.Fprintf(&b, "      | %s\n", textfmt.Ellipsis(l, maxExcerptLineRunes))
 	}
 	return b.String()
 }
 
-// mutationSummary is the closing block: the counts, then the actionable
-// findings, then the restoration statement.
+// mutationSummary is the verdict block, which opens the report: the counts, then the
+// actionable findings, then the restoration statement. The first line reads
+// "summary: …" so a reader (and a test) finds the counts in one fixed shape.
 func mutationSummary(results []mutationResult) string {
 	var killed, survived, invalid int
 	for _, r := range results {

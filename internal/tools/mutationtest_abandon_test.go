@@ -20,8 +20,14 @@ import (
 // every frame the server writes.
 func servedMutationTool(t *testing.T, env *mutationEnv) (send func(any), frames <-chan string) {
 	t.Helper()
+	return servedTool(t, env.tool)
+}
+
+// servedTool is servedMutationTool for any tool.
+func servedTool(t *testing.T, tool mcp.Tool) (send func(any), frames <-chan string) {
+	t.Helper()
 	srv := mcp.New(mcp.ServerInfo{Name: "t", Version: "0"})
-	srv.Register(env.tool)
+	srv.Register(tool)
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	served := make(chan struct{})
@@ -60,7 +66,12 @@ func servedMutationTool(t *testing.T, env *mutationEnv) (send func(any), frames 
 }
 
 func mutationCall(id int, args json.RawMessage, meta map[string]any) map[string]any {
-	params := map[string]any{"name": "mutation_test", "arguments": args}
+	return toolCallFrame("mutation_test", id, args, meta)
+}
+
+// toolCallFrame is a tools/call frame for any tool.
+func toolCallFrame(tool string, id int, args json.RawMessage, meta map[string]any) map[string]any {
+	params := map[string]any{"name": tool, "arguments": args}
 	if meta != nil {
 		params["_meta"] = meta
 	}
@@ -425,16 +436,21 @@ func TestSilentBudgetRefusal(t *testing.T) {
 	}
 }
 
-// TestMutationHolder_BusyErrorSaysWhenTheSlotFrees: the refusal used to promise
-// that the slot frees "as soon as its connection closes", which is false on a
-// shared connection whose client merely stopped waiting — the exact case that
-// left agents refused for an hour. It must name both real release paths and the
-// case that releases nothing.
-func TestMutationHolder_BusyErrorSaysWhenTheSlotFrees(t *testing.T) {
-	msg := mutationHolder{step: stepTest, current: 1, mutants: 2, started: time.Now()}.busyError(time.Now()).Error()
-	for _, want := range []string{"cancels the call", "its connection closes", "silently stops waiting", "holds the slot until it finishes"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("busy refusal is missing %q:\n%s", want, msg)
+// TestQueueErrors_SaySlotFreesWhen: a caller turned away from the line used to be
+// promised that the slot frees "as soon as its connection closes", which is false on
+// a shared connection whose client merely stopped waiting — the exact case that left
+// agents blocked for an hour. Both turn-aways (a full line, a wait that timed out)
+// must name both real release paths and the case that releases nothing.
+func TestQueueErrors_SaySlotFreesWhen(t *testing.T) {
+	holder := mutationHolder{step: stepTest, current: 1, mutants: 2, started: time.Now()}
+	for name, err := range map[string]error{
+		"full line": holder.queueFullError(time.Now(), 8),
+		"timeout":   timeoutErrorFor(t, holder),
+	} {
+		for _, want := range []string{"cancels the call", "its connection closes", "silently stops waiting", "holds the slot until it finishes"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: refusal is missing %q:\n%v", name, want, err)
+			}
 		}
 	}
 }

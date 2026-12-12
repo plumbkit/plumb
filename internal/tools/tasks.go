@@ -89,7 +89,14 @@ var targetPattern = regexp.MustCompile(`^[A-Za-z0-9._/:@-]+$`)
 // the value where a flag is parsed, and `-exec=…` must never reach `go test`; a
 // leading `@` is an argument file to tools that read `@file` (javac, some test
 // runners), which would let the value inject arguments from disk.
-var runPattern = regexp.MustCompile(`^[A-Za-z0-9_./:|^$*+?()\[\]][A-Za-z0-9_./:@|^$*+?()\[\] -]{0,255}$`)
+var runPattern = regexp.MustCompile(fmt.Sprintf(`^[A-Za-z0-9_./:|^$*+?()\[\]][A-Za-z0-9_./:@|^$*+?()\[\] -]{0,%d}$`, maxRunFilterLen-1))
+
+// maxRunFilterLen is the longest {run} filter accepted, in characters. A Go -run
+// alternation over a dozen test names, or a pytest -k expression, runs to several
+// hundred; the value is one argv element, so the bound is a sanity limit, not a
+// safety one. It is also the ceiling of Go's regexp repeat count (1000), which is
+// why the pattern's own {0,n} cannot carry a larger one.
+const maxRunFilterLen = 1000
 
 // taskLanguageName bounds run_task's optional `language` to the shape of a
 // [tasks.<lang>] key. Same alphabet as a slot name: these are TOML table keys

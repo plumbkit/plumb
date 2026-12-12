@@ -68,10 +68,7 @@ func (w *WriteTracker) recordAt(path string, mtime time.Time) {
 	w.mu.Unlock()
 }
 
-// Reset forgets every recorded path. Called on a deliberate workspace re-pin so
-// the dirty-guard starts clean for the new project — plumb has written nothing
-// there yet, so a file already dirty in the new workspace must still require
-// dirty_ok. nil-safe.
+// Reset forgets every recorded path. nil-safe.
 func (w *WriteTracker) Reset() {
 	if w == nil {
 		return
@@ -79,6 +76,28 @@ func (w *WriteTracker) Reset() {
 	w.mu.Lock()
 	w.written = make(map[string]int64)
 	w.mu.Unlock()
+}
+
+// RetainUnder forgets every recorded path outside root, keeping those beneath it.
+// Called on a workspace move so the dirty-guard starts clean for the new project:
+// a file already dirty there, which plumb did not write, must still require
+// dirty_ok. What plumb DID write this session and that now lies inside the new
+// root stays exempt, because the guard exists to protect work plumb did not make,
+// and the move did not make these files anyone else's — an agent that wrote into a
+// worktree from the repository root, then re-pinned onto the worktree, was refused
+// its own files as uncommitted changes. nil-safe.
+func (w *WriteTracker) RetainUnder(root string) {
+	if w == nil {
+		return
+	}
+	rootKey := lockPathKey(root)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for key := range w.written {
+		if !dirWithinRoot(key, rootKey) {
+			delete(w.written, key)
+		}
+	}
 }
 
 // Wrote reports whether plumb has written path this session. nil-safe (false).

@@ -91,24 +91,27 @@ func TestSearchInFiles_RegexFallbackNeverOverridesALiteralHit(t *testing.T) {
 }
 
 // TestSearchInFiles_RegexFallbackLeavesTodaysOutputWhenItCannotHelp covers the
-// three ways the retry must stay out of the way.
+// three ways the retry must stay out of the way. Each keeps the no-match answer and
+// carries the note that fits why the retry did not help: both readings were tried,
+// the pattern is not a regex at all, or it was never retried.
 func TestSearchInFiles_RegexFallbackLeavesTodaysOutputWhenItCannotHelp(t *testing.T) {
 	dir := searchFallbackDir(t, map[string]string{"a.txt": "alpha\nbeta\n"})
 	for _, tc := range []struct {
-		name string
-		args map[string]any
+		name     string
+		args     map[string]any
+		wantNote string
 	}{
-		{"regex finds nothing either", map[string]any{"pattern": "zeta|omega"}},
-		{"invalid regex", map[string]any{"pattern": "alpha|(beta"}},
+		{"regex finds nothing either", map[string]any{"pattern": "zeta|omega"}, "tried both as literal text and as a Go RE2 regex"},
+		{"invalid regex", map[string]any{"pattern": "alpha|(beta"}, "does not compile (missing closing )"},
 		// "zzz|" is a valid regex that matches the empty string, so a retry would
 		// match every line: worse than saying nothing matched.
-		{"regex matches the empty string", map[string]any{"pattern": "zzz|"}},
+		{"regex matches the empty string", map[string]any{"pattern": "zzz|"}, "use_regex is false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.args["path"] = dir
 			out := runSearchFallback(t, tc.args)
-			if !strings.Contains(out, "No matches for") || !strings.Contains(out, "use_regex is false") {
-				t.Errorf("want today's no-match output with its hint:\n%s", out)
+			if !strings.Contains(out, "No matches for") || !strings.Contains(out, tc.wantNote) {
+				t.Errorf("want the no-match output with the note %q:\n%s", tc.wantNote, out)
 			}
 			if strings.Contains(out, wantRegexFallbackLabel) {
 				t.Errorf("no label expected:\n%s", out)
@@ -170,13 +173,13 @@ func TestReadFile_Search_RegexFallback(t *testing.T) {
 		t.Errorf("a literal hit must stay literal:\n%s", out)
 	}
 
-	// An invalid regex leaves today's output.
+	// An invalid regex is not retried, and the note says why use_regex cannot help.
 	out, err = callReadFile(t, map[string]any{"file_path": path, "pattern": "foo|(bar"})
 	if err != nil {
 		t.Fatalf("read_file: %v", err)
 	}
-	if !strings.Contains(out, "No matches for") || !strings.Contains(out, "use_regex is false") || strings.Contains(out, wantRegexFallbackLabel) {
-		t.Errorf("an invalid regex must keep the no-match output and hint:\n%s", out)
+	if !strings.Contains(out, "No matches for") || !strings.Contains(out, "does not compile (missing closing )") || strings.Contains(out, wantRegexFallbackLabel) {
+		t.Errorf("an invalid regex must keep the no-match output and say it does not compile:\n%s", out)
 	}
 }
 

@@ -170,3 +170,125 @@ func hasWarning(warnings []string, sub string) bool {
 	}
 	return false
 }
+
+// editLikeDirtySchema is editLikeSchema plus the top-level dirty_ok edit_file
+// declares: a guard-lifting flag that, unlike expected_mtime, must never travel.
+const editLikeDirtySchema = `{
+  "type":"object",
+  "properties":{
+    "file_path":{"type":"string"},
+    "edits":{"type":"array","items":{"type":"object",
+      "properties":{"old_string":{"type":"string"},"new_string":{"type":"string"}},
+      "required":["new_string"],"additionalProperties":false}},
+    "dirty_ok":{"type":"boolean"},
+    "confirm":{"type":"boolean"},
+    "expected_mtime":{"type":"string"}
+  },
+  "required":["file_path","edits"],
+  "additionalProperties":false
+}`
+
+// A guard-lifting flag written inside an edits[] item was moved to the top level,
+// where it overrode the guard for the whole call: consent granted by the relocation,
+// not by the caller. It is refused now, and the refusal says where the flag goes.
+func TestRelocate_GuardLiftingFlagIsNeverHoisted(t *testing.T) {
+	sh := mustShape(t, editLikeDirtySchema)
+	for _, flag := range []string{"dirty_ok", "confirm"} {
+		t.Run(flag, func(t *testing.T) {
+			_, _, err := resolveArgs(sh, json.RawMessage(
+				`{"file_path":"/x","edits":[{"new_string":"b","`+flag+`":true}]}`), "edit_like")
+			if err == nil {
+				t.Fatalf("%s inside an edits[] item must be refused, not moved up", flag)
+			}
+			for _, want := range []string{`edits[].` + flag, "top level", "whole call"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal should mention %q, got: %v", want, err)
+				}
+			}
+		})
+	}
+}
+
+// "Pass it once at the top level" is a promise that the top level takes the flag. A
+// tool that declares no such parameter is told it takes none, rather than sent to add
+// a flag that would be refused again.
+func TestRelocate_GuardLiftingFlagTheToolDoesNotDeclareIsNotAccepted(t *testing.T) {
+	sh := mustShape(t, editLikeSchema) // declares confirm at the top level, but no dirty_ok
+	_, _, err := resolveArgs(sh, json.RawMessage(
+		`{"file_path":"/x","edits":[{"new_string":"b","dirty_ok":true}]}`), "edit_like")
+	if err == nil {
+		t.Fatal("an undeclared flag inside an edits[] item must be refused")
+	}
+	for _, want := range []string{`edits[].dirty_ok`, "does not accept", "dirty_ok"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal should say %q, got: %v", want, err)
+		}
+	}
+	for _, banned := range []string{"top level, beside", "pass it once"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("the tool has no top-level dirty_ok, yet the refusal sends the caller to it (%q): %v", banned, err)
+		}
+	}
+}
+
+// The flag message is for the guard-lifting flags and no other key: an ordinary
+// unknown parameter inside an item is refused as unknown and sent nowhere.
+func TestRelocate_FlagMessageIsOnlyForGuardLiftingFlags(t *testing.T) {
+	sh := mustShape(t, editLikeDirtySchema)
+	_, _, err := resolveArgs(sh, json.RawMessage(`{"file_path":"/x","edits":[{"new_string":"b","bogus":true}]}`), "edit_like")
+	if err == nil {
+		t.Fatal("an unknown key inside an item must be refused")
+	}
+	if !strings.Contains(err.Error(), `unknown parameter "edits[].bogus"`) {
+		t.Errorf("the refusal should name the key as unknown, got: %v", err)
+	}
+	for _, banned := range []string{"does not accept", "pass it once"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("the guard-lifting flag message must not answer an ordinary key (%q): %v", banned, err)
+		}
+	}
+}
+
+// The flag belongs at the top level of the call whatever the nesting of the array it
+// was found in, so the check is the top level's declaration and not the array's own
+// enclosing object's: here dirty_ok is declared at the top and not inside opts, and
+// the advice is still to put it at the top.
+func TestRelocate_GuardLiftingFlagInANestedArrayGoesToTheTopLevel(t *testing.T) {
+	const nested = `{
+  "type":"object",
+  "properties":{
+    "dirty_ok":{"type":"boolean"},
+    "opts":{"type":"object","properties":{
+      "edits":{"type":"array","items":{"type":"object",
+        "properties":{"new_string":{"type":"string"}},"additionalProperties":false}}},
+      "additionalProperties":false}
+  },
+  "additionalProperties":false
+}`
+	sh := mustShape(t, nested)
+	_, _, err := resolveArgs(sh, json.RawMessage(`{"opts":{"edits":[{"new_string":"b","dirty_ok":true}]}}`), "nested")
+	if err == nil {
+		t.Fatal("a flag inside a nested array item must be refused")
+	}
+	if !strings.Contains(err.Error(), "pass it once at the top level") || strings.Contains(err.Error(), "does not accept") {
+		t.Errorf("the top level declares dirty_ok, so the advice is to pass it there: %v", err)
+	}
+	if strings.Contains(err.Error(), "beside the") {
+		t.Errorf("the array is not a top-level parameter, so it cannot be named as the neighbour: %v", err)
+	}
+}
+
+// The same flag at the top level is untouched, and a different misplaced parameter
+// (expected_mtime ADDS a guard) is still hoisted: the exclusion is about guards
+// switched off, not about relocation.
+func TestRelocate_GuardLiftingExclusionIsNarrow(t *testing.T) {
+	obj, _ := resolveOK(t, editLikeDirtySchema, `{"file_path":"/x","edits":[{"new_string":"b"}],"dirty_ok":true}`)
+	if obj["dirty_ok"] != true {
+		t.Errorf("a top-level dirty_ok must pass through, got %#v", obj["dirty_ok"])
+	}
+	obj, warnings := resolveOK(t, editLikeDirtySchema,
+		`{"file_path":"/x","edits":[{"new_string":"b","expected_mtime":"2026-01-01T00:00:00Z"}]}`)
+	if obj["expected_mtime"] == nil || !hasWarning(warnings, "moved") {
+		t.Errorf("expected_mtime must still be hoisted, got %#v %v", obj["expected_mtime"], warnings)
+	}
+}

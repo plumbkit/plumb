@@ -40,11 +40,28 @@ type gitChildSpec struct {
 	// bounds the caller's wait, never the child: the child stays bounded only
 	// by WriteTimeout.
 	DetachAfter time.Duration
+	// JoinBackground is how long a READ waits for a write that an earlier call left
+	// running in the background before it answers (git_wait.go). ZERO is no wait: a
+	// read always answers at once, noting the write. It is set by waiting().
+	JoinBackground time.Duration
+	// Owner is the calling session's name, recorded on a child that outlives its call
+	// so a peer that finds it running can tell whose it is. "" for a caller with no name.
+	Owner string
 }
 
 // gitChildSpecFor adapts a resolved GitPolicy into the spec runGit needs.
 func gitChildSpecFor(p GitPolicy) gitChildSpec {
 	return gitChildSpec{Env: gitChildEnv(p.Env), WriteTimeout: p.WriteTimeout, DetachAfter: p.DetachAfter}
+}
+
+// waiting is the spec for a call that asked to wait (`wait: true`): a mutating child
+// is waited out, bounded by the write bound, not detached at the foreground deadline,
+// and a read waits up to that foreground deadline for a write left running in the
+// background, so it can be repeated until the outcome is known.
+func (s gitChildSpec) waiting() gitChildSpec {
+	s.JoinBackground, _ = s.detachAfter()
+	s.DetachAfter = s.writeTimeout()
+	return s
 }
 
 // detachAfter resolves the foreground deadline actually applied, and reports

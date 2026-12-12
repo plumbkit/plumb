@@ -61,9 +61,13 @@ func TestSearchInFiles_ContextLinesCapEnforcedServerSide(t *testing.T) {
 // AND labelled, never silent.
 func TestSearchInFiles_OutputBudget(t *testing.T) {
 	dir := t.TempDir()
-	// A wide body of matches: 400 files, each with a long matching line.
-	long := strings.Repeat("NEEDLE padding padding padding ", 40)
-	for i := range 400 {
+	// A wide body of matches: 800 files, each with a matching line just under the
+	// clipping threshold (so the budget, not the clip, is what bounds the output).
+	long := strings.Repeat("NEEDLE padding ", 25)
+	if len(long) > searchClipBytes {
+		t.Fatalf("fixture line is %d bytes, over the %d-byte clip threshold", len(long), searchClipBytes)
+	}
+	for i := range 800 {
 		p := filepath.Join(dir, fmt.Sprintf("f%03d.txt", i))
 		if err := os.WriteFile(p, []byte(long+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -85,12 +89,13 @@ func TestSearchInFiles_OutputBudget(t *testing.T) {
 	}
 }
 
-// TestSearchInFiles_OutputBudgetIsHardForOneLongLine is the regression test for
-// a defect an independent review found: the budget was checked only BEFORE each
-// line write, so a single long match (searchMaxLineBytes allows 1 MiB) sailed
-// past every check and carried total output to ~5x the documented 200 KiB cap.
-// The cap is documented in the schema as absolute, so it must actually be one.
-func TestSearchInFiles_OutputBudgetIsHardForOneLongLine(t *testing.T) {
+// TestSearchInFiles_OneHugeLineCannotSpendTheBudget is the descendant of a defect
+// an independent review found: the budget was checked only BEFORE each line write,
+// so a single long match (searchMaxLineBytes allows 1 MiB) sailed past every check
+// and carried total output to ~5x the documented 200 KiB cap. A line over the clip
+// threshold is now cut to a window around the match before it is rendered, so one
+// line costs a few hundred bytes whatever its length, and the response says so.
+func TestSearchInFiles_OneHugeLineCannotSpendTheBudget(t *testing.T) {
 	dir := t.TempDir()
 	// One matching line of ~900 KiB — under the per-line skip threshold, so it is
 	// scanned and emitted rather than skipped.
@@ -104,26 +109,23 @@ func TestSearchInFiles_OutputBudgetIsHardForOneLongLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Allow the summary and path note past the budget, but nothing like a 900 KiB
-	// overshoot.
-	if len(out) > searchMaxOutputBytes+8*1024 {
-		t.Errorf("output was %d bytes against a %d-byte cap — the budget is not hard",
-			len(out), searchMaxOutputBytes)
+	if len(out) > 2*searchClipBytes {
+		t.Errorf("one huge line cost %d bytes of output; want about %d", len(out), searchClipBytes)
 	}
-	if !strings.Contains(out, "output truncated") {
-		t.Errorf("truncation must be labelled, got tail:\n%s", out[max(0, len(out)-300):])
+	if !strings.Contains(out, "NEEDLE") || !strings.Contains(out, "1 long line(s) clipped") {
+		t.Errorf("the clipped line should still show the match and say it was clipped:\n%s", out)
 	}
 }
 
-// TestSearchInFiles_TruncatedLineStaysValidUTF8 guards the budget fix's own
-// blast radius: cutting a long line to fit the byte budget must not split a
-// rune. A raw byte slice does exactly that on any non-ASCII line, emitting an
-// invalid sequence into the response.
-func TestSearchInFiles_TruncatedLineStaysValidUTF8(t *testing.T) {
+// TestSearchInFiles_ClippedLineStaysValidUTF8 guards the clip's own blast radius:
+// cutting a long line to a window must not split a rune, at either end. A raw byte
+// slice does exactly that on any non-ASCII line, emitting an invalid sequence into
+// the response.
+func TestSearchInFiles_ClippedLineStaysValidUTF8(t *testing.T) {
 	dir := t.TempDir()
 	// Multi-byte runes throughout, so a byte-offset cut almost certainly lands
-	// mid-rune.
-	long := "NEEDLE" + strings.Repeat("éü→", 100*1024)
+	// mid-rune, and the match sits in the middle so BOTH ends are cut.
+	long := strings.Repeat("éü→", 10*1024) + "NEEDLE" + strings.Repeat("éü→", 10*1024)
 	if err := os.WriteFile(filepath.Join(dir, "utf8.txt"), []byte(long+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -134,10 +136,10 @@ func TestSearchInFiles_TruncatedLineStaysValidUTF8(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !utf8.ValidString(out) {
-		t.Error("truncating a long line produced invalid UTF-8")
+		t.Error("clipping a long line produced invalid UTF-8")
 	}
-	if !strings.Contains(out, "output truncated") {
-		t.Errorf("expected the truncation label, got tail:\n%s", out[max(0, len(out)-200):])
+	if !strings.Contains(out, "NEEDLE") || strings.Count(out, "…") < 2 {
+		t.Errorf("expected the match in a window cut at both ends:\n%s", out)
 	}
 }
 

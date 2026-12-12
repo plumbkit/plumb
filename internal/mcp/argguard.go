@@ -28,6 +28,7 @@ type shape struct {
 	children    map[string]*shape // property → nested object shape (arrays use their element shape)
 	arrays      map[string]bool   // which children are arrays-of-objects (vs a plain object)
 	shadowed    map[string]bool   // keys here that the parent level also declares
+	parent      *shape            // the enclosing level; nil at the top level
 }
 
 // parseShape builds the top-level shape for a tool schema. It returns ok=false
@@ -69,6 +70,7 @@ func parseObjectShape(schema json.RawMessage) (*shape, bool) {
 		}
 	}
 	for _, child := range sh.children {
+		child.parent = sh
 		child.markShadowed(sh) // after the loop: every parent prop is declared by now
 	}
 	return sh, true

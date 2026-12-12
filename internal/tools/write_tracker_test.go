@@ -341,3 +341,53 @@ func TestTxDirtyCheck_UsesTheCallersWriteTracker(t *testing.T) {
 		t.Fatalf("the caller's own earlier write must not be refused: %v", err)
 	}
 }
+
+// A workspace move narrows the write record to the new root instead of clearing it:
+// what plumb wrote there is still plumb's, so the dirty-guard must not call it
+// someone else's uncommitted work, while a path outside the new root (or only
+// textually beside it) goes, as it always did.
+func TestWriteTracker_RetainUnderKeepsWhatLiesInsideTheNewRoot(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "repo")
+	inside := filepath.Join(root, "wt", "a.go")
+	outside := filepath.Join(root, "other.go")
+	sibling := filepath.Join(base, "repository", "b.go")
+
+	w := NewWriteTracker()
+	for _, p := range []string{inside, outside, sibling} {
+		w.recordAt(p, time.Unix(1, 0))
+	}
+	w.RetainUnder(filepath.Join(root, "wt"))
+
+	if !w.Wrote(inside) {
+		t.Error("a write beneath the new root must stay recorded")
+	}
+	if w.Wrote(outside) {
+		t.Error("a write outside the new root must be forgotten")
+	}
+	if w.Wrote(sibling) {
+		t.Error("a path that merely shares the root's text prefix is not inside it")
+	}
+	if got, ok := w.WroteMtime(inside); !ok || got != time.Unix(1, 0).UnixNano() {
+		t.Errorf("the retained record must keep its mtime, got %d ok=%v", got, ok)
+	}
+	var nilTracker *WriteTracker
+	nilTracker.RetainUnder(root) // nil-safe
+}
+
+// ResetForWorkspaceMove is the one entry every move site calls; it must apply the
+// narrowing, not a full clear.
+func TestResetForWorkspaceMove_KeepsOwnWritesUnderTheNewRoot(t *testing.T) {
+	root := t.TempDir()
+	mine := filepath.Join(root, "mine.go")
+	elsewhere := filepath.Join(t.TempDir(), "gone.go")
+	w := NewWriteTracker()
+	w.recordAt(mine, time.Unix(1, 0))
+	w.recordAt(elsewhere, time.Unix(1, 0))
+
+	ResetForWorkspaceMove(root, NewReadTracker(), w, NewUndoStore(), NewDiagLedger())
+
+	if !w.Wrote(mine) || w.Wrote(elsewhere) {
+		t.Errorf("after a move: wrote(mine)=%v wrote(elsewhere)=%v, want true/false", w.Wrote(mine), w.Wrote(elsewhere))
+	}
+}

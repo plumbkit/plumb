@@ -43,19 +43,23 @@ func renderUnifiedDiff(path string, script editScript) string {
 	}
 	out := []string{"--- a/" + path, "+++ b/" + path}
 	total := len(out)
-	truncated := false
-	for _, h := range hunks {
+	for i, h := range hunks {
 		lines := textdiff.FormatHunk(h)
-		if total+len(lines) > maxDiffLines {
-			out = append(out, lines[:max(0, maxDiffLines-total)]...)
-			truncated = true
-			break
+		if total+len(lines) <= maxDiffLines {
+			out = append(out, lines...)
+			total += len(lines)
+			continue
 		}
-		out = append(out, lines...)
-		total += len(lines)
-	}
-	if truncated {
-		out = append(out, diffTruncatedNote)
+		// Hunk i does not fit: show what room is left of it (none, when the cap
+		// fell on a hunk boundary), and count the hunks after it.
+		room := max(0, maxDiffLines-total)
+		out = append(out, lines[:room]...)
+		notShown := len(hunks) - i - 1
+		if room == 0 {
+			notShown++ // the hunk itself was not shown at all
+		}
+		out = append(out, diffTruncatedNote(room > 0, notShown))
+		break
 	}
 	return strings.Join(out, "\n")
 }

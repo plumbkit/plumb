@@ -67,9 +67,6 @@ const (
 	causeSelf
 	// causeOutside: no recorded write accounts for the change.
 	causeOutside
-	// causeTouched: the content is the caller's read, byte for byte; only the
-	// timestamp moved.
-	causeTouched
 )
 
 // staleVerdict is a classified refusal. peerWrites and ownWrites count the

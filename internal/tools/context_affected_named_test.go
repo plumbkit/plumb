@@ -132,8 +132,9 @@ func TestEdgeReachedTests_Rules(t *testing.T) {
 func TestNamedTestsLine_FilterFitsWhatRunTaskAccepts(t *testing.T) {
 	names := make([]string, 0, contextNamedPerPackage)
 	for i := range contextNamedPerPackage {
-		// Distinct after "Test0", so the shared prefix saves almost nothing.
-		names = append(names, fmt.Sprintf("Test%02dAVeryLongNameThatDescribesBehaviourInDetail", i))
+		// Distinct after "Test0", so the shared prefix saves almost nothing, and long
+		// enough that all of them together pass the filter limit.
+		names = append(names, fmt.Sprintf("Test%02d", i)+strings.Repeat("A", maxRunFilterLen/contextNamedPerPackage))
 	}
 	line := namedTestsLine(TestScope{Language: "go", Style: TargetGoPackage}, "pkg", namedTests{Names: names, Total: 20})
 	_, rest, ok := strings.Cut(line, `run:"`)

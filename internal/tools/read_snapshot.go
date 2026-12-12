@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -34,11 +35,15 @@ import (
 const snapshotAttempts = 3
 
 // fileSnapshot is the version of a file a read handed to its consumer: the mtime
-// its descriptor reported and the SHA-256 of exactly those bytes.
+// its descriptor reported and the SHA-256 of exactly those bytes. lines is the
+// file's whole line count, as displayLineCount counts one; only a read fills it
+// (a staged write knows its content already), and the header of a windowed read
+// quotes it so a slice is never mistaken for the whole file.
 type fileSnapshot struct {
 	mtime time.Time
 	size  int64
 	sha   string
+	lines int
 }
 
 // readSnapshot opens path and calls consume with a reader over its whole content,
@@ -118,7 +123,8 @@ func readSnapshotOnce(path string, consume func(io.Reader) error) (fileSnapshot,
 		return fileSnapshot{}, false, err
 	}
 	h := sha256.New()
-	tee := io.TeeReader(f, h)
+	counted := &lineCounter{r: f}
+	tee := io.TeeReader(counted, h)
 	if err := consume(tee); err != nil {
 		return fileSnapshot{}, false, err
 	}
@@ -130,5 +136,35 @@ func readSnapshotOnce(path string, consume func(io.Reader) error) (fileSnapshot,
 		return fileSnapshot{}, false, err
 	}
 	stable := after.ModTime().Equal(before.ModTime()) && after.Size() == before.Size()
-	return fileSnapshot{mtime: before.ModTime(), size: before.Size(), sha: hex.EncodeToString(h.Sum(nil))}, stable, nil
+	return fileSnapshot{mtime: before.ModTime(), size: before.Size(), sha: hex.EncodeToString(h.Sum(nil)), lines: counted.lines()}, stable, nil
+}
+
+// lineCounter counts the lines of every byte read through it, so a windowed read
+// that drains the rest of the file into the hash learns the file's length for
+// nothing. It counts as displayLineCount does: a final newline ends the last
+// line rather than starting another.
+//
+// Concurrency: not safe for concurrent use; one reader, one goroutine.
+type lineCounter struct {
+	r        io.Reader
+	newlines int
+	last     byte
+	any      bool
+}
+
+func (c *lineCounter) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.newlines += bytes.Count(p[:n], []byte{'\n'})
+		c.last, c.any = p[n-1], true
+	}
+	return n, err
+}
+
+// lines is the line count of what has been read so far.
+func (c *lineCounter) lines() int {
+	if c.any && c.last != '\n' {
+		return c.newlines + 1
+	}
+	return c.newlines
 }

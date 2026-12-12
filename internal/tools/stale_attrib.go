@@ -235,12 +235,14 @@ func lossMayHideWrite(lost, held time.Time) bool {
 }
 
 // unchangedVerdict handles a refusal whose content equals the version the caller
-// held: nothing was rewritten, so the cause is the token or the timestamp. A
-// token older than the session's own later state is self, named after the write
-// that made the version when history can say so; otherwise the file was touched.
+// held. The guards compare content, so an unchanged file is refused only when the
+// caller's token is older than the session's own later read or write: self, named
+// after the write that made the version when history can say so. A refusal over
+// unchanged content with no such token is a state the guards do not produce; it is
+// answered as unknown rather than blamed on a writer.
 func (d WriteDeps) unchangedVerdict(ctx context.Context, path string, start staleStart, cur string) staleVerdict {
 	if !start.older {
-		return staleVerdict{cause: causeTouched}
+		return unknownVerdict("the content is the version you read")
 	}
 	v := staleVerdict{cause: causeSelf}
 	if !d.historyOn(ctx) {
@@ -304,8 +306,10 @@ func boundedLookup[T any](ctx context.Context, fn func(context.Context) (T, bool
 }
 
 // causeLine renders a verdict as the stable `  cause: ...` line, no newline.
-// The kind word after "cause: " is one of peer, self, outside plumb, touched or
-// unknown; `plumb stats collisions` reads it back, so these words are a contract.
+// The kind word after "cause: " is one of peer, self, outside plumb or unknown;
+// `plumb stats collisions` reads it back, so these words are a contract. (It still
+// reads "touched", which refusals recorded before the guards compared content
+// carry: a rewrite of the same bytes is no longer refused, so none is written now.)
 func causeLine(v staleVerdict, now time.Time) string {
 	return "  cause: " + causeText(v, now)
 }
@@ -322,8 +326,6 @@ func causeText(v staleVerdict, now time.Time) string {
 	case causeOutside:
 		return "outside plumb — no recorded write accounts for the change since your read " +
 			"(an editor, formatter, git or a native tool changed it)"
-	case causeTouched:
-		return "touched — the content is byte-identical to your read; only the modification time moved"
 	}
 	return "unknown (" + v.reason + ")"
 }

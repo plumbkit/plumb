@@ -71,6 +71,38 @@
   prints exactly what `plumb version` does, banner on a terminal included, and
   is local to the root command, so `plumb serve -v` and every other subcommand
   still reject it (a daemon is still only ever `plumb daemon`).
+- **A second `mutation_test` call waits its turn.** Only one run can use the
+  build and test toolchain at a time, so a call that found another in progress
+  was refused and left the agent to poll with full tool calls. It now joins a
+  first-in-first-out line (at most eight calls, waiting at most ten minutes, or
+  four for a call that asked for no progress), reports progress while it waits to
+  a client that asked for it, and gives way
+  to a cancel or a closed connection like a running call. The slot is handed
+  straight to the next in line, so two runs still never overlap. A call that
+  outwaits the limit, or finds the line full, ends with nothing run and nothing
+  touched, naming the run in front (session, workspace, how far it has got), the
+  call's place in the line and an estimate from that run's pace.
+- **A detached git commit says how to wait for it, and a read can wait.** A
+  commit whose hook outlived the 45 s foreground deadline returned "still
+  running" and said not to retry, but not how to learn the outcome. The result,
+  the note on a read and the refusal of a further write now say: call `git`
+  again with `wait: true` and a read (`status` will do). It waits up to
+  `[git] detach_after` for the running write and leads its output with
+  `landed as <sha>` or the failure, or says the write is still running so the
+  call can be repeated. `wait` on the commit itself holds the call open for the
+  real result, up to `[git] write_timeout`. Both waits end at once when the call
+  is cancelled and send progress every 15 seconds to a client that asked for
+  it. The notes and refusals about a running write also name the session that
+  started it. The foreground deadline itself is unchanged.
+- **`mutation_test` explains an invalid mutant.** An `old_string` that matched
+  nothing names the nearest line of the file and shows the difference, and when
+  only the indentation differs says so (`line 2 of old_string has 2 tabs where
+  file line 3 has 3 tabs`), the usual fault in a multi-line `old_string`; one
+  that matched more than once lists the lines. A mutant that leaves a variable or
+  import unused names the symbol and line and the usual repair. For a file whose
+  content a response withholds (`[history] sensitive_globs`) the hint gives the
+  line numbers and a corrected `old_string` as the retry, not `edit_file`'s
+  line-range mode, which `mutation_test` does not have.
 
 ### Fixed
 
@@ -407,6 +439,48 @@
   root's chooser. The row names the two tests that hold it,
   `TestRoutingState_AChooserCountsOnlyForTheRootItWasRecordedFor` and
   `TestAChooserAnOlderBinaryLeftBehindDoesNotFollowThePin`.
+- **`read_file` says how long the file is.** The header's `lines=` counted the
+  lines returned, so a 41-line window of a 153-line file read `lines=41` and
+  looked like a short file. It now reads `lines=41 of 153` whenever the window is
+  not the whole file, in `read_file`, its pattern mode and `read_multiple_files`.
+- **`search_in_files` no longer spends its output on one long line.** A matched
+  line over 400 bytes (a minified bundle, a lockfile, generated JSON) is clipped
+  around the match, with `…` on each cut side, and a closing note counts the
+  lines clipped and points at `read_file` for a line whole. Context lines are
+  clipped the same way. A regex that does not compile is refused with the
+  position and reason from RE2, and with what to write instead for the PCRE
+  syntax RE2 lacks (`\|`, lookaround, back-references); when a literal search was
+  retried as a regex and neither matched, the result says both were tried.
+- **A truncated write diff counts what it left out.** The note after a cut diff
+  said it was truncated and where the full one lives; it now also says how many
+  hunks are not shown and whether the last one shown is cut short.
+- **`edit_file` stops refusing an agent's own files and byte-identical
+  rewrites.** `dirty_ok` (and `confirm`, `force`, `reconcile`,
+  `overwrite_changed`, `allow_dir`) written inside an `edits` entry was lifted to
+  the top level with a warning over MCP and ignored by a direct call; it is now
+  refused with a message saying it belongs to the whole call (or, for a tool that
+  declares no such flag, that the tool takes none). Re-pinning a
+  session to another workspace discarded its record of its own writes, so its
+  own files were then refused as someone else's uncommitted changes; the record
+  now keeps the files under the new root. `mutation_test` restores a file byte
+  for byte but its modification time moves, so the next edit with the earlier
+  read's `expected_mtime` was refused as modified since read; the staleness
+  guards of `edit_file` and `write_file` and strict mode now compare content, so
+  a changed mtime over the same bytes is accepted and a changed file is still
+  refused. Strict mode also took an unchanged mtime as proof of an unchanged
+  file, so a write that put the old mtime back over different bytes (`cp -p`,
+  `rsync -t`) passed an edit with no token; it is refused now, with a note that
+  the mtime matches and the content does not. The `cause: touched` line of a
+  refusal is gone with the case it named; `plumb stats collisions` still counts
+  it in older rows.
+- **`mutation_test` leads with the verdict and states the `test_run` limit.**
+  The report opened with the run's configuration and repeated long temporary
+  paths, burying the result; the summary now comes first, then each mutant, then
+  how the run was configured. Paths under the work tree print relative to it, a
+  Go test's temporary directory prints as `$TMP`, and a very long output line is
+  clipped. `test_run` was capped at 256 characters, a limit learned only from a
+  refusal; the cap is now 1000 (the most a Go regular expression's repeat count
+  allows) and the parameter description states it.
 
 ## 0.40.0 (2026-12-12)
 

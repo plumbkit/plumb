@@ -19,8 +19,12 @@ func strictEnabled(fn StrictModeFn) bool {
 
 // requireStrictRead enforces strict mode's read-before-write contract for a
 // write by tool to path: the file must have been read in this daemon session and
-// must not have changed since. Callers check strictEnabled first; this function
-// assumes strict mode is on.
+// must not have changed since. "Changed" is judged by content where the read
+// recorded a SHA (see ReadTracker.unchangedSinceRead): a mutate-and-restore or a
+// no-op rewrite advances the mtime and changes nothing, and a write that restores
+// the old mtime changes the bytes and nothing else, so neither mtime comparison
+// alone is a proof. Callers check strictEnabled first; this function assumes strict
+// mode is on.
 //
 // A nil ReadTracker fails closed (Mtime returns the zero time), which is the
 // right answer for a safety knob that was explicitly switched on: a session with
@@ -46,15 +50,20 @@ func requireStrictRead(reads *ReadTracker, tool, path string, att staleAttrib) e
 	if err != nil {
 		return fmt.Errorf("%s: stat %q: %w", tool, path, err)
 	}
-	if !info.ModTime().Equal(recorded) {
+	if !reads.unchangedSinceRead(path, info.ModTime()) {
+		// An equal mtime beside a refusal reads as a contradiction; say why it is one.
+		sameClock := ""
+		if info.ModTime().Equal(recorded) {
+			sameClock = "  (the mtime is unchanged, but the content is not: something wrote it and put the mtime back)\n"
+		}
 		return staleRead(fmt.Errorf(
 			"%s: strict mode: %q has changed since you read it\n"+
 				"  recorded mtime: %s\n"+
 				"  current mtime:  %s\n"+
-				"%s"+
+				"%s%s"+
 				"  Re-read the file and try again",
 			tool, path, recorded.Format(time.RFC3339Nano), info.ModTime().Format(time.RFC3339Nano),
-			causeLines(att, path, staleEvidence{}),
+			sameClock, causeLines(att, path, staleEvidence{}),
 		))
 	}
 	return nil

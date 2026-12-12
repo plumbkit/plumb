@@ -188,14 +188,16 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 		return t.runCleanClone(ctx, a, window)
 	}
 	child := gitChildSpecFor(policy)
+	child.Owner = strings.TrimSpace(t.sessionNameAt(ctx))
 	if a.Wait {
 		// A caller that asked to wait gets the real result: a detach deadline at the
 		// write bound makes gitChildSpec.detachAfter report that no foreground deadline
 		// applies, so awaitOrDetach waits the child out. It stays bounded by
 		// [git] write_timeout, never by nothing — and a client whose own call timeout is
 		// shorter than the hook still learns the outcome on its next git call here
-		// (git_background.go).
-		child.DetachAfter = child.writeTimeout()
+		// (git_background.go). On a read the same flag waits for a write already left
+		// running (git_wait.go).
+		child = child.waiting()
 	}
 	return t.runGitCommand(ctx, a, tier, switchNote, t.commitTrailerToken(ctx, policy, a.Subcommand), child, window)
 }

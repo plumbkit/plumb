@@ -26,6 +26,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/textdiff"
+	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
 // maxResponseDiffBytes bounds the content a response diff is computed from,
@@ -50,12 +51,24 @@ const (
 	withheldSensitiveNote = "… (diff withheld: sensitive path — see [history] sensitive_globs)"
 	withheldBinaryNote    = "… (diff withheld: binary content)"
 	withheldTooLargeNote  = "… (diff withheld: file too large for a response diff)"
-	// diffTruncatedNote points at write_history, not file_diff: the diff can be of
-	// a file that no longer exists (a delete), which file_diff cannot show. It names
-	// the tool rather than the `plumb history` command, because the tool is the one
-	// a model can call.
-	diffTruncatedNote = "… (diff truncated; the full diff is in write_history, mode=show)"
 )
+
+// diffTruncatedNote is the line that ends a response diff cut at maxDiffLines. It
+// says WHAT was cut — a hunk cut short, and how many whole hunks follow it — so a
+// reader never takes the part shown for the whole change, and it points at
+// write_history, not file_diff: the diff can be of a file that no longer exists (a
+// delete), which file_diff cannot show. It names the tool rather than the
+// `plumb history` command, because the tool is the one a model can call.
+func diffTruncatedNote(cutShort bool, hunksNotShown int) string {
+	var what []string
+	if cutShort {
+		what = append(what, "the last hunk shown is cut short")
+	}
+	if hunksNotShown > 0 {
+		what = append(what, fmt.Sprintf("%d more %s not shown", hunksNotShown, textfmt.Plural(hunksNotShown, "hunk", "hunks")))
+	}
+	return "… (diff truncated: " + strings.Join(what, ", ") + "; the full diff is in write_history, mode=show)"
+}
 
 // relayDiffNote asks the agent to put the change in front of the user. It is
 // emitted at most ONCE per response — a twenty-file batch needs one instruction,

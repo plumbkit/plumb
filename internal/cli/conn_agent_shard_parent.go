@@ -101,7 +101,7 @@ func (s *connSession) followParentShard(parentID string) {
 		}
 		sh.root, sh.language, sh.pinOrigin, sh.prov = root, language, origin, prov
 		sh.policy = s.buildAgentPolicy(root, language, prov)
-		tools.ResetForWorkspaceMove(sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
+		tools.ResetForWorkspaceMove(root, sh.readTracker, sh.writeTracker, sh.undoStore, sh.owedDiag)
 		sh.mu.Unlock()
 		s.rehydrateReadsForAgent(sh, root)
 	}

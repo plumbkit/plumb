@@ -62,6 +62,7 @@ type gitBackgroundOp struct {
 	sub      string
 	pid      int
 	started  time.Time
+	owner    string // the session that started it, "" when it had no name
 	// headAtDetach is HEAD as of the moment the call stopped waiting, as
 	// "abc1234 (main)", or "" when it could not be read. For a commit that is
 	// the HEAD it started from (HEAD moves when the commit lands); for a verb
@@ -106,6 +107,9 @@ func (op *gitBackgroundOp) finish(failed bool, outcome string) {
 // describe is the one-line identity of the op, shared by every message.
 func (op *gitBackgroundOp) describe() string {
 	s := fmt.Sprintf("git %s (pid %d, started %s", op.sub, op.pid, op.started.Format(time.RFC3339))
+	if op.owner != "" {
+		s += ", by session " + op.owner
+	}
 	if op.headAtDetach != "" {
 		s += ", HEAD " + op.headAtDetach + " when it detached"
 	}
@@ -160,7 +164,7 @@ func gitBackgroundNotice(repoRoot, sessKey string) (string, func()) {
 		return "", func() {}
 	}
 	if op.running() {
-		return fmt.Sprintf("note: %s is still running in the background after %s; its outcome is not known yet.\n\n",
+		return fmt.Sprintf("note: %s is still running in the background after %s; its outcome is not known yet (git status with wait:true waits for it).\n\n",
 			op.describe(), time.Since(op.started).Round(time.Second)), func() {}
 	}
 	op.mu.Lock()
@@ -197,7 +201,7 @@ func refuseWhileGitBackground(repoRoot, sub string) error {
 	return toolerror.Wrap(fmt.Errorf(
 		"git %s: refused — %s is still running in the background on this repository (%s so far), "+
 			"so this write would only queue behind it. Nothing was run. "+
-			"Reads (status, log, diff) still work; call git log -1 or status to follow it, and the next git call here reports whether it landed or failed",
+			"Reads (status, log, diff) still work: git status with wait:true waits for it and reports whether it landed or failed",
 		sub, op.describe(), time.Since(op.started).Round(time.Second)),
 		toolerror.KindDaemonTransport, toolerror.ClassRetryAfterWait)
 }
@@ -220,7 +224,12 @@ func gitStillRunningMessage(op *gitBackgroundOp) string {
 	}
 	b.WriteString("Do NOT retry: a retry would collide on .git/index.lock or, once the lock clears, repeat the operation " +
 		"(a second commit of the same change). Further git writes on this repository are refused until it finishes; " +
-		"reads (status, log, diff) still work. The next git call here reports the outcome — landed as <sha>, or failed with git's output.")
+		"reads (status, log, diff) still work.\n")
+	fmt.Fprintf(&b, "TO WAIT for it: call git again with wait:true and a read (subcommand \"status\" will do). It waits up to %s, then leads its output "+
+		"with the outcome — landed as <sha>, or failed with git's output — or says it is still running, and you call again. "+
+		"Without wait:true the next git call reports the outcome too but does not wait. "+
+		"To avoid detaching, pass wait:true on the %s itself (bounded by [git] write_timeout).",
+		op.detachedAt.Round(time.Second), op.sub)
 	return b.String()
 }
 
@@ -231,6 +240,12 @@ func gitStillRunningMessage(op *gitBackgroundOp) string {
 // op and left to a finisher goroutine, and the op is returned.
 func (r *gitChildRun) awaitOrDetach(cmd *exec.Cmd, wait func() error) (*gitBackgroundOp, error) {
 	if r.detachAfter <= 0 {
+		// Waited out on purpose (`wait: true`): a client that counts progress as
+		// activity is kept informed while a slow hook runs. Only a write waits this
+		// long; a read returns in moments.
+		if r.mutating() {
+			defer beatWhileWaiting(r.ctx, "git "+r.sub+" running", r.start)()
+		}
 		return nil, wait()
 	}
 	done := make(chan error, 1)
@@ -252,6 +267,7 @@ func (r *gitChildRun) awaitOrDetach(cmd *exec.Cmd, wait func() error) (*gitBackg
 		sub:          r.sub,
 		pid:          cmd.Process.Pid,
 		started:      r.start,
+		owner:        r.child.Owner,
 		headAtDetach: gitHeadSummary(r.execCtx, r.repoRoot),
 		detachedAt:   r.detachAfter,
 		done:         make(chan struct{}),
