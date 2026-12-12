@@ -207,3 +207,34 @@ func TestGitPeerIntentWarningNeedsTheCallersIdentity(t *testing.T) {
 		t.Error("control: caller b, with an identity, was not armed for the warning")
 	}
 }
+
+// The peer-intent warning leaves out the intents filed under the caller's INTENT
+// AUTHOR, the ID share_intent files them under, which is not always its session
+// ID. The resolver's answer is final, an empty one included.
+func TestGitPeerIntentWarning_ExcludesTheCallersIntentAuthor(t *testing.T) {
+	sessionID := func(ctx context.Context) string { return "session-" + callerOf(ctx) }
+	g := NewGit(WriteDeps{}, nil).
+		WithPeerIntents(func() bool { return true }, func() *collab.Store { return &collab.Store{} }, nil).
+		WithSessionFor(sessionID, callerOf)
+	if got := g.intentAuthorAt(callerCtx("a")); got != "session-a" {
+		t.Errorf("control: unwired, the intent author is %q, want the caller's session ID", got)
+	}
+
+	g.WithCallerScope(GitCallerScope{IntentAuthor: func(ctx context.Context) string {
+		if callerOf(ctx) == "nobody" {
+			return ""
+		}
+		return "mailbox-" + callerOf(ctx)
+	}})
+	if got := g.intentAuthorAt(callerCtx("a")); got != "mailbox-a" {
+		t.Errorf("intent author = %q, want the caller's mailbox ID, not its session ID", got)
+	}
+	// With no ID its intents are filed under, every intent would read as a
+	// peer's, so the warning is not armed, whatever the session ID says.
+	if g.peerIntentWarnFn(callerCtx("nobody"), "commit", tierWrite) != nil {
+		t.Error("a caller with no intent author was armed for a peer-intent warning")
+	}
+	if g.peerIntentWarnFn(callerCtx("a"), "commit", tierWrite) == nil {
+		t.Error("control: a caller with an intent author was not armed for the warning")
+	}
+}

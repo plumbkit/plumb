@@ -317,7 +317,7 @@ func TestCallerScopedToolWiring_DetectsAConnectionWiredTool(t *testing.T) {
 func TestCallerScopeResolversAreWired(t *testing.T) {
 	s, _ := buildTestConnSession(t)
 	g := s.gitCallerScope()
-	if g.Policy == nil || g.Project == nil || g.Intents == nil || g.CollabStore == nil || g.HintBudget == nil {
+	if g.Policy == nil || g.Project == nil || g.Intents == nil || g.CollabStore == nil || g.HintBudget == nil || g.IntentAuthor == nil {
 		t.Errorf("gitCallerScope leaves a resolver unset: %+v", g)
 	}
 	ss := s.sessionStartCallerScope()

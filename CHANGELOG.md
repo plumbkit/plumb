@@ -82,6 +82,15 @@
   The per-call resolvers now treat the connection's config as the project's only
   once it has been applied for that root (as they already did across a re-pin),
   and read the project from disk until then.
+- **An agent is no longer warned of its own intent as a peer's.** The `git`
+  tool's peer-intent warning, and the intent hint appended to a tool result,
+  left out the intents filed under the caller's session ID (the warning) or the
+  connection's (the hint), but `share_intent` files an intent under the caller's
+  mailbox ID. The two differ for the connection's owner while it works in a
+  workspace the connection is not pinned to, so the owner saw its own claim as a
+  peer's, and on a shared connection the hint skipped the owner's claim for
+  every agent, and showed a second agent its own. Both now filter by the
+  caller's mailbox ID.
 
 ## 0.40.0 (2026-12-12)
 

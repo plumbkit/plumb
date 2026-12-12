@@ -234,7 +234,7 @@ func (s *connSession) pathHints(ctx context.Context, name string, args json.RawM
 	if ws == "" || !s.callerOnConnectionRoot(ctx) {
 		return ""
 	}
-	return s.memoryHint(ctx, name, args, ws) + s.peerHint(args, ws) + s.intentHint(args, ws)
+	return s.memoryHint(ctx, name, args, ws) + s.peerHint(args, ws) + s.intentHint(ctx, args, ws)
 }
 
 // memoryHint returns the relevant-memory "[Hint: …]" block for the tool's target

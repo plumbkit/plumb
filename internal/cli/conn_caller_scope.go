@@ -120,6 +120,11 @@ func (s *connSession) gitCallerScope() tools.GitCallerScope {
 		Intents:     func(ctx context.Context) bool { return s.collabPolicyFor(ctx).Intents },
 		CollabStore: s.collabStoreIfExistsFor,
 		HintBudget:  func(ctx context.Context) int { return s.collabPolicyFor(ctx).HintBudgetBytes },
+		// The mailbox ID, not the session ID: share_intent files an intent under
+		// the mailbox ID (collabDeps), and the two differ for the connection's owner
+		// while it holds a roster row of its own, when its session ID is the row's
+		// and its intents are filed under the connection's.
+		IntentAuthor: s.mailboxIDFor,
 	}
 }
 
