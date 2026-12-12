@@ -114,6 +114,12 @@
   recorded only for the agent the connection belongs to, as `rename_session`
   already was. Another agent's call still succeeds; its purpose is left off
   and its packet says "Purpose not recorded".
+- **The "read-only — outside the workspace" label on `read_file`,
+  `read_symbol` and `read_multiple_files` is the calling agent's.** On a shared
+  connection it was worked out from the connection's policy, so a subagent was
+  told the owner's dependency and read roots were its own, and was not told its
+  own were read-only. It now uses the caller's policy, as the boundary guard in
+  front of the same read already did.
 
 ## 0.40.0 (2026-12-12)
 

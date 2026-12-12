@@ -129,8 +129,6 @@ var connectionAccessorAllowed = map[string]string{
 		"the directory is not a project's",
 	"persistRead": "the sink of the connection's own read tracker, which records reads under the connection's root only; " +
 		"a caller on another root is handed its own tracker (readTrackerFor), persisted by persistReadShard",
-	"outsideWorkspaceLabel": "adds a short label to a read path the caller's own boundary guard already admitted; " +
-		"it labels, and never returns content",
 	"topologyStoreForRoot":            "keyed by the root its caller passes (the calling agent's own), not the connection's",
 	"lspServerIn":                     "keyed by the workspace its caller passes (session_start reports the caller's own)",
 	"lspWarmingIn":                    "keyed by the workspace its caller passes (session_start reports the caller's own)",
