@@ -470,3 +470,41 @@ func TestAdapter_Capabilities_NilBeforeInitialize(t *testing.T) {
 		t.Fatal("expected nil capabilities before Initialize")
 	}
 }
+
+// TestAdapter_OpensEachDocumentUnderItsOwnLanguage pins what one adapter serving
+// TypeScript and JavaScript, each with and without JSX, must tell the server: the
+// languageId of the document it opens, taken from the document's own extension.
+func TestAdapter_OpensEachDocumentUnderItsOwnLanguage(t *testing.T) {
+	for name, want := range map[string]string{
+		"a.ts": "typescript", "b.tsx": "typescriptreact", "c.js": "javascript", "d.jsx": "javascriptreact",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ad, mock := newAdapter(t)
+			mock.HandleOK(protocol.MethodDocumentSymbols, []protocol.DocumentSymbol{})
+			if _, err := ad.Initialize(context.Background(), ts.DefaultInitParams("file:///p")); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := ad.DocumentSymbols(context.Background(), protocol.DocumentSymbolParams{
+				TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, name)},
+			}); err != nil {
+				t.Fatalf("DocumentSymbols: %v", err)
+			}
+
+			for _, c := range mock.Calls() {
+				if c.Method != protocol.MethodDidOpen {
+					continue
+				}
+				var p protocol.DidOpenTextDocumentParams
+				if err := json.Unmarshal(c.Params, &p); err != nil {
+					t.Fatal(err)
+				}
+				if p.TextDocument.LanguageID != want {
+					t.Fatalf("%s opened as %q, want %q", name, p.TextDocument.LanguageID, want)
+				}
+				return
+			}
+			t.Fatal("no didOpen was sent for a document the server was never told about")
+		})
+	}
+}

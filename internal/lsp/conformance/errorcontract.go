@@ -166,8 +166,8 @@ func writeContractDocument(t *testing.T, name, contents string) string {
 // pins the REQUEST labels, which leaves this branch unpinned — and it is
 // exactly the branch a shared base adapter would normalise away.
 //
-// Call this from the adapters that open lazily (swift, zig, html, kotlin) and
-// nowhere else. The per-adapter call is deliberate: auto-detecting lazy-open
+// Call this from the adapters that open lazily (swift, zig, html, kotlin, pyright,
+// typescript) and nowhere else. The per-adapter call is deliberate: auto-detecting lazy-open
 // behaviour inside the shared harness would make an adapter's participation
 // invisible at its own call site.
 //
