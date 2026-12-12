@@ -110,11 +110,21 @@
   is wired to an accessor answering for the connection's project could not see
   a closure that called one (`func() string { return s.workspace() }` passed),
   and checked a hand-kept list of 22 accessors, so a new one was unseen until
-  added. It now parses the package, derives which `connSession` methods answer
-  for the connection (no context read, and connection state reached directly or
-  through another such method), and fails on any registration closure that
-  calls one unless it is listed with the reason it cannot leak. A deliberately
-  miswired closure is caught by a fixture control.
+  added. It now parses the package, derives which `connSession` methods and
+  functions answer for the connection (every `connSession` field is
+  connection state unless excused as daemon wiring, and a function that does
+  not consult a caller's context and reaches that state is connection-level),
+  and fails on any registration closure that reads one unless it is listed
+  with the reason it cannot leak. That covers a read of a field (`s.readTracker`),
+  a function handed the connection (`connHelper(s)`), the connection held or
+  handed to code the package does not declare, and a value read from the
+  connection at registration and captured by the closure. A context a function
+  only asks whether to stop, or discards, no longer counts as consulting a
+  caller. Each shape is planted in a fixture the scan must report. An accessor
+  is now allowed per tool, not on every surface, so a tool added later wired to
+  an accessor others are allowed must justify its own use; and the
+  `session_start` hook that records a refused re-pin, which production never
+  reached (registration always wires a re-pin callback), is no longer wired.
 - **A subagent's `session_start` no longer relabels the connection's session.**
   The `purpose` tag labels the connection's one session (the session file, the
   dashboard and every stats row), but `session_start` set it for whichever

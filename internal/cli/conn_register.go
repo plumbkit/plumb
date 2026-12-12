@@ -108,12 +108,13 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 	}
 }
 
-// onPinConflict is session_start's WithPinConflict hook: it fires only from
-// tools.SessionStart.repinExplicit's no-repin-callback branch
-// (internal/tools/session_start.go:565), which is the fallback used when no
-// re-pin callback is wired at all — registerAllTools below always wires one
-// (WithRepin(s.repinWorkspace)), so in production this fires only for a
-// caller using an older/bare tools.SessionStart wiring. That branch's own
+// onPinConflict is the WithPinConflict hook for a tools.SessionStart built
+// without a re-pin callback: it fires only from repinExplicit's
+// no-repin-callback branch (internal/tools/session_start_workspace.go), which is
+// the fallback used when none is wired at all. registerAllTools below always
+// wires one (WithRepin(s.repinWorkspace)), so it does NOT wire this hook: the
+// branch is unreachable there, and wiring a connection-level accessor to a tool
+// that can never call it would only need an allowance. That branch's own
 // returned error already names the correct remedy for this specific caller
 // ("To switch projects, start a new MCP connection" — there is no force flag
 // to retry with here, unlike the sticky-pin guard in conn_repin.go), so the
@@ -302,7 +303,6 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 		WithTasks(s.taskState).
 		WithRepin(s.repinWorkspace).
 		WithDeclaredAgent(s.declaredAgentCtx).
-		WithPinConflict(s.onPinConflict).
 		WithPurpose(s.setPurposeFor).
 		WithLinkageState(func() tools.LinkageState {
 			return tools.LinkageState{ExternalID: s.externalID(), Recovery: string(s.recovery())}
