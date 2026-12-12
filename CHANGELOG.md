@@ -286,12 +286,15 @@
   and a change made while history was recording is still `outside plumb`. The
   start is marked when history becomes active for a project (attach, re-pin or a
   config reload) and keeps its time across a daemon restart; a prune raises the
-  watermark before it deletes. The table is created on the next read-write open
-  without moving the schema version, so an older plumb still opens the file. A
-  project's start is the moment this plumb first saw it recording, so a read
-  made before upgrading answers `unknown (history begins after your read)`
-  once, and a project with no start mark answers `unknown (history
-  unavailable)`. `plumb stats collisions` is unchanged.
+  watermark in the same transaction that deletes each chunk of rows. The table
+  is created on the next read-write open without moving the schema version, so
+  an older plumb still opens the file. A project's start is the moment this
+  plumb first saw it recording, so a read made before upgrading answers
+  `unknown (history begins after your read)` once, and a project with no start
+  mark answers `unknown (history unavailable)`. Only a prune by this plumb is
+  marked: one run by an older build raises no watermark and leaves nothing a
+  reader could use to tell, so a refusal after it can still say `outside
+  plumb`. `plumb stats collisions` is unchanged.
 
 ## 0.40.0 (2026-12-12)
 

@@ -14,7 +14,8 @@ import (
 // statsStore pattern): opened on the first write, retried at most once a
 // minute after a failure, so the daemon never fails because of history.
 //
-// Concurrency: safe for concurrent use; mu guards every field.
+// Concurrency: safe for concurrent use; mu guards every field except those a
+// rootMark guards for itself.
 type historyStore struct {
 	mu       sync.Mutex
 	s        *history.Store
@@ -25,19 +26,30 @@ type historyStore struct {
 	// retried (or re-logged) every minute.
 	disabled bool
 	maxDiff  func() int64
-	// noted is the recording state last written to history.db's marks for each
-	// project root, so a state already there costs one map read, not a database open.
-	noted map[string]bool
+	// marks is this store's view of history.db's marks, per project root
+	// (history_store_marks.go).
+	marks map[string]*rootMark
+	// now is the clock the back-off and the marks read; nil is time.Now. A test sets
+	// it so a retry window passes without a sleep.
+	now func() time.Time
 }
 
 func newHistoryStore(maxDiff func() int64) *historyStore { return &historyStore{maxDiff: maxDiff} }
+
+// clock is the time now, by the store's clock.
+func (h *historyStore) clock() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
 
 // retryAfter is how long a failure to use history.db is left alone before the next try.
 const retryAfter = time.Minute
 
 // usable reports whether history.db may be tried now (mu held).
 func (h *historyStore) usable() bool {
-	return !h.closed && !h.disabled && (h.failedAt.IsZero() || time.Since(h.failedAt) >= retryAfter)
+	return !h.closed && !h.disabled && (h.failedAt.IsZero() || h.clock().Sub(h.failedAt) >= retryAfter)
 }
 
 // degrade records why history.db cannot be used (mu held): a file from a newer
@@ -49,7 +61,7 @@ func (h *historyStore) degrade(err error, msg string) {
 		slog.Warn("history: history.db was written by a newer plumb; write history is off until plumb is upgraded", "err", err)
 		return
 	}
-	h.failedAt = time.Now()
+	h.failedAt = h.clock()
 	slog.Warn(msg, "err", err)
 }
 
@@ -69,40 +81,6 @@ func (h *historyStore) store() *history.Store {
 	}
 	h.s = s
 	return s
-}
-
-// noteRecording keeps history.db's marks in step with root's [history] enabled: on
-// when history began recording there (kept as it was if it already was), off when it
-// stopped, so a later on begins again. Stale-read attribution reads the marks to tell
-// "no write recorded" from "history was not recording", so a state change must reach
-// them before any later read does.
-//
-// A state already written costs a map read; a change is one short write, made
-// without the lock so it never holds up Enqueue. A failure is logged and retried
-// after retryAfter, and until then the project has no start mark, which reads as
-// unknown. Safe on a nil receiver.
-func (h *historyStore) noteRecording(root string, on bool) {
-	if h == nil || root == "" {
-		return
-	}
-	h.mu.Lock()
-	prev, seen := h.noted[root]
-	if (seen && prev == on) || !h.usable() {
-		h.mu.Unlock()
-		return
-	}
-	h.mu.Unlock()
-	err := history.SetRecording(history.DBPath(), root, on, time.Now())
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if err != nil {
-		h.degrade(err, "history: cannot record the project's history marks; a stale-read refusal will answer unknown")
-		return
-	}
-	if h.noted == nil {
-		h.noted = make(map[string]bool)
-	}
-	h.noted[root] = on
 }
 
 // Enqueue hands it to the store (never blocks).

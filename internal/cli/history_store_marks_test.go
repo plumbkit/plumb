@@ -16,9 +16,13 @@ import (
 	"github.com/plumbkit/plumb/internal/sqlitex"
 )
 
-// startedAt is when history began for root, per history.db (zero: not recording).
+// startedAt is when history began for root, per history.db (zero: not recording,
+// which is also what a history.db that does not exist says).
 func startedAt(t *testing.T, root string) time.Time {
 	t.Helper()
+	if _, err := os.Stat(history.DBPath()); os.IsNotExist(err) {
+		return time.Time{}
+	}
 	r, err := history.OpenReadOnly()
 	if err != nil {
 		t.Fatalf("open history.db: %v", err)
@@ -125,8 +129,8 @@ func TestNoteRecordingDegradesQuietly(t *testing.T) {
 		if h.store() != nil {
 			t.Error("a disabled store must not be opened")
 		}
-		if _, noted := h.noted[root]; noted {
-			t.Error("a refused mark was recorded as written")
+		if st := h.markFor(root).state; st != markUnknown {
+			t.Errorf("a refused mark was recorded as written: state %d", st)
 		}
 	})
 	t.Run("an unusable data directory backs off", func(t *testing.T) {
@@ -142,8 +146,8 @@ func TestNoteRecordingDegradesQuietly(t *testing.T) {
 		if h.failedAt.IsZero() {
 			t.Error("a failed mark must start the back-off")
 		}
-		if _, noted := h.noted[root]; noted {
-			t.Error("a failed mark was recorded as written")
+		if st := h.markFor(root).state; st != markUnknown {
+			t.Errorf("a failed mark was recorded as written: state %d", st)
 		}
 		// Within the back-off nothing is retried; this is the same gate store() uses.
 		h.mu.Lock()

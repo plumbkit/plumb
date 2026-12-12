@@ -172,9 +172,12 @@ These apply across many tools:
   cannot be ruled out); `cause: unknown (your read version is not recorded)`;
   and `cause: unknown (current content unreadable)`. A recorded peer write that
   reaches your read is named as `peer` whichever of these applies, because a row
-  that exists needs no coverage. Another agent sharing your own connection (a
-  sub-agent) is named with `(same connection)`, since it carries your session's
-  name.
+  that exists needs no coverage. The start and prune marks are kept only by this
+  plumb: a prune run by an older build removes rows without raising the
+  watermark, and nothing in `history.db` lets a reader tell that it happened, so
+  a refusal after such a prune can still say `outside plumb`. Another agent
+  sharing your own connection (a sub-agent) is named with `(same connection)`,
+  since it carries your session's name.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.
