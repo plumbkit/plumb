@@ -80,10 +80,19 @@ func TestLatestEpisodic_TheCallersOwnWorkIsTheCallers(t *testing.T) {
 			t.Fatalf("the resumed predecessor's summary was not attributed to the caller: ok=%v %+v", ok, got)
 		}
 	})
-	t.Run("an empty producer ID is nobody's", func(t *testing.T) {
-		s, _ := episodicSession(t)
-		if s.ownsEpisodic(context.Background(), "") {
-			t.Fatal("a summary with no producer ID was attributed to the caller")
+	t.Run("an empty producer ID is nobody's, even to a caller with no ID", func(t *testing.T) {
+		// An unattributable call on a connection several agents share (a Desktop
+		// chat that declared nothing) has no identity: its session ID is "", the
+		// same as a row's that has no producer.
+		s := newIdentitySession(t)
+		s.recordLogicalAgentCall("conv")
+		s.recordLogicalAgentCall("conv/agent-1")
+		anon := stampedCtx("")
+		if id := s.sessionIDFor(anon); id != "" {
+			t.Fatalf("control: the anonymous caller has session ID %q, so this case would not test the guard", id)
+		}
+		if s.ownsEpisodic(anon, "") {
+			t.Fatal("a summary with no producer ID was attributed to a caller with no ID")
 		}
 	})
 }

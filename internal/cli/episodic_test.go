@@ -289,6 +289,31 @@ func TestGenerateEpisodicSummary_Integration(t *testing.T) {
 		t.Errorf("counts: write=%d read=%d (want 1/2)", got.WriteCount, got.ReadCount)
 	}
 	assertGeneratedEpisodicMemory(t, ws, s.sessID)
+	assertEpisodicMemoryNamesItsSession(t, ws, s.view().sessName)
+}
+
+// assertEpisodicMemoryNamesItsSession: the generated memory is read later by any
+// session in the workspace, so its body names the session that did the work and
+// never addresses its reader as that session.
+func assertEpisodicMemoryNamesItsSession(t *testing.T, ws, sessName string) {
+	t.Helper()
+	if sessName == "" {
+		t.Fatal("control: the test session has no name, so the subject cannot be checked")
+	}
+	mems, err := memory.List(ws)
+	if err != nil || len(mems) != 1 {
+		t.Fatalf("memory.List: %v (%d memories)", err, len(mems))
+	}
+	body, err := memory.ReadBody(ws, mems[0].Name)
+	if err != nil {
+		t.Fatalf("ReadBody: %v", err)
+	}
+	if want := "Session " + sessName + " modified "; !strings.HasPrefix(body, want) {
+		t.Errorf("memory body should open %q, got %q", want, body)
+	}
+	if strings.Contains(strings.ToLower(body), "your") {
+		t.Errorf("memory body addresses its reader: %q", body)
+	}
 }
 
 // assertGeneratedEpisodicMemory checks the durable episodic-* markdown memory
