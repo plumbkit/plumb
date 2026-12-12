@@ -282,7 +282,7 @@ const intentHintTimeout = 200 * time.Millisecond
 // target file. Gated on [collab] intents (read from the per-connection snapshot).
 // Advisory only — it never blocks the write. Labelled as an unverified CLAIM,
 // distinct from the phase-1 peer-activity hint's observed fact.
-func (s *connSession) intentHint(args []byte, ws string) string {
+func (s *connSession) intentHint(ctx context.Context, args []byte, ws string) string {
 	ccfg := s.collabConfig()
 	if !ccfg.Intents {
 		return ""
@@ -295,15 +295,21 @@ func (s *connSession) intentHint(args []byte, ws string) string {
 	if store == nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, intentHintTimeout)
+	qctx, cancel := context.WithTimeout(s.ctx, intentHintTimeout)
 	defer cancel()
 	now := time.Now()
-	intents, err := store.LiveIntents(ctx, now)
+	intents, err := store.LiveIntents(qctx, now)
 	if err != nil {
 		return ""
 	}
+	// The caller's mailbox ID, which is what share_intent files its intents under,
+	// not the connection's session ID: on a shared connection that is the owner's,
+	// so a second agent was hinted about its own intent and not the owner's. Read
+	// without registering a roster row (knownInboxFor): an agent with no row has
+	// filed no intent, so every intent is a peer's.
+	self := s.knownInboxFor(ctx).SelfID
 	for _, r := range intents {
-		if r.AuthorID == s.sessionID() { // never hint a session about its own intent
+		if r.AuthorID == self { // never hint an agent about its own intent
 			continue
 		}
 		if !collab.MatchPath(r.PathGlobs, rel) {

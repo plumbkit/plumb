@@ -57,7 +57,7 @@ func TestIntentHint_MatchingPathIsLabelledClaim(t *testing.T) {
 	s := newIntentTestSession(t, ws, config.CollabConfig{Intents: true, HintBudgetBytes: 512})
 	seedPeerIntent(t, s, ws, []string{"ratelimit*"})
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	got := s.intentHint(args, ws)
+	got := s.intentHint(context.Background(), args, ws)
 	if !strings.Contains(got, "claim, unverified") {
 		t.Errorf("intent hint must be labelled as an unverified claim; got %q", got)
 	}
@@ -71,7 +71,7 @@ func TestIntentHint_DisabledCleanly(t *testing.T) {
 	s := newIntentTestSession(t, ws, config.CollabConfig{Intents: false, HintBudgetBytes: 512})
 	seedPeerIntent(t, s, ws, []string{"ratelimit*"})
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	if got := s.intentHint(args, ws); got != "" {
+	if got := s.intentHint(context.Background(), args, ws); got != "" {
 		t.Errorf("intents=false must suppress the hint, got %q", got)
 	}
 }
@@ -85,7 +85,7 @@ func TestIntentHint_OwnIntentNotHinted(t *testing.T) {
 		AuthorSession: "me", AuthorID: "self", Body: "x", PathGlobs: []string{"ratelimit*"}, TTL: time.Hour,
 	}, time.Now())
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	if got := s.intentHint(args, ws); got != "" {
+	if got := s.intentHint(context.Background(), args, ws); got != "" {
 		t.Errorf("a session must not be hinted about its own intent, got %q", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestIntentHint_NonMatchingPath(t *testing.T) {
 	s := newIntentTestSession(t, ws, config.CollabConfig{Intents: true, HintBudgetBytes: 512})
 	seedPeerIntent(t, s, ws, []string{"internal/auth/*.go"})
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	if got := s.intentHint(args, ws); got != "" {
+	if got := s.intentHint(context.Background(), args, ws); got != "" {
 		t.Errorf("a non-matching path must not hint, got %q", got)
 	}
 }
@@ -106,7 +106,7 @@ func TestIntentHint_NoStoreNoCreation(t *testing.T) {
 	// No intent has ever been written, so collab.db does not exist; the read path
 	// must NOT create it and must yield no hint.
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	if got := s.intentHint(args, ws); got != "" {
+	if got := s.intentHint(context.Background(), args, ws); got != "" {
 		t.Errorf("no store should yield no hint, got %q", got)
 	}
 	if collab.Exists(ws) {
@@ -119,7 +119,7 @@ func TestIntentHint_BudgetCap(t *testing.T) {
 	s := newIntentTestSession(t, ws, config.CollabConfig{Intents: true, HintBudgetBytes: 40})
 	seedPeerIntent(t, s, ws, []string{"ratelimit*"})
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
-	got := s.intentHint(args, ws)
+	got := s.intentHint(context.Background(), args, ws)
 	if got == "" {
 		t.Fatal("expected a (clamped) hint")
 	}
@@ -138,7 +138,7 @@ func TestIntentHint_AdvisoryOnlyIsAdditive(t *testing.T) {
 	seedPeerIntent(t, s, ws, []string{"ratelimit*"})
 	args := []byte(`{"file_path":"` + filepath.Join(ws, "ratelimit.go") + `"}`)
 	base := "wrote ratelimit.go (42 bytes)"
-	combined := base + s.intentHint(args, ws)
+	combined := base + s.intentHint(context.Background(), args, ws)
 	if !strings.HasPrefix(combined, base) {
 		t.Error("the intent hint must be appended, never replace the tool output")
 	}
