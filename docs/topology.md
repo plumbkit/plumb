@@ -309,7 +309,9 @@ request for a non-Go package directory reports it as out of scope.
 
 **Roots.** Package granularity starts from every `package main` directory by
 default, plus `topology_routes` entry-point candidates (labelled
-`candidate-seeded`, since route results are name/signature heuristics). Pass `roots`
+`candidate-seeded`, since route results are name/signature heuristics; at most 50
+candidates seed the set, and the roots line says "candidate roots capped at 50" when
+more matched). Pass `roots`
 to override with package directories or the literal `"main"`. Function granularity
 uses the corresponding `main` functions plus route candidates by default; explicit
 roots are canonical `file.go#Symbol` selectors or `"main"` (a unique bare symbol

@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -123,6 +124,59 @@ func TestWorkspaceSessions_SentNotesReportDeliveredState(t *testing.T) {
 	out := listing(t, observabilityTool(t, ws, "sess-alice", "alice", store, nil, false))
 	if !strings.Contains(out, "delivered to bob") {
 		t.Errorf("a claimed note should report delivery:\n%s", out)
+	}
+}
+
+// sessionsWithNotes is the listing for a session that has sent n notes, each to
+// a thread of its own, oldest first, so every note is one row of the sent section
+// and one row of the volume section.
+func sessionsWithNotes(t *testing.T, n int) string {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	ws := t.TempDir()
+	store := openStore(t, ws)
+	ctx, now := context.Background(), time.Now()
+	for i := range n {
+		if _, err := store.PutNote(ctx, collab.NoteInput{
+			AuthorSession: "alice", AuthorID: "sess-alice",
+			Body: fmt.Sprintf("note %d", i), Addressee: "bob", TTL: time.Hour,
+		}, now.Add(-time.Duration(n-i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return listing(t, observabilityTool(t, ws, "sess-alice", "alice", store, nil, false))
+}
+
+// Both sections stop at eight rows, and a reader told nothing takes eight for all.
+// One note past the cap must say so under the last row of each section; exactly
+// eight, which drops nothing, and fewer must not. The controls count the rows, so
+// an absent notice proves the section was rendered and not that it vanished.
+func TestWorkspaceSessions_CollabSectionsSayWhenTheyWereCut(t *testing.T) {
+	const sentNotice = "the 8 most recent are shown; older notes are not listed"
+	const volumeNotice = "the 8 busiest are shown; quieter conversations are not listed"
+	for _, tc := range []struct {
+		notes int
+		rows  int
+		cut   bool
+	}{
+		{notes: collabSentCap + 1, rows: collabSentCap, cut: true},
+		{notes: collabSentCap, rows: collabSentCap, cut: false},
+		{notes: 3, rows: 3, cut: false},
+	} {
+		t.Run(fmt.Sprintf("%d_notes", tc.notes), func(t *testing.T) {
+			out := sessionsWithNotes(t, tc.notes)
+			if got := strings.Count(out, "\n  to bob "); got != tc.rows {
+				t.Errorf("the sent section has %d rows, want %d:\n%s", got, tc.rows, out)
+			}
+			if got := strings.Count(out, " — 1 note(s)"); got != tc.rows {
+				t.Errorf("the volume section has %d rows, want %d:\n%s", got, tc.rows, out)
+			}
+			for _, notice := range []string{sentNotice, volumeNotice} {
+				if has := strings.Contains(out, notice); has != tc.cut {
+					t.Errorf("notice %q present = %v with %d notes, want %v:\n%s", notice, has, tc.notes, tc.cut, out)
+				}
+			}
+		})
 	}
 }
 

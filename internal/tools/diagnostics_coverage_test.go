@@ -28,13 +28,13 @@ func trackedCleanSet(t *testing.T, files ...string) []string {
 // (the whole-workspace aggregate, which formats with timestamps) and with the
 // files listed (the batch merge). The clean verdict is built at a different site
 // on each path, and both must say the same thing.
-func verdictViaBothSites(t *testing.T, uris []string) (aggregate, batch string) {
+func verdictViaBothSites(t *testing.T, uris []string, routed tools.RoutedLanguageFn) (aggregate, batch string) {
 	t.Helper()
 	inv := newTestInvalidator(t)
 	for _, u := range uris {
 		pushDiagnostics(t, inv, u, []protocol.Diagnostic{})
 	}
-	tool := tools.NewDiagnostics(inv)
+	tool := tools.NewDiagnostics(inv).WithRoutedLanguage(routed)
 	run := func(args map[string]any) string {
 		raw, _ := json.Marshal(args)
 		out, err := tool.Execute(context.Background(), raw)
@@ -55,6 +55,12 @@ func verdictViaBothSites(t *testing.T, uris []string) (aggregate, batch string) 
 	return aggregate, run(map[string]any{"uris": batchURIs})
 }
 
+// everythingGoesTo is the routing of a project whose root language is lang: with
+// no file owned by an active language of its own, every file goes to that server.
+func everythingGoesTo(lang string) tools.RoutedLanguageFn {
+	return func(string) string { return lang }
+}
+
 func extensionOf(uri string) string {
 	if i := strings.LastIndex(uri, "."); i >= 0 {
 		return uri[i:]
@@ -66,9 +72,18 @@ func extensionOf(uri string) string {
 // with no server reports nothing because nothing looked, which reads exactly like
 // a clean file, so the verdict must say what was not checked.
 func TestDiagnostics_CleanVerdictNamesWhatWasNotChecked(t *testing.T) {
+	// A Go project with a Swift project nested in it: what is under swift/ goes to
+	// sourcekit-lsp, the rest to gopls.
+	nestedSwift := func(uri string) string {
+		if strings.Contains(uri, "/swift/") {
+			return "swift"
+		}
+		return "go"
+	}
 	for _, tt := range []struct {
 		name   string
 		files  []string
+		routed tools.RoutedLanguageFn // nil: routing is not known
 		want   []string
 		absent []string
 	}{
@@ -108,9 +123,140 @@ func TestDiagnostics_CleanVerdictNamesWhatWasNotChecked(t *testing.T) {
 			files: []string{"a.go", "b.go"},
 			want:  []string{legacyCleanVerdict},
 		},
+		// A file with no checker of its own goes to its project's server, and only a
+		// server documented to read that kind of file leaves it unconfirmed. A C file in
+		// a Go project reached gopls, which does not read it: not checked, and no
+		// other server named. These are the false case and its controls, in both
+		// directions.
+		{
+			name:   "C in a Go project went to gopls, so it is not checked and names no other server",
+			files:  []string{"main.go", "a.c", "b.cpp"},
+			routed: everythingGoesTo("go"),
+			want:   []string{"clean (Go); not checked: c (1 file), cpp (1 file), because plumb has no language server or checker for those languages"},
+			absent: []string{"unconfirmed", "sourcekit-lsp", "all tracked files are clean"},
+		},
+		{
+			name:   "C in a Swift project went to sourcekit-lsp, so it is unconfirmed and names it",
+			files:  []string{"App.swift", "a.c"},
+			routed: everythingGoesTo("swift"),
+			want:   []string{"Partial verdict — clean (Swift); unconfirmed: c (1 file), because they go to sourcekit-lsp, and plumb cannot tell whether it checks them."},
+			absent: []string{"not checked", "No issues found", "all tracked files are clean"},
+		},
+		{
+			name:   "a tsconfig.json in a Go project is not checked: gopls does not read it",
+			files:  []string{"main.go", "web/tsconfig.json"},
+			routed: everythingGoesTo("go"),
+			want:   []string{"clean (Go); not checked: json (1 file)"},
+			absent: []string{"unconfirmed", "typescript-language-server"},
+		},
+		{
+			name:   "a pom.xml beside go.mod is not checked: gopls does not read it",
+			files:  []string{"main.go", "pom.xml"},
+			routed: everythingGoesTo("go"),
+			want:   []string{"clean (Go); not checked: xml (1 file)"},
+			absent: []string{"unconfirmed", "jdtls"},
+		},
+		{
+			name:   "a tsconfig.json in a TypeScript project is unconfirmed, and nothing else was checked",
+			files:  []string{"app/tsconfig.json", "lib/tsconfig.json"},
+			routed: everythingGoesTo("typescript"),
+			want:   []string{"No verdict — unconfirmed: tsconfig.json (2 files), because they go to typescript-language-server, and plumb cannot tell whether it checks them; the absence of issues says nothing about them."},
+			absent: []string{"No issues found", "not checked"},
+		},
+		{
+			name:   "a pom.xml in a Java project is unconfirmed",
+			files:  []string{"Main.java", "pom.xml"},
+			routed: everythingGoesTo("java"),
+			want:   []string{"Partial verdict — clean (Java); unconfirmed: pom.xml (1 file), because they go to jdtls, and plumb cannot tell whether it checks them."},
+			absent: []string{"not checked", "No issues found"},
+		},
+		{
+			name:  "two servers are named as two servers",
+			files: []string{"main.go", "pom.xml", "web/tsconfig.json"},
+			routed: func(uri string) string {
+				if strings.HasSuffix(uri, "pom.xml") {
+					return "java"
+				}
+				return "typescript"
+			},
+			want:   []string{"unconfirmed: pom.xml (1 file), tsconfig.json (1 file), because they go to jdtls and typescript-language-server, and plumb cannot tell whether they check them."},
+			absent: []string{"jdtls, typescript-language-server", "No issues found"},
+		},
+		{
+			name:   "unconfirmed and not checked are told apart in one verdict",
+			files:  []string{"main.go", "pom.xml", "App.svelte"},
+			routed: everythingGoesTo("java"),
+			want:   []string{"Partial verdict — clean (Go); not checked: svelte (1 file), because plumb has no language server or checker for that language; unconfirmed: pom.xml (1 file), because they go to jdtls"},
+			absent: []string{"all tracked files are clean", "No issues found"},
+		},
+		{
+			// Where routing is not known (the daemon's control-socket report) no server is
+			// named: it would be a guess about a project nothing was asked of.
+			name:   "with routing unknown, C is unconfirmed and names no server",
+			files:  []string{"main.go", "a.c"},
+			want:   []string{"Partial verdict — clean (Go); unconfirmed: c (1 file), because they are checked only if the project's own language server reads that kind of file, and plumb cannot tell from here whether it does."},
+			absent: []string{"sourcekit-lsp", "gopls", "No issues found", "not checked"},
+		},
+		{
+			// The controls for the cases above, in the other direction: a json file that
+			// is no project's configuration, and an xml file that is not a pom, are read by
+			// no server whatever the project, so they stay plainly not checked even where
+			// the project is TypeScript or Java.
+			name:   "other json and xml stay not checked",
+			files:  []string{"main.go", "data/config.json", "build/other.xml"},
+			routed: everythingGoesTo("typescript"),
+			want:   []string{"clean (Go); not checked: json (1 file), xml (1 file)"},
+			absent: []string{"unconfirmed"},
+		},
+		// One label in both lists reads as a contradiction ("not checked: c ... unconfirmed:
+		// c"), so the files are named, relative to the directory the two lists share.
+		// The controls: different labels in each list stay bare, and a label alone in its
+		// list stays bare even beside a repeated one.
+		{
+			name:   "the same label in both lists names its files",
+			files:  []string{"main.go", "a.c", "swift/Sources/shim.c"},
+			routed: nestedSwift,
+			want: []string{"Partial verdict — clean (Go); not checked: c (1 file: a.c), because plumb has no language server or checker for that language; " +
+				"unconfirmed: c (1 file: swift/Sources/shim.c), because they go to sourcekit-lsp, and plumb cannot tell whether it checks them."},
+		},
+		{
+			name:   "the files are named relative to the directory both lists share",
+			files:  []string{"main.go", "svc/goside/a.c", "svc/swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file: goside/a.c)", "unconfirmed: c (1 file: swift/shim.c)"},
+			absent: []string{"svc/"},
+		},
+		{
+			name:   "a long list of files for a repeated label says how many more",
+			files:  []string{"main.go", "d.c", "c.c", "b.c", "a.c", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (4 files: a.c, b.c, c.c and 1 more)", "unconfirmed: c (1 file: swift/shim.c)"},
+			absent: []string{"d.c"},
+		},
+		{
+			name:   "a file list of exactly the limit names them all",
+			files:  []string{"main.go", "c.c", "b.c", "a.c", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (3 files: a.c, b.c, c.c)"},
+			absent: []string{"more)"},
+		},
+		{
+			name:   "different labels in each list stay bare",
+			files:  []string{"main.go", "a.c", "swift/Sources/shim.cpp"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file), because", "unconfirmed: cpp (1 file), because"},
+			absent: []string{"a.c)", "shim.cpp", "file:"},
+		},
+		{
+			name:   "a label alone in its list stays bare beside a repeated one",
+			files:  []string{"main.go", "a.c", "x.md", "swift/shim.c"},
+			routed: nestedSwift,
+			want:   []string{"not checked: c (1 file: a.c), markdown (1 file), because"},
+			absent: []string{"x.md"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			aggregate, batch := verdictViaBothSites(t, trackedCleanSet(t, tt.files...))
+			aggregate, batch := verdictViaBothSites(t, trackedCleanSet(t, tt.files...), tt.routed)
 			for site, out := range map[string]string{"whole-workspace": aggregate, "batch": batch} {
 				for _, w := range tt.want {
 					if !strings.Contains(out, w) {
@@ -148,7 +294,7 @@ func TestDiagnostics_CleanVerdictOverConstructedTrackedSets(t *testing.T) {
 	}
 	changed := 0
 	for _, s := range sets {
-		aggregate, _ := verdictViaBothSites(t, trackedCleanSet(t, s.files...))
+		aggregate, _ := verdictViaBothSites(t, trackedCleanSet(t, s.files...), nil)
 		differs := aggregate != legacyCleanVerdict
 		if differs {
 			changed++

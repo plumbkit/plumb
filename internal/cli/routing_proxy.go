@@ -371,8 +371,15 @@ func (r *routingProxy) Capabilities() *protocol.ServerCapabilities {
 // the PRIMARY server's, which is the wrong server for a file another language
 // owns: in a Go workspace holding a Zig directory it would report gopls for a
 // .zig file, and a banner built on that would call a server that lacks call
-// hierarchy capable of it. It never blocks for a warming server (wait=false); a
-// caller asking after its own routed request has already started the server.
+// hierarchy capable of it.
+//
+// It does not wait for a server that is merely warming (wait=false), but it is
+// not a free lookup: it takes the same routed acquire a request does, so for a
+// file whose server is not running it starts one, and for one whose first start
+// failed it evicts the failure and spawns again, waiting up to the pool's start
+// grace for the handshake. A caller that asks after its own routed request has
+// already started the server pays nothing; one that asks for a file it never
+// queried does not. Ask only where the answer is printed.
 func (r *routingProxy) CapabilitiesFor(ctx context.Context, uri string) *protocol.ServerCapabilities {
 	c, done, err := r.route(ctx, uri, false)
 	if err != nil {

@@ -27,7 +27,7 @@ var leadNotice = regexp.MustCompile(`^⚠ TRUNCATED — (\d+) of (\d+)(\+?) (\w+
 // or one that does not and says why. Either way the site's own notice is asserted,
 // so no row is a place where nothing is checked.
 type cutSite struct {
-	n      int      // the row of the audit this one is; 38 is a site the audit missed
+	n      int      // the row of the audit this one is; 38 onward are sites the audit missed
 	name   string   // the tool and its cap
 	consts []string // the max… constants in internal/tools this row accounts for
 
@@ -73,36 +73,86 @@ var capAllowList = map[string]string{
 	"defaultMaxFileBytes":          "find_replace's per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened. A bound on the scan, not on a result, so it is outside this slice, but find_replace does not say it skipped one",
 	"searchDefaultMaxFileBytes":    "search_in_files' per-file scan limit (the max_file_bytes argument): a file over it is skipped before it is opened, which the tool's description states. A bound on the scan, not on a result",
 	"maxNames":                     "names the first five tests that killed one mutant, with the rest counted inline in the same line",
+
+	// Caps the audit's pattern matched only after it was widened from "max…" names
+	// to every *Limit and *Cap name. Each says what the reader sees at the cut.
+	"collabNoteBodyCap":        "a display clamp on one peer note or intent body in workspace_sessions; textfmt.ClampBytes ends the text with an ellipsis where it cut, and check_messages delivers the note whole",
+	"crossDeviceCacheCap":      "bounds an in-memory set of staging directories and drops it whole on overflow; it renders nothing",
+	"failOnNewErrorsSizeLimit": "a fail_on_new_errors write to a file past it is refused up-front with an error, before anything is written; nothing is cut",
+	"goConfigReadLimit":        "bounds how much of a go.work, go.mod or go env file is read to configure the Go environment; none of it is shown",
+	"maxBraceDepth":            "a glob whose braces nest deeper is refused with the expander's own error; nothing is cut",
+	"maxBraceExpansions":       "a glob that expands to more alternatives is refused with the expander's own error; nothing is cut",
+	"maxBraceGroups":           "a glob with more brace groups is refused with the expander's own error; nothing is cut",
+	"maxCappedFilesListed":     "minimal_diff_review names the first ten files it did not analyse and ends the list with \"...and N more\"; the count above the list is exact",
+	"maxClosestCandidates":     "bounds the cost of hunting the near-match shown with an edit_file mismatch error; a hint on the error path, not a result",
+	"maxConcurrentPulls":       "bounds diagnostic requests in flight at once; it does not bound what comes back",
+	"maxCutPathsNamed":         "the notice that read_multiple_files leads with names the first five cut files and ends \", and N more\"; its shown and total counts are exact",
+	"maxEditRetries":           "retries after a concurrent write; an edit that still races is reported as an error, not cut",
+	"maxMutants":               "a mutation_test request over it is refused with an error naming the maximum; nothing is cut",
+	"maxMutationStepSeconds":   "a per-step timeout over it is refused with an error naming the maximum; nothing is cut",
+	"maxMyersDistance":         "aliases the diff algorithm's work bound; past it the change is described as a whole-file replacement, which the diff echo then cuts at maxDiffLines (row 14)",
+	"maxPeerIntentBodyRunes":   "each peer intent quoted in a git advisory is ellipsised where it was cut",
+	"maxPeerIntentWarnings":    "the git advisory quotes the first three matching peer intents and ends \"… and N more peer intent claim(s)\"",
+	"maxSubmoduleDepth":        "bounds the climb through nested superprojects; past it the probe's reason reads \"submodules nested more than 16 deep\"",
+	"maxSymbolSuggestions":     "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
+	"maxTaskTargets":           "a run_task target with more words is refused with an error naming the maximum; nothing is cut",
+	"maxWithheldNamed":         "the advisory for symlinks withheld at the boundary names the first five and states the count",
+	"maxWriterName":            "a peer's own display name, scrubbed and ellipsised before a model reads it; no list is cut",
+	"peerDigestWriteLimit":     "how many recent writes session_start scans to build its Active peers digest: an observation window over recent activity, not a listing of all of it",
+	"reachabilityLayerLimit":   "the layers shape ends its list \"[+N more SCC(s)]\" on a line of its own, and the 4,800 B cap (row 38) leads when it cuts",
+	"reachabilitySampleLimit":  "each sample list ends \"[+N more]\" beside the list it cuts, under a count line that is exact, and the roots header does the same",
+
+	// Caps the audit's pattern matched only after it was widened again, to names that
+	// end in Budget, Ceiling, Areas or Per and a unit. Each says what the reader sees.
+	"contextGapPerSubject":      "gap candidates one declaration contributes; the rest are counted into the pack's gaps as \"N further gap candidate(s) beyond their quota are not listed\"",
+	"contextNamedPerPackage":    "the first tests of a package named on its run-first line, which ends \"N more are not named\" beside the list it cuts",
+	"contextSamePkgPerSeed":     "same-package callers one declaration lists; the pack's gaps count the rest as \"N further same-package name match(es) beyond the per-declaration cap of N were not listed\"",
+	"contextTestCallersPerDecl": "test callers one declaration lists, an alias of the same-package cap; the pack's gaps count the rest as \"N further test caller(s) beyond the per-declaration cap\"",
+	"graphNodeBudget":           "the dependent-discovery traversal's node budget; a traversal it cuts is announced by graphCutMarker, which TestTopologyAffected_ReportsATraversalCut pins",
+	"resultBudgetCharsPerToken": "the ratio that turns a client's token limit into a byte budget; it cuts nothing itself, and the cut it sets is row 37's",
+	"snippetBudget":             "the excerpts of the agent's own old_string quoted back in an edit error; textfmt.Ellipsis ends one with an ellipsis where it cut, and the agent has the text it sent",
+	"staleLookupBudget":         "a time bound on one history lookup on a refusal path; past it the refusal says the writer is unknown rather than naming none",
 }
 
+// cutSiteRows is how many rows the audit has. It is the number a deleted row would
+// leave behind: TestCutSites_NoRowIsMissing counts up to it, so removing the last
+// row fails instead of passing, and adding one is a decision taken here.
+const cutSiteRows = 45
+
 // cutSites is the audit. Rows are in the order of the sized-answers plan's table;
-// 38 was not in it, and was found by TestCapConstantsAreAudited.
+// 38 onward were not in it, and were found by TestCapConstantsAreAudited.
 var cutSites = []cutSite{
 	{
 		n: 1, name: "search_in_files max_results", lead: true, remedy: "max_results=N",
-		over: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(1, 3, 10), nil, searchInFilesArgs{MaxResults: 3}, false, true, 3, 0)
+		over: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 1, 10, 10), "max_results": 3})
 		},
-		under: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(1, 3, 10), nil, searchInFilesArgs{MaxResults: 30}, false, false, 3, 0)
+		under: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 1, 10, 10), "max_results": 30})
 		},
 	},
 	{
 		n: 2, name: "search_in_files 200 KiB output", consts: []string{"searchMaxOutputBytes"}, lead: true, remedy: "narrower path",
-		over: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(5, 100, 600), nil, searchInFilesArgs{MaxResults: 5000}, false, false, 500, 0)
+		over: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 5, 100, 600), "max_results": 2000})
 		},
-		under: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(1, 3, 10), nil, searchInFilesArgs{MaxResults: 5000}, false, false, 3, 0)
+		under: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 1, 3, 10), "max_results": 2000})
 		},
 	},
 	{
 		n: 3, name: "search_in_files 30 s deadline", lead: true, remedy: "narrower path",
-		over: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(1, 3, 10), nil, searchInFilesArgs{MaxResults: 30}, true, false, 3, 0)
+		over: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(newExpiringCtx(searchWalkChecks), t, map[string]any{"pattern": "needle", "path": searchTree(t, 8, 3, 10)})
 		},
-		under: func(*testing.T) string {
-			return formatSearchOutput(searchFiles(1, 3, 10), nil, searchInFilesArgs{MaxResults: 30}, false, false, 3, 0)
+		under: func(t *testing.T) string {
+			t.Helper()
+			return runSearch(context.Background(), t, map[string]any{"pattern": "needle", "path": searchTree(t, 8, 3, 10)})
 		},
 	},
 	{
@@ -327,8 +377,8 @@ var cutSites = []cutSite{
 		},
 	},
 	{
-		n: 28, name: "context_for_task max_bytes", consts: []string{"contextDefaultMaxBytes", "contextMaxDocFiles", "contextMaxExpansionNodes", "contextMaxMemories", "contextMaxTaskBytes", "contextMinMaxBytes"},
-		own: "omitted:", why: "the pack's omission footer is reserved out of max_bytes and counts each class it dropped; a leading line would have to be reserved from the same budget, which is the shared room accounting a later slice adds",
+		n: 28, name: "context_for_task max_bytes", consts: []string{"contextDefaultMaxBytes", "contextMaxBytesCap", "contextMaxDocFiles", "contextMaxExpansionNodes", "contextMaxMemories", "contextMaxTaskBytes", "contextMinMaxBytes"},
+		own: "omitted:", why: "the pack ends in an omission footer that counts each class of record it dropped, and says to raise max_bytes (to its cap) or narrow the seeds. The footer is reserved out of max_bytes before any record is chosen (footerCeiling, sized for 999 of every class). A leading line cannot be reserved the same way: it must state counts that exist only after the records are chosen, and each cut site that needs that reserves its own room for it in its own code (git staged summary, reachability, the client result limit); there is no helper they share for a pack to use. So the pack stays footer-only, and its footer is asserted here",
 		over:  func(*testing.T) string { return packContextLines(packLinesOf(40, 120), 1200) },
 		under: func(*testing.T) string { return packContextLines(packLinesOf(3, 40), 4000) },
 	},
@@ -356,9 +406,9 @@ var cutSites = []cutSite{
 		},
 	},
 	{
-		n: 31, name: "write_history limit and 192 KiB", consts: []string{"maxHistoryLimit", "defaultMaxDiffBytes", "maxAllowedDiffBytes", "maxTotalShowBytes", "maxShowOutputBytes"}, lead: true, remedy: "offset=",
-		over:  func(*testing.T) string { return formatWriteHistoryResult(historyFixture(3, 3)) },
-		under: func(*testing.T) string { return formatWriteHistoryResult(historyFixture(3, 20)) },
+		n: 31, name: "write_history limit and 192 KiB", consts: []string{"maxHistoryLimit", "defaultHistoryLimit", "defaultMaxDiffBytes", "maxAllowedDiffBytes", "maxTotalShowBytes", "maxShowOutputBytes"}, lead: true, remedy: "offset=",
+		over:  func(*testing.T) string { return formatWriteHistoryResult(historyFixture(3, true)) },
+		under: func(*testing.T) string { return formatWriteHistoryResult(historyFixture(3, false)) },
 	},
 	{
 		n: 32, name: "check_messages and chat, 2,048 B per message", consts: []string{"maxReceiptRows"},
@@ -382,13 +432,13 @@ var cutSites = []cutSite{
 		},
 	},
 	{
-		n: 34, name: "post-write diagnostics, 3 per category", consts: []string{"maxCrossFileRows", "maxDeltaEntries", "maxLateFiles", "maxLateMessageBytes", "maxOwedLines"},
+		n: 34, name: "post-write diagnostics, 3 per category", consts: []string{"maxCrossFileRows", "maxDeltaEntries", "maxLateFiles", "maxLateMessageBytes", "maxOwedLines", "maxPerCategory"},
 		own: "(+2 more)", why: "a receipt for a write that succeeded; the diagnostics are advisory and the overflow is counted on the line it belongs to, with the diagnostics tool named",
 		over:  func(*testing.T) string { return diagGroup(5) },
 		under: func(*testing.T) string { return diagGroup(2) },
 	},
 	{
-		n: 35, name: "session_start lists", consts: []string{"maxListedBriefNames", "maxListedUserMemories", "maxStatLines"},
+		n: 35, name: "session_start lists", consts: []string{"maxListedBriefNames", "maxListedBriefSubmodules", "maxListedUserMemories", "maxStatLines"},
 		own: "+4 more", why: "an orientation packet whose lists each end in +N more beside the list they cut; list_memories and read_file are the way on, and a banner would claim the whole packet was cut",
 		over: func(*testing.T) string {
 			return joinCappedNames(strings.Fields(strings.Repeat("name ", 12)), maxListedBriefNames)
@@ -411,9 +461,62 @@ var cutSites = []cutSite{
 		},
 	},
 	{
-		n: 38, name: "topology_impact reachability 4,800 B", consts: []string{"reachabilityMaxBytes"}, lead: true, remedy: "ask for less",
+		n: 38, name: "topology_impact reachability 4,800 B", consts: []string{"reachabilityMaxBytes"}, lead: true, remedy: "narrower call",
 		over:  func(*testing.T) string { return capReachabilityBytes(cutLines("package/number/path", 2000)) },
 		under: func(*testing.T) string { return capReachabilityBytes(cutLines("package/number/path", 5)) },
+	},
+	{
+		n: 39, name: "check_messages, 3 notes per call", consts: []string{"maxDeliveredPerCall", "MaxPreviewedPerCall", "maxPeeked"},
+		own: "more waiting as of this call", why: "the result is the mail itself, and what is cut is how many notes one call hands over, which a banner above the first note would misdescribe as that note being cut. The rest stay unclaimed for the next call, and the count of them sits under the last note delivered, where a reader who has just read three looks next",
+		over:  func(t *testing.T) string { t.Helper(); return checkMessagesWith(t, 4) },
+		under: func(t *testing.T) string { t.Helper(); return checkMessagesWith(t, 2) },
+	},
+	{
+		n: 40, name: "find_files ranked scan", consts: []string{"findFilesSortScanCap"}, lead: true, remedy: "narrower pattern",
+		over: func(t *testing.T) string {
+			t.Helper()
+			return runFindFiles(t, map[string]any{"path": flatTree(t, findFilesSortScanCap+1), "sort_by": "size", "max_results": 10})
+		},
+		under: func(t *testing.T) string {
+			t.Helper()
+			return runFindFiles(t, map[string]any{"path": flatTree(t, 5), "sort_by": "size", "max_results": 10})
+		},
+	},
+	{
+		n: 41, name: "topology_impact reachability, 50 candidate roots", consts: []string{"reachabilityRouteCandidateLimit"},
+		own: "candidate roots capped at 50", why: "the answer is a summary of reachable and unreachable packages, not a list the cap trims, so a banner above it would describe the wrong thing; what the cap trims is the default root set, and the note sits on the roots line, beside the roots it qualifies",
+		over: func(t *testing.T) string {
+			t.Helper()
+			return reachabilityOnce(t, candidateRootStore(t, reachabilityRouteCandidateLimit+1), `{"mode":"reachability"}`)
+		},
+		under: func(t *testing.T) string {
+			t.Helper()
+			return reachabilityOnce(t, candidateRootStore(t, reachabilityRouteCandidateLimit), `{"mode":"reachability"}`)
+		},
+	},
+	{
+		n: 42, name: "workspace_sessions, 8 sent notes", consts: []string{"collabSentCap"},
+		own: "the 8 most recent are shown; older notes are not listed", why: "the listing is a set of sections, each its own cut, so a banner above all of them would not say which one was; the section says it under its last row",
+		over:  func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabSentCap+1) },
+		under: func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabSentCap) },
+	},
+	{
+		n: 43, name: "workspace_sessions, 8 conversations", consts: []string{"collabVolumeCap"},
+		own: "the 8 busiest are shown; quieter conversations are not listed", why: "the listing is a set of sections, each its own cut, so a banner above all of them would not say which one was; the section says it under its last row",
+		over:  func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabVolumeCap+1) },
+		under: func(t *testing.T) string { t.Helper(); return sessionsWithNotes(t, collabVolumeCap) },
+	},
+	{
+		n: 44, name: "workspace_sessions recent writes, scan of the newest calls", consts: []string{"ceiling"},
+		own: "the scan stopped at the 50 most recent write-tool calls", why: "the feed is the newest writes, so the note sits under its last entry, where a banner above the session list would describe the wrong thing",
+		over:  func(t *testing.T) string { t.Helper(); return feedListingWith(t, 43, 8) },
+		under: func(t *testing.T) string { t.Helper(); return feedListingWith(t, 42, 8) },
+	},
+	{
+		n: 45, name: "session_start peer digest, 3 areas per peer", consts: []string{"peerDigestAreas"},
+		own: "(+1 more)", why: "one line per peer, so the count ends the line it qualifies; a banner above the digest would not say whose areas were cut",
+		over:  func(t *testing.T) string { t.Helper(); return peerDigestWith(t, "d1", "d2", "d3", "d4") },
+		under: func(t *testing.T) string { t.Helper(); return peerDigestWith(t, "d1", "d2", "d3") },
 	},
 }
 
@@ -442,7 +545,7 @@ func TestCutSites_NoRowIsMissing(t *testing.T) {
 	for _, s := range cutSites {
 		seen[s.n]++
 	}
-	for n := 1; n <= 38; n++ {
+	for n := 1; n <= cutSiteRows; n++ {
 		if seen[n] != 1 {
 			t.Errorf("row %d appears %d times in cutSites, want exactly once", n, seen[n])
 		}
@@ -480,16 +583,11 @@ func assertLeads(t *testing.T, s cutSite, over, under string) {
 		}
 		return
 	}
-	var line string
-	for _, l := range strings.Split(head, "\n") {
-		if leadNotice.MatchString(l) {
-			line = l
-			break
-		}
-	}
+	line := noticeLine(head)
 	if line == "" {
 		t.Fatalf("no ⚠ TRUNCATED notice in the first three lines:\n%s", head)
 	}
+	assertReadsCorrectly(t, line)
 	m := leadNotice.FindStringSubmatch(line)
 	shown, _ := strconv.Atoi(m[1])
 	total, _ := strconv.Atoi(m[2])
@@ -501,6 +599,36 @@ func assertLeads(t *testing.T, s cutSite, over, under string) {
 	}
 	if strings.Contains(under, truncationMarker) {
 		t.Errorf("under the cap there must be no notice:\n%s", headLines(under, 5))
+	}
+}
+
+// noticeLine is the line of s that opens with the shared notice, or "".
+func noticeLine(s string) string {
+	for l := range strings.SplitSeq(s, "\n") {
+		if leadNotice.MatchString(l) {
+			return l
+		}
+	}
+	return ""
+}
+
+// ungrammaticalRemedy matches a remedy the grammar's own words make read badly:
+// the notice already says "none kept; re-run with", so a remedy that opens with
+// "none kept", or with a name and another "with" ("re-run with git with
+// subcommand=…"), says it twice.
+var ungrammaticalRemedy = regexp.MustCompile(`re-run with (none kept|\w+ with )`)
+
+// assertReadsCorrectly fails a notice whose remedy repeats the words the grammar
+// puts around it. The shape of the counts and the presence of the remedy were
+// checked; whether the sentence reads was not, and the reachability notice said
+// "More: none kept; re-run with none kept: ask for less" through all of it.
+func assertReadsCorrectly(t *testing.T, line string) {
+	t.Helper()
+	if n := strings.Count(line, "none kept"); n > 1 {
+		t.Errorf("the notice says \"none kept\" %d times:\n%s", n, line)
+	}
+	if ungrammaticalRemedy.MatchString(line) {
+		t.Errorf("the remedy repeats the words the notice puts around it:\n%s", line)
 	}
 }
 
@@ -542,20 +670,6 @@ func TestCutSites_ConstantsAreNotShared(t *testing.T) {
 }
 
 // ---- fixtures specific to one row ----
-
-func searchFiles(files, hits, width int) []*searchFileMatch {
-	out := make([]*searchFileMatch, 0, files)
-	for i := range files {
-		fm := &searchFileMatch{relPath: fmt.Sprintf("f%02d.go", i)}
-		for j := 1; j <= hits; j++ {
-			fm.lines = append(fm.lines, fmt.Sprintf("%d:> %s", j, strings.Repeat("x", width)))
-			fm.hitLineNums = append(fm.hitLineNums, j)
-			fm.hits++
-		}
-		out = append(out, fm)
-	}
-	return out
-}
 
 func readFileOut(t *testing.T, args map[string]any) string {
 	t.Helper()
@@ -700,8 +814,10 @@ func reviewFixture(truncated bool) string {
 	return formatReview(r, minimalDiffReviewArgs{Mode: "working", BaseRef: "HEAD"}, nil, nil)
 }
 
-func historyFixture(entries, limit int) writeHistoryResult {
-	res := writeHistoryResult{Mode: "list", Workspace: "/w", Limit: limit}
+// historyFixture is a page of entries; more says whether a row exists past it, as
+// the query's one-extra fetch proves.
+func historyFixture(entries int, more bool) writeHistoryResult {
+	res := writeHistoryResult{Mode: "list", Workspace: "/w", Limit: entries, More: more}
 	for i := range entries {
 		res.Entries = append(res.Entries, history.Entry{Seq: int64(i + 1), At: time.Unix(1_700_000_000, 0), Op: "write", Tool: "edit_file", Path: "a.go"})
 	}

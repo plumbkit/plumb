@@ -76,7 +76,7 @@ func TestFormatWorkspaceSessions_Annotation(t *testing.T) {
 	}
 	annot := map[string]string{"/ws/internal/tools/ratelimit.go": "package tools · RateLimiter"}
 
-	withAnnot := formatWorkspaceSessions("/ws", "self-1", peers, writes, annot, now)
+	withAnnot := formatWorkspaceSessions("/ws", "self-1", peers, writes, annot, now, 0)
 	if !strings.Contains(withAnnot, "[package tools · RateLimiter]") {
 		t.Errorf("annotated output missing the topology label:\n%s", withAnnot)
 	}
@@ -84,7 +84,7 @@ func TestFormatWorkspaceSessions_Annotation(t *testing.T) {
 		t.Errorf("output missing the relative path:\n%s", withAnnot)
 	}
 
-	bare := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now)
+	bare := formatWorkspaceSessions("/ws", "self-1", peers, writes, nil, now, 0)
 	if strings.Contains(bare, "[package") {
 		t.Errorf("nil annotations must render bare paths:\n%s", bare)
 	}

@@ -131,6 +131,24 @@ func (r *routingProxy) workspaceTarget(ws string) (root, language string) {
 	return root, language
 }
 
+// RoutedLanguage names the language whose server route() sends uri to: the same
+// resolution, so what a report says about where a file went is what a request for
+// it would do, including the connection primary's taking a file no language owns.
+// "" when no server is there to take it. It is a lookup of routing policy: it
+// starts, wakes and waits for nothing, which CapabilitiesFor cannot say.
+func (r *routingProxy) RoutedLanguage(uri string) string {
+	_, language := r.warmupTarget(uri)
+	if language == "" || language == LanguageNone {
+		r.mu.RLock()
+		language = r.primaryLang
+		r.mu.RUnlock()
+	}
+	if language == LanguageNone {
+		return ""
+	}
+	return language
+}
+
 // warmupTarget resolves the (root, language) WarmupStatus inspects for uri: the
 // connection primary when uri is empty, else the URI's detected root and
 // per-file language (mirroring route()). Falls back to the primary when URI

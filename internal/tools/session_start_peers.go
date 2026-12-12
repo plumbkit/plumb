@@ -22,7 +22,8 @@ import (
 // writes the daemon itself recorded, never from an agent's stated intent.
 
 // peerDigestWriteLimit caps how many recent writes are scanned to build the
-// digest, and peerDigestAreas caps the areas shown per peer.
+// digest, and peerDigestAreas caps the areas shown per peer; a peer with more
+// distinct areas than that has the rest counted on its line.
 const (
 	peerDigestWriteLimit = 50
 	peerDigestAreas      = 3
@@ -75,7 +76,7 @@ func (t *SessionStart) activePeers(ws string) []session.Info {
 // index has the file) that peer recently wrote. Pure aside from the read-only
 // stats query + topology lookups it drives.
 func (t *SessionStart) formatPeerDigest(ws string, peers []session.Info) string {
-	areasBySession := t.peerAreas(ws)
+	areasBySession, moreBySession := t.peerAreas(ws)
 	now := time.Now()
 
 	var sb strings.Builder
@@ -92,6 +93,9 @@ func (t *SessionStart) formatPeerDigest(ws string, peers []session.Info) string 
 		}
 		if areas := areasBySession[p.ID]; len(areas) > 0 {
 			fmt.Fprintf(&sb, "; recently touched %s", strings.Join(areas, ", "))
+			if more := moreBySession[p.ID]; more > 0 {
+				fmt.Fprintf(&sb, " (+%d more)", more)
+			}
 		}
 		sb.WriteString("\n")
 	}
@@ -103,29 +107,33 @@ func (t *SessionStart) formatPeerDigest(ws string, peers []session.Info) string 
 // wrote — a workspace-relative directory optionally annotated with its topology
 // package/symbol. Bounded by its own deadline so a slow index never stalls
 // session_start.
-func (t *SessionStart) peerAreas(ws string) map[string][]string {
+//
+// more is how many distinct areas past peerDigestAreas each session wrote and the
+// digest does not name. The newest are kept, so what is counted is the oldest.
+func (t *SessionStart) peerAreas(ws string) (areas map[string][]string, more map[string]int) {
 	db, err := stats.SharedReadOnly()
 	if err != nil || db == nil {
-		return nil
+		return nil, nil
 	}
 	all, _ := session.List()
 	writes, err := db.RecentWritesByWorkspace(ws, t.callerNamespace(all), writeToolNames, peerDigestWriteLimit)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	// The digest presents its areas as observed writes (facts), so only calls
 	// that were actual writes AND landed may contribute — a refused edit, a
 	// read-tier git call, or a dry-run preview modified nothing.
 	writes = LandedWrites(writes)
 	if len(writes) == 0 {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wsSessionsTimeout)
 	defer cancel()
 	store := t.topoStore()
 
 	out := make(map[string][]string)
-	seen := make(map[string]bool) // sessionID+area dedupe
+	more = make(map[string]int)
+	seen := make(map[string]bool) // sessionID+area dedupe, so a dropped area is counted once
 	for _, w := range writes {
 		file := fileFromInputJSON(w.InputJSON)
 		if file == "" {
@@ -143,16 +151,17 @@ func (t *SessionStart) peerAreas(ws string) map[string][]string {
 		if seen[key] {
 			continue
 		}
+		seen[key] = true
 		if len(out[w.SessionID]) >= peerDigestAreas {
+			more[w.SessionID]++
 			continue
 		}
-		seen[key] = true
 		out[w.SessionID] = append(out[w.SessionID], area)
 	}
 	for id := range out {
 		sort.Strings(out[id])
 	}
-	return out
+	return out, more
 }
 
 // topoStore returns the caller's topology store, or nil when unwired/disabled.

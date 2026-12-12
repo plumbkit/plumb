@@ -89,7 +89,7 @@ func sortFindFileHits(hits []findFileHit, sortBy string) {
 
 // formatFindFilesOutput renders a non-empty result set: a bare relative-path
 // list by default, or the detailed table when include_details is set.
-func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, truncated bool, walkErr error) string {
+func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, truncated bool, why findFilesWhy, walkErr error) string {
 	var sb strings.Builder
 	if a.IncludeDetails {
 		writeFindFilesDetailRows(&sb, hits, root)
@@ -104,13 +104,90 @@ func formatFindFilesOutput(hits []findFileHit, a findFilesArgs, root string, tru
 	// conclusion it does not support. Say so before the list, not after it.
 	var cut answer.Cut
 	if truncated {
-		cut = answer.Cut{
-			Unit: "results", Shown: len(hits), Total: len(hits), TotalIsFloor: true,
-			Cause:  fmt.Sprintf("the walk stopped at max_results=%d", a.MaxResults),
-			Regrow: "max_results=N", Narrow: []string{"pattern", "max_depth", "path"},
-		}
+		cut = findFilesCut(hits, a, why)
 	}
 	return withTruncationBanner(sb.String(), cut)
+}
+
+// findFilesWhy is what the notice needs to know beyond "the list is short".
+type findFilesWhy struct {
+	// scanCapped: a size or modified ranking whose walk stopped at the scan cap.
+	scanCapped bool
+	// rankedOf is how many matches a finished ranking chose among before max_results
+	// kept the first few; zero when the walk stopped first or nothing was ranked.
+	rankedOf int
+	// walkErr is why a ranking's walk ended before the tree did (its deadline, or an
+	// error), and reached how many matches it had collected by then; both are
+	// zero unless max_results then trimmed the ranking of those.
+	walkErr error
+	reached int
+}
+
+// findFilesWhyOf decides what a short list was cut from, from what the walk reported
+// before the list is trimmed to max_results and the walk's own stop is forgotten: a
+// ranking whose walk stopped did so at the scan cap, not at max_results, and ranked
+// only the matches it reached; one whose walk finished ranked every match, and
+// max_results kept the first few. A walk that ended on its deadline or an error
+// found only some matches: a ranking of those says so, and does not claim to have
+// ranked the tree. matches is how many the walk collected.
+func findFilesWhyOf(a findFilesArgs, stopped bool, walkErr error, matches int) findFilesWhy {
+	if stopped {
+		return findFilesWhy{scanCapped: a.ranked() && a.MaxResults <= findFilesSortScanCap}
+	}
+	if matches <= a.MaxResults {
+		return findFilesWhy{}
+	}
+	if walkErr != nil {
+		if !a.ranked() {
+			return findFilesWhy{}
+		}
+		return findFilesWhy{walkErr: walkErr, reached: matches}
+	}
+	return findFilesWhy{rankedOf: matches}
+}
+
+// walkEndedPhrase says how a walk ended early, in the words the summary line uses.
+func walkEndedPhrase(walkErr error) string {
+	if errors.Is(walkErr, context.DeadlineExceeded) {
+		return fmt.Sprintf("timed out after %s", findFilesDefaultDeadline)
+	}
+	return fmt.Sprintf("stopped on %v", walkErr)
+}
+
+// findFilesCut is the notice for a short list. Four different things shorten one,
+// and each has its own cause and its own way on: a name-ordered walk that stopped at
+// max_results; a ranking whose walk stopped at the scan cap, so the order is the
+// order of the first matches reached; a ranking whose walk ended on its deadline,
+// so the order is that of what it reached; and a ranking that saw every match and
+// kept only max_results of them.
+func findFilesCut(hits []findFileHit, a findFilesArgs, why findFilesWhy) answer.Cut {
+	cut := answer.Cut{
+		Unit: "results", Shown: len(hits), Total: len(hits), TotalIsFloor: true,
+		Cause:  fmt.Sprintf("the walk stopped at max_results=%d", a.MaxResults),
+		Regrow: "max_results=N", Narrow: []string{"pattern", "max_depth", "path"},
+	}
+	switch {
+	case why.scanCapped:
+		// max_results cannot help here, and the order is the thing in doubt: the walk
+		// gave up after findFilesSortScanCap matches, so "largest first" is the largest
+		// of those, not of the tree.
+		cut.Total = findFilesSortScanCap
+		cut.Cause = fmt.Sprintf("sort_by=%s ranked only the first %d matches the walk found, then it stopped", a.SortBy, findFilesSortScanCap)
+		cut.Regrow = "a narrower pattern or path"
+	case why.walkErr != nil:
+		// The walk ended on its deadline, or an error, with only some of the tree read,
+		// and max_results then kept the first few of those: the matches reached are a
+		// floor, not the total, and the order is the order of what was reached.
+		cut.Total = why.reached
+		cut.Cause = fmt.Sprintf("the walk %s, so sort_by=%s ranked only the %d matches it reached", walkEndedPhrase(why.walkErr), a.SortBy, why.reached)
+		cut.Regrow = "a narrower pattern or path"
+	case why.rankedOf > 0:
+		// The walk did not stop: every match was found and ranked, and the list is the
+		// top of that ranking, so the total is known and nothing about the order is.
+		cut.Total, cut.TotalIsFloor = why.rankedOf, false
+		cut.Cause = fmt.Sprintf("sort_by=%s ranked all %d matches and max_results=%d kept the first %d", a.SortBy, why.rankedOf, a.MaxResults, a.MaxResults)
+	}
+	return cut
 }
 
 func writeFindFilesDetailRows(sb *strings.Builder, hits []findFileHit, root string) {

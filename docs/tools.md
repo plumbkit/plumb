@@ -187,7 +187,8 @@ names/descriptions, top-5 tool usage, 5 recently-modified files, 3 recent
 commits, the live git tool policy (whether commits/destructive/push are
 enabled), and active diagnostics. When `[collab] peer_awareness` is on and other
 sessions are active on the workspace, it also appends an "Active peers" digest
-naming them and the areas (directories/packages) they recently touched. Idempotent.
+naming them and the areas (directories/packages) they recently touched, up to three
+per peer, with "(+N more)" ending the line of a peer that touched more. Idempotent.
 
 **Last session.** When `[memory] generated_summaries` is on, the packet ends with a
 `## Last session` block: what the caller's own most recent idle session did ("In
@@ -396,6 +397,13 @@ recent-write entries to return.
   file you are about to edit appears here, re-read it first. When
   `[collab] peer_awareness` is on and the topology index has the file, each entry
   is annotated with its enclosing package/symbol (best-effort, `source=topology`).
+  The feed reads the newest calls to a write tool (five for each entry asked for,
+  at least 50 and at most 250) and keeps the writes among them; when those held
+  fewer than `recent_limit` writes and older calls were not read, the section ends
+  "the scan stopped at the N most recent write-tool calls" instead of leaving a
+  window of `git status` calls to read as "none recorded". A feed with no write
+  in it says "none in the N most recent write-tool calls", so the limit qualifies
+  the "none" itself.
 
 Read-only. Workspace-boundary-guarded (no other workspace's session data is
 ever exposed). Backed by `internal/session` (session files) and
@@ -408,7 +416,11 @@ intent (an unverified claim, distinct from the observed `recent_writes`); when
 `[collab] mailbox` is on it lists the messages addressed to the caller that are
 still unread (listed, not claimed here — reading them is `check_messages`' job),
 including mail bound to the caller in the daemon-level store, matched by identity
-whichever workspace it was sent from. Neither ever creates `collab.db`.
+whichever workspace it was sent from. Neither ever creates `collab.db`. With
+`[collab] mailbox` on it also lists, under `your recent notes` and `conversation
+volume`, up to eight of the caller's sent notes (newest first) and eight live
+conversations (busiest first); a section with more says "the 8 most recent are
+shown" or "the 8 busiest are shown" under its last row.
 
 ---
 
@@ -658,7 +670,18 @@ Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either
 `both`, the default). Without language-server call-hierarchy support (for example
 `zls`) it falls back to the topology call graph, marked `source=topology`; asked
 about a type it says so and points to `type_hierarchy`, `find_references` or one
-of the type's methods. Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
+of the type's methods. The cause it gives for a missing hierarchy claims only what
+the server's own `initialize` result backs. A server that declared no call
+hierarchy is said to have *declared* none, not to lack it: plumb's handshake
+advertises no call-hierarchy client capability, and `typescript-language-server`
+declares the provider only to a client that does, yet answers the request
+regardless (it sends no `client/registerCapability` for it either way, so there is
+no later declaration to read). A server that declared it but resolved nothing is
+said to have found no callable symbol, or not to have finished indexing, which
+plumb does not track (rust-analyzer, kotlin-lsp and jdtls can answer empty while
+they load). The declaration is looked up only where a note prints it, because on
+the daemon's routing proxy the lookup can start the server that owns the file.
+Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `type_hierarchy`
 Supertypes and subtypes of a class or interface. **Inputs:** `uri` (required),
@@ -698,6 +721,26 @@ runs a `workspace/diagnostic` sweep only when the server advertises that
 capability; otherwise it returns the cached view plus an honest note that
 only already-analysed or already-pulled files are covered — pass `uris` to
 check specific files.
+
+A clean result names what was not looked at. "All tracked files are clean" is
+only said when something checks every tracked file; otherwise the verdict lists
+the languages with no language server or checker (`not checked: svelte (2
+files)`), because a file nothing looked at reads exactly like a clean one. A file
+of a language with no adapter goes to whichever server the project's own language
+routes it to, and where that is a server that reads it (a `pom.xml` in a Java
+project for `jdtls`, a `tsconfig.json` or `jsconfig.json` under TypeScript for
+`typescript-language-server`, C, C++ and Objective-C in a Swift project for
+`sourcekit-lsp`) the file is listed apart as `unconfirmed`, naming that server:
+it is not "not checked", since a server reads it, and not clean either, since a
+server handed a file does not thereby report on it (`typescript-language-server`
+publishes nothing for a broken `tsconfig.json`). A verdict with any such file
+opens `Partial verdict — clean (Go)`, or `No verdict` when nothing else was
+checked, so it is never mistaken for `No issues found — clean`. The same file in
+a project whose server does not read it (a C file in a Go project goes to `gopls`)
+is `not checked`, and where the routing is not known no server is named. When
+the same label would appear in both lists (a C file in a Go project beside one in a
+nested Swift project), each entry names its files, relative to the directory they
+share, so the two do not read as a contradiction.
 
 The same honesty applies to a **cold** server. While a language server is
 still completing its handshake it does not fail — it simply has not published
@@ -877,7 +920,14 @@ Glob/regex file or directory finder, and plumb's directory lister. **Inputs:**
 | `any`, default `file`), `extension`, `exclude` (array of globs to exclude; matching directories are pruned, matching files skipped), `max_depth` (`1` lists one level, like
 `ls`), `max_results` (default 500), `include_hidden`, `include_details`,
 `sort_by` (`name` | `size` | `modified`, default `name`), `use_regex`. Honours
-`.gitignore`. Glob patterns support brace alternation (`*.{ts,tsx}`), including
+`.gitignore`. A `size` or `modified` ranking walks up to 5,000 matches before it
+sorts, so the order is true of the whole tree up to there; past it the notice says
+the ranking covers only the first 5,000 matches the walk found, and the way on is
+a narrower `pattern` or `path`, since a larger `max_results` cannot help. A ranking
+that `max_results` trimmed under that bound says it ranked every match and kept
+the first `max_results`, because the walk did not stop; one whose walk ended on its
+deadline says it timed out and how many matches it reached, again pointing at a
+narrower `pattern` or `path`. Glob patterns support brace alternation (`*.{ts,tsx}`), including
 nested and repeated groups; an expansion past 256 alternatives or 10 levels of
 nesting is refused rather than truncated. `include_details` renders each entry
 with a `[FILE]`/`[DIR]`/`[LINK]` marker, its size and modified time (symlinks
@@ -1770,7 +1820,7 @@ side), both required; `context_lines` (default 3); `ignore_whitespace` (bool —
 skip whitespace-only differences).
 
 ### `write_history`
-Reviews file write history recorded across plumb write tools. Supports listing recent changes with session, agent, tool, and file filters, and showing full diffs and tool-call metadata by sequence number or call ID. Withheld content (sensitive, binary, too large, overflow) displays markers rather than file content, and a recorded diff is re-checked against the current sensitive globs before it is shown. A call's diffs share a 128 KiB budget, and its whole response is capped at 192 KiB. **Inputs:** `mode` (`list` (default) or `show`), `seq` (integer, show mode), `call_id` (string, show mode), `session` (string, or `"self"` for the caller's own writes; on a shared connection, only this agent's, which excludes rows written before the connection became shared), `agent` (string), `tool` (string), `file` (string), `limit` (integer: default 20 when listing; for a `call_id`, default all; max 100), `offset` (integer, default 0), `max_diff_bytes` (integer, default 32768), `workspace` (string, optional).
+Reviews file write history recorded across plumb write tools. Supports listing recent changes with session, agent, tool, and file filters, and showing full diffs and tool-call metadata by sequence number or call ID. Withheld content (sensitive, binary, too large, overflow) displays markers rather than file content, and a recorded diff is re-checked against the current sensitive globs before it is shown. A call's diffs share a 128 KiB budget, and its whole response is capped at 192 KiB. **Inputs:** `mode` (`list` (default) or `show`), `seq` (integer, show mode), `call_id` (string, show mode), `session` (string, or `"self"` for the caller's own writes; on a shared connection, only this agent's, which excludes rows written before the connection became shared), `agent` (string), `tool` (string), `file` (string), `limit` (integer: default 20 when listing; for a `call_id`, default all; max 100; a listing asks for one row past the page, so it says more exist (`next page offset=N`) only when one does, and a page that exactly holds the rest carries no notice), `offset` (integer, default 0), `max_diff_bytes` (integer, default 32768), `workspace` (string, optional).
 
 ### `minimal_diff_review`
 **Advisory** review of a git diff for signs of over-building — findings **never

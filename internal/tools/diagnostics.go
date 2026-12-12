@@ -107,9 +107,10 @@ type Diagnostics struct {
 	inv       waitableDiagnosticsSource
 	opener    fileOpener // nil when no LSP client is available
 	guard     BoundaryGuard
-	warmup    LSPWarmupFn // optional; flags a report taken while the server is still warming
-	ws        WorkspaceFn // may be nil; anchors workspace-relative uris to the pinned root
-	contested ContestedFn // may be nil; refuses a relative uri once the pin is contested
+	warmup    LSPWarmupFn      // optional; flags a report taken while the server is still warming
+	ws        WorkspaceFn      // may be nil; anchors workspace-relative uris to the pinned root
+	contested ContestedFn      // may be nil; refuses a relative uri once the pin is contested
+	routed    RoutedLanguageFn // may be nil; names the server each file went to, for a clean verdict
 }
 
 func NewDiagnostics(inv waitableDiagnosticsSource) *Diagnostics {
@@ -147,6 +148,14 @@ func (t *Diagnostics) WithWorkspace(ws WorkspaceFn) *Diagnostics {
 // once the pin is contested (issue #182). Nil-safe.
 func (t *Diagnostics) WithContested(fn ContestedFn) *Diagnostics {
 	t.contested = fn
+	return t
+}
+
+// WithRoutedLanguage wires the routing lookup so a clean verdict names the server a
+// file without a checker of its own actually went to, not one guessed from its type.
+// Without it such a file is reported as unconfirmed with no server named. Nil-safe.
+func (t *Diagnostics) WithRoutedLanguage(fn RoutedLanguageFn) *Diagnostics {
+	t.routed = fn
 	return t
 }
 
@@ -256,7 +265,7 @@ func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 		}
 		return "No issues found — file is tracked and clean."
 	}
-	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: diags})
+	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: diags}, t.routed)
 }
 
 // openAndWait sends textDocument/didOpen for uri, waits up to 10 s for gopls
@@ -265,7 +274,7 @@ func (t *Diagnostics) openAndWait(ctx context.Context, uri string) string {
 	if err := t.openAndWaitVerify(ctx, uri); err != nil {
 		return err.Error()
 	}
-	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: t.inv.Diagnostics(uri)})
+	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: t.inv.Diagnostics(uri)}, t.routed)
 }
 
 // openAndWaitVerify is the side-effect-only core of openAndWait: it sends
@@ -326,12 +335,12 @@ func languageIDFromURI(uri string) string {
 // It is exported so the daemon's control-socket handler can produce live output
 // without going through the MCP tool layer.
 func FormatDiagnostics(byURI map[string][]protocol.Diagnostic) string {
-	return formatDiagnostics(byURI)
+	return formatDiagnostics(byURI, nil)
 }
 
 // formatDiagnosticsWithTimes renders diagnostics with a staleness warning for
 // files that have been modified on disk after their last publishDiagnostics.
-func formatDiagnosticsWithTimes(byURI map[string][]protocol.Diagnostic, times map[string]time.Time) string {
+func formatDiagnosticsWithTimes(byURI map[string][]protocol.Diagnostic, times map[string]time.Time, routed RoutedLanguageFn) string {
 	if len(byURI) == 0 {
 		return "No diagnostics received yet. The language server may still be indexing."
 	}
@@ -347,7 +356,7 @@ func formatDiagnosticsWithTimes(byURI map[string][]protocol.Diagnostic, times ma
 		total += len(byURI[uri])
 	}
 	if total == 0 {
-		return cleanVerdict(uris)
+		return cleanVerdict(uris, routed)
 	}
 
 	// Identify files with errors whose mtime is newer than the diagnostic timestamp.
@@ -390,7 +399,7 @@ func formatDiagnosticsWithTimes(byURI map[string][]protocol.Diagnostic, times ma
 	return sb.String()
 }
 
-func formatDiagnostics(byURI map[string][]protocol.Diagnostic) string {
+func formatDiagnostics(byURI map[string][]protocol.Diagnostic, routed RoutedLanguageFn) string {
 	if len(byURI) == 0 {
 		return "No diagnostics received yet. The language server may still be indexing."
 	}
@@ -409,7 +418,7 @@ func formatDiagnostics(byURI map[string][]protocol.Diagnostic) string {
 	}
 
 	if total == 0 {
-		return cleanVerdict(uris)
+		return cleanVerdict(uris, routed)
 	}
 
 	fmt.Fprintf(&sb, "%d issue(s) across %d file(s)\n", total, len(byURI))
