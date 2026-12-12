@@ -309,6 +309,16 @@
   now the same walk, from the workspace's parent: it kept the spelling it was
   given, so a workspace reached through a link inherited from the project around
   the link, and a config in a symlinked home directory was taken for a project's.
+  A project trusted under a symlinked spelling of its path (macOS's `/var/...`
+  for `/private/var/...`) is still found through the symlink-free one it now
+  walks: every trust lookup matches a record on the canonical spelling of both
+  sides, in either direction, without rewriting `trust.json`. A revoke through
+  either spelling removes the directory's record and a new grant replaces it in
+  place, so neither leaves a record that the lookup would then find under the
+  other spelling.
+  `TestApplyProjectConfig_AGrantRecordedUnderEitherSpellingIsInherited` holds it
+  on every host; the older worktree test met a symlink only where the temp
+  directory is one, which `make test` avoids by keeping it in the checkout.
 - **A call racing a connection's first attach is held to the project's config,
   not the global one.** A first attach publishes the workspace pin and then
   applies the project's `.plumb/config.toml`; a call landing in that gap was

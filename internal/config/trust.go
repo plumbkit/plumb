@@ -122,7 +122,8 @@ func (s *TrustStore) save(m map[string]trustRecord) error {
 	return writeJSONAtomic(s.path, m)
 }
 
-// IsTrusted reports whether root has a coarse trust grant. It backs the non-task
+// IsTrusted reports whether root has a coarse trust grant, recorded under any
+// spelling of its directory (trust_spellings.go). It backs the non-task
 // execution surfaces (run_command, its [commands] policy, xcode) that share this
 // per-root grant. A read error fails closed (untrusted). The task gate uses
 // IsTrustedForTasks, not this, so a task-command change never silently re-enables
@@ -134,7 +135,12 @@ func (s *TrustStore) IsTrusted(root string) bool {
 	if err != nil {
 		return false
 	}
-	return m[canonRoot(root)].Trusted
+	for _, key := range trustSpellings(m, root) {
+		if m[key].Trusted {
+			return true
+		}
+	}
+	return false
 }
 
 // IsTrustedForTasks reports whether root's project-supplied task commands are
@@ -159,16 +165,13 @@ func (s *TrustStore) TaskGrant(root string, cmds []TaskCommandSpec) (trusted boo
 		return false, ""
 	}
 	want := canonicalTaskHash(cmds)
-	match := func(rec trustRecord) bool { return rec.TaskHash != "" && rec.TaskHash == want }
-	if rec, ok := m[canonRoot(root)]; ok && match(rec) {
-		return true, ""
-	}
-	from := sharedWorktreeGrant(m, root, match)
-	return from != "", from
+	return grantFor(m, root, func(rec trustRecord) bool { return rec.TaskHash != "" && rec.TaskHash == want })
 }
 
 // SetTrusted records (trusted=true) or clears (false) the coarse grant for root,
-// persisting the change atomically.
+// persisting the change atomically. A record already held under another spelling
+// of root's directory is the one changed, and clearing removes every spelling's
+// (trust_spellings.go).
 //
 // Setting reads the existing record and flips only Trusted, so BOTH bound hashes
 // survive a coarse re-grant (e.g. the TUI Commands tab marking a workspace
@@ -183,13 +186,16 @@ func (s *TrustStore) SetTrusted(root string, trusted bool) error {
 	if err != nil {
 		return err
 	}
-	key := canonRoot(root)
+	spellings := trustSpellings(m, root)
 	if trusted {
+		key := recordKey(spellings, root)
 		rec := m[key]
 		rec.Trusted = true
 		m[key] = rec
 	} else {
-		delete(m, key)
+		for _, key := range spellings {
+			delete(m, key)
+		}
 	}
 	return s.save(m)
 }
@@ -222,12 +228,7 @@ func (s *TrustStore) PolicyGrant(root string, spec ProjectPolicySpec) (trusted b
 		return false, ""
 	}
 	want := canonicalPolicyHash(spec)
-	match := func(rec trustRecord) bool { return rec.PolicyHash != "" && rec.PolicyHash == want }
-	if rec, ok := m[canonRoot(root)]; ok && match(rec) {
-		return true, ""
-	}
-	from := sharedWorktreeGrant(m, root, match)
-	return from != "", from
+	return grantFor(m, root, func(rec trustRecord) bool { return rec.PolicyHash != "" && rec.PolicyHash == want })
 }
 
 // SetTrustedForProject grants trust for root and binds it to everything the
@@ -236,6 +237,10 @@ func (s *TrustStore) PolicyGrant(root string, spec ProjectPolicySpec) (trusted b
 // never leave a root half-trusted, and one setter, so a caller cannot record a
 // task grant while forgetting the policy grant. The coarse Trusted flag is set
 // too, covering the shared non-task surfaces.
+//
+// The grant replaces the record already held for root's directory, in place under
+// the spelling it is recorded with, and drops any other spelling's: a record kept
+// for an older content would approve that content again (trust_spellings.go).
 func (s *TrustStore) SetTrustedForProject(root string, cmds []TaskCommandSpec, spec ProjectPolicySpec) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -243,7 +248,13 @@ func (s *TrustStore) SetTrustedForProject(root string, cmds []TaskCommandSpec, s
 	if err != nil {
 		return err
 	}
-	key := canonRoot(root)
+	spellings := trustSpellings(m, root)
+	key := recordKey(spellings, root)
+	for _, other := range spellings {
+		if other != key {
+			delete(m, other)
+		}
+	}
 	m[key] = trustRecord{
 		Trusted:    true,
 		TaskHash:   canonicalTaskHash(cmds),

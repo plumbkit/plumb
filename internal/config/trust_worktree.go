@@ -57,10 +57,12 @@ func (s *TrustStore) familyCheckouts(root string) []string {
 	if err != nil {
 		return nil
 	}
-	key := canonRoot(root)
+	// Every spelling of root itself is excluded, not just the one it was named by:
+	// the worktree is not its own sibling.
+	own := trustSpellings(m, root)
 	var out []string
 	for other, rec := range m {
-		if other != key && rec.PolicyHash != "" && checkoutCommonDir(other) == common {
+		if !slices.Contains(own, other) && rec.PolicyHash != "" && checkoutCommonDir(other) == common {
 			out = append(out, other)
 		}
 	}

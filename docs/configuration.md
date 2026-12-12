@@ -1459,6 +1459,13 @@ task commands, its `[[command]]` allow-list, its `[commands]` execution policy, 
 LSP config, and its git policy. The record lives in `DataDir/trust.json`, never
 in the project, so a repository cannot mark itself trusted.
 
+A grant belongs to a directory, not to one way of writing its path. One recorded
+under a symlinked spelling (macOS's `/var/...` for `/private/var/...`, or a link
+to the checkout) is found through the real path, and the reverse, and
+`plumb trust --revoke` through either spelling removes it. Finding a grant never
+rewrites `trust.json`; recording a new one replaces the directory's record in
+place, under the spelling it already has.
+
 The grant is **bound to content**. Each part is hashed independently, so editing a
 task command does not disturb the LSP grant — but rewriting a trusted `command`
 does mean the new command is not honoured until you re-run `plumb trust`. An
