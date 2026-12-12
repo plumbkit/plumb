@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -173,28 +172,50 @@ type pathMatch struct {
 	absentSub string
 }
 
-// resolvePath finds ref among the workspace's files and directories: an exact
-// path first, then a path that ends with ref (a memory written inside a
-// submodule names `internal/mcp/server.go` where the workspace sees
-// `plumb/internal/mcp/server.go`). Two or more equal-footing matches are
-// ambiguous, never picked.
+// resolveWritten resolves a path the way the memory wrote it. A bare name with
+// a leading `./` (c.Rooted) is the workspace root's own, so the root's file or
+// directory is the match even when others share the name; a trailing slash
+// (c.Dir) means a directory, so a file of that name is not a candidate. When the
+// root has no such entry the explicit form says nothing more and the name is
+// resolved as written without it (a memory written inside a submodule names its
+// own root). Anything else is resolvePath.
+func (r *auditRepo) resolveWritten(c memory.Candidate) pathMatch {
+	if c.Rooted {
+		switch {
+		case r.fileSet[c.Ref] && !c.Dir:
+			return pathMatch{kind: memory.AnchorFile, path: c.Ref}
+		case r.dirSet[c.Ref]:
+			return pathMatch{kind: memory.AnchorDir, path: c.Ref}
+		}
+	}
+	return r.resolve(c.Ref, c.Dir)
+}
+
+// resolvePath finds ref among the workspace's files and directories.
+func (r *auditRepo) resolvePath(ref string) pathMatch { return r.resolve(ref, false) }
+
+// resolve finds ref among the workspace's files and directories (only the
+// directories when dirOnly): an exact path first, then a path that ends with ref
+// (a memory written inside a submodule names `internal/mcp/server.go` where the
+// workspace sees `plumb/internal/mcp/server.go`). Two or more equal-footing
+// matches are ambiguous, never picked.
 //
 // A bare name (no slash) is held to a stricter rule: it is ambiguous whenever
 // two or more files, or with no file two or more directories, carry that name
 // anywhere in the repository, the one at the root included. `config.go` in a
 // memory does not say which of them it means, and reading it as the root one
 // would pin the memory to a file it may not mean.
-func (r *auditRepo) resolvePath(ref string) pathMatch {
-	if m, ok := r.sharedBareName(ref); ok {
+func (r *auditRepo) resolve(ref string, dirOnly bool) pathMatch {
+	if m, ok := r.sharedBareName(ref, dirOnly); ok {
 		return m
 	}
 	switch {
-	case r.fileSet[ref]:
+	case !dirOnly && r.fileSet[ref]:
 		return pathMatch{kind: memory.AnchorFile, path: ref}
 	case r.dirSet[ref]:
 		return pathMatch{kind: memory.AnchorDir, path: ref}
 	}
-	if m, ok := r.trailingMatch(ref); ok {
+	if m, ok := r.trailingMatch(ref, dirOnly); ok {
 		return m
 	}
 	for _, s := range r.subs {
@@ -206,28 +227,37 @@ func (r *auditRepo) resolvePath(ref string) pathMatch {
 }
 
 // sharedBareName is the ambiguous match for a bare name (no slash) that two or
-// more files carry, or with no file two or more directories.
-func (r *auditRepo) sharedBareName(ref string) (pathMatch, bool) {
+// more files carry, or with no file two or more directories. A directory-only
+// lookup has no files to count.
+func (r *auditRepo) sharedBareName(ref string, dirOnly bool) (pathMatch, bool) {
 	if strings.Contains(ref, "/") {
 		return pathMatch{}, false
 	}
-	if files := r.byBase[ref]; len(files) > 1 {
+	var files []string
+	if !dirOnly {
+		files = r.byBase[ref]
+	}
+	if len(files) > 1 {
 		return pathMatch{kind: memory.AnchorFile, candidates: files}, true
 	}
-	if dirs := r.dirsByBase[ref]; len(r.byBase[ref]) == 0 && len(dirs) > 1 {
+	if dirs := r.dirsByBase[ref]; len(files) == 0 && len(dirs) > 1 {
 		return pathMatch{kind: memory.AnchorDir, candidates: dirs}, true
 	}
 	return pathMatch{}, false
 }
 
-// trailingMatch finds the files, then the directories, whose path ends with
-// ref: one is a match, two or more are ambiguous.
-func (r *auditRepo) trailingMatch(ref string) (pathMatch, bool) {
+// trailingMatch finds the files, then the directories, whose path ends with ref
+// (the directories only when dirOnly): one is a match, two or more are ambiguous.
+func (r *auditRepo) trailingMatch(ref string, dirOnly bool) (pathMatch, bool) {
 	base := path.Base(ref)
-	for _, tier := range []struct {
+	tiers := []struct {
 		kind memory.AnchorKind
 		pool []string
-	}{{memory.AnchorFile, r.byBase[base]}, {memory.AnchorDir, r.dirsByBase[base]}} {
+	}{{memory.AnchorFile, r.byBase[base]}, {memory.AnchorDir, r.dirsByBase[base]}}
+	if dirOnly {
+		tiers = tiers[1:]
+	}
+	for _, tier := range tiers {
 		var hits []string
 		for _, p := range tier.pool {
 			if strings.HasSuffix(p, "/"+ref) {
@@ -443,21 +473,14 @@ func repoRelative(root, dir string) (string, bool) {
 
 // readAuditFile reads a tracked file under the workspace, bounded by
 // maxScreenBytes so a stray large file cannot turn the audit into a memory
-// problem.
+// problem. rel comes from git ls-files under the workspace, not from a memory's
+// text. A tracked path that is a FIFO or a device in the work tree is not read
+// (readRegularFile does not open it), and one over the cap is counted.
 func (r *auditRepo) readAuditFile(rel string) ([]byte, bool) {
-	f, err := os.Open(filepath.Join(r.root, filepath.FromSlash(rel))) //nolint:gosec // G304: rel comes from git ls-files under the workspace, not from a memory's text
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		return nil, false
-	}
-	if st.Size() > maxScreenBytes {
+	data, err := readRegularFile(filepath.Join(r.root, filepath.FromSlash(rel)), maxScreenBytes)
+	var big tooLargeError
+	if errors.As(err, &big) {
 		r.largeSkipped[rel] = true
-		return nil, false
 	}
-	data, err := io.ReadAll(f)
 	return data, err == nil
 }

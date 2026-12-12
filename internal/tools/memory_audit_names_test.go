@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -196,6 +197,68 @@ func TestMemoryAudit_PathResolution(t *testing.T) {
 	}
 }
 
+// A leading `./` on a bare name says the workspace root's own, and a trailing
+// slash says a directory, so each settles what a plain bare name leaves open.
+// The fixture has a file and two directories sharing one name (data.json), two
+// files and two directories sharing others (README.md, docs), so a plain name is
+// ambiguous where it should be and the explicit forms are not.
+func TestMemoryAudit_ExplicitRootAndDirectoryForms(t *testing.T) {
+	f := newGitFixture(t)
+	f.write("README.md", "root\n")
+	f.write("pkg/README.md", "pkg\n")
+	f.write("data.json", "{}\n")
+	f.write("a/data.json/x.txt", "x\n")
+	f.write("b/data.json/y.txt", "y\n")
+	f.write("docs/guide.md", "guide\n")
+	f.write("pkg/docs/more.md", "more\n")
+	f.write("deep/inner/only.go", "package inner\n")
+	f.write("lib/cmd", "#!/bin/sh\n") // a file whose name a directory elsewhere shares
+	f.write("lib/docs", "not a directory\n")
+	f.write("app/cmd/main.go", "package main\n")
+	f.commit("2026-01-10T12:00:00Z", "add")
+
+	tests := []struct {
+		body       string
+		kind       memory.AnchorKind
+		ref        string
+		state      memory.AnchorState
+		path       string
+		candidates []string
+	}{
+		// Two files share a name: plain is ambiguous, `./` is the root's.
+		{"`README.md`", memory.AnchorFile, "README.md", memory.StateAmbiguous, "", []string{"README.md", "pkg/README.md"}},
+		{"`./README.md`", memory.AnchorFile, "README.md", memory.StateUnchanged, "README.md", nil},
+		// One file and two directories share a name. Plain, the one file is the file;
+		// with a slash only the directories count, and they are two; `./` is the root's file.
+		{"`data.json`", memory.AnchorFile, "data.json", memory.StateUnchanged, "data.json", nil},
+		{"`data.json/`", memory.AnchorDir, "data.json", memory.StateAmbiguous, "", []string{"a/data.json", "b/data.json"}},
+		{"`./data.json`", memory.AnchorFile, "data.json", memory.StateUnchanged, "data.json", nil},
+		// Two directories share a name (and a file elsewhere, lib/docs, carries it
+		// too, which a slash does not count): with a slash alone it is still
+		// ambiguous, with `./` it is the root's, and a longer path is exact.
+		{"`docs/`", memory.AnchorDir, "docs", memory.StateAmbiguous, "", []string{"docs", "pkg/docs"}},
+		{"`./docs/`", memory.AnchorDir, "docs", memory.StateUnchanged, "docs", nil},
+		{"`pkg/docs/`", memory.AnchorDir, "pkg/docs", memory.StateUnchanged, "pkg/docs", nil},
+		// A slash looks for directories only, by the trailing path too: a file named
+		// like the directory (lib/cmd) is not what `cmd/` means.
+		{"`cmd/`", memory.AnchorDir, "cmd", memory.StateUnchanged, "app/cmd", nil},
+		// Controls: `./` on a name the root does not have falls back to the plain
+		// resolution (a memory written inside a submodule), and invents nothing.
+		{"`./only.go`", memory.AnchorFile, "only.go", memory.StateUnchanged, "deep/inner/only.go", nil},
+		{"`./missing.go`", memory.AnchorFile, "missing.go", memory.StateUnresolved, "", nil},
+	}
+	for i, tc := range tests {
+		f.memory(fmt.Sprintf("case-%02d", i), "project", "2026-02-01T00:00:00Z", tc.body)
+	}
+	rep := f.audit()
+	for i, tc := range tests {
+		a := anchorOf(t, entryOf(t, rep, fmt.Sprintf("case-%02d", i)), tc.kind, tc.ref)
+		if a.State != tc.state || a.Path != tc.path || !slices.Equal(a.Candidates, tc.candidates) {
+			t.Errorf("%s: state %s path %q candidates %v; want %s %q %v (%s)", tc.body, a.State, a.Path, a.Candidates, tc.state, tc.path, tc.candidates, a.Note)
+		}
+	}
+}
+
 // countingRunner counts the git commands of a run by subcommand and shape.
 type countingRunner struct {
 	mu    sync.Mutex
@@ -274,7 +337,7 @@ func bigGoFile(name string, n int) string {
 }
 
 func TestMemoryAudit_AmbiguityListIsCutAndSaysSo(t *testing.T) {
-	const files = maxAuditCandidates + 2
+	const files = maxAuditListed + 2
 	f := newGitFixture(t)
 	for i := range files {
 		d := string(rune('a' + i))
@@ -297,9 +360,9 @@ func TestMemoryAudit_AmbiguityListIsCutAndSaysSo(t *testing.T) {
 		ref  string
 	}{{memory.AnchorFile, "store.go"}, {memory.AnchorSymbol, "Shared"}} {
 		a := anchorOf(t, e, ref.kind, ref.ref)
-		want := fmt.Sprintf("first %d of %d listed", maxAuditCandidates, candidatesFor(ref.kind))
-		if a.State != memory.StateAmbiguous || len(a.Candidates) != maxAuditCandidates || !strings.Contains(a.Note, want) {
-			t.Errorf("%s %s: want ambiguous, %d candidates and %q in the note: %+v", ref.kind, ref.ref, maxAuditCandidates, want, a)
+		want := fmt.Sprintf("first %d of %d listed", maxAuditListed, candidatesFor(ref.kind))
+		if a.State != memory.StateAmbiguous || len(a.Candidates) != maxAuditListed || !strings.Contains(a.Note, want) {
+			t.Errorf("%s %s: want ambiguous, %d candidates and %q in the note: %+v", ref.kind, ref.ref, maxAuditListed, want, a)
 		}
 	}
 

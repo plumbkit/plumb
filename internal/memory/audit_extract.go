@@ -23,6 +23,13 @@ type Candidate struct {
 	// File is set on a symbol written `path#Symbol`: the file it must be
 	// declared in. It is how a memory says which of two declarations it means.
 	File string
+	// Rooted is set on a bare name written with a leading `./` (`./README.md`):
+	// the one at the workspace root, whatever else carries the name. A name with a
+	// directory part is not marked; its leading `./` changes nothing about it.
+	Rooted bool
+	// Dir is set on a path written with a trailing slash (`src/`): a directory,
+	// never a file of that name.
+	Dir bool
 	// Weak marks a token that may not be about this repository: a path whose
 	// spelling does not say it is one (`owner/repo`, an extensionless `a/b`), or
 	// a flag that is not written as part of a `plumb` command and so may belong
@@ -161,8 +168,8 @@ func (ex *extractor) token(word string, strong bool) {
 		ex.fileAndSymbol(file, sym)
 		return
 	}
-	if p, weak, isPath := asPath(w, strong); isPath {
-		ex.add(Candidate{Kind: AnchorFile, Ref: p, Weak: weak})
+	if p, isPath := asPath(w, strong); isPath {
+		ex.add(p.candidate())
 		return
 	}
 	if strong && looksLikeSymbol(w) {
@@ -174,13 +181,13 @@ func (ex *extractor) token(word string, strong bool) {
 // and the symbol is tied to it, unless the part after the hash is a line anchor
 // (`#L12`) or not a name.
 func (ex *extractor) fileAndSymbol(file, sym string) {
-	p, weak, isPath := asPath(file, true)
+	p, isPath := asPath(file, true)
 	if !isPath {
 		return
 	}
-	ex.add(Candidate{Kind: AnchorFile, Ref: p, Weak: weak})
+	ex.add(p.candidate())
 	if identToken.MatchString(sym) && !lineAnchor.MatchString(sym) {
-		ex.add(Candidate{Kind: AnchorSymbol, Ref: sym, File: p})
+		ex.add(Candidate{Kind: AnchorSymbol, Ref: sym, File: p.ref})
 	}
 }
 
@@ -193,29 +200,43 @@ func notAnchorable(w string) bool {
 	return strings.HasPrefix(w, "/") || strings.HasPrefix(w, "-") || strings.HasPrefix(w, "_") || fileExtensions[strings.TrimPrefix(w, ".")]
 }
 
-// asPath cleans w as a repository-relative slash path. weak is true when the
-// spelling alone does not make it one. isPath is false when it is not a path.
-func asPath(w string, strong bool) (cleaned string, weak, isPath bool) {
+// pathToken is a word read as a repository-relative slash path.
+type pathToken struct {
+	ref string
+	// weak is true when the spelling alone does not make it a path.
+	weak bool
+	// rooted and dir are how the word was written: see Candidate.Rooted and Dir.
+	rooted, dir bool
+}
+
+func (p pathToken) candidate() Candidate {
+	return Candidate{Kind: AnchorFile, Ref: p.ref, Weak: p.weak, Rooted: p.rooted, Dir: p.dir}
+}
+
+// asPath cleans w as a repository-relative slash path. isPath is false when w is
+// not a path.
+func asPath(w string, strong bool) (tok pathToken, isPath bool) {
 	w = lineSuffix.ReplaceAllString(w, "")
+	dotSlash := strings.HasPrefix(w, "./")
 	w = strings.TrimPrefix(w, "./")
 	if w == "" || hasParentSegment(w) {
-		return "", false, false
+		return pathToken{}, false
 	}
 	trimmed := strings.TrimSuffix(w, "/")
+	tok = pathToken{ref: trimmed, dir: trimmed != w, rooted: dotSlash && !strings.Contains(trimmed, "/")}
 	hasExt := fileExtensions[strings.TrimPrefix(path.Ext(trimmed), ".")]
 	switch {
-	case extensionless[trimmed]:
-		return trimmed, false, true
-	case hasExt:
-		return trimmed, false, true
+	case extensionless[trimmed], hasExt:
+		return tok, true
 	case !strong:
-		return "", false, false
-	case trimmed != w: // a trailing slash says it is a directory
-		return trimmed, false, true
+		return pathToken{}, false
+	case tok.dir: // a trailing slash says it is a directory
+		return tok, true
 	case strings.Contains(trimmed, "/") && validSegments(trimmed):
-		return trimmed, true, true
+		tok.weak = true
+		return tok, true
 	}
-	return "", false, false
+	return pathToken{}, false
 }
 
 // hasParentSegment reports whether p climbs out of the repository with a `..`
@@ -357,7 +378,8 @@ func (b Baseline) Raise(floor time.Time) (Baseline, bool) {
 func (b Baseline) Doubt() string {
 	switch {
 	case b.At.IsZero():
-		return "no usable date for the memory (" + b.Source + "), so no change can be compared with it"
+		// Source already starts "no usable date: "; the reason says it once.
+		return "the memory has no usable date (" + strings.TrimPrefix(b.Source, BaselineNone+": ") + "), so no change can be compared with it"
 	case b.Weak:
 		return "the memory has no date of its own and its file modification time is unreliable, so \"unchanged since\" proves nothing"
 	}

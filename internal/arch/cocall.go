@@ -50,7 +50,7 @@ var CoCallRules = []CoCallRule{{
 
 		// Internal and test helpers.
 		"internal/tools.applyTextEditsToFile": "called only from tests (it lives in edit_apply.go beside the production path); tools apply edits through applyWorkspaceEditDetailed, which records",
-		"internal/tools.readGoConfigFile":     "read-only open of go.mod/go.work config file, not a write",
+		"internal/tools.readRegularFile":      "read-only open of a file whose path someone else controls (go.mod, go.work, a memory), not a write",
 
 		// Generated memories: plumb writes them itself and prunes them to a
 		// retention cap. Spec §2 leaves episodic memories out; a shared finding is

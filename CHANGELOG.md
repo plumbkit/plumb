@@ -17,6 +17,15 @@
   origin HEAD:Main` is refused as a force-push of `main`. The cost is that a
   branch differing from a protected one only in case cannot be force-pushed
   through plumb.
+- **Terminal output no longer shows a name reordered by a bidirectional
+  control.** The scrub that shows a terminal escape in a file name or a path as
+  caret notation now also replaces the bidirectional embeddings, overrides and
+  isolates (U+202A to U+202E, U+2066 to U+2069) with U+FFFD, so a file named
+  with an override is not displayed as another name ("Trojan Source"). It covers
+  the dashboard's diff view, `plumb history` and `plumb trace` on a terminal, the
+  `context_for_task` pack's paths and names, and `plumb memory audit`. The
+  direction marks U+200E and U+200F, and right-to-left text itself, are left
+  alone.
 
 ### Added
 
@@ -36,8 +45,11 @@
   report `undetermined`, never `ok`, as does a memory dated only by its file's
   modification time or only by dates in the future (a future date is passed over
   for the next source, and `--since` in the future is refused). A bare name that
-  several files share is `ambiguous`, an unreadable memory file is listed rather
-  than failing the run, suspects come busiest first, and the report says what it
+  several files share is `ambiguous` (`./name` says the workspace root's, and
+  `name/` a directory), a memory file that cannot be read (a dangling symlink, a
+  permission, a named pipe or device, a file over 1 MiB) is listed rather than
+  failing or hanging the run, and `--brief` says on stderr how many it left out.
+  Suspects come busiest first, and the report says what it
   could not determine. It runs without the daemon, writes nothing, adds no MCP tool and
   needs no stored anchors; `--client claude-code` adds Claude Code's own memory
   directory for the project, `--since` ignores older changes, and `--json` and

@@ -6,6 +6,7 @@ package tools
 // does not pass here.
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,6 +120,63 @@ func TestMemoryAudit_EveryDateInTheFutureIsUndetermined(t *testing.T) {
 	// Control: the same body with a date in the past is judged, and is ok.
 	if c := entryOf(t, rep, "dated"); c.Verdict != memory.VerdictOK {
 		t.Errorf("control: a dated memory is ok, got %s (%s)", c.Verdict, c.Reason)
+	}
+}
+
+// A memory with no usable date is compared with no history, so it must not move
+// the start of the history pass. Read as the zero time it would pull the pass
+// back to year 0, which git does not read as a date: the pass would come back
+// empty and every dated memory after it would find its changed anchor unchanged
+// and read ok.
+func TestMemoryAudit_AMemoryWithNoDateDoesNotMoveTheHistoryWindow(t *testing.T) {
+	f := changedRepo(t)
+	// "a-" sorts, and so is prepared, before "z-".
+	f.datedMemory("a-no-date", "2099-01-01T00:00:00Z", "", "`src/app.go` holds the app.")
+	f.setMtime("a-no-date", longAhead)
+	f.datedMemory("z-dated", "2026-02-01T00:00:00Z", "", "`src/app.go` holds the app.")
+
+	var counter countingRunner
+	rep, err := runMemoryAudit(context.Background(), f.atNow(), counter.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const want = "--since=2026-01-31T23:59:59Z" // a second before the one dated memory's baseline
+	passes := 0
+	for _, call := range counter.calls {
+		if strings.HasPrefix(call, "log ") && strings.Contains(call, "--name-only") && !strings.Contains(call, "--diff-filter=A") {
+			passes++
+			if !strings.Contains(call, want) {
+				t.Errorf("the history pass must start at the earliest usable baseline (%s): %s", want, call)
+			}
+		}
+	}
+	if passes != 1 {
+		t.Errorf("want one history pass, saw %d: %v", passes, counter.calls)
+	}
+	if e := entryOf(t, rep, "z-dated"); e.Verdict != memory.VerdictSuspect {
+		t.Errorf("the dated memory's changed anchor must still be seen: %s (%s)", e.Verdict, e.Reason)
+	}
+	if a := anchorOf(t, entryOf(t, rep, "z-dated"), memory.AnchorFile, "src/app.go"); a.Commits != 2 {
+		t.Errorf("both later commits must be counted, got %d", a.Commits)
+	}
+	// Control: the undated memory beside it is undetermined, as ever.
+	if e := entryOf(t, rep, "a-no-date"); e.Verdict != memory.VerdictUndetermined {
+		t.Errorf("control: a memory with no usable date is undetermined: %s (%s)", e.Verdict, e.Reason)
+	}
+
+	// Control, the other direction: with only undated memories nothing asks for
+	// history, so none is read.
+	g := changedRepo(t)
+	g.datedMemory("only-undated", "2099-01-01T00:00:00Z", "", "`src/app.go` holds the app.")
+	g.setMtime("only-undated", longAhead)
+	var quiet countingRunner
+	if _, err := runMemoryAudit(context.Background(), g.atNow(), quiet.run); err != nil {
+		t.Fatal(err)
+	}
+	// The first-commit lookup is also a `log --name-only`; the history pass is the other.
+	if n := quiet.count("log", "--name-only") - quiet.count("log", "--diff-filter=A"); n != 0 {
+		t.Errorf("no memory has a date to compare from, so no history pass: %v", quiet.calls)
 	}
 }
 

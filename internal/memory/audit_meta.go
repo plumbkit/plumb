@@ -106,8 +106,11 @@ func headerFields(head string) map[string]string {
 // commit from the evening before can count as after the memory and be flagged
 // though the memory covered it. East of UTC it falls after the writer's midnight
 // (by eleven hours at UTC+11), so a commit made in the first hours of that day
-// is before the baseline and is not counted: a same-day change can be missed. A
-// timestamp with a zone has no such error.
+// is before the baseline and is not counted: a same-day change can be missed.
+// For the same reason a zoneless date of today, east of UTC, can lie after the
+// clock (it is still yesterday in UTC) and is then passed over as a date in the
+// future: the safe direction, since the memory falls to its next source or to
+// undetermined, never to a false ok. A timestamp with a zone has no such error.
 func parseAuditTime(s string) time.Time {
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {

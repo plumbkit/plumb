@@ -22,8 +22,9 @@ import (
 
 // renderMemoryAuditBrief prints the name of every memory the audit found a
 // reason to doubt, one per line, and nothing else on stdout. What it could not
-// check goes to errOut: a silent brief run over a repository with no history
-// would otherwise look like a clean one.
+// check, and what it could not read, goes to errOut: a silent brief run over a
+// repository with no history, or over a directory of unreadable files, would
+// otherwise look like a clean one.
 func renderMemoryAuditBrief(out, errOut io.Writer, rep memory.AuditReport) error {
 	rep = terminalSafeReport(rep)
 	for _, e := range rep.Entries {
@@ -33,11 +34,30 @@ func renderMemoryAuditBrief(out, errOut io.Writer, rep memory.AuditReport) error
 			}
 		}
 	}
-	if n := rep.Counts[memory.VerdictUndetermined]; n > 0 {
-		_, err := fmt.Fprintf(errOut, "%d %s undetermined (not listed; run without --brief for why)\n", n, textfmt.Plural(n, "memory is", "memories are"))
-		return err
+	for _, note := range briefNotes(rep) {
+		if _, err := fmt.Fprintln(errOut, note); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// briefNotes are the lines --brief adds on stderr for what its list of names
+// leaves out: the memories it could not judge, and the files it could not read.
+func briefNotes(rep memory.AuditReport) []string {
+	var notes []string
+	if n := rep.Counts[memory.VerdictUndetermined]; n > 0 {
+		notes = append(notes, fmt.Sprintf("%d %s undetermined (not listed; run without --brief for why)", n, textfmt.Plural(n, "memory is", "memories are")))
+	}
+	var unreadable int
+	for _, s := range rep.Sources {
+		unreadable += s.Unreadable
+	}
+	if unreadable > 0 {
+		notes = append(notes, fmt.Sprintf("%d memory %s could not be read and %s left out (not listed; run without --brief for which)",
+			unreadable, textfmt.Plural(unreadable, "file", "files"), textfmt.Plural(unreadable, "was", "were")))
+	}
+	return notes
 }
 
 // renderMemoryAuditText prints the whole report, worst verdict first.

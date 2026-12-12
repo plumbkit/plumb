@@ -1167,7 +1167,7 @@ adds no MCP tool and needs no schema or anchors in the memories.
 | `--client claude-code` | none | Also audit Claude Code's memory directory for the workspace: `<config dir>/projects/<slug>/memory`, the config dir being `$CLAUDE_CONFIG_DIR` or `~/.claude`, and the slug the workspace path with every character that is not an ASCII letter or digit replaced by `-` (`/Users/x/proj` is `-Users-x-proj`). |
 | `--since <T>` | none | Ignore code changes before `T` (RFC 3339, `YYYY-MM-DD`, or an age like `30d`): a memory older than `T` is audited as though written at `T`. A `T` in the future is refused: nothing can have changed after it. |
 | `--json` | `false` | Print the report as JSON. The shape is stable and carries no clock reading, so two runs over the same files and history print the same bytes. |
-| `--brief` | `false` | Print only the names of the memories the audit found a reason to doubt (suspect, unresolved, ambiguous), one per line; how many it could not check goes to stderr. Cannot be combined with `--json`. |
+| `--brief` | `false` | Print only the names of the memories the audit found a reason to doubt (suspect, unresolved, ambiguous), one per line; how many it could not check, and how many memory files it could not read, go to stderr. Cannot be combined with `--json`. |
 
 **What it reports, per memory.**
 
@@ -1179,7 +1179,11 @@ adds no MCP tool and needs no schema or anchors in the memories.
   source, and the report says which was ignored. A memory with no date left is
   `undetermined` with that cause. A date written without a zone (`2026-03-01`)
   is read as UTC, so east of UTC a commit made in the first hours of that day can
-  fall before the baseline and not be counted.
+  fall before the baseline and not be counted. For the same reason, east of UTC a
+  zoneless date of today can lie after the clock (it is still yesterday in UTC)
+  and is then passed over as a date in the future: the safe direction, since the
+  memory falls to its next source or to `undetermined`, never to a false `ok`.
+  (`--since YYYY-MM-DD` is read in the local zone, so today's date is not refused.)
 - **Changed since the baseline:** for each file or directory the text names and
   the repository tracks, the number of commits that touched it since the
   baseline and the newest of them. One `git log --name-only` pass per repository
@@ -1187,8 +1191,14 @@ adds no MCP tool and needs no schema or anchors in the memories.
   path written inside a submodule resolves through its trailing path. A bare
   file or directory name that several tracked paths share (`config.go`, with one
   at the root and one under `internal/`) is ambiguous, never bound to one of them;
-  write the path to say which. Git reads the repository at the workspace, not one
-  named by an inherited `GIT_DIR` or the like.
+  write the path to say which. Two spellings say it without a longer path: a
+  leading `./` names the workspace root's own (`./README.md` is the root file,
+  whatever else is called `README.md`), and a trailing slash names a directory
+  (`data.json/` is a directory even where a file `data.json` exists; two
+  directories of that name are still ambiguous, and `./docs/` is the root's). A
+  `./name` the root does not have is resolved as the bare name, since a memory
+  written inside a submodule means that submodule's root. Git reads the repository
+  at the workspace, not one named by an inherited `GIT_DIR` or the like.
 - **Unresolved or ambiguous:** a path that no longer exists; a symbol declared
   in no Go file, or in two or more (write `path#Symbol` to say which); a
   `--flag` that no code, script or config registers or spells out; a `make`
@@ -1212,8 +1222,10 @@ compare, a directory outside git, a repository with no commits, a shallow clone,
 and a memory dated only by its file modification time are `undetermined`, never
 `ok` (such a memory can still be `suspect`, and an unresolved or ambiguous anchor
 still counts). A markdown file that cannot be read (a dangling symlink, a
-permission) does not fail the run: it is left out and named in the limits. The
-report ends with what it could not determine.
+permission, a named pipe or a device, which are never opened, or a file over 1
+MiB) does not fail the run: it is left out and named in the limits, the first
+five and a count of the rest, while the source's `unreadable` count stays exact.
+The report ends with what it could not determine.
 A path that exists but is not tracked, a slash-separated word that matches
 nothing and a flag outside a `plumb` command are reported as undetermined, not
 held against the memory. Plumb's own `episodic-` and `finding-` memories and a
@@ -1228,8 +1240,10 @@ change that exists only in a merge's conflict resolution is not seen at all.
 Plumb squash-merges, which has neither effect; a repository that merges with
 merge commits should read `suspect` and `ok` with that in mind. In the text
 forms every name, path and commit subject is shown with control characters in
-caret notation (`^[`), so a file or a memory named with a terminal escape cannot
-act on the terminal; `--json` carries the real bytes, escaped as JSON.
+caret notation (`^[`) and bidirectional embeddings, overrides and isolates
+(U+202A to U+202E, U+2066 to U+2069) replaced by U+FFFD, so a file or a memory
+named with a terminal escape cannot act on the terminal and a name cannot be
+displayed reordered; `--json` carries the real bytes, escaped as JSON.
 
 ---
 

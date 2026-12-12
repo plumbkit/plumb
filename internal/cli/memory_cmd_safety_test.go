@@ -79,6 +79,44 @@ func TestMemoryAuditCmd_AnUnreadableMemoryDoesNotFailTheRun(t *testing.T) {
 	}
 }
 
+// --brief prints names and nothing else on stdout, so what it leaves out has to
+// go to stderr: a run over a directory of unreadable files must not look clean.
+func TestMemoryAuditCmd_BriefSaysWhenFilesWereUnreadable(t *testing.T) {
+	ws := auditWorkspace(t)
+	dir := filepath.Join(ws, ".plumb", "memories")
+
+	// Control, the other direction: nothing unreadable, nothing said about it.
+	out, errOut, err := runAudit(t, "--workspace", ws, "--brief")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(errOut, "could not be read") {
+		t.Errorf("no unreadable file, no note about one: %q", errOut)
+	}
+	if !strings.Contains(errOut, "1 memory is undetermined") {
+		t.Errorf("the undetermined note stays: %q", errOut)
+	}
+
+	for i, want := range []string{
+		"1 memory file could not be read and was left out (not listed; run without --brief for which)",
+		"2 memory files could not be read and were left out (not listed; run without --brief for which)",
+	} {
+		if err := os.Symlink(filepath.Join(ws, "gone"), filepath.Join(dir, "dangling-"+strconv.Itoa(i)+".md")); err != nil {
+			t.Skipf("cannot make a symlink here: %v", err)
+		}
+		out2, errOut2, err := runAudit(t, "--workspace", ws, "--brief")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(errOut2, want+"\n") {
+			t.Errorf("stderr must say what was left out (%q), got %q", want, errOut2)
+		}
+		if out2 != out {
+			t.Errorf("stdout is names only, and an unreadable file adds none: %q vs %q", out2, out)
+		}
+	}
+}
+
 // hostileReport has a terminal escape in every string a report holds.
 func hostileReport() memory.AuditReport {
 	const (
@@ -86,6 +124,7 @@ func hostileReport() memory.AuditReport {
 		cr   = "a\rb"
 		nl   = "forged\nline"
 		c1   = "x\u009b31my"
+		bidi = "gpj.\u202eexe\u2066x"
 		bad  = "bad\xffbyte"
 		want = "clean"
 	)
@@ -102,11 +141,12 @@ func hostileReport() memory.AuditReport {
 				Baseline: "2026-01-01T00:00:00Z", BaselineSource: "from " + esc,
 				Anchors: []memory.AnchorResult{{
 					Kind: memory.AnchorFile, Ref: "ref" + esc, Role: memory.RoleSubject, State: memory.StateChanged,
-					Path: "path" + esc, Commits: 1, Last: last, Candidates: []string{"cand" + esc, cr, nl, c1, bad}, Note: "note " + esc,
+					Path: "path" + esc, Commits: 1, Last: last, Candidates: []string{"cand" + esc, cr, nl, c1, bad, bidi}, Note: "note " + esc,
 				}},
 				Routing: []memory.RoutingIssue{{Glob: "glob" + esc, Cause: memory.CauseWrongRoot, Suggest: "sug" + esc}},
 			},
 			{Name: "unresolved:" + nl, Source: "s", Verdict: memory.VerdictUnresolved, Kind: memory.KindState, Role: memory.RoleSubject, Baseline: "2026-01-01T00:00:00Z"},
+			{Name: "photo" + bidi, Source: "s", Verdict: memory.VerdictUnresolved, Kind: memory.KindState, Role: memory.RoleSubject, Baseline: "2026-01-01T00:00:00Z"},
 			{Name: want, Source: "s", Verdict: memory.VerdictOK, Kind: memory.KindState, Role: memory.RoleSubject, Baseline: "2026-01-01T00:00:00Z"},
 		},
 	}
@@ -118,6 +158,8 @@ func unsafeForTerminal(s string) string {
 		switch {
 		case r == '\x1b', r == '\x07', r == '\r', r == 0x7f, r >= 0x80 && r <= 0x9f:
 			return "control character " + strconv.QuoteRune(r)
+		case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+			return "bidirectional control " + strconv.QuoteRune(r)
 		}
 	}
 	return ""
@@ -144,8 +186,13 @@ func TestMemoryAuditRender_TerminalEscapesAreShownNotRun(t *testing.T) {
 	if !strings.Contains(text.String(), "unresolved:forged^Jline") || strings.Contains(text.String(), "\nline") {
 		t.Errorf("a newline in a name must not start a line of its own: %q", text.String())
 	}
-	if lines := strings.Split(strings.TrimSpace(brief.String()), "\n"); len(lines) != 2 {
-		t.Errorf("brief is one line per flagged memory (two), got %d: %q", len(lines), brief.String())
+	if lines := strings.Split(strings.TrimSpace(brief.String()), "\n"); len(lines) != 3 {
+		t.Errorf("brief is one line per flagged memory (three), got %d: %q", len(lines), brief.String())
+	}
+	// A bidirectional override in a name would show it reordered ("photo" + "gpj.exe"
+	// can read "photoexe.jpg"); it is replaced, as the C1 controls are.
+	if want := "photogpj.\ufffdexe\ufffdx"; !strings.Contains(text.String(), want) || !strings.Contains(brief.String(), want) {
+		t.Errorf("a bidi override in a name is replaced, not shown: %q", text.String())
 	}
 
 	// Controls: a clean name is printed as it is, the report passed in is not

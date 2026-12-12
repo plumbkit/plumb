@@ -54,8 +54,14 @@ type MemoryAuditRequest struct {
 	Now func() time.Time
 }
 
-// maxAuditCandidates bounds the paths listed for one ambiguous anchor.
-const maxAuditCandidates = 5
+const (
+	// maxAuditListed bounds a list of paths or files the report prints: the
+	// candidates of one ambiguous anchor, the memory files a run could not read.
+	maxAuditListed = 5
+	// maxAuditMemoryBytes is the largest memory file the audit reads. A memory is a
+	// page of notes; one over it is not read, and the report's limits name it.
+	maxAuditMemoryBytes = 1 << 20
+)
 
 // RunMemoryAudit audits the memories in req.Sources against the repository at
 // req.Workspace. It reads files and runs read-only git commands; it writes
@@ -179,9 +185,13 @@ func loadAuditCorpus(srcs []MemoryAuditSource) (auditCorpus, error) {
 	return c, nil
 }
 
+// readAuditMemory reads one memory file of a directory the caller named. A name
+// that is a FIFO, a device or a directory in disguise, or a file over
+// maxAuditMemoryBytes, is an error: readRegularFile does not open the first
+// three kinds, so the audit cannot hang on a pipe called `note.md`.
 func readAuditMemory(src MemoryAuditSource, file string) (*auditMemory, error) {
 	full := filepath.Join(src.Dir, file)
-	data, err := os.ReadFile(full) //nolint:gosec // G304: a file of the directory the caller named
+	data, err := readRegularFile(full, maxAuditMemoryBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +348,7 @@ func (a *auditRun) nameAnchor(res *memory.AnchorResult, c memory.Candidate, foun
 
 // pathAnchor resolves a path and, when it names something, compares it with history.
 func (a *auditRun) pathAnchor(res *memory.AnchorResult, c memory.Candidate, baseline time.Time) {
-	m := a.repo.resolvePath(c.Ref)
+	m := a.repo.resolveWritten(c)
 	switch {
 	case m.absentSub != "":
 		a.absentSub++
@@ -431,14 +441,23 @@ func readCause(err error) string {
 	return err.Error()
 }
 
-// capCandidates returns at most maxAuditCandidates of paths, and says so when
-// it cut any: the verdict counts the anchor whole, but a reader is told that the
-// list is not.
+// capCandidates returns at most maxAuditListed of paths, and says so when it cut
+// any: the verdict counts the anchor whole, but a reader is told that the list is
+// not.
 func capCandidates(paths []string) (shown []string, cut string) {
-	if len(paths) <= maxAuditCandidates {
+	if len(paths) <= maxAuditListed {
 		return paths, ""
 	}
-	return paths[:maxAuditCandidates], "first " + strconv.Itoa(maxAuditCandidates) + " of " + strconv.Itoa(len(paths)) + " listed"
+	return paths[:maxAuditListed], "first " + strconv.Itoa(maxAuditListed) + " of " + strconv.Itoa(len(paths)) + " listed"
+}
+
+// listFirst joins the first n of items with commas and counts the rest ("a, b and
+// 3 more"), so a line that names every file of a long list stays a line.
+func listFirst(items []string, n int) string {
+	if len(items) <= n {
+		return strings.Join(items, ", ")
+	}
+	return strings.Join(items[:n], ", ") + " and " + strconv.Itoa(len(items)-n) + " more"
 }
 
 // joinNote appends a parenthesised remark to a note when there is one.
@@ -477,11 +496,13 @@ func (a *auditRun) limits() []string {
 	}
 	if a.noBaseline > 0 {
 		out = append(out, strconv.Itoa(a.noBaseline)+textfmt.Plural(a.noBaseline, " memory has", " memories have")+
-			" no usable date (every date it carries is in the future): it cannot be compared with history and is undetermined unless an anchor is gone or ambiguous.")
+			" no usable date ("+textfmt.Plural(a.noBaseline, "every date it carries is", "every date they carry is")+
+			" in the future): "+textfmt.Plural(a.noBaseline, "it", "they")+" cannot be compared with history and "+
+			textfmt.Plural(a.noBaseline, "is", "are")+" undetermined unless an anchor is gone or ambiguous.")
 	}
 	if len(a.unreadable) > 0 {
 		out = append(out, strconv.Itoa(len(a.unreadable))+textfmt.Plural(len(a.unreadable), " memory file could", " memory files could")+
-			" not be read and "+textfmt.Plural(len(a.unreadable), "was", "were")+" left out: "+strings.Join(a.unreadable, ", ")+".")
+			" not be read and "+textfmt.Plural(len(a.unreadable), "was", "were")+" left out: "+listFirst(a.unreadable, maxAuditListed)+".")
 	}
 	if a.floored > 0 {
 		out = append(out, "--since raised the baseline of "+strconv.Itoa(a.floored)+textfmt.Plural(a.floored, " memory", " memories")+": changes before it are not counted.")

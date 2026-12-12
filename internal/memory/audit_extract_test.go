@@ -15,6 +15,10 @@ func weakFlag(ref string) Candidate    { return Candidate{Kind: AnchorFlag, Ref:
 func makeTargetC(ref string) Candidate { return Candidate{Kind: AnchorMake, Ref: ref} }
 func symbolIn(ref, f string) Candidate { return Candidate{Kind: AnchorSymbol, Ref: ref, File: f} }
 
+// dirC is a path written with a trailing slash; rootedC one written `./name`.
+func dirC(ref string) Candidate    { return Candidate{Kind: AnchorFile, Ref: ref, Dir: true} }
+func rootedC(ref string) Candidate { return Candidate{Kind: AnchorFile, Ref: ref, Rooted: true} }
+
 func TestExtractCandidates(t *testing.T) {
 	tests := []struct {
 		name string
@@ -25,10 +29,10 @@ func TestExtractCandidates(t *testing.T) {
 		{"bare prose path with a known extension", "edit store.go. Then stop.", []Candidate{file("store.go")}},
 		{"bare prose slash word is not a path", "use the read/write split and a/b", nil},
 		{"backtick slash word is a weak path", "the repo `owner/repo`", []Candidate{weakFile("owner/repo")}},
-		{"trailing slash says directory", "under `internal/mcp/`", []Candidate{file("internal/mcp")}},
+		{"trailing slash says directory", "under `internal/mcp/`", []Candidate{dirC("internal/mcp")}},
 		{"line suffix is dropped", "see `store.go:441` and `store.go:10-20`", []Candidate{file("store.go")}},
 		{"leading dot-slash is dropped", "run `./scripts/check.sh`", []Candidate{file("scripts/check.sh")}},
-		{"dot directory", "the `.plumb/memories/` folder", []Candidate{file(".plumb/memories")}},
+		{"dot directory", "the `.plumb/memories/` folder", []Candidate{dirC(".plumb/memories")}},
 		{"extensionless file name", "run `Makefile` targets", []Candidate{file("Makefile")}},
 		{"path#symbol gives both, tied together", "`internal/memory/store.go#Delete`", []Candidate{file("internal/memory/store.go"), symbolIn("Delete", "internal/memory/store.go")}},
 		{"a forge line anchor is not a symbol", "`store.go#L12`", []Candidate{file("store.go")}},
@@ -81,6 +85,34 @@ func TestExtractCandidates_ParentSegments(t *testing.T) {
 		{"a bare parent segment in prose", "see ../notes.md", nil},
 		{"control: a dotted name that is not a parent segment", "`internal/..hidden/file.go` and `internal/a..b/c.go`", []Candidate{file("internal/..hidden/file.go"), file("internal/a..b/c.go")}},
 		{"control: the same path without the segment", "`internal/secret.go`", []Candidate{file("internal/secret.go")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ExtractCandidates(tc.body); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ExtractCandidates(%q)\n got  %+v\n want %+v", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
+// A leading `./` on a bare name and a trailing slash are explicit: the first names
+// the workspace root's entry, the second a directory. They are kept apart from the
+// plain spelling because they resolve differently.
+func TestExtractCandidates_ExplicitForms(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []Candidate
+	}{
+		{"dot-slash on a bare name is rooted", "`./README.md`", []Candidate{rootedC("README.md")}},
+		{"dot-slash in prose is rooted too", "see ./README.md", []Candidate{rootedC("README.md")}},
+		{"trailing slash on a bare name is a directory", "`src/`", []Candidate{dirC("src")}},
+		{"both: the root's directory", "`./src/`", []Candidate{{Kind: AnchorFile, Ref: "src", Rooted: true, Dir: true}}},
+		{"a trailing slash on a name with an extension is still a directory", "`data.json/`", []Candidate{dirC("data.json")}},
+		{"the plain and the rooted spelling are two anchors", "`README.md` and `./README.md`", []Candidate{file("README.md"), rootedC("README.md")}},
+		{"control: dot-slash before a directory part marks nothing", "`./scripts/check.sh`", []Candidate{file("scripts/check.sh")}},
+		{"control: dot-slash before a directory part and a slash is a directory only", "`./internal/mcp/`", []Candidate{dirC("internal/mcp")}},
+		{"control: a plain bare name is neither", "`README.md`", []Candidate{file("README.md")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,5 +206,25 @@ func TestBaseline_Doubt(t *testing.T) {
 				t.Errorf("Doubt = %q; want it to contain %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The reason a memory with no date is undetermined reads once, not as "no usable
+// date for the memory (no usable date: ...)".
+func TestBaseline_DoubtSaysNoUsableDateOnce(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	for name, meta := range map[string]AuditMeta{
+		"every date in the future": {Modified: now.Add(time.Hour)},
+		"no date at all":           {},
+	} {
+		doubt := ChooseBaseline(meta, time.Time{}, time.Time{}, now).Doubt()
+		if n := strings.Count(doubt, "no usable date"); n != 1 {
+			t.Errorf("%s: %q says \"no usable date\" %d times, want once", name, doubt, n)
+		}
+	}
+	// Control: the cause is still given, once.
+	future := ChooseBaseline(AuditMeta{Modified: now.Add(time.Hour)}, time.Time{}, time.Time{}, now).Doubt()
+	if want := "the memory has no usable date (" + BaselineModified + " in the future), so no change can be compared with it"; future != want {
+		t.Errorf("Doubt = %q, want %q", future, want)
 	}
 }

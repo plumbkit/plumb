@@ -161,10 +161,13 @@ func HumanBytesCompact[T ByteCount](b T) string {
 // executed, and a lone CR cannot rewrite the line. C1 controls (U+0080–U+009F,
 // which some terminals also honour) become U+FFFD, and so does every byte that
 // is not valid UTF-8: a raw 0x9B is CSI to a terminal reading 8-bit controls,
-// though a Go range loop sees only U+FFFD, so the output must not keep it. Text
-// without any of these is returned unchanged, unallocated. It is for display
-// only: output meant for another program (a patch, JSON) should not be
-// scrubbed.
+// though a Go range loop sees only U+FFFD, so the output must not keep it. So do
+// the bidirectional formatting controls (U+202A-U+202E embeddings and
+// overrides, U+2066-U+2069 isolates): they reorder the characters around them,
+// so a name can be displayed as another one ("Trojan Source"). The marks
+// U+200E and U+200F, which only set a direction, are left alone. Text without
+// any of these is returned unchanged, unallocated. It is for display only:
+// output meant for another program (a patch, JSON) should not be scrubbed.
 func TerminalSafe(s string) string {
 	clean := true
 	for i := 0; i < len(s); {
@@ -212,5 +215,11 @@ func TerminalSafeLine(s string) string {
 // U+FFFD in the text (size 3) is fine as it is.
 func needsTerminalScrub(r rune, size int) bool {
 	return (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f || (r >= 0x80 && r <= 0x9f) ||
-		(r == utf8.RuneError && size == 1)
+		(r == utf8.RuneError && size == 1) || isBidiControl(r)
+}
+
+// isBidiControl reports whether r is a bidirectional embedding, override or
+// isolate control, which changes the order the text after it is displayed in.
+func isBidiControl(r rune) bool {
+	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
