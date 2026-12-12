@@ -65,6 +65,8 @@ type auditRepo struct {
 	files      []string
 	subs       []auditSubmodule // longest prefix first
 	goFiles    int
+	// largeSkipped holds the tracked files too big for the name checks to read.
+	largeSkipped map[string]bool
 
 	since   time.Time
 	history map[string]*auditHistory // by repository prefix; "" is the workspace's own
@@ -93,7 +95,7 @@ func openAuditRepo(ctx context.Context, run auditRunner, root string) (*auditRep
 	if err != nil {
 		return nil, "git ls-files failed: " + err.Error()
 	}
-	r := &auditRepo{root: root, run: run, history: map[string]*auditHistory{}}
+	r := &auditRepo{root: root, run: run, history: map[string]*auditHistory{}, largeSkipped: map[string]bool{}}
 	r.index(splitNUL(listed))
 	r.subs = r.discoverSubmodules(ctx, root, "", 0)
 	sort.SliceStable(r.subs, func(i, j int) bool { return len(r.subs[i].prefix) > len(r.subs[j].prefix) })
@@ -414,7 +416,12 @@ func (r *auditRepo) readAuditFile(rel string) ([]byte, bool) {
 		return nil, false
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() > maxScreenBytes {
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, false
+	}
+	if st.Size() > maxScreenBytes {
+		r.largeSkipped[rel] = true
 		return nil, false
 	}
 	data, err := io.ReadAll(f)

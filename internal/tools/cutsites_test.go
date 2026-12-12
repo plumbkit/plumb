@@ -76,6 +76,8 @@ var capAllowList = map[string]string{
 	"maxAmbiguousLines":            "lists the first lines an ambiguous old_string matched at; the rest are counted in the same sentence as 'and N more'",
 	"maxExcerptLineRunes":          "one quoted line of a failing test's output in a mutation_test report, ended with an ellipsis where it was cut; the test command's own output holds the whole line",
 	"maxRunFilterLen":              "a test-name filter over it is refused with an error naming the limit; nothing is cut",
+	"maxAuditCandidates":           "memory audit lists the first five files an ambiguous anchor could mean; the anchor's note says \"first 5 of N listed\", and the verdict counts the anchor whole",
+	"maxScreenBytes":               "memory audit's name checks do not read a tracked file over it; the report's limits count the files skipped",
 
 	// Caps the audit's pattern matched only after it was widened from "max…" names
 	// to every *Limit and *Cap name. Each says what the reader sees at the cut.

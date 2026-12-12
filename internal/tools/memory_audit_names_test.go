@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -254,5 +255,86 @@ func TestMemoryAudit_NoHistoryPassWhenNothingAsksForIt(t *testing.T) {
 	}
 	if e := entryOf(t, rep, "prose-only"); e.Verdict != memory.VerdictUndetermined || e.Reason != "no anchors found in the text" {
 		t.Errorf("%s (%s)", e.Verdict, e.Reason)
+	}
+}
+
+// bigGoFile is a Go file of n bytes declaring one function, padded with a comment.
+func bigGoFile(name string, n int) string {
+	head := "package big\n\nfunc " + name + "() {}\n\n// "
+	return head + strings.Repeat("x", n-len(head)-1) + "\n"
+}
+
+func TestMemoryAudit_AmbiguityListIsCutAndSaysSo(t *testing.T) {
+	const files = maxAuditCandidates + 2
+	f := newGitFixture(t)
+	for i := range files {
+		d := string(rune('a' + i))
+		f.write(d+"/store.go", "package "+d+"\n\nfunc Shared() {}\n")
+	}
+	f.write("one/store.go", "package one\n")
+	f.commit("2026-01-10T12:00:00Z", "add")
+	f.memory("many", "project", "2026-02-01T00:00:00Z", "`store.go` and `Shared` and `a/store.go`")
+	e := entryOf(t, f.audit(), "many")
+
+	// store.go is also the name of the one extra file, so the file anchor sees one more candidate.
+	candidatesFor := func(k memory.AnchorKind) int {
+		if k == memory.AnchorFile {
+			return files + 1
+		}
+		return files
+	}
+	for _, ref := range []struct {
+		kind memory.AnchorKind
+		ref  string
+	}{{memory.AnchorFile, "store.go"}, {memory.AnchorSymbol, "Shared"}} {
+		a := anchorOf(t, e, ref.kind, ref.ref)
+		want := fmt.Sprintf("first %d of %d listed", maxAuditCandidates, candidatesFor(ref.kind))
+		if a.State != memory.StateAmbiguous || len(a.Candidates) != maxAuditCandidates || !strings.Contains(a.Note, want) {
+			t.Errorf("%s %s: want ambiguous, %d candidates and %q in the note: %+v", ref.kind, ref.ref, maxAuditCandidates, want, a)
+		}
+	}
+
+	// Control, the other direction: a list within the cap carries no cut notice.
+	f2 := newGitFixture(t)
+	f2.write("a/store.go", "package a\n")
+	f2.write("b/store.go", "package b\n")
+	f2.commit("2026-01-10T12:00:00Z", "add")
+	f2.memory("two", "project", "2026-02-01T00:00:00Z", "`store.go`")
+	a := anchorOf(t, entryOf(t, f2.audit(), "two"), memory.AnchorFile, "store.go")
+	if len(a.Candidates) != 2 || strings.Contains(a.Note, "listed") {
+		t.Errorf("a list under the cap must be whole and say nothing of a cut: %+v", a)
+	}
+}
+
+func TestMemoryAudit_FilesTooLargeToReadAreCountedInTheLimits(t *testing.T) {
+	f := newGitFixture(t)
+	f.write("big/huge.go", bigGoFile("HugeThing", maxScreenBytes+1))
+	f.write("big/small.go", bigGoFile("SmallThing", 2048))
+	f.commit("2026-01-10T12:00:00Z", "add")
+	f.memory("sized", "project", "2026-02-01T00:00:00Z", "`HugeThing` and `SmallThing` live in `big/`")
+	rep := f.audit()
+	e := entryOf(t, rep, "sized")
+
+	if !limitMentions(rep, "1 tracked file over 1 MiB were not read") {
+		t.Errorf("a file the name checks skipped for size must be counted in the limits: %v", rep.Limits)
+	}
+	if a := anchorOf(t, e, memory.AnchorSymbol, "HugeThing"); a.State == memory.StateResolved {
+		t.Errorf("a declaration in an unread file cannot read as resolved: %+v", a)
+	}
+	if a := anchorOf(t, e, memory.AnchorSymbol, "SmallThing"); a.State != memory.StateResolved {
+		t.Errorf("control: a declaration in a file under the cap is found: %+v", a)
+	}
+
+	// Control, the other direction: the same file one byte under the cap is read, so nothing is reported.
+	f2 := newGitFixture(t)
+	f2.write("big/huge.go", bigGoFile("HugeThing", maxScreenBytes))
+	f2.commit("2026-01-10T12:00:00Z", "add")
+	f2.memory("sized", "project", "2026-02-01T00:00:00Z", "`HugeThing` lives in `big/`")
+	rep2 := f2.audit()
+	if limitMentions(rep2, "over 1 MiB") {
+		t.Errorf("a file at the cap is read and must not be reported as skipped: %v", rep2.Limits)
+	}
+	if a := anchorOf(t, entryOf(t, rep2, "sized"), memory.AnchorSymbol, "HugeThing"); a.State != memory.StateResolved {
+		t.Errorf("control: a declaration in a file at the cap is found: %+v", a)
 	}
 }

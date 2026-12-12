@@ -308,8 +308,10 @@ func (a *auditRun) pathAnchor(res *memory.AnchorResult, c memory.Candidate, base
 		a.absentSub++
 		res.State, res.Note = memory.StateUndetermined, "lies under the submodule "+m.absentSub+", which is not checked out"
 	case len(m.candidates) > 1:
+		var cut string
 		res.Kind, res.State = m.kind, memory.StateAmbiguous
-		res.Candidates, res.Note = capCandidates(m.candidates)
+		res.Candidates, cut = capCandidates(m.candidates)
+		res.Note = joinNote(strconv.Itoa(len(m.candidates))+" paths end with it", cut)
 	case m.path == "" && a.repo.existsOnDisk(c.Ref):
 		res.State, res.Note = memory.StateUndetermined, "exists in the work tree but git does not track it (untracked or ignored), so it has no history"
 	case m.path == "" && c.Weak:
@@ -372,19 +374,37 @@ func (a *auditRun) symbolAnchor(res *memory.AnchorResult, c memory.Candidate) {
 	case 1:
 		res.State, res.Path, res.Note = memory.StateResolved, files[0], approx+"declared once"
 	default:
+		var cut string
 		res.State = memory.StateAmbiguous
-		res.Candidates, _ = capCandidates(files)
-		res.Note = approx + "declared in " + strconv.Itoa(len(files)) + " Go files; write path#" + c.Ref + " to say which"
+		res.Candidates, cut = capCandidates(files)
+		res.Note = joinNote(approx+"declared in "+strconv.Itoa(len(files))+" Go files; write path#"+c.Ref+" to say which", cut)
 	}
 }
 
-// capCandidates returns at most maxAuditCandidates of paths and a note when it
-// cut any.
-func capCandidates(paths []string) ([]string, string) {
+// capCandidates returns at most maxAuditCandidates of paths, and says so when
+// it cut any: the verdict counts the anchor whole, but a reader is told that the
+// list is not.
+func capCandidates(paths []string) (shown []string, cut string) {
 	if len(paths) <= maxAuditCandidates {
 		return paths, ""
 	}
-	return paths[:maxAuditCandidates], "and " + strconv.Itoa(len(paths)-maxAuditCandidates) + " more"
+	return paths[:maxAuditCandidates], "first " + strconv.Itoa(maxAuditCandidates) + " of " + strconv.Itoa(len(paths)) + " listed"
+}
+
+// joinNote appends a parenthesised remark to a note when there is one.
+func joinNote(note, remark string) string {
+	if remark == "" {
+		return note
+	}
+	return note + " (" + remark + ")"
+}
+
+// largeSkipped counts the tracked files the name checks left unread for size.
+func (a *auditRun) largeSkipped() int {
+	if a.repo == nil {
+		return 0
+	}
+	return len(a.repo.largeSkipped)
 }
 
 // limits says what this run could not determine, so a clean report is read as
@@ -408,6 +428,9 @@ func (a *auditRun) limits() []string {
 	}
 	if a.absentSub > 0 {
 		out = append(out, strconv.Itoa(a.absentSub)+textfmt.Plural(a.absentSub, " anchor lies", " anchors lie")+" under a submodule that is not checked out and could not be looked at.")
+	}
+	if n := a.largeSkipped(); n > 0 {
+		out = append(out, strconv.Itoa(n)+textfmt.Plural(n, " tracked file", " tracked files")+" over 1 MiB were not read by the symbol, flag and make-target checks, so a name only they hold reads as missing.")
 	}
 	if a.weakUnresolved > 0 {
 		out = append(out, strconv.Itoa(a.weakUnresolved)+textfmt.Plural(a.weakUnresolved, " token", " tokens")+" (slash-separated words, flags outside a plumb command) matched nothing and were not held against their memories: they may be words or belong to another tool.")
