@@ -570,14 +570,37 @@
   before a pull opens and closes only the file it is pulling, so it repaired that
   one file and left every other file `find_references` had touched stale. The
   tool now closes the document when the call ends, on every path out (a failed
-  request or a passed deadline included), and closes only what the call opened:
-  a file it could not read, or whose open was refused, gets no close. Push-mode
-  `diagnostics` closes the document it opens for verification the same way, on a
-  context a cancelled call cannot refuse, where before a call cancelled while it
-  waited left the document open. The swift, zig, html and kotlin adapters, which
-  keep documents open for their own queries, route `didClose` through their open
-  tracker, so a document closed this way is reopened by the next query instead of
-  being assumed open.
+  request or a passed deadline included); a file it could not read, or whose open
+  was refused, gets no close. Push-mode `diagnostics` closes the document it opens
+  for verification the same way, on a context a cancelled call cannot refuse,
+  where before a call cancelled while it waited left the document open. The close
+  is one helper (`lsp.CloseDocument`) that `find_references`, `diagnostics` and
+  the gopls flush share.
+- **A server that clears a document when it is closed no longer makes a broken
+  file read as clean.** pyright analyses only the documents that are open and
+  answers a `didClose` with an empty `publishDiagnostics`. plumb recorded that as
+  "analysed and clean", so `diagnostics` after `find_references` (or after another
+  `diagnostics`, whose push-mode verification also opens and closes the file) said
+  "file is tracked and clean" for a Python file with a type error in it (measured
+  against `pyright-langserver`). A document plumb closes is now no longer tracked,
+  the first empty publish that follows is taken as the server's answer to the
+  close and is not recorded, and the next `diagnostics` call verifies the file
+  again, so it reports what the server finds. A publish that carries diagnostics
+  is recorded as before, which is what gopls sends after a close, so a gopls file
+  with errors is still served from the cache; a clean file is verified again on
+  each call, at the cost of one open. One gap remains: a file reopened inside the
+  server's reply time to the previous close can have that reply read as the
+  reopen's analysis.
+- **Two tool calls on one file no longer close the document under each other on
+  the swift, zig, html and kotlin adapters.** Those adapters keep documents open
+  for their own queries and answer a document they do not hold with an error
+  (sourcekit-lsp) or with nothing (zls, which reads as "no references"). The open
+  tracker now counts the calls that hold a document, shares one `didOpen` between
+  them and sends the `didClose` when the last lets go, so a call ending cannot
+  pull the document from one still querying it. That last close also drops a
+  document the tracker had opened for an earlier query, which the next query
+  reopens; a request that only ensures a document without holding it is not
+  counted.
 
 ## 0.40.0 (2026-12-12)
 

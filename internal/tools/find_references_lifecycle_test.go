@@ -150,6 +150,67 @@ func TestFindReferences_ClosesTheDocumentItOpened(t *testing.T) {
 	}
 }
 
+// eventObserver reports the document events find_references announces into the
+// same log as the wire events, so the test can pin their order against them.
+type eventObserver struct{ client *lifecycleLSP }
+
+func (o eventObserver) DocumentOpened(uri string) { o.client.record("observer opened " + uri) }
+func (o eventObserver) DocumentClosed(uri string) { o.client.record("observer closed " + uri) }
+
+// TestFindReferences_AnnouncesEachOpenAndCloseBeforeSendingIt pins the order the
+// diagnostics cache depends on. A server can answer a didClose before the tool's
+// next line runs, and the cache has to know the close is coming to tell that
+// answer from an analysis — so the observer hears of each open and close first,
+// and of a document that was never opened, not at all.
+func TestFindReferences_AnnouncesEachOpenAndCloseBeforeSendingIt(t *testing.T) {
+	_, uri := goFileOnDisk(t, "target.go")
+	missing := protocol.FileURI(filepath.Join(t.TempDir(), "absent.go"))
+	byPosition := func(u string) map[string]any { return map[string]any{"uri": u, "line": 2, "character": 5} }
+
+	for _, tc := range []struct {
+		name   string
+		client *lifecycleLSP
+		args   map[string]any
+		want   []string
+	}{
+		{
+			name:   "opened and closed",
+			client: &lifecycleLSP{},
+			args:   byPosition(uri),
+			want: []string{
+				"observer opened " + uri, "didOpen " + uri, "references " + uri,
+				"observer closed " + uri, "didClose " + uri,
+			},
+		},
+		{
+			// The didOpen failed, so the document is not open on the server: there is
+			// nothing to announce closing.
+			name:   "the didOpen is refused",
+			client: &lifecycleLSP{openErr: errors.New("transport closed")},
+			args:   byPosition(uri),
+			want:   []string{"observer opened " + uri, "didOpen " + uri, "references " + uri},
+		},
+		{
+			name:   "the file cannot be read",
+			client: &lifecycleLSP{},
+			args:   byPosition(missing),
+			want:   []string{"references " + missing},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tool := tools.NewFindReferences(tc.client, nil, time.Minute, 0).WithDocumentObserver(eventObserver{tc.client})
+			_, _ = tool.Execute(context.Background(), raw) // the answer is not under test; the order is
+			if got := tc.client.snapshot(); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("events = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestFindReferences_DoesNotCloseAFileItCouldNotOpen proves the close is scoped to
 // what this call opened: a document that is not on disk is never opened, so no
 // didClose goes out for a URI this call has no claim on.

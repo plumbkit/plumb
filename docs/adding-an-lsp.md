@@ -99,14 +99,33 @@ with `didChangeWatchedFiles` rather than the open-document lifecycle, so those
 adapters open lazily on first query and drop the copy when the file changes on
 disk.
 
-A caller can also end the copy itself: `find_references` opens the file for one
-request and closes it again, because a server serves an open document from its
-in-memory copy and a later write to the file does not update it. On these
-adapters that `DidClose` goes through the tracker (`OpenTracker.Close`), which
-forgets the document as it closes it, so the next query reopens it rather than
-skipping an ensure-open for a document the server no longer holds.
-`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened` pins it; a new
-lazy-open adapter overrides `DidClose` the same way.
+A caller can also hold the copy itself: `find_references` and push-mode
+`diagnostics` open the file for a request and close it again, because a server
+serves an open document from its in-memory copy and a later write to the file
+does not update it. On these adapters `DidOpen` and `DidClose` go through the
+tracker (`OpenTracker.Open`, `OpenTracker.Close`), which counts the callers
+holding each document. The first holder's `didOpen` goes out, under the
+tracker's languageId; a later holder shares that copy and sends nothing; the
+`didClose` goes out when the last holder lets go, forgetting the document so the
+next query reopens it rather than skipping an ensure-open for a document the
+server no longer holds. A call ending therefore cannot close a document from
+under another call still querying it. The last holder's close also drops a
+document the tracker had opened for an earlier query. A request that only
+ensures the document (it holds nothing) is not counted, so one in flight at the
+moment the last holder closes is answered from a document the server just
+dropped.
+`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened` and
+`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument` pin it; a new lazy-open
+adapter overrides `DidOpen` and `DidClose` the same way.
+
+A server that analyses only open documents (pyright by default) answers a close
+by clearing the document with an empty `publishDiagnostics`. The diagnostics
+cache treats that as the answer to the close, not as an analysis of the file: a
+document plumb closes is no longer tracked, the first empty publish after it is
+not recorded, and the next `diagnostics` call verifies it again (open, wait,
+close). A server that republishes real diagnostics after a close (gopls) is
+recorded as before. This needs no work in a new adapter; it holds for any server
+whose publishes reach the invalidator.
 
 **Which methods need the open differs per server**, and that is why each
 ensure-open site is written out in the concrete adapter rather than hidden in the
@@ -191,7 +210,7 @@ below):
 
 | Adapter | Language | Status |
 |---|---|---|
-| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. A document left open defeats that flush for every file but the one pulled, so a tool that opens a document for a request closes it again when the call ends (`find_references` does). |
+| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. A document left open defeats that flush for every file but the one pulled, so a tool that opens a document for a request closes it again when the call ends (`find_references` does, through `lsp.CloseDocument`, which the flush itself uses too). |
 | `pyright` | Python | **Validated** — same coverage as gopls, against the real pyright-langserver binary. |
 | `jdtls` | Java | **Validated** — needs *both* `DidChangeWatchedFiles` and `DidOpen` (sent after the server's `ServiceReady`) for reliable diagnostics after external writes. |
 | `rust-analyzer` | Rust | **Validated** — cold start loads the sysroot + runs `cargo metadata` (minutes on a large workspace); the topology fallback keeps Rust symbol queries working while it warms. |

@@ -130,9 +130,10 @@ The consequences for anyone editing that package:
 - Escape hatches are package-level **functions** (`base.Call`, `CallPtr`,
   `CallRaw`, `Notify`, `Wrap`), never methods.
 - `base.OpenTracker` (lazy `didOpen` for swift/zig/html/kotlin) is held as a
-  **named field**, never embedded. Those adapters route `DidClose` through it
-  (`OpenTracker.Close`), so a document a tool opened for one request and closed
-  again is reopened by the next query instead of being assumed open.
+  **named field**, never embedded. Those adapters route `DidOpen` and `DidClose`
+  through it (`OpenTracker.Open`, `OpenTracker.Close`), which counts the calls
+  holding a document: it is closed when the last lets go, and reopened by the
+  next query instead of being assumed open.
 - Four tests guard it: `TestExportedSurface_IsExactlyLSPClient`,
   `TestAdapters_OptionalInterfaceSurface`,
   `TestLazyOpenAdapters_LanguageIDAndExportedSurface`, and

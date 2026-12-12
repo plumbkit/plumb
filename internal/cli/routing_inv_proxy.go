@@ -10,6 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // routingInvProxy is a diagnosticsSource that dispatches Diagnostics(uri)
@@ -169,6 +170,26 @@ func (r *routingInvProxy) resolveInv(uri string) *cache.Invalidator {
 	}
 	return nil
 }
+
+// DocumentOpened and DocumentClosed pass a tool's document lifecycle on to the
+// invalidator that owns uri, so it can tell a server's answer to a close from an
+// analysis (see cache.Invalidator.DocumentClosed). They deliberately skip the
+// boundary guard: the calling tool has already been through it to open the
+// document, and all they can do is make the cache trust less — never expose
+// anything. A uri no acquired workspace owns has nothing to tell.
+func (r *routingInvProxy) DocumentOpened(uri string) {
+	if inv := r.resolveInv(uri); inv != nil {
+		inv.DocumentOpened(uri)
+	}
+}
+
+func (r *routingInvProxy) DocumentClosed(uri string) {
+	if inv := r.resolveInv(uri); inv != nil {
+		inv.DocumentClosed(uri)
+	}
+}
+
+var _ tools.DocumentObserver = (*routingInvProxy)(nil)
 
 func (r *routingInvProxy) Tracked(uri string) bool {
 	if err := r.checkURI(uri); err != nil {

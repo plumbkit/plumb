@@ -338,6 +338,65 @@ func TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened(t *testing.T) {
 	}
 }
 
+// TestLazyOpenAdapters_OverlappingCallsShareTheirDocument is the concurrency
+// half of the same bookkeeping. Two tool calls open one document through
+// lsp.Client.DidOpen and each closes it through DidClose when it ends; the one
+// that finishes first must not take the document from the other, which is still
+// querying it — sourcekit-lsp answers that with -32001, zls with nothing. The
+// server's copy stays for as long as either call holds it, and a call that opens
+// it second sends no didOpen of its own.
+func TestLazyOpenAdapters_OverlappingCallsShareTheirDocument(t *testing.T) {
+	for _, a := range lazyOpenAdapters(t) {
+		t.Run(a.name, func(t *testing.T) {
+			conn := jsonrpc.NewMockCaller()
+			conn.HandleOK(protocol.MethodDocumentSymbols, []any{})
+			adapter := a.newAdapter(conn)
+			ctx := context.Background()
+			item := protocol.TextDocumentItem{URI: a.doc.URI, LanguageID: "plaintext", Version: 1, Text: "text"}
+			closeIt := func() {
+				t.Helper()
+				if err := adapter.DidClose(ctx, protocol.DidCloseTextDocumentParams{TextDocument: a.doc}); err != nil {
+					t.Fatalf("DidClose = %v, want nil error", err)
+				}
+			}
+			countClosed := func() int {
+				n := 0
+				for _, c := range conn.Calls() {
+					if c.Method == protocol.MethodDidClose {
+						n++
+					}
+				}
+				return n
+			}
+
+			for range 2 { // call A, then call B
+				if err := adapter.DidOpen(ctx, protocol.DidOpenTextDocumentParams{TextDocument: item}); err != nil {
+					t.Fatalf("DidOpen = %v, want nil error", err)
+				}
+			}
+			closeIt() // call A ends while call B is mid-request
+			if _, err := adapter.DocumentSymbols(ctx, protocol.DocumentSymbolParams{TextDocument: a.doc}); err != nil {
+				t.Fatalf("DocumentSymbols = %v, want nil error", err)
+			}
+
+			if got := countClosed(); got != 0 {
+				t.Errorf("sent %d didClose notification(s) while call B still holds the document, want 0", got)
+			}
+			if got := len(didOpenItems(t, conn)); got != 1 {
+				t.Errorf("sent %d didOpen notification(s) for two overlapping calls and a query, want 1", got)
+			}
+			if items := didOpenItems(t, conn); len(items) == 1 && items[0].LanguageID != a.languageID {
+				t.Errorf("didOpen languageId = %q, want the adapter's %q, not the caller's guess", items[0].LanguageID, a.languageID)
+			}
+
+			closeIt() // call B ends
+			if got := countClosed(); got != 1 {
+				t.Errorf("sent %d didClose notification(s) after the last holder let go, want 1", got)
+			}
+		})
+	}
+}
+
 // assertExportedSurface fails t when adapter exports anything beyond lsp.Client
 // plus extra, in either direction.
 func assertExportedSurface(t *testing.T, adapter lsp.Client, extra []string) {

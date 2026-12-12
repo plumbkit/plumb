@@ -289,3 +289,224 @@ func TestOpenTracker_ConcurrentEnsureAndRefresh(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// openParams is the didOpen a tool sends for uri: its own guess at the languageId
+// and the text it has just read.
+func openParams(uri, text string) protocol.DidOpenTextDocumentParams {
+	return protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: "plaintext", Version: 1, Text: text},
+	}
+}
+
+func closeParams(uri string) protocol.DidCloseTextDocumentParams {
+	return protocol.DidCloseTextDocumentParams{TextDocument: protocol.TextDocumentIdentifier{URI: uri}}
+}
+
+// TestOpenTracker_OverlappingHoldersShareOneDocumentAndTheLastCloseEndsIt is the
+// race two tool calls on one file used to run: the first call to finish closed the
+// document under the second, which then queried a server that no longer held it
+// (an error from sourcekit-lsp, an empty answer from zls). The document stays open
+// for as long as either call holds it.
+func TestOpenTracker_OverlappingHoldersShareOneDocumentAndTheLastCloseEndsIt(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+
+	for range 2 { // call A and call B each open the document for their requests
+		if err := tracker.Open(ctx, openParams(uri, "pub fn main() void {}\n")); err != nil {
+			t.Fatalf("Open = %v, want nil error", err)
+		}
+	}
+	if opened := openedDocs(t, conn); len(opened) != 1 {
+		t.Fatalf("sent %d didOpen notifications for two holders, want 1: a second didOpen would replace "+
+			"a document the first call is mid-request on", len(opened))
+	}
+
+	if err := tracker.Close(ctx, closeParams(uri)); err != nil { // call A ends
+		t.Fatalf("Close = %v, want nil error", err)
+	}
+	if got := closedURIs(t, conn); len(got) != 0 {
+		t.Fatalf("didClose sent %v while call B still holds the document", got)
+	}
+	if err := tracker.Ensure(ctx, uri); err != nil { // call B's request
+		t.Fatalf("Ensure = %v, want nil error", err)
+	}
+	if opened := openedDocs(t, conn); len(opened) != 1 {
+		t.Fatalf("call B's query reopened the document (%d didOpen), want it still open", len(opened))
+	}
+
+	if err := tracker.Close(ctx, closeParams(uri)); err != nil { // call B ends
+		t.Fatalf("Close = %v, want nil error", err)
+	}
+	if got := closedURIs(t, conn); len(got) != 1 || got[0] != uri {
+		t.Fatalf("didClose URIs = %#v, want exactly [%s] once the last holder let go", got, uri)
+	}
+	if err := tracker.Ensure(ctx, uri); err != nil {
+		t.Fatalf("Ensure after the last close = %v, want nil error", err)
+	}
+	if opened := openedDocs(t, conn); len(opened) != 2 {
+		t.Fatalf("sent %d didOpen notifications, want 2: the closed document must be reopened", len(opened))
+	}
+}
+
+// TestOpenTracker_ACallAfterTheLastCloseOpensTheDocumentAgain pins that the last
+// holder's close ends the hold as well as the document: a later call is a first
+// holder again, so it sends its own didOpen and its own didClose rather than
+// sharing a copy the server no longer has.
+func TestOpenTracker_ACallAfterTheLastCloseOpensTheDocumentAgain(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+
+	for call := 1; call <= 2; call++ {
+		if err := tracker.Open(ctx, openParams(uri, "pub fn main() void {}\n")); err != nil {
+			t.Fatalf("call %d: Open = %v, want nil error", call, err)
+		}
+		if err := tracker.Close(ctx, closeParams(uri)); err != nil {
+			t.Fatalf("call %d: Close = %v, want nil error", call, err)
+		}
+	}
+
+	if opened := openedDocs(t, conn); len(opened) != 2 {
+		t.Errorf("sent %d didOpen notifications for two calls in turn, want 2: the second call found a "+
+			"hold left behind by the first and shared a document the server had closed", len(opened))
+	}
+	if got := closedURIs(t, conn); len(got) != 2 {
+		t.Errorf("didClose URIs = %#v, want one per call", got)
+	}
+}
+
+// TestOpenTracker_OpenSendsTheCallersTextUnderTheTrackersLanguageID pins what the
+// first holder's didOpen carries: the text the caller read, and the languageId the
+// server keys its parser off — which a generic tool guessing from an extension
+// does not know.
+func TestOpenTracker_OpenSendsTheCallersTextUnderTheTrackersLanguageID(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "swift")
+	uri := writeTrackedDoc(t, "Greeter.swift", "on disk\n")
+
+	if err := tracker.Open(context.Background(), openParams(uri, "the caller's text\n")); err != nil {
+		t.Fatalf("Open = %v, want nil error", err)
+	}
+
+	opened := openedDocs(t, conn)
+	if len(opened) != 1 || opened[0].Text != "the caller's text\n" || opened[0].LanguageID != "swift" {
+		t.Fatalf("didOpen = %#v, want the caller's text under languageId swift", opened)
+	}
+}
+
+// TestOpenTracker_OpenReplacesACopyTheTrackerOpenedEarlier covers a document an
+// earlier query left open: the tracker's copy may be older than the file, and a
+// second didOpen for an open document is not allowed, so it is closed and opened
+// again with the caller's text.
+func TestOpenTracker_OpenReplacesACopyTheTrackerOpenedEarlier(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "old\n")
+	if err := tracker.Ensure(ctx, uri); err != nil {
+		t.Fatalf("Ensure = %v", err)
+	}
+
+	if err := tracker.Open(ctx, openParams(uri, "new\n")); err != nil {
+		t.Fatalf("Open = %v, want nil error", err)
+	}
+
+	sent := conn.sent()
+	order := make([]string, 0, len(sent))
+	for _, r := range sent {
+		order = append(order, r.method)
+	}
+	if want := []string{protocol.MethodDidOpen, protocol.MethodDidClose, protocol.MethodDidOpen}; strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("notifications = %v, want %v", order, want)
+	}
+	if opened := openedDocs(t, conn); opened[1].Text != "new\n" {
+		t.Fatalf("second didOpen text = %q, want the caller's", opened[1].Text)
+	}
+}
+
+// TestOpenTracker_FailedOpenHoldsNothing: a didOpen the transport refused leaves
+// no hold behind, or the next holder's close would be counted against a ghost and
+// the document would never close.
+func TestOpenTracker_FailedOpenHoldsNothing(t *testing.T) {
+	conn := &stubCaller{notifyErr: errTransport}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+
+	if err := tracker.Open(ctx, openParams(uri, "x")); !errors.Is(err, errTransport) {
+		t.Fatalf("Open = %v, want the transport error", err)
+	}
+	conn.mu.Lock()
+	conn.notifyErr = nil
+	conn.mu.Unlock()
+	if err := tracker.Open(ctx, openParams(uri, "x")); err != nil {
+		t.Fatalf("Open after recovery = %v", err)
+	}
+	if err := tracker.Close(ctx, closeParams(uri)); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
+
+	if got := closedURIs(t, conn); len(got) != 1 {
+		t.Fatalf("didClose URIs = %#v, want 1: the failed open must not count as a holder", got)
+	}
+}
+
+// TestOpenTracker_CloseAfterRefreshSendsNothingMore: a hold whose document was
+// closed by Refresh (it changed on disk) has nothing left to close.
+func TestOpenTracker_CloseAfterRefreshSendsNothingMore(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+	if err := tracker.Open(ctx, openParams(uri, "x")); err != nil {
+		t.Fatalf("Open = %v", err)
+	}
+
+	tracker.Refresh(ctx, []protocol.FileEvent{{URI: uri, Type: protocol.FileChanged}})
+	if err := tracker.Close(ctx, closeParams(uri)); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
+
+	if got := closedURIs(t, conn); len(got) != 1 {
+		t.Fatalf("didClose URIs = %#v, want only Refresh's: the document was already closed", got)
+	}
+}
+
+// TestOpenTracker_ConcurrentHoldersCloseOnce runs many overlapping holders of one
+// document and asserts one didOpen and one didClose in all — the count must hold
+// under the race detector, not only in sequence.
+func TestOpenTracker_ConcurrentHoldersCloseOnce(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "main.zig", "pub fn main() void {}\n")
+
+	const holders = 16
+	var opened, finished sync.WaitGroup
+	opened.Add(holders)
+	finished.Add(holders)
+	for range holders {
+		go func() {
+			defer finished.Done()
+			if err := tracker.Open(ctx, openParams(uri, "x")); err != nil {
+				t.Errorf("Open = %v", err)
+			}
+			opened.Done()
+			opened.Wait() // every holder is in before any lets go
+			if err := tracker.Close(ctx, closeParams(uri)); err != nil {
+				t.Errorf("Close = %v", err)
+			}
+		}()
+	}
+	finished.Wait()
+
+	if got := len(openedDocs(t, conn)); got != 1 {
+		t.Errorf("sent %d didOpen notifications for %d holders, want 1", got, holders)
+	}
+	if got := closedURIs(t, conn); len(got) != 1 {
+		t.Errorf("sent %d didClose notifications for %d holders, want 1", len(got), holders)
+	}
+}

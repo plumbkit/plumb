@@ -69,9 +69,15 @@ func (a *Adapter) DidChangeWatchedFiles(ctx context.Context, params protocol.Did
 	return a.Adapter.DidChangeWatchedFiles(ctx, params)
 }
 
-// DidClose closes a document through the tracker, so one a caller opened for a
-// single request and closed again is reopened by the next query rather than
-// assumed open: sourcekit-lsp answers -32001 for a document it does not hold.
+// DidOpen and DidClose open and close a document through the tracker, which
+// counts the callers holding it: a tool call that opens a document for its
+// requests and closes it again does not take it away from another call still
+// querying it, and the next query reopens one that was closed rather than
+// assuming it open: sourcekit-lsp answers -32001 for a document it does not hold.
+func (a *Adapter) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
+	return a.open.Open(ctx, params)
+}
+
 func (a *Adapter) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
 	return a.open.Close(ctx, params)
 }

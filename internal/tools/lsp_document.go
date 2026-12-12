@@ -2,33 +2,52 @@ package tools
 
 import (
 	"context"
-	"time"
 
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
 
-// documentCloseTimeout bounds the didClose that ends a call's use of a document
-// it opened, which is sent on a context the call's own deadline cannot cancel.
-const documentCloseTimeout = 5 * time.Second
+// DocumentObserver is told when a tool opens or closes a document on a language
+// server, so the diagnostics cache can tell the server's reaction to a close from
+// an analysis of the file. Both calls come BEFORE the notification goes out; see
+// cache.Invalidator.DocumentClosed for why the order matters.
+//
+// *cache.Invalidator is one, and so is the daemon's routing proxy over the
+// per-language invalidators. A nil DocumentObserver is the no-op: not every
+// tool has a diagnostics cache behind it.
+type DocumentObserver interface {
+	DocumentOpened(uri string)
+	DocumentClosed(uri string)
+}
+
+// openDocument sends textDocument/didOpen for a document the calling tool opens
+// itself, announcing it to docs first. The tool owns the matching closeDocument.
+func openDocument(ctx context.Context, c fileOpener, docs DocumentObserver, item protocol.TextDocumentItem) error {
+	if docs != nil {
+		docs.DocumentOpened(item.URI)
+	}
+	return c.DidOpen(ctx, protocol.DidOpenTextDocumentParams{TextDocument: item})
+}
 
 // closeDocument sends textDocument/didClose for a document the calling tool
-// opened itself, so the server drops its in-memory copy. A server keeps serving
-// an open document from that copy, and a later write to the file on disk does
-// not update it: a tool that opens a document for one request and walks away
-// leaves the next diagnostics answer built on text that is no longer there.
+// opened itself, so the server drops its in-memory copy (lsp.CloseDocument says
+// why that matters and how the notification outlives the call's deadline),
+// announcing it to docs first.
 //
-// Close only what the call opened. A document some other flow holds open (a
-// language server adapter keeping documents open for its own queries, say) is
-// not this call's to close, and a call that never opened one has nothing to send.
-//
-// The notification goes out on ctx's values but not its cancellation: it is
-// needed most when the call's deadline has just passed, and a didClose refused
-// for that reason would leave the document open. It is best-effort — a transport
-// that cannot take a didClose cannot take the next request either.
-func closeDocument(ctx context.Context, c fileOpener, uri string) {
-	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), documentCloseTimeout)
-	defer cancel()
-	_ = c.DidClose(closeCtx, protocol.DidCloseTextDocumentParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
-	})
+// Close what the call opened, once. The call is one of possibly several that hold
+// the document: a language server adapter that keeps documents open for its own
+// queries counts the holders and only sends the close when the last one lets go
+// (base.OpenTracker), so a document another call is still using stays open.
+func closeDocument(ctx context.Context, c fileOpener, docs DocumentObserver, uri string) {
+	if docs != nil {
+		docs.DocumentClosed(uri)
+	}
+	_ = lsp.CloseDocument(ctx, c, uri)
+}
+
+// documentObserverOf returns src as a DocumentObserver when it is one, and nil
+// when it is not (a bare diagnostics source in a test, say).
+func documentObserverOf(src any) DocumentObserver {
+	docs, _ := src.(DocumentObserver)
+	return docs
 }

@@ -252,17 +252,18 @@ func (t *Diagnostics) singleURI(ctx context.Context, uri string) string {
 }
 
 func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
+	// Distinguish "analysed and clean" from "not analysed": a file the server has
+	// not reported on, or one plumb has since closed on it, has no answer to give.
+	if !t.inv.Tracked(uri) {
+		if t.opener != nil {
+			return t.openAndWait(ctx, uri)
+		}
+		path := paths.URIToPath(uri)
+		return fmt.Sprintf("File %s is not yet tracked by the language server. "+
+			"No LSP client is available to trigger analysis.", path)
+	}
 	diags := t.inv.Diagnostics(uri)
 	if len(diags) == 0 {
-		// Distinguish "analysed and clean" from "never reported on".
-		if !t.inv.Tracked(uri) {
-			if t.opener != nil {
-				return t.openAndWait(ctx, uri)
-			}
-			path := paths.URIToPath(uri)
-			return fmt.Sprintf("File %s is not yet tracked by the language server. "+
-				"No LSP client is available to trigger analysis.", path)
-		}
 		return "No issues found — file is tracked and clean."
 	}
 	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: diags}, t.routed)
@@ -271,48 +272,52 @@ func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 // openAndWait sends textDocument/didOpen for uri, waits up to 10 s for gopls
 // to push publishDiagnostics, then sends didClose and returns the result.
 func (t *Diagnostics) openAndWait(ctx context.Context, uri string) string {
-	if err := t.openAndWaitVerify(ctx, uri); err != nil {
+	diags, err := t.openAndWaitVerify(ctx, uri)
+	if err != nil {
 		return err.Error()
 	}
-	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: t.inv.Diagnostics(uri)}, t.routed)
+	return formatDiagnostics(map[string][]protocol.Diagnostic{uri: diags}, t.routed)
 }
 
-// openAndWaitVerify is the side-effect-only core of openAndWait: it sends
-// textDocument/didOpen for uri to trigger analysis, waits up to 10 s for the
-// resulting publishDiagnostics to land in the cache, then sends didClose. It
-// returns nil once the file has been verified (the cache now holds its snapshot,
-// clean or not) so a caller can read it back, and a non-nil error when
-// verification could not complete (unreadable file, DidOpen failure, or timeout)
-// so the caller can surface the file as UNVERIFIED rather than clean. The
-// multi-URI batch path uses this so an untracked push-mode file is verified the
-// same way the single-URI path is, never rendered clean without a check.
-func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) error {
+// openAndWaitVerify is the core of openAndWait: it sends textDocument/didOpen for
+// uri to trigger analysis, waits up to 10 s for the resulting publishDiagnostics
+// to land in the cache, then sends didClose. It returns the diagnostics the wait
+// delivered (clean or not) and a nil error once the file has been verified, and a
+// non-nil error when verification could not complete (unreadable file, DidOpen
+// failure, or timeout) so the caller can surface the file as UNVERIFIED rather
+// than clean. The multi-URI batch path uses this so an untracked push-mode file is
+// verified the same way the single-URI path is, never rendered clean without a
+// check.
+//
+// The caller reports from the returned diagnostics, not from the cache: closing
+// the document leaves it not tracked (cache.Invalidator.DocumentClosed), so the
+// cache no longer holds the answer this call just obtained.
+func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]protocol.Diagnostic, error) {
 	path := paths.URIToPath(uri)
 	if t.opener == nil {
-		return fmt.Errorf("no language-server client is available to verify %s", path)
+		return nil, fmt.Errorf("no language-server client is available to verify %s", path)
 	}
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("cannot read %s: %w", path, err)
+		return nil, fmt.Errorf("cannot read %s: %w", path, err)
 	}
-	if openErr := t.opener.DidOpen(ctx, protocol.DidOpenTextDocumentParams{
-		TextDocument: protocol.TextDocumentItem{
-			URI:        uri,
-			LanguageID: languageIDFromURI(uri),
-			Version:    1,
-			Text:       string(content),
-		},
+	docs := documentObserverOf(t.inv)
+	if openErr := openDocument(ctx, t.opener, docs, protocol.TextDocumentItem{
+		URI:        uri,
+		LanguageID: languageIDFromURI(uri),
+		Version:    1,
+		Text:       string(content),
 	}); openErr != nil {
-		return fmt.Errorf("DidOpen failed for %s: %w", path, openErr)
+		return nil, fmt.Errorf("DidOpen failed for %s: %w", path, openErr)
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, waitErr := t.inv.WaitDiagnostics(waitCtx, uri)
-	closeDocument(ctx, t.opener, uri)
+	diags, waitErr := t.inv.WaitDiagnostics(waitCtx, uri)
+	closeDocument(ctx, t.opener, docs, uri)
 	if waitErr != nil {
-		return fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
+		return nil, fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
 	}
-	return nil
+	return diags, nil
 }
 
 func languageIDFromURI(uri string) string {

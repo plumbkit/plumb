@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
 )
@@ -53,11 +53,6 @@ import (
 
 // goLanguageID is the languageId sent with the flushing didOpen.
 const goLanguageID = "go"
-
-// watchedCloseTimeout bounds the didClose that ends a flush. It is sent on a
-// context detached from the pull's, so a pull whose deadline has just passed
-// still closes the document it opened.
-const watchedCloseTimeout = 5 * time.Second
 
 // watchedSync records whether a didChangeWatchedFiles has gone to gopls that no
 // editor operation has flushed since. The zero value is ready to use.
@@ -128,12 +123,10 @@ func (a *Adapter) flushWatchedFiles(ctx context.Context, uri string) {
 		return
 	}
 	// Best-effort: a transport that cannot take a didClose cannot take the pull
-	// that follows either.
-	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), watchedCloseTimeout)
-	defer cancel()
-	_ = a.DidClose(closeCtx, protocol.DidCloseTextDocumentParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
-	})
+	// that follows either. The close is sent on a context the pull's deadline
+	// cannot cancel, so a pull that has just run out of time still closes the
+	// document it opened.
+	_ = lsp.CloseDocument(ctx, a, uri)
 	// Marked settled only once the document is closed again. A pull checks
 	// outstanding without the barrier, so marking it any earlier would let a
 	// concurrent pull see nothing outstanding and reach gopls between the didOpen

@@ -37,6 +37,10 @@ type Invalidator struct {
 	diagTimes map[string]time.Time             // last publishDiagnostics time per URI
 	subs      map[string][]chan struct{}       // WaitDiagnostics subscribers
 
+	// closed holds the documents plumb has closed on the server and whose answer to
+	// that close it has not yet seen. See DocumentClosed.
+	closed map[string]struct{}
+
 	// Pull-diagnostics state (see invalidator_pull.go), also guarded by diagsMu.
 	pullDiags     map[string][]protocol.Diagnostic // pull snapshot per URI
 	pullResultIDs map[string]string                // last non-empty result ID per URI
@@ -59,6 +63,7 @@ func NewInvalidator(c *Cache) *Invalidator {
 		cache:         c,
 		diags:         make(map[string][]protocol.Diagnostic),
 		diagTimes:     make(map[string]time.Time),
+		closed:        make(map[string]struct{}),
 		pullDiags:     make(map[string][]protocol.Diagnostic),
 		pullResultIDs: make(map[string]string),
 		pullTimes:     make(map[string]time.Time),
@@ -82,15 +87,87 @@ func (inv *Invalidator) Handle(method string, params json.RawMessage) {
 	inv.cache.InvalidateByPath(p.URI)
 
 	inv.diagsMu.Lock()
-	inv.diags[p.URI] = p.Diagnostics
-	inv.diagTimes[p.URI] = time.Now()
-	inv.wakeSubscribersLocked(p.URI)
-	// AnyURI waiters are woken by a publish for ANY file, which is what the
-	// cross-file sweep needs: it cares that SOMETHING re-published, not which.
-	if p.URI != AnyURI {
+	defer inv.diagsMu.Unlock()
+	if !inv.answersCloseLocked(p.URI, p.Diagnostics) {
+		inv.diags[p.URI] = p.Diagnostics
+		inv.diagTimes[p.URI] = time.Now()
+	}
+	inv.wakeLocked(p.URI)
+}
+
+// DocumentOpened tells the Invalidator that plumb is about to send didOpen for
+// uri. It must be called BEFORE the notification goes out: the publish the open
+// provokes can arrive before the caller's next line runs, and it is an analysis
+// of the document that WaitDiagnostics is waiting for.
+//
+// It ends any close guard on uri (see DocumentClosed) and leaves what the server
+// has already said about the document alone: a server that analyses closed files
+// (gopls) has a report for it that stays good.
+func (inv *Invalidator) DocumentOpened(uri string) {
+	inv.diagsMu.Lock()
+	defer inv.diagsMu.Unlock()
+	delete(inv.closed, uri)
+}
+
+// DocumentClosed tells the Invalidator that plumb is about to send didClose for
+// uri. Like DocumentOpened it must be called BEFORE the notification goes out.
+//
+// A server that analyses only the documents that are open (pyright by default)
+// answers the close by clearing the document: an empty publishDiagnostics,
+// because nothing about it is open any more. That is not an analysis of the file,
+// yet Handle used to record it as one, and the diagnostics tool then answered
+// "tracked and clean" for a file with an error in it. So a close leaves the
+// document not tracked, which is the state that makes the diagnostics tool verify
+// it again (open, wait, close), and the first EMPTY publish for it afterwards is
+// taken as the server's answer to the close: it is not recorded. A publish with
+// diagnostics in it is recorded as usual, which is what a server that analyses
+// closed files (gopls) sends.
+//
+// Only the push snapshot is affected. A pull report answers a request plumb made
+// and is not withdrawn by a close.
+//
+// One gap remains, by design. If plumb reopens a document before the server has
+// answered the earlier close, DocumentOpened has already ended the guard (the
+// open's own publish must count), so the close's late answer is recorded as the
+// open's analysis. It takes two tool calls on the same file inside the server's
+// reply time; telling the two publishes apart would take a document version on
+// each open and each publish, which plumb neither sends nor reads.
+func (inv *Invalidator) DocumentClosed(uri string) {
+	inv.diagsMu.Lock()
+	defer inv.diagsMu.Unlock()
+	delete(inv.diags, uri)
+	delete(inv.diagTimes, uri)
+	inv.closed[uri] = struct{}{}
+}
+
+// answersCloseLocked reports whether a publish of diags for uri is the server's
+// answer to a didClose plumb sent, and when it is, drops the snapshot so the
+// document is not tracked: an answer that may sit behind a real publish (one the
+// close crossed on the wire) must not leave that publish standing as the
+// document's current state. A publish with diagnostics is never the answer and
+// leaves the guard armed for the empty one still to come. The caller must hold
+// diagsMu.
+func (inv *Invalidator) answersCloseLocked(uri string, diags []protocol.Diagnostic) bool {
+	if _, closed := inv.closed[uri]; !closed || len(diags) > 0 {
+		return false
+	}
+	delete(inv.closed, uri)
+	delete(inv.diags, uri)
+	delete(inv.diagTimes, uri)
+	return true
+}
+
+// wakeLocked wakes every waiter a publish for uri concerns: the ones waiting on
+// uri, and the ones waiting on any file — which is what the cross-file sweep
+// needs, since it cares that SOMETHING re-published, not which. A publish wakes
+// them whether or not it was recorded: WaitNextDiagnostics means "the server has
+// spoken", and WaitDiagnostics checks for itself that it has been given an
+// analysis. The caller must hold diagsMu.
+func (inv *Invalidator) wakeLocked(uri string) {
+	inv.wakeSubscribersLocked(uri)
+	if uri != AnyURI {
 		inv.wakeSubscribersLocked(AnyURI)
 	}
-	inv.diagsMu.Unlock()
 }
 
 // wakeSubscribersLocked signals and clears every one-shot waiter on key. The
@@ -118,31 +195,36 @@ func (inv *Invalidator) Diagnostics(uri string) []protocol.Diagnostic {
 // uri, then returns a copy. Returns immediately if uri is already tracked.
 // Returns (nil, ctx.Err()) when the context is cancelled or times out.
 //
+// It returns only for a tracked URI: a publish that was not recorded (a server's
+// answer to a close plumb sent, see DocumentClosed) wakes it, finds the URI still
+// not tracked, and it goes back to waiting for the analysis.
+//
 // The subscriber channel is registered while diagsMu is held, so no
 // publishDiagnostics notification can be missed between the "not tracked"
 // check and the channel registration.
 func (inv *Invalidator) WaitDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error) {
-	ch := make(chan struct{}, 1)
+	for {
+		ch := make(chan struct{}, 1)
 
-	inv.diagsMu.Lock()
-	if inv.trackedLocked(uri) {
-		// Already reported on via either channel — serve the deduplicated
-		// push+pull union rather than the push-only snapshot, so a URI a
-		// pull-only server answered (no push ever arrives) is not left blocking.
-		out := inv.mergedLocked(uri)
+		inv.diagsMu.Lock()
+		if inv.trackedLocked(uri) {
+			// Already reported on via either channel — serve the deduplicated
+			// push+pull union rather than the push-only snapshot, so a URI a
+			// pull-only server answered (no push ever arrives) is not left blocking.
+			out := inv.mergedLocked(uri)
+			inv.diagsMu.Unlock()
+			return out, nil
+		}
+		inv.subscribeLocked(uri, ch)
 		inv.diagsMu.Unlock()
-		return out, nil
-	}
-	inv.subscribeLocked(uri, ch)
-	inv.diagsMu.Unlock()
 
-	defer inv.unsubscribe(uri, ch)
-
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-ch:
-		return inv.Diagnostics(uri), nil
+		select {
+		case <-ctx.Done():
+			inv.unsubscribe(uri, ch)
+			return nil, ctx.Err()
+		case <-ch:
+			inv.unsubscribe(uri, ch)
+		}
 	}
 }
 
@@ -230,10 +312,11 @@ func (inv *Invalidator) unsubscribe(uri string, ch chan struct{}) {
 	}
 }
 
-// Tracked reports whether the language server has ever reported diagnostics for
-// uri via either channel (a pushed publishDiagnostics or a pull report,
-// including an empty full report — a real "no issues" answer). It is cheaper
-// than AllDiagnostics()[uri] for an existence check.
+// Tracked reports whether the language server has reported diagnostics for uri
+// via either channel (a pushed publishDiagnostics or a pull report, including an
+// empty full report — a real "no issues" answer), and plumb has not closed the
+// document since (see DocumentClosed). It is cheaper than AllDiagnostics()[uri]
+// for an existence check.
 func (inv *Invalidator) Tracked(uri string) bool {
 	inv.diagsMu.RLock()
 	defer inv.diagsMu.RUnlock()
