@@ -613,7 +613,11 @@ always renders signature lines) and the result carries a notice pointing at
 ### `find_references`
 All usages of a symbol across the workspace, each with its source line.
 **Inputs:** `uri` (required), either `line` + `character` or `symbol_name`,
-`include_declaration` (bool, default true).
+`include_declaration` (bool, default true). The file is opened on the language
+server for the request and closed again when the call ends: a server serves an
+open document from its in-memory copy, which a later write to the file does not
+update, so a document left open would make the next diagnostics answer about
+text that is no longer there.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either

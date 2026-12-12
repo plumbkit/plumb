@@ -299,9 +299,7 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) error {
 	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	_, waitErr := t.inv.WaitDiagnostics(waitCtx, uri)
-	_ = t.opener.DidClose(ctx, protocol.DidCloseTextDocumentParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
-	})
+	closeDocument(ctx, t.opener, uri)
 	if waitErr != nil {
 		return fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
 	}

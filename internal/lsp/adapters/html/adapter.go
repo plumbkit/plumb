@@ -71,6 +71,13 @@ func (a *Adapter) DidChangeWatchedFiles(ctx context.Context, params protocol.Did
 	return a.Adapter.DidChangeWatchedFiles(ctx, params)
 }
 
+// DidClose closes a document through the tracker, so one a caller opened for a
+// single request and closed again is reopened by the next query rather than
+// assumed open: the server has no filesystem access to read it back itself.
+func (a *Adapter) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
+	return a.open.Close(ctx, params)
+}
+
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 // DocumentSymbols returns all symbols in the document.

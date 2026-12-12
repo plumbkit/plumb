@@ -94,6 +94,23 @@
   line than the daemon. "Harmless" is kept for a patch-level difference inside one
   line; a proxy ahead of its daemon is told to run `plumb restart`; a version
   that cannot be compared (a `dev` build) is not called harmless either.
+- **`find_references` no longer leaves the file open on the language server.** It
+  sent `textDocument/didOpen` before each query and never the matching
+  `didClose`. A server serves an open document from its in-memory copy, which a
+  later write to the file does not update, so after `find_references` on a file a
+  write that introduced a compile error was reported as clean by the next pull of
+  that file (measured against gopls v0.24). The flush the gopls adapter runs
+  before a pull opens and closes only the file it is pulling, so it repaired that
+  one file and left every other file `find_references` had touched stale. The
+  tool now closes the document when the call ends, on every path out (a failed
+  request or a passed deadline included), and closes only what the call opened:
+  a file it could not read, or whose open was refused, gets no close. Push-mode
+  `diagnostics` closes the document it opens for verification the same way, on a
+  context a cancelled call cannot refuse, where before a call cancelled while it
+  waited left the document open. The swift, zig, html and kotlin adapters, which
+  keep documents open for their own queries, route `didClose` through their open
+  tracker, so a document closed this way is reopened by the next query instead of
+  being assumed open.
 
 ## 0.40.0 (2026-12-12)
 
