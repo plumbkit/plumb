@@ -13,19 +13,22 @@ import (
 // store of other directories' records. A record that remembers its directory is
 // skipped without touching the filesystem; a legacy record has no target to
 // compare and costs one symlink resolution on every lookup, which is what every
-// record cost before targets were remembered. Measured on a 12-core darwin
-// machine with nothing else running (go test -bench LookupOf ./internal/config),
-// per lookup:
+// record cost before targets were remembered.
+//
+// The figures are from an idle 12-core darwin machine: the system was 86% idle
+// when the run began and 78% idle when it ended
+// (go test -bench LookupOf -benchtime=50x -count=3 ./internal/config), per lookup:
 //
 //	records    remember a target    legacy (no target)
-//	     10          ~ 13 µs              ~ 0.11 ms
-//	    100          ~ 15 µs              ~ 1.1  ms
-//	   1000          ~ 33 µs              ~ 12   ms
+//	     10          ~ 12 µs              ~ 0.11 ms
+//	    100          ~ 14 µs              ~ 1.1  ms
+//	   1000          ~ 35 µs              ~ 12   ms
 //
-// The legacy figure scales with the number of records and with how busy the
-// machine is (the same run read 3x slower while other test suites were running).
-// It is paid only by records no write has touched since targets were remembered,
-// and falls away as each is rewritten.
+// Do not compare them with a run on a busy machine: at a load average of 17, with
+// other test suites running, the same benchmark read two to three times slower.
+// The legacy figure scales with the number of records. It is paid only by records
+// no write has touched since targets were remembered, and falls away as each is
+// rewritten.
 func BenchmarkLookupOf(b *testing.B) {
 	const most = 1000
 	base := b.TempDir()
