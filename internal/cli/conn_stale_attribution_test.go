@@ -76,11 +76,18 @@ func (r *attribRig) session(name string) *connSession { return r.cs("proxy-"+nam
 // inside it.
 func (r *attribRig) sessionAt(name, root string) *connSession { return r.cs("proxy-"+name, root) }
 
-// file writes a fixture file and returns its path.
+// file writes a fixture file and returns its path. The file is backdated: Linux
+// stamps mtimes from a coarse clock (a jiffy, about 4 ms), so an edit made right
+// after the fixture was written can keep its mtime, and an expected_mtime token
+// taken before that edit would still match and not be refused.
 func (r *attribRig) file(name, content string) string {
 	r.t.Helper()
 	p := filepath.Join(r.root, name)
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	earlier := time.Now().Add(-2 * time.Second)
+	if err := os.Chtimes(p, earlier, earlier); err != nil {
 		r.t.Fatal(err)
 	}
 	return p
