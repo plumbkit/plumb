@@ -8,6 +8,7 @@ package cli
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -98,7 +99,25 @@ func (s *connSession) registerAllTools(srv *Server) {
 	srv.Register(NewTool().WithCapturedStateless(func() int { return notState }))
 	scoped := s.workspaceFor(ctx0)
 	srv.Register(NewTool().WithCapturedScoped(func() string { return scoped }))
+
+	// the connection itself, under another name or inside another value
+	alias := s
+	srv.Register(NewTool().WithAliased(func() string { return alias.workspace() }))
+	again := alias
+	srv.Register(NewTool().WithAliasOfAlias(func() string { return again.workspace() }))
+	holder := &connHolder{conn: s}
+	srv.Register(NewTool().WithStructHeld(func() string { return holder.conn.workspace() }))
+	handedOn := pkg.Wrap(s)
+	srv.Register(NewTool().WithHandedOn(func() string { return handedOn.Name() }))
+
+	// values that only look like it: not the connection
+	number := len(srv.names)
+	srv.Register(NewTool().WithUnrelated(func() int { return number }))
+	computed := connScoped(ctx0, s)
+	srv.Register(NewTool().WithComputedByScoped(func() string { return computed }))
 }
+
+type connHolder struct{ conn *connSession }
 
 func (s *connSession) buildDeps() Deps {
 	return Deps{Filled: func() string { return s.workspace() }}
@@ -138,6 +157,10 @@ func TestCallerScopedToolWiring_ClosureScanCatchesAMiswiredClosure(t *testing.T)
 		{"a value captured at registration", "WithCaptured.workspace"},
 		{"a value derived from one captured at registration", "WithPropagated.workspace"},
 		{"a field captured at registration", "WithCapturedField.readTracker"},
+		{"the connection under another name", "WithAliased.s"},
+		{"the connection under another name, itself aliased", "WithAliasOfAlias.s"},
+		{"the connection inside another value", "WithStructHeld.s"},
+		{"the connection handed to code the package does not declare, and what it returned", "WithHandedOn.Wrap(s)"},
 	} {
 		if !reads[tc.want] {
 			t.Errorf("the scan missed %s (%s); it found %v", tc.want, tc.shape, sortedKeys(reads))
@@ -156,6 +179,15 @@ func TestCallerScopedToolWiring_ClosureScanCatchesAMiswiredClosure(t *testing.T)
 	} {
 		if reads[tc.not] {
 			t.Errorf("the scan reported %s, %s, which is not a read of the connection's state", tc.not, tc.lookalike)
+		}
+	}
+	// Closures that read a captured value which is not the connection or its state
+	// are not reported at all, under any name.
+	for _, closure := range []string{"WithUnrelated", "WithComputedByScoped"} {
+		for read := range reads {
+			if strings.HasPrefix(read, closure+".") {
+				t.Errorf("the scan reported %s, a closure that captures a value which is not the connection's", read)
+			}
 		}
 	}
 	bad, _ := unexcusedClosureReads(reads)

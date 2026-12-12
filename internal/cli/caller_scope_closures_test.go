@@ -14,7 +14,10 @@ package cli
 //     (connHelper(s)), and the connection handed to a function the package does
 //     not declare (pkg.Anything(s)), or held in any other way (return s);
 //   - a value read from any of those at registration time and captured by the
-//     closure (ws0 := s.workspace(), then func() string { return ws0 }).
+//     closure (ws0 := s.workspace(), then func() string { return ws0 }), which
+//     includes the connection itself held under another name (alias := s) or
+//     inside another value (holder := &connHolder{conn: s}) and then read
+//     through that.
 //
 // Each is named "<closure>.<what it reads>", the closure by what it is assigned
 // to or handed to, and must be excused below with the reason it cannot leak.
@@ -178,27 +181,25 @@ func (c *connSource) capturedState(fd *ast.FuncDecl, recv string) map[string]str
 }
 
 // stateRead is the first thing the expressions read that answers for the
-// connection (a member, a function handed the connection, a variable already
-// holding such a value), or "". It does not look inside a function literal.
+// connection, or "": whatever closureSite would report for the same text inside a
+// closure (a member, a function handed the connection, the connection held, a
+// variable already holding such a value). A variable assigned from it holds the
+// connection's state as it stood at registration, or the connection itself under
+// another name. It does not look inside a function literal.
 func (c *connSource) stateRead(exprs []ast.Expr, recv string, tainted map[string]string) string {
 	found := ""
 	for _, e := range exprs {
+		var stack []ast.Node
 		ast.Inspect(e, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
 			if _, isLit := n.(*ast.FuncLit); isLit || found != "" {
 				return false
 			}
-			switch n := n.(type) {
-			case *ast.SelectorExpr:
-				if m, ok := receiverMember(n, recv); ok && c.isState(m) {
-					found = m
-				}
-			case *ast.CallExpr:
-				if fn := handsOnConnection(n, recv); c.levelFn[fn] {
-					found = fn
-				}
-			case *ast.Ident:
-				found = tainted[n.Name]
-			}
+			found = c.closureSite(n, stack, recv, tainted)
+			stack = append(stack, n)
 			return found == ""
 		})
 	}

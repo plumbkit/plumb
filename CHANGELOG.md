@@ -360,11 +360,13 @@
   with the reason it cannot leak. That covers a read of a field (`s.readTracker`),
   a function handed the connection (`connHelper(s)`), the connection held or
   handed to code the package does not declare, and a value read from the
-  connection at registration and captured by the closure. A context a function
-  only asks whether to stop, or discards, no longer counts as consulting a
-  caller. Each shape is planted in a fixture the scan must report. An accessor
-  is now allowed per tool, not on every surface, so a tool added later wired to
-  an accessor others are allowed must justify its own use; and the
+  connection at registration and captured by the closure, the connection
+  itself under another name (`alias := s`) or inside another value included. A
+  context a function only asks whether to stop, or discards, no longer counts
+  as consulting a caller. Each shape is planted in a fixture the scan must
+  report. An accessor is now allowed per tool, not on every surface, so a tool
+  added later wired to an accessor others are allowed must justify its own use;
+  and the
   `session_start` hook that records a refused re-pin, which production never
   reached (registration always wires a re-pin callback), is no longer wired.
 - **A subagent's `session_start` no longer relabels the connection's session.**
