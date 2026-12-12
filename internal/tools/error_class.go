@@ -29,8 +29,16 @@ func staleRead(err error) error {
 		toolerror.WithTool("read_file"))
 }
 
-// dirtyWrite classifies the uncommitted-changes guard on a write.
+// dirtyWrite classifies the uncommitted-changes guard on a write: a file with
+// uncommitted changes is KindDirtyFile, and a check that could not run (the
+// refusal wraps errDirtyCheckFailed) is KindDirtyCheckFailed. Both are cleared by
+// dirty_ok, but only the first says there is work to review, so a client keyed on
+// the kind must not read the second that way.
 func dirtyWrite(err error) error {
+	if errors.Is(err, errDirtyCheckFailed) {
+		return toolerror.Wrap(err, toolerror.KindDirtyCheckFailed, toolerror.ClassPassDirtyOk,
+			toolerror.WithReason("The uncommitted-changes check could not run; fix git or the repository and retry, or retry with dirty_ok: true to proceed without the check."))
+	}
 	return toolerror.Wrap(err, toolerror.KindDirtyFile, toolerror.ClassPassDirtyOk)
 }
 

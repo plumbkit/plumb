@@ -138,7 +138,7 @@ func (t *Git) checkWorktreeRemove(ctx context.Context, a gitToolArgs) error {
 	if err != nil {
 		return fmt.Errorf("git worktree remove %s: %s (%w), so plumb cannot tell what removing it would discard. "+
 			"Check it with `git -C %s status`, or re-run with confirm:true to remove it anyway",
-			target, dirtyCheckFailed, err, target)
+			target, errDirtyCheckFailed, err, target)
 	}
 	if len(dirty) == 0 {
 		if !force {

@@ -83,6 +83,45 @@ func TestRefineRebase_ProtectedBranchHonoursCoreIgnoreCase(t *testing.T) {
 	}
 }
 
+// TestCheckPushProtection_RefspecCaseIsFolded: a force push names a branch on
+// the remote, and a remote on a case-insensitive file system treats Main and main
+// as one ref, so `push --force origin HEAD:Main` rewrites the protected main there.
+// Which remotes fold is not knowable from here (this repository's core.ignoreCase
+// says nothing about the remote's file system), so the refusal folds case
+// unconditionally: a force push to a differently-cased spelling of a protected
+// branch is refused whatever the remote does. The cost is a branch that differs
+// from a protected one only in case cannot be force-pushed through plumb; the
+// controls show a branch that merely resembles one still can.
+func TestCheckPushProtection_RefspecCaseIsFolded(t *testing.T) {
+	p := GitPolicy{ProtectedBranches: []string{"main"}}
+	for _, c := range []struct {
+		args    []string
+		refused bool
+	}{
+		{[]string{"--force", "origin", "HEAD:Main"}, true},
+		{[]string{"--force", "origin", "Main"}, true},
+		{[]string{"-f", "origin", "MAIN"}, true},
+		{[]string{"origin", "+feat:Main"}, true},
+		{[]string{"origin", "+Main"}, true},
+		{[]string{"--force", "origin", "refs/heads/Main"}, true},
+		{[]string{"--force", "origin", "feat:heads/MAIN"}, true},
+		// Controls: the exact name is refused, and nothing else is.
+		{[]string{"--force", "origin", "HEAD:main"}, true},
+		{[]string{"--force", "origin", "HEAD:Mainline"}, false},
+		{[]string{"--force", "origin", "HEAD:feat"}, false},
+		// Not a force push, so no protected-branch refusal at all.
+		{[]string{"origin", "HEAD:Main"}, false},
+	} {
+		err := checkPushProtection(gitToolArgs{Subcommand: "push", Args: c.args}, p, tierNetwork)
+		switch {
+		case c.refused && (err == nil || !strings.Contains(err.Error(), "force-pushing protected")):
+			t.Errorf("push %v: err = %v, want the protected-branch refusal", c.args, err)
+		case !c.refused && err != nil:
+			t.Errorf("push %v: refused: %v", c.args, err)
+		}
+	}
+}
+
 // TestIsProtectedBranch_IgnoreCase is the compare on its own: the same refspec
 // shapes match with and without the flag, and the flag only widens a name's case.
 func TestIsProtectedBranch_IgnoreCase(t *testing.T) {

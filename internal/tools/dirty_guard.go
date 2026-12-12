@@ -27,9 +27,10 @@ import (
 // tree, or one that does not exist yet, holds nothing git could be asked about,
 // and is never refused for that.
 
-// dirtyCheckFailed opens the refusal for a check that could not run, in every
-// tool that applies the guard.
-const dirtyCheckFailed = "the uncommitted-changes check could not run"
+// errDirtyCheckFailed opens the refusal for a check that could not run, in every
+// tool that applies the guard. It is wrapped, not just printed, so dirtyWrite can
+// tell the refusal from one about a file that is dirty and give it its own kind.
+var errDirtyCheckFailed = errors.New("the uncommitted-changes check could not run")
 
 // dirtyBasenamesInDir runs one `git status` call for a set of files within dir
 // and returns the set of dirty basenames. A non-nil error means dir is inside a
@@ -47,9 +48,20 @@ const dirtyCheckFailed = "the uncommitted-changes check could not run"
 // those callers pass true to skip untracked files and avoid blocking on a
 // brand-new file that has nothing at HEAD to lose.
 func dirtyBasenamesInDir(ctx context.Context, dir string, files []string, skipUntracked bool) (map[string]bool, error) {
-	out, err := gitStatusPorcelainZ(ctx, dir, files)
+	dirty, err := statusDirtyBasenames(ctx, dir, files, skipUntracked)
 	if err != nil {
 		return nil, unlessNothingToLose(ctx, dir, files, err)
+	}
+	return dirty, nil
+}
+
+// statusDirtyBasenames is dirtyBasenamesInDir before it decides what a failure
+// means: the error is `git status`'s own, whether or not dir is in a work tree.
+// A nil error means git ran, which it does only in a work tree.
+func statusDirtyBasenames(ctx context.Context, dir string, files []string, skipUntracked bool) (map[string]bool, error) {
+	out, err := gitStatusPorcelainZ(ctx, dir, files)
+	if err != nil {
+		return nil, err
 	}
 	dirty := make(map[string]bool)
 	for _, e := range parsePorcelainZ(out) {
@@ -118,31 +130,37 @@ func anyOnDisk(dir string, files []string) bool {
 	return false
 }
 
-// insideWorkTree reports whether dir is in a git work tree. It runs only after a
-// failed `git status`, so it errs towards yes: git placing dir in a work tree, or a
-// repository on disk that git then failed to read (a corrupt HEAD, an unsafe
-// owner, no git at all) is a repository whose uncommitted work cannot be seen.
-// Only a directory git places in no repository and with no repository on disk
-// above it is outside every work tree.
+// insideWorkTree reports whether dir is in a git work tree, as git decides it. It
+// runs only after a failed `git status`, and it separates the two ways that fails:
+//
+//   - git says dir is in no repository ("not a git repository"). Then there is no
+//     work tree and nothing for the guard to protect, whatever the disk shows: git
+//     says so for a ceiling directory (GIT_CEILING_DIRECTORIES) between dir and a
+//     .git, for an empty .git, for one holding only a HEAD, and for a repository
+//     whose HEAD it cannot parse. A walk of the disk would find a .git in each.
+//   - git could not say (no git binary, a config it cannot parse, an owner it does
+//     not trust). It never looked, so the disk decides: a repository there that git
+//     would take is one whose uncommitted work cannot be seen.
 func insideWorkTree(ctx context.Context, dir string) bool {
-	return probeGitDir(ctx, dir).place == placeTree || repositoryOnDisk(dir)
+	switch probeGitDir(ctx, dir).place {
+	case placeTree:
+		return true
+	case placeNoRepo:
+		return false
+	}
+	return repositoryOnDisk(dir)
 }
 
 // repositoryOnDisk reports whether a git repository is at or above dir, read from
-// the disk as git's own discovery reads it: a .git file is a link to a linked
-// worktree's or a submodule's git directory, and a .git directory counts only when
-// it holds a HEAD. An empty .git directory is a marker, not a repository, and git
-// walks past it, so it does not stop a write here either.
+// the disk as git's own discovery accepts one, for when git cannot be asked. A .git
+// directory counts only if it is a git directory (gitDirectoryOnDisk); a .git file
+// counts only if it links to one, which is how a linked worktree and a submodule
+// are marked. Anything else is not a repository to git, which walks past it, and
+// so does this.
 func repositoryOnDisk(dir string) bool {
 	for d := paths.Canonical(dir); ; {
-		dotGit := filepath.Join(d, ".git")
-		if info, err := os.Lstat(dotGit); err == nil {
-			if !info.IsDir() {
-				return true
-			}
-			if _, err := os.Lstat(filepath.Join(dotGit, "HEAD")); err == nil {
-				return true
-			}
+		if dotGitIsRepository(filepath.Join(d, ".git"), d) {
+			return true
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
@@ -150,6 +168,35 @@ func repositoryOnDisk(dir string) bool {
 		}
 		d = parent
 	}
+}
+
+// dotGitIsRepository reports whether the entry at dotGit, in the directory top,
+// marks a repository: a git directory, or a link to one.
+func dotGitIsRepository(dotGit, top string) bool {
+	info, err := os.Lstat(dotGit)
+	if err != nil {
+		return false
+	}
+	if info.IsDir() {
+		return gitDirectoryOnDisk(dotGit)
+	}
+	target, ok := readGitLink(dotGit, top)
+	return ok && gitDirectoryOnDisk(target)
+}
+
+// gitDirectoryOnDisk reports whether dir looks like a git directory to git's own
+// test: a HEAD, and the objects and refs of its common directory, which is dir
+// itself unless a commondir file names another (a linked worktree's directory
+// holds only a HEAD and its link back). A directory with only a HEAD is not one,
+// and git answers "not a git repository" for it.
+func gitDirectoryOnDisk(dir string) bool {
+	common, _, err := commonDirOf(dir)
+	if err != nil {
+		return false
+	}
+	return fileExists(filepath.Join(dir, "HEAD")) &&
+		fileExists(filepath.Join(common, "objects")) &&
+		fileExists(filepath.Join(common, "refs"))
 }
 
 // dirtyVerdict is what the guard concluded about one file.
@@ -180,22 +227,34 @@ func (v dirtyVerdict) String() string {
 // block. tool names the refusing tool and path the file; proceed is what
 // dirty_ok: true lets the call do ("proceed", "overwrite").
 func (v dirtyVerdict) refusal(tool, path, proceed string) error {
-	if !v.blocks() {
-		return nil
+	if v.err != nil {
+		return fmt.Errorf("%s: %w for %q (%w); pass dirty_ok: true to %s without it", tool, errDirtyCheckFailed, path, v.err, proceed)
 	}
-	switch {
-	case v.err != nil:
-		return fmt.Errorf("%s: %s for %q (%w); pass dirty_ok: true to %s without it", tool, dirtyCheckFailed, path, v.err, proceed)
+	if v.dirty {
+		return fmt.Errorf("%s: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to %s", tool, path, proceed)
 	}
-	return fmt.Errorf("%s: %q has uncommitted changes; review and commit first, or pass dirty_ok: true to %s", tool, path, proceed)
+	return nil
 }
 
 // pathDirtiness is the guard's verdict on one file. skipUntracked is the
 // move/copy reading of dirtyBasenamesInDir.
 func pathDirtiness(ctx context.Context, path string, skipUntracked bool) dirtyVerdict {
-	base := filepath.Base(path)
-	dirty, err := dirtyBasenamesInDir(ctx, filepath.Dir(path), []string{base}, skipUntracked)
-	return dirtyVerdict{dirty: dirty[base], err: err}
+	_, v := pathStatus(ctx, path, skipUntracked)
+	return v
+}
+
+// pathStatus is pathDirtiness that also says whether `git status` ran, which it
+// does only in a work tree. A status that did not run is no repository (a zero
+// verdict) unless the file is in a work tree git could not read (verdict.err), so
+// a caller that wants to know whether path is in a work tree has its answer
+// without asking git again: ran, or an error.
+func pathStatus(ctx context.Context, path string, skipUntracked bool) (ran bool, v dirtyVerdict) {
+	dir, base := filepath.Dir(path), filepath.Base(path)
+	dirty, err := statusDirtyBasenames(ctx, dir, []string{base}, skipUntracked)
+	if err != nil {
+		return false, dirtyVerdict{err: unlessNothingToLose(ctx, dir, []string{base}, err)}
+	}
+	return true, dirtyVerdict{dirty: dirty[base]}
 }
 
 // writeDirtiness is the verdict on a destructive write to path (overwrite, edit,
@@ -299,9 +358,9 @@ func txDirtyCheck(ctx context.Context, deps WriteDeps, targets []string, dirtyOk
 	if len(uncheckedPaths) > 0 {
 		sort.Strings(uncheckedPaths)
 		return dirtyWrite(&editLogicErr{fmt.Errorf(
-			"transaction_apply: %s for %d file(s) (%w); "+
+			"transaction_apply: %w for %d file(s) (%w); "+
 				"pass dirty_ok: true to overwrite without it:\n  %s",
-			dirtyCheckFailed, len(uncheckedPaths), checkErr, strings.Join(uncheckedPaths, "\n  "),
+			errDirtyCheckFailed, len(uncheckedPaths), checkErr, strings.Join(uncheckedPaths, "\n  "),
 		)})
 	}
 	return nil

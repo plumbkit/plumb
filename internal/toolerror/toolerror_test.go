@@ -10,8 +10,8 @@ import (
 
 func TestAllKinds_SortedCompleteAndValid(t *testing.T) {
 	kinds := AllKinds()
-	if len(kinds) != 19 {
-		t.Fatalf("AllKinds() returned %d kinds, want 19 (add the new kind to allKinds and update this pin)", len(kinds))
+	if len(kinds) != 20 {
+		t.Fatalf("AllKinds() returned %d kinds, want 20 (add the new kind to allKinds and update this pin)", len(kinds))
 	}
 	if !slices.IsSorted(kinds) {
 		t.Errorf("AllKinds() is not sorted: %v", kinds)

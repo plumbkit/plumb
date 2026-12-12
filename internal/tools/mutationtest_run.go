@@ -2,10 +2,8 @@ package tools
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -404,33 +402,19 @@ func (t *MutationTest) restoreFailed(tgt mutationTarget, cause string) error {
 		tgt.display, cause, recovery, saved)
 }
 
-// gitCleanliness reports whether path sits inside a git repository and, if so,
-// whether it has uncommitted changes. Untracked counts as dirty: an untracked
-// file has nothing at HEAD, so a failed restore would destroy it outright.
+// gitCleanliness reports whether path sits inside a git work tree and what the
+// dirty guard concludes about it. Untracked counts as dirty: an untracked file has
+// nothing at HEAD, so a failed restore would destroy it outright.
 //
-// Both answers come from ONE `git status` call: a non-zero exit means "not a
-// repository" (or no git at all), which is the case the caller warns about —
-// the two states must not be collapsed, because "clean" and "no safety net"
-// look identical from the output alone.
-func gitCleanliness(ctx context.Context, path string) (inRepo, dirty bool) {
-	if _, err := exec.LookPath("git"); err != nil {
-		return false, false
-	}
-	base := filepath.Base(path)
-	args := gitReadArgv([]string{"status", "--porcelain", "--", base})
-	cmd := gitCommand(ctx, args...) //nolint:gosec // G204: argv is package literals plus one basename passed after the "--" separator, so it cannot be read as a flag
-	cmd.Dir = filepath.Dir(path)
-	out, err := cmd.Output()
-	if err != nil {
-		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			return false, false // not a repository
-		}
-		return false, false // git unusable — treat as no safety net
-	}
-	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
-		if strings.TrimSpace(line) != "" {
-			return true, true
-		}
-	}
-	return true, false
+// It is the guard's own verdict and work-tree decision (pathStatus, which asks
+// insideWorkTree only when `git status` fails), so mutation_test fails closed
+// exactly where the write tools do: in a work tree, a git that cannot say is
+// verdict.err, a refusal, never "not a repository". A path outside every work tree
+// is the case the caller warns about (no `git checkout` to fall back on), and is
+// neither dirty nor an error. One `git status` per file, and no placement probe
+// unless it failed: the probe count of a run is part of its contract
+// (TestRerootPlan_OneGitProbePerDirectory).
+func gitCleanliness(ctx context.Context, path string) (inRepo bool, v dirtyVerdict) {
+	ran, v := pathStatus(ctx, path, false)
+	return ran || v.err != nil, v
 }

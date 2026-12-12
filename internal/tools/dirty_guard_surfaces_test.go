@@ -45,7 +45,7 @@ func TestFileStatus_GitDirtyIsUnknownWhenGitCannotBeAsked(t *testing.T) {
 	if out := callFileStatus(t, tool, f); !strings.Contains(out, "git_dirty: false") {
 		t.Fatalf("control: a healthy repository did not report git_dirty: false:\n%s", out)
 	}
-	gitBreakers["git cannot read the repository"](t, repo)
+	gitBreakers[breakUnparseableConfig](t, repo)
 	if out := callFileStatus(t, tool, f); !strings.Contains(out, "git_dirty: unknown") {
 		t.Errorf("an unreadable repository did not report git_dirty: unknown:\n%s", out)
 	}

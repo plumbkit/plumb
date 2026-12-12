@@ -178,7 +178,10 @@ func semanticWritePreflight(ctx context.Context, deps *WriteDeps, toolName, path
 	if lim := deps.limiter(ctx); lim != nil && !lim.Allow() {
 		return rateLimitError(toolName, lim)
 	}
-	return checkDirtyWrite(ctx, *deps, path, dirtyOK, toolName, "proceed")
+	if err := checkDirtyWrite(ctx, *deps, path, dirtyOK, toolName, "proceed"); err != nil {
+		return dirtyWrite(err)
+	}
+	return nil
 }
 
 // semanticStrictGate enforces strict mode's read-before-write contract for a

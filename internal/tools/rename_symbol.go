@@ -447,7 +447,7 @@ func (t *RenameSymbol) preflightTargets(ctx context.Context, files []string, a r
 		}
 		if deps != nil {
 			if err := checkDirtyWrite(ctx, *deps, f, a.DirtyOK, "rename_symbol", "proceed"); err != nil {
-				return err
+				return dirtyWrite(err)
 			}
 		}
 	}

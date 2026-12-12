@@ -330,7 +330,7 @@ func (t *findReplaceTool) findReplaceProcessFile(ctx context.Context, path strin
 	// claimed and its write does not listen, so its dirty check must not either.
 	if err := checkDirtyWrite(context.WithoutCancel(ctx), t.deps, path, a.DirtyOk, "find_replace", "proceed"); err != nil {
 		unlock()
-		return 0, nil, nil, err
+		return 0, nil, nil, dirtyWrite(err)
 	}
 	count, oldData, newData := findReplaceScanFile(path, a, re, false, true)
 	if count == 0 {

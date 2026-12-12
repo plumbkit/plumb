@@ -10,9 +10,13 @@
   default for a macOS or Windows checkout) and `refs/heads/Main` is the same ref
   as `refs/heads/main`, a `rebase` of `Main` ran at the write tier and rewrote
   the protected `main` it names. The comparison now ignores case when
-  `core.ignoreCase` is on and stays exact when it is not. A force push still
-  compares its refspec exactly, since the remote, not this repository, decides
-  whether `Main` and `main` differ.
+  `core.ignoreCase` is on and stays exact when it is not. A force push's
+  refspec, which names a branch on the remote, is compared without regard to
+  case whatever this repository says: the remote's file system, which plumb
+  cannot see, decides whether `Main` and `main` are one ref, so `push --force
+  origin HEAD:Main` is refused as a force-push of `main`. The cost is that a
+  branch differing from a protected one only in case cannot be force-pushed
+  through plumb.
 
 ### Added
 
@@ -88,9 +92,20 @@
   `move_symbol`, the symbol edits and `transaction_apply`. `file_status` reports
   `git_dirty: unknown`, and `git worktree remove` pauses for `confirm:true`.
   Outside any git work tree, and for a file that is not on disk yet, nothing is
-  refused, as before. An empty `.git` directory (a marker a workspace fixture
-  drops to be taken for a project root) is not a repository: git walks past it,
-  so the guard does too.
+  refused, as before. What is a work tree is git's answer, not a walk of the
+  disk: a directory git says is in no repository is never refused, whatever
+  `.git` lies above it, so a `GIT_CEILING_DIRECTORIES` entry, an empty `.git`
+  (a marker a workspace fixture drops to be taken for a project root), one
+  holding only a HEAD, and a repository whose HEAD git cannot parse all read as
+  git reads them. Only when git cannot answer at all (no git, a config it cannot
+  parse, an owner it does not trust) does a repository found on disk, as git
+  would accept it, count. A refusal for a check that could not run carries its
+  own error kind, `dirty_check_failed`, so a client keyed on `dirty_file` is not
+  told there is work to review when plumb only could not look; `rename_symbol`,
+  the symbol edits and `find_replace` classify their dirty refusals now too, where
+  they reported none. `mutation_test` makes the same decision: a file in a work
+  tree that git cannot say is clean is refused, where it ran with a "no git
+  safety net" warning.
 - **`session_start`'s "Last session" no longer hands another session's work to
   the caller.** The block shows the newest summary any session left in the
   workspace, and every summary opened "In your last session you …", so a

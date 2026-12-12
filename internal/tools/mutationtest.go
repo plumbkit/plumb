@@ -438,6 +438,8 @@ type mutationTarget struct {
 	original []byte
 	mode     os.FileMode
 	sha      string
+	// inRepo: the file is in a git work tree, so `git checkout` is a recovery.
+	inRepo bool
 }
 
 // preflight validates and snapshots EVERY mutant before any of them is applied.
@@ -457,7 +459,7 @@ func (t *MutationTest) preflight(ctx context.Context, specs []mutantSpec) ([]mut
 		if err != nil {
 			return nil, nil, fmt.Errorf("mutation_test: mutant %d (%s): %w", i+1, spec.Path, err)
 		}
-		if inRepo, _ := gitCleanliness(ctx, tgt.path); !inRepo && !unprotected[tgt.display] {
+		if !tgt.inRepo && !unprotected[tgt.display] {
 			unprotected[tgt.display] = true
 			warnings = append(warnings, tgt.display+" is not in a git repository — if this daemon dies mid-run there is no `git checkout` to fall back on")
 		}
@@ -481,7 +483,13 @@ func (t *MutationTest) preflightOne(ctx context.Context, spec mutantSpec) (mutat
 	if !info.Mode().IsRegular() {
 		return mutationTarget{}, errors.New("not a regular file")
 	}
-	if inRepo, dirty := gitCleanliness(ctx, path); inRepo && dirty {
+	inRepo, verdict := gitCleanliness(ctx, path)
+	if verdict.err != nil {
+		return mutationTarget{}, fmt.Errorf("%w (%w). mutation_test refuses with no override when git cannot say whether the file is clean: "+
+			"a clean file is what makes `git checkout` a guaranteed recovery if restoration ever fails or the daemon dies mid-run. Fix git or the repository first",
+			errDirtyCheckFailed, verdict.err)
+	}
+	if verdict.dirty {
 		return mutationTarget{}, errors.New("has uncommitted changes (untracked counts). " +
 			"mutation_test refuses a dirty file with no override: a clean file is what makes `git checkout` a guaranteed recovery if restoration ever fails or the daemon dies mid-run. Commit or stash first")
 	}
@@ -496,6 +504,7 @@ func (t *MutationTest) preflightOne(ctx context.Context, spec mutantSpec) (mutat
 		original: data,
 		mode:     info.Mode().Perm(),
 		sha:      sha256OfString(string(data)),
+		inRepo:   inRepo,
 	}, nil
 }
 

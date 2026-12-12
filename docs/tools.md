@@ -100,9 +100,13 @@ These apply across many tools:
   with uncommitted git changes that plumb did not write this session, unless
   you pass `dirty_ok: true`. Inside a git work tree the guard fails closed: if
   git is missing or cannot read the repository, the write is refused with a
-  message saying the uncommitted-changes check could not run, and `dirty_ok:
-  true` overrides it. A file outside every work tree, or not yet on disk, is
-  never refused. Disable the guard entirely with
+  message saying the uncommitted-changes check could not run (error kind
+  `dirty_check_failed`, not `dirty_file`, which is for a file that is dirty),
+  and `dirty_ok: true` overrides it. Whether a path is in a work tree is git's
+  answer: a directory git says is in no repository is never refused, however
+  much of a `.git` is above it (past a `GIT_CEILING_DIRECTORIES` entry, an empty
+  `.git`, one holding only a HEAD). A file not yet on disk is never refused
+  either. Disable the guard entirely with
   `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
 - **`await_diagnostics` / `fail_on_new_errors`.** `edit_file`, `write_file` and
   `transaction_apply` append the language server's diagnostics for what they
@@ -1493,7 +1497,9 @@ needs `[git] allow_writes` (`add` via `files`, `commit` via `message`, `switch`,
 `rebase`, `revert`, `cherry-pick`, …) needs
 `allow_destructive` + `confirm:true`.
 **Network** (`push`, `fetch`, `pull`) needs `allow_push` + `confirm:true`.
-Force-push to a protected branch and ad-hoc URL pushes are always refused. See
+Force-push to a protected branch (a refspec is compared without regard to
+case, since the remote may not tell `Main` from `main`) and ad-hoc URL pushes are
+always refused. See
 [Configuration → `[git]`](configuration.md#git--tiered-git-tool-gating). The
 `plumb-git` skill covers the tiers from the caller's side, including the
 narrower plumb tool to prefer over a destructive git command (`undo_edit`,
@@ -1951,7 +1957,10 @@ timeout, panic, cancellation): the pre-mutation bytes are snapshotted in memory,
 rewritten under the same per-path lock the write tools use, and verified by
 SHA-256 before the run reports clean. A file with **uncommitted changes is
 refused with no override** — a clean file is what makes `git checkout` a
-guaranteed recovery if the daemon dies mid-run. One run at a time per daemon; a
+guaranteed recovery if the daemon dies mid-run. So is one in a git work tree that
+git cannot say is clean (git missing, or a repository it cannot read), by the
+same decision the write tools' `dirty_ok` guard makes; only a file in no work
+tree runs, with a warning that there is no `git checkout` to fall back on. One run at a time per daemon; a
 second call is refused rather than queued, since concurrent runs would read each
 other's breakage as their own result. The refusal names the run in the way: its
 session name and id, workspace, how long ago it started, and its progress

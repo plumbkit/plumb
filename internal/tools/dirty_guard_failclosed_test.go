@@ -14,18 +14,25 @@ import (
 // says the check could not run and that dirty_ok: true overrides. Outside any
 // repository there is no uncommitted work to lose, so nothing changes there.
 
+// breakUnparseableConfig names the breaker below that leaves git a repository it
+// can find but not read.
+const breakUnparseableConfig = "git cannot parse the repository's config"
+
 // gitBreakers each make `git status` unusable for a repository that exists on disk.
+// Each leaves git able to find the repository and unable to answer for it: a HEAD
+// git cannot parse would not do, because git then calls the directory "not a git
+// repository" and there is nothing for the guard to protect.
 var gitBreakers = map[string]func(t *testing.T, repo string){
 	// No git binary at all: the repository is still there, but nothing can read it.
 	"git is not installed": func(t *testing.T, _ string) {
 		t.Helper()
 		t.Setenv("PATH", t.TempDir())
 	},
-	// `git status` exits non-zero: HEAD names nothing git can parse, so git reports
-	// "not a git repository" for a directory that holds a .git.
-	"git cannot read the repository": func(t *testing.T, repo string) {
+	// `git status` exits non-zero with "bad config line": the repository is found and
+	// its config cannot be read.
+	breakUnparseableConfig: func(t *testing.T, repo string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("not a ref\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(repo, ".git", "config"), []byte("[core\n\tbad\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	},
@@ -128,32 +135,6 @@ func outsideAnyRepository(t *testing.T) string {
 		t.Skip("the system temp directory is inside a git repository, so there is no repository-free place to test")
 	}
 	return dir
-}
-
-// TestDirtyGuard_EmptyGitMarkerIsNotARepository: a workspace fixture drops an
-// empty .git directory to be taken for a project root. Git calls it "not a git
-// repository" and walks past it, so it holds no uncommitted work and the guard
-// follows git rather than refusing every write under it. The same directory with a
-// HEAD in it, which git does take for a repository it cannot read, is refused.
-func TestDirtyGuard_EmptyGitMarkerIsNotARepository(t *testing.T) {
-	requireGit(t)
-	dir := outsideAnyRepository(t)
-	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f := filepath.Join(dir, "shared.txt")
-	if err := os.WriteFile(f, []byte("old\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callWriteFile(t, map[string]any{"file_path": f, "content": "new\n"}); err != nil {
-		t.Fatalf("a write under an empty .git marker was refused: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("not a ref\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callWriteFile(t, map[string]any{"file_path": f, "content": "newer\n"}); err == nil {
-		t.Fatal("control: a .git holding a HEAD that git cannot read was not refused")
-	}
 }
 
 // TestDirtyGuard_WorkingGitStillSeparatesCleanFromDirty is the control for both
