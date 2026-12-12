@@ -691,6 +691,30 @@ func TestSessionStart_DeclinedPurposeIsNotedNotFailed(t *testing.T) {
 	}
 }
 
+type purposeCallerCtxKey struct{}
+
+// The purpose callback is handed the context of the call it is serving, because
+// on a shared connection it decides from that context whether the caller is the
+// connection's own agent. A background context would answer as the owner for
+// every caller, so the callback sees the marker the caller's context carries.
+func TestSessionStart_PurposeCallbackSeesTheCallersContext(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	var saw any
+	tool := NewSessionStart(func(context.Context) string { return ws }, nil, nil, nil, func() string { return "" }, nil).
+		WithPurpose(func(ctx context.Context, _ string) bool {
+			saw = ctx.Value(purposeCallerCtxKey{})
+			return true
+		})
+	marked := context.WithValue(context.Background(), purposeCallerCtxKey{}, "caller")
+	if _, err := tool.Execute(marked, json.RawMessage(`{"purpose":"deploy-fix"}`)); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if saw != "caller" {
+		t.Errorf("the purpose callback did not receive the caller's context: marker = %v", saw)
+	}
+}
+
 // TestSessionStart_Idempotent proves the tool's own doc-comment claim
 // ("Idempotent — safe to call multiple times") for a connection that is
 // already pinned: a second Execute call on the same tool, with the same args,
