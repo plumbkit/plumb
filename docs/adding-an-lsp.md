@@ -58,13 +58,17 @@ see `typescript.Adapter.Diagnostic`.
 The same reasoning applies to `base.OpenTracker`: the lazy-open adapters
 hold it as a **named field** (`open *base.OpenTracker`), never embedded, because
 embedding would promote `Ensure`, `Hold` and `Refresh` into the adapter's exported
-surface.
+surface. `base.LazyAdapter` is the one exception that proves it: it embeds
+`*base.Adapter` and holds the tracker as a named field, and exports exactly
+`lsp.Client` (`TestLazyAdapter_ExportsExactlyTheLSPClientSurface`), so embedding
+it promotes nothing beyond what embedding `*base.Adapter` does.
 
-Four tests catch a breach:
+Five tests catch a breach:
 
 | Guard | Where | What it pins |
 |---|---|---|
 | `TestExportedSurface_IsExactlyLSPClient` | `internal/lsp/adapters/base/base_test.go` | The base's exported method set is exactly `lsp.Client`. |
+| `TestLazyAdapter_ExportsExactlyTheLSPClientSurface` | `internal/lsp/adapters/base/lazy_test.go` | `base.LazyAdapter`'s exported method set is exactly `lsp.Client`. |
 | `TestAdapters_OptionalInterfaceSurface` | `internal/lsp/conformance/optional_interfaces_test.go` | Which adapters expose the optional pull surfaces — in **both** directions. |
 | `TestLazyOpenAdapters_LanguageIDAndExportedSurface` | `internal/lsp/conformance/lazyopen_guard_test.go` | The lazy-open adapters' `languageId` and exported surface. |
 | `TestLazyOpenAdapters_DidOpenMatrix` | `internal/lsp/conformance/lazyopen_guard_test.go` | The per-method `didOpen` count for each lazy-open adapter, asserted in **both** directions. |
@@ -123,6 +127,24 @@ document, no caller's close is sent for it. A query that only ensured the
 document held nothing, and a call finishing between its open and its request took
 the document from it. `find_references` by `symbol_name` is the case that showed
 it: its `documentSymbol` request ran before it held the file itself.
+
+pyright and typescript-language-server need the same six requests held
+(`documentSymbol`, `definition`, `references`, `hover`, `prepareCallHierarchy`
+and `rename`): measured against both, a closed document gets no symbols, no
+definition, no references, an empty rename edit and (typescript) a hover reply
+that does not decode, while `prepareRename` answers the same either way and
+neither implements the type hierarchy. They embed `base.LazyAdapter`, which
+holds those six and refreshes on a change on disk, so the set lives in one
+place; before it, `find_references` by `symbol_name` answered "No symbol named"
+for a symbol that exists, because the file's symbols were asked for before the
+file was open. gopls, rust-analyzer and jdtls answer from the project for a
+closed document and need nothing. The per-adapter `languageId` is a function of
+the document's URI (`base.NewOpenTrackerFor`, `protocol.LanguageIDForPath`), as
+typescript-language-server serves TypeScript and JavaScript, each with and
+without JSX, and wants each opened under its own.
+`TestEveryAdapter_DocumentSymbolsOnADocumentNobodyOpened` runs `documentSymbol`
+on a document nothing opened against **every** adapter, with a server that
+answers only for an open one, so a new adapter with the same need fails it.
 `TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened`,
 `TestLazyOpenAdapters_OverlappingCallsShareTheirDocument`,
 `TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument` and
@@ -174,7 +196,7 @@ goes wrong.
 Since the `base.Adapter` migration the asymmetry is carried by method
 **absence** — an adapter that does not shadow a method inherits the base's plain
 forward, with no ensure-open — so making the adapters "consistent" looks
-like tidying and is not: it changes what plumb puts on the wire to three real
+like tidying and is not: it changes what plumb puts on the wire to the real
 servers, under cover of a refactor.
 `TestLazyOpenAdapters_DidOpenMatrix`
 (`internal/lsp/conformance/lazyopen_guard_test.go`) is the record of what each
@@ -400,6 +422,13 @@ Pair it with a `DidChangeWatchedFiles` shadow that calls
 `a.open.Refresh(ctx, params.Changes)` before delegating — and pass the
 **unfiltered** change list: plumb's copy of a document is stale whatever the
 server's watcher globs say.
+
+If your server needs exactly the six requests pyright and
+typescript-language-server do (`documentSymbol`, `definition`, `references`,
+`hover`, `prepareCallHierarchy`, `rename`), do not write the overrides: embed
+`*base.LazyAdapter` instead of `*base.Adapter`, built with
+`base.NewLazyAdapter(conn, "<binary-name>", languageIDFunc)`, and add the adapter
+to the conformance matrix. A server with a different set keeps the pattern above.
 
 **A reply shape the base cannot decode** (union types) — use `base.CallRaw` and
 label your own decode failure with `base.Wrap`:
@@ -683,6 +712,12 @@ forced a shadowed method.
 - **Init options**: `pythonVersion: "3.12"`, `typeCheckingMode: "basic"`.
 - **Sync**: pyright requires full-document sync (`SyncFull`); the base sends the
   complete text in every `DidChange`, so nothing adapter-specific is needed.
+- **Adapter-specific surface**: **lazy open** through `base.LazyAdapter`.
+  pyright answers `documentSymbol`, `definition`, `references`, `hover`,
+  `prepareCallHierarchy` and `rename` for a document that is not open with
+  nothing (no symbols, no locations, an empty edit), so the adapter opens it for
+  those six and holds it for the request. `prepareRename` and the type hierarchy
+  are forwarded as they are.
 - **Notifications**: emits `textDocument/publishDiagnostics`.
 
 ### jdtls (Java)
@@ -829,6 +864,11 @@ forced a shadowed method.
   (`SupportsPullDiagnostics` + `Diagnostic`), declared in the adapter's own
   package. In practice the server advertises no `diagnosticProvider` and answers
   `-32601`, so the capability check keeps it on the push path.
+- **Lazy open**: the same six requests as pyright (`documentSymbol`,
+  `definition`, `references`, `hover`, `prepareCallHierarchy`, `rename`) answer
+  nothing for a document that is not open, so the adapter embeds
+  `base.LazyAdapter`, with the `languageId` worked out from each file's
+  extension (`typescript`, `typescriptreact`, `javascript`, `javascriptreact`).
 - **Notifications**: emits `textDocument/publishDiagnostics`.
 - **Package-name note**: the adapter package is `typescript`, which collides by
   name (not import path) with the topology `typescript` *extractor* package; the

@@ -3,6 +3,7 @@ package conformance
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp/adapters/zig"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // This file pins two properties of how adapters keep documents open for the tool
@@ -157,5 +159,64 @@ func TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// documentSymbolsNeedTheDocumentOpen records, for every adapter, what its real server
+// was measured to do with a documentSymbol request for a document that is not open:
+// true when it answers with no symbols at all, so that find_references by symbol_name
+// reports a symbol that exists as "No symbol named"; false when it reads the file
+// itself. Measured against the installed servers, not assumed from their documents:
+// pyright and typescript-language-server were found to belong with the first group by
+// exactly that report, gopls, rust-analyzer and jdtls to read the file themselves.
+// A new adapter must say which it is.
+var documentSymbolsNeedTheDocumentOpen = map[string]bool{
+	"gopls": false, "rust": false, "jdtls": false,
+	"pyright": true, "typescript": true, "zig": true, "swift": true, "html": true, "kotlin": true,
+}
+
+// TestEveryAdapter_DocumentSymbolsOnADocumentNobodyOpened holds each of the nine
+// adapters to what its server needs when documentSymbol is asked of a document that
+// nobody has opened. Against a fake server that answers the request only while the
+// document is open, an adapter whose real server needs that must have opened it for
+// the request (the symbols come back); one whose server reads the file itself must not
+// have, because a document opened and left open is served from the server's copy, which
+// a later write to the file does not update.
+func TestEveryAdapter_DocumentSymbolsOnADocumentNobodyOpened(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample.txt")
+	WriteFixture(t, map[string]string{path: "sample\n"})
+	doc := protocol.TextDocumentIdentifier{URI: paths.PathToURI(path)}
+
+	for name, newAdapter := range everyAdapter() {
+		t.Run(name, func(t *testing.T) {
+			needsOpen, stated := documentSymbolsNeedTheDocumentOpen[name]
+			if !stated {
+				t.Fatalf("no measurement stated for %s: ask its real server for documentSymbol on a document that is not open", name)
+			}
+			conn := jsonrpc.NewMockCaller()
+			conn.Handle(protocol.MethodDocumentSymbols, func(json.RawMessage) (any, error) {
+				if countNotifications(conn, protocol.MethodDidOpen) == countNotifications(conn, protocol.MethodDidClose) {
+					return []any{}, nil // not open: the server has nothing to say about it
+				}
+				return []protocol.DocumentSymbol{{Name: "sample", Kind: protocol.SKFunction}}, nil
+			})
+
+			syms, err := newAdapter(conn).DocumentSymbols(context.Background(), protocol.DocumentSymbolParams{TextDocument: doc})
+			if err != nil {
+				t.Fatalf("DocumentSymbols = %v", err)
+			}
+			opens := countNotifications(conn, protocol.MethodDidOpen)
+			switch {
+			case needsOpen && len(syms) != 1:
+				t.Errorf("DocumentSymbols on the %s adapter returned %d symbols for a document nobody opened, want 1: "+
+					"its server answers nothing for a document that is not open, and the adapter did not open it", name, len(syms))
+			case !needsOpen && opens != 0:
+				t.Errorf("DocumentSymbols on the %s adapter sent %d didOpen, want 0: its server reads the file itself, "+
+					"and a document left open would be served from a copy a later write does not update", name, opens)
+			}
+		})
+	}
+	if want := 9; len(documentSymbolsNeedTheDocumentOpen) != want {
+		t.Fatalf("table covers %d adapters, want %d: add the new adapter", len(documentSymbolsNeedTheDocumentOpen), want)
 	}
 }

@@ -137,13 +137,18 @@ The consequences for anyone editing that package:
   `base.NewOpenTracker`, hold it as a **named field**, never embedded, and wrap
   each query that needs the document open in `OpenTracker.Hold`, so a request in
   flight keeps its document open and the next query reopens it instead of
-  assuming it open. The tracker is also the one place a `didOpen` or `didClose`
+  assuming it open. pyright and typescript-language-server need the same six
+  requests held and get them from one place, `base.LazyAdapter` (which exports
+  exactly `lsp.Client` and keeps the tracker as a named field), so
+  `find_references` by `symbol_name` finds a symbol in a file the server does not
+  hold. The tracker is also the one place a `didOpen` or `didClose`
   leaves the adapter, so it announces each to the adapter's subscribers just
   before sending it (`$/plumb/documentOpened`, `$/plumb/documentClosed`, never
   put on the wire); the diagnostics invalidator hears them through the same
   `Subscribe` that carries `publishDiagnostics`, and so knows exactly which closes
   a server owes an answer to.
-- Four tests guard it: `TestExportedSurface_IsExactlyLSPClient`,
+- Five tests guard it: `TestLazyAdapter_ExportsExactlyTheLSPClientSurface`,
+  `TestExportedSurface_IsExactlyLSPClient`,
   `TestAdapters_OptionalInterfaceSurface`,
   `TestLazyOpenAdapters_LanguageIDAndExportedSurface`, and
   `TestLazyOpenAdapters_DidOpenMatrix` — the per-method `didOpen` count of each

@@ -338,7 +338,7 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]prot
 	}
 	if openErr := t.opener.DidOpen(ctx, protocol.DidOpenTextDocumentParams{TextDocument: protocol.TextDocumentItem{
 		URI:        uri,
-		LanguageID: languageIDFromURI(uri),
+		LanguageID: protocol.LanguageIDForPath(path),
 		Version:    1,
 		Text:       string(content),
 	}}); openErr != nil {
@@ -352,20 +352,6 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]prot
 		return nil, fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
 	}
 	return diags, nil
-}
-
-func languageIDFromURI(uri string) string {
-	lower := strings.ToLower(uri)
-	switch {
-	case strings.HasSuffix(lower, ".go"):
-		return "go"
-	case strings.HasSuffix(lower, ".py"):
-		return "python"
-	case strings.HasSuffix(lower, ".java"):
-		return "java"
-	default:
-		return "plaintext"
-	}
 }
 
 // FormatDiagnostics renders a URI→diagnostics map as a human-readable string.

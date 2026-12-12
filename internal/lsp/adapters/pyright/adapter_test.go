@@ -3,6 +3,8 @@ package pyright_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/lsp/adapters/pyright"
@@ -34,6 +36,18 @@ func newAdapter(t *testing.T) (*pyright.Adapter, *jsonrpc.MockCaller) {
 	mock.Handle(protocol.MethodShutdown, func(_ json.RawMessage) (any, error) { return nil, nil })
 	mock.Handle(protocol.MethodExit, func(_ json.RawMessage) (any, error) { return nil, nil })
 	return pyright.New(mock), mock
+}
+
+// sourceURI writes a source file and returns its URI. The adapter opens a document
+// itself before the requests the server answers only for an open one, and reads the
+// file to do so, so a made-up URI would fail those requests before they were sent.
+func sourceURI(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("class Greeter:\n    pass\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return protocol.FileURI(path)
 }
 
 func TestAdapter_Initialize(t *testing.T) {
@@ -167,7 +181,7 @@ func TestAdapter_DocumentSymbols(t *testing.T) {
 	}
 
 	syms, err := ad.DocumentSymbols(ctx, protocol.DocumentSymbolParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 	})
 	if err != nil {
 		t.Fatalf("DocumentSymbols: %v", err)
@@ -216,7 +230,7 @@ func TestAdapter_Definition(t *testing.T) {
 	}
 
 	locs, err := ad.Definition(ctx, protocol.DefinitionParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 		Position:     protocol.Position{Line: 12, Character: 4},
 	})
 	if err != nil {
@@ -242,7 +256,7 @@ func TestAdapter_References(t *testing.T) {
 	}
 
 	refs, err := ad.References(ctx, protocol.ReferenceParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 		Context:      protocol.ReferenceContext{IncludeDeclaration: true},
 	})
@@ -268,7 +282,7 @@ func TestAdapter_Hover(t *testing.T) {
 	}
 
 	hover, err := ad.Hover(ctx, protocol.HoverParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 	})
 	if err != nil {
@@ -304,7 +318,7 @@ func TestAdapter_Rename(t *testing.T) {
 	}
 
 	prep, err := ad.PrepareRename(ctx, protocol.PrepareRenameParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 	})
 	if err != nil {
@@ -315,7 +329,7 @@ func TestAdapter_Rename(t *testing.T) {
 	}
 
 	edit, err := ad.Rename(ctx, protocol.RenameParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/main.py"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "main.py")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 		NewName:      "Welcomer",
 	})

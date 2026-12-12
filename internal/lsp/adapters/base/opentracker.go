@@ -27,13 +27,17 @@ import (
 //
 // A few servers answer per-document requests only for open documents:
 // sourcekit-lsp replies -32001 "No language service for <uri> found", zls
-// resolves an unopened file to nothing, and vscode-html-language-server has no
-// filesystem access at all. plumb's external-edit model drives servers with
+// resolves an unopened file to nothing, pyright and typescript-language-server
+// answer a request for a closed document with no symbols, no definition and no
+// references, and vscode-html-language-server has no filesystem access at all.
+// plumb's external-edit model drives servers with
 // didChangeWatchedFiles rather than the open-document lifecycle, so those
 // adapters open a document lazily before a per-document request, keep it open,
 // and drop it again when it changes on disk (Ensure, Hold and Refresh). Such an
 // adapter takes the tracker from NewOpenTracker, which also names the languageId
-// its didOpens carry.
+// its didOpens carry. An adapter whose server needs exactly the set of requests
+// pyright and typescript-language-server do embeds LazyAdapter, which holds that
+// set once, instead of declaring the tracker and each override itself.
 //
 // # Hold it as a named field, never embed it
 //
@@ -49,10 +53,12 @@ import (
 type OpenTracker struct {
 	base *Adapter
 
-	// languageID, when set, is the LSP languageId every didOpen is tagged with
-	// ("swift", "zig", "html"): servers key their parser off it, and a caller that
-	// guesses it from an extension does not know it. Empty leaves the caller's own.
-	languageID string
+	// languageID, when set, names the LSP languageId every didOpen of a document is
+	// tagged with ("swift", "zig", "html"; or, for a server that serves several
+	// languages, one worked out from the document's own URI): servers key their parser
+	// off it, and a caller that guesses it from an extension does not know it. Unset
+	// leaves the caller's own.
+	languageID func(uri string) string
 
 	mu   sync.Mutex
 	open map[string]bool // documents the server holds open, by plumb's account
@@ -79,6 +85,16 @@ func newOpenTracker(a *Adapter) *OpenTracker {
 // tagging each didOpen with languageID. Call it while constructing the adapter,
 // before it is shared. Errors the tracker returns carry a's server label.
 func NewOpenTracker(a *Adapter, languageID string) *OpenTracker {
+	if languageID == "" {
+		return a.docs
+	}
+	return NewOpenTrackerFor(a, func(string) string { return languageID })
+}
+
+// NewOpenTrackerFor is NewOpenTracker for a server that serves more than one
+// language (typescript-language-server: TypeScript and JavaScript, each with its JSX
+// variant): languageID names the languageId of the document at uri.
+func NewOpenTrackerFor(a *Adapter, languageID func(uri string) string) *OpenTracker {
 	a.docs.languageID = languageID
 	return a.docs
 }
@@ -127,8 +143,8 @@ func (t *OpenTracker) Open(ctx context.Context, params protocol.DidOpenTextDocum
 		if t.open[uri] {
 			_ = t.closeLocked(ctx, uri)
 		}
-		if t.languageID != "" {
-			params.TextDocument.LanguageID = t.languageID
+		if t.languageID != nil {
+			params.TextDocument.LanguageID = t.languageID(uri)
 		}
 		if err := t.openLocked(ctx, params); err != nil {
 			return err
@@ -173,8 +189,17 @@ func (t *OpenTracker) ensureLocked(ctx context.Context, uri string) error {
 		return Wrap(t.base, "open "+uri, err)
 	}
 	return t.openLocked(ctx, protocol.DidOpenTextDocumentParams{
-		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: t.languageID, Version: 1, Text: string(content)},
+		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: t.languageIDOf(uri), Version: 1, Text: string(content)},
 	})
+}
+
+// languageIDOf is the languageId a didOpen the tracker sends for uri carries: the
+// adapter's own, or none when the adapter names none.
+func (t *OpenTracker) languageIDOf(uri string) string {
+	if t.languageID == nil {
+		return ""
+	}
+	return t.languageID(uri)
 }
 
 // Hold is Ensure for the length of one request: it opens uri if it is not open,

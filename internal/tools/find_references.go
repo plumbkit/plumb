@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -298,36 +297,13 @@ func (t *FindReferences) openFileForRefs(ctx context.Context, uri string) (close
 	}
 	if err := t.client.DidOpen(ctx, protocol.DidOpenTextDocumentParams{TextDocument: protocol.TextDocumentItem{
 		URI:        uri,
-		LanguageID: languageIDFromPath(path),
+		LanguageID: protocol.LanguageIDForPath(path),
 		Version:    1,
 		Text:       string(data),
 	}}); err != nil {
 		return func() {}
 	}
 	return func() { _ = lsp.CloseDocument(ctx, t.client, uri) }
-}
-
-// languageIDFromPath returns the LSP language identifier for a file based on
-// its extension. Falls back to "plaintext" for unrecognised extensions.
-func languageIDFromPath(path string) string {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".go":
-		return "go"
-	case ".py", ".pyi":
-		return "python"
-	case ".java":
-		return "java"
-	case ".ts":
-		return "typescript"
-	case ".tsx":
-		return "typescriptreact"
-	case ".js", ".mjs", ".cjs":
-		return "javascript"
-	case ".jsx":
-		return "javascriptreact"
-	default:
-		return "plaintext"
-	}
 }
 
 // readFileLines opens path and returns the text of the requested lines (zero-based).

@@ -121,7 +121,8 @@ type realServer struct {
 	clean     [2]string // file name, source
 	broken    [2]string
 	extra     map[string]string // project files the server wants beside them, by name
-	refLine   int               // a position inside the name find_references is asked about
+	symbol    string            // a name declared in both files, which find_references is asked about
+	refLine   int               // a position inside that name
 	refColumn int
 }
 
@@ -132,6 +133,7 @@ var realServers = []realServer{
 		clean: [2]string{"clean.zig", "pub fn foo() void {}\npub fn bar() void {\n    foo();\n}\n"},
 		// A syntax error is zls's own: no zig toolchain is needed to find it.
 		broken:  [2]string{"broken.zig", "pub fn foo() void {\n    const x = ;\n}\n"},
+		symbol:  "foo",
 		refLine: 0, refColumn: 8,
 	},
 	{
@@ -139,6 +141,7 @@ var realServers = []realServer{
 		start:   startSourceKitAdapter,
 		clean:   [2]string{"clean.swift", "func foo() {}\nfunc bar() {\n    foo()\n}\n"},
 		broken:  [2]string{"broken.swift", "func foo() {\n    let x: Int = \"s\"\n}\n"},
+		symbol:  "foo",
 		refLine: 0, refColumn: 5,
 	},
 	{
@@ -147,6 +150,7 @@ var realServers = []realServer{
 		clean:   [2]string{"clean.ts", "export function foo(): number { return 1 }\nexport function bar(): number { return foo() }\n"},
 		broken:  [2]string{"broken.ts", "export function foo(): number { return \"s\" }\n"},
 		extra:   map[string]string{"tsconfig.json": "{\"compilerOptions\": {\"strict\": true}, \"include\": [\"*.ts\"]}\n"},
+		symbol:  "foo",
 		refLine: 0, refColumn: 18,
 	},
 }
@@ -194,13 +198,14 @@ func TestIntegration_Diagnostics_ParallelWithFindReferences_RealServers(t *testi
 				refs := tools.NewFindReferences(ad, nil, time.Minute, 30*time.Second)
 				diag := tools.NewDiagnosticsWithOpener(inv, ad)
 
-				// A server answers nothing until it has loaded the project: ask, by position (a
-				// by-name call asks for the file's symbols before it has opened the file, which
-				// typescript-language-server answers with none), until it knows foo.
+				// A server answers nothing until it has loaded the project: ask, by name, until it
+				// knows foo. By name is the harder way: the file's symbols are asked for before the
+				// call has opened the file, which typescript-language-server answers with none
+				// unless the adapter holds the document for the request.
 				warmed, out := false, ""
 				for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline) && !warmed; {
 					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-					out, _ = refs.Execute(ctx, navArgs(t, map[string]any{"uri": files[0].path, "line": srv.refLine, "character": srv.refColumn}))
+					out, _ = refs.Execute(ctx, navArgs(t, map[string]any{"uri": files[0].path, "symbol_name": srv.symbol}))
 					cancel()
 					if warmed = strings.Contains(out, "reference"); !warmed {
 						time.Sleep(500 * time.Millisecond)
@@ -220,7 +225,13 @@ func TestIntegration_Diagnostics_ParallelWithFindReferences_RealServers(t *testi
 							ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 							defer cancel()
 							if w%2 == 0 {
-								_, _ = refs.Execute(ctx, navArgs(t, map[string]any{"uri": f.path, "line": srv.refLine, "character": srv.refColumn}))
+								// Alternate rounds ask by name and by position: by name the call
+								// reads the file's symbols first, which is a window of its own.
+								args := map[string]any{"uri": f.path, "line": srv.refLine, "character": srv.refColumn}
+								if round%2 == 1 {
+									args = map[string]any{"uri": f.path, "symbol_name": srv.symbol}
+								}
+								_, _ = refs.Execute(ctx, navArgs(t, args))
 								return
 							}
 							start := time.Now()

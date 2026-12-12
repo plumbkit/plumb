@@ -639,6 +639,25 @@
   none now). A `didOpen` the transport refused is closed again at once: the
   transport finishes a write its caller gave up on, and the open may have reached
   the server with nobody left to close it.
+- **`find_references` by symbol name finds a symbol in a Python or TypeScript
+  file the language server does not hold open.** pyright and
+  typescript-language-server answer a request for a document that is not open with
+  nothing: no symbols, no definition, no references, an empty rename edit, and (for
+  typescript-language-server) a hover reply that does not decode, all measured
+  against the real servers. The call asked for the file's symbols before it opened
+  the file, so a symbol that exists was reported as "No symbol named". The two
+  adapters now share one type, `base.LazyAdapter`, which opens the document for
+  those six requests (`documentSymbol`, `definition`, `references`, `hover`,
+  `prepareCallHierarchy` and `rename`) and holds it for as long as the server takes
+  to answer, so `find_references`, `lsp_query`, `rename_symbol` and the other
+  callers of those requests see the file the server was never told about. gopls,
+  rust-analyzer and jdtls answer from the project for a closed document and are
+  unchanged. A conformance test runs `documentSymbol` on a document nothing opened
+  against every adapter, so a server with the same need fails it. A document
+  opened this way takes its `languageId` from its own extension (`typescript`,
+  `typescriptreact`, `javascript`, `javascriptreact`), and `diagnostics`, which
+  opened those files as `plaintext`, now names the language too. Against the real
+  servers, `find_references` by name finds the symbol in a cold file on both.
 
 ## 0.40.0 (2026-12-12)
 

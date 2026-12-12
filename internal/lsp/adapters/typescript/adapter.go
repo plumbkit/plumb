@@ -7,6 +7,7 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp/adapters/base"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // Adapter implements lsp.Client for typescript-language-server.
@@ -17,16 +18,19 @@ import (
 // client/registerCapability, which the embedded base answers so
 // DidChangeWatchedFiles events are filtered to the registered globs.
 //
-// The 23 lsp.Client methods are inherited from base.Adapter, which labels each
-// error "typescript-language-server <label>: <cause>". On top of those this
-// package declares the optional document-pull surface
+// The 23 lsp.Client methods are inherited from base.LazyAdapter, which labels each
+// error "typescript-language-server <label>: <cause>" and opens the document for the
+// requests the server answers only for an open one (documentSymbol, definition,
+// references, hover, call hierarchy and rename: with the document closed it returns
+// no symbols, no definition and no references, and a hover reply that does not
+// decode). On top of those this package declares the optional document-pull surface
 // (SupportsPullDiagnostics + Diagnostic) — declared HERE, not on the base,
 // because an exported base method is promoted into all nine adapters at once
 // and would opt servers that answer -32601 to textDocument/diagnostic into the
 // pull model (see the base package doc).
 //
 // Concurrency: all exported methods are safe for concurrent use.
-type Adapter struct{ *base.Adapter }
+type Adapter struct{ *base.LazyAdapter }
 
 // Compile-time contract check: a mis-signed method fails here, in this package,
 // rather than as a confusing error wherever the adapter is used as an lsp.Client.
@@ -35,7 +39,13 @@ var _ lsp.Client = (*Adapter)(nil)
 // New creates an Adapter wired to conn. The caller must call Initialize before
 // any query method.
 func New(conn jsonrpc.Caller) *Adapter {
-	return &Adapter{Adapter: base.New(conn, "typescript-language-server")}
+	return &Adapter{base.NewLazyAdapter(conn, "typescript-language-server", languageID)}
+}
+
+// languageID is the languageId of the document at uri: the server serves TypeScript
+// and JavaScript, and each with and without JSX, as separate languages.
+func languageID(uri string) string {
+	return protocol.LanguageIDForPath(paths.URIToPath(uri))
 }
 
 // DefaultInitParams returns InitializeParams suitable for

@@ -24,12 +24,15 @@ type pyrightInitOptions struct {
 // requires full-document sync (SyncFull) by default, so callers should send the
 // complete document text in each DidChange event.
 //
-// Every lsp.Client method is inherited from base.Adapter, which labels each
-// error "pyright <label>: <cause>"; this package adds only pyright's
-// initialisation options.
+// Every lsp.Client method is inherited from base.LazyAdapter, which labels each
+// error "pyright <label>: <cause>" and opens the document for the requests pyright
+// answers only for an open one (documentSymbol, definition, references, hover, call
+// hierarchy and rename: with the document closed it returns no symbols, no
+// definition and no references); this package adds only pyright's initialisation
+// options.
 //
 // Concurrency: all exported methods are safe for concurrent use.
-type Adapter struct{ *base.Adapter }
+type Adapter struct{ *base.LazyAdapter }
 
 // Compile-time contract check: a mis-signed method fails here, in this package,
 // rather than as a confusing error wherever the adapter is used as an lsp.Client.
@@ -38,7 +41,7 @@ var _ lsp.Client = (*Adapter)(nil)
 // New creates an Adapter wired to conn.  The caller must call Initialize before
 // any query method.
 func New(conn jsonrpc.Caller) *Adapter {
-	return &Adapter{Adapter: base.New(conn, "pyright")}
+	return &Adapter{base.NewLazyAdapter(conn, "pyright", func(string) string { return "python" })}
 }
 
 // DefaultInitParams returns InitializeParams suitable for pyright.

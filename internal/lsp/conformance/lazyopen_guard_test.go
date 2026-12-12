@@ -10,15 +10,17 @@ import (
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/html"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/kotlin"
+	"github.com/plumbkit/plumb/internal/lsp/adapters/pyright"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/swift"
+	"github.com/plumbkit/plumb/internal/lsp/adapters/typescript"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/zig"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
 )
 
-// This file guards the NEGATIVE half of the lazy-open design: what the three
-// lazy-open adapters must NOT do. The positive half — that an ensure-open
+// This file guards the NEGATIVE half of the lazy-open design: what the lazy-open
+// adapters must NOT do. The positive half — that an ensure-open
 // works, caches, retries and refreshes — is covered by base's opentracker_test
 // and by each adapter's own suite; nothing there fails when an adapter grows an
 // ensure-open it never needed, hands its tracker the wrong languageId, or
@@ -27,7 +29,8 @@ import (
 // traffic to a real language server.
 
 // lazyOpenAdapter is one of the adapters that open a document lazily
-// (sourcekit-lsp, zls, vscode-html-language-server, kotlin-lsp).
+// (sourcekit-lsp, zls, vscode-html-language-server, kotlin-lsp, pyright,
+// typescript-language-server).
 type lazyOpenAdapter struct {
 	name string
 	// languageID is the LSP languageId its tracker must tag every didOpen with:
@@ -55,11 +58,16 @@ func lazyOpenAdapters(t *testing.T) []lazyOpenAdapter {
 	zigDoc := filepath.Join(root, "main.zig")
 	htmlDoc := filepath.Join(root, "index.html")
 	kotlinDoc := filepath.Join(root, "Greeter.kt")
+	pythonDoc := filepath.Join(root, "greeter.py")
+	typescriptDoc := filepath.Join(root, "greeter.ts")
 	WriteFixture(t, map[string]string{
 		swiftDoc:  "struct Greeter {}\n",
 		zigDoc:    "pub fn main() void {}\n",
 		htmlDoc:   "<p>hello</p>\n",
 		kotlinDoc: "class Greeter\n",
+		pythonDoc: "class Greeter:\n    pass\n",
+
+		typescriptDoc: "export class Greeter {}\n",
 	})
 
 	adapters := []lazyOpenAdapter{
@@ -89,11 +97,24 @@ func lazyOpenAdapters(t *testing.T) []lazyOpenAdapter {
 			doc:           protocol.TextDocumentIdentifier{URI: paths.PathToURI(kotlinDoc)},
 			extraExported: []string{"SupportsPullDiagnostics", "Diagnostic"},
 		},
+		{
+			name:       "pyright",
+			languageID: "python",
+			newAdapter: func(c jsonrpc.Caller) lsp.Client { return pyright.New(c) },
+			doc:        protocol.TextDocumentIdentifier{URI: paths.PathToURI(pythonDoc)},
+		},
+		{
+			name:          "typescript",
+			languageID:    "typescript",
+			newAdapter:    func(c jsonrpc.Caller) lsp.Client { return typescript.New(c) },
+			doc:           protocol.TextDocumentIdentifier{URI: paths.PathToURI(typescriptDoc)},
+			extraExported: []string{"SupportsPullDiagnostics", "Diagnostic"},
+		},
 	}
 
 	// A further lazy-open adapter must be added here, with its ensure-open matrix
 	// and languageId stated explicitly, rather than joining the family silently.
-	if want := 4; len(adapters) != want {
+	if want := 6; len(adapters) != want {
 		t.Fatalf("table covers %d lazy-open adapters, want %d — add the new adapter and state its matrix", len(adapters), want)
 	}
 	return adapters
@@ -113,25 +134,47 @@ type lazyOpenMethod struct {
 	opens map[string]int
 }
 
+// adapterRow is one row of the matrix: the didOpen count of each adapter in
+// lazyOpenAdapters, in that order.
+func adapterRow(swift, zig, html, kotlin, pyright, typescript int) map[string]int {
+	return map[string]int{
+		"swift": swift, "zig": zig, "html": html, "kotlin": kotlin, "pyright": pyright, "typescript": typescript,
+	}
+}
+
 // lazyOpenMethods is the matrix itself: one row per lsp.Client method that can
 // reach a document, kept as a single table so the asymmetry is readable.
 func lazyOpenMethods(t *testing.T) []lazyOpenMethod {
 	t.Helper()
 	var (
-		all  = map[string]int{"swift": 1, "zig": 1, "html": 1, "kotlin": 1}
-		none = map[string]int{"swift": 0, "zig": 0, "html": 0, "kotlin": 0}
+		// Each row is the didOpen count per adapter, in the order swift, zig, html,
+		// kotlin, pyright, typescript. pyright and typescript-language-server were
+		// measured against the real servers: with the document closed, documentSymbol,
+		// definition, references, hover and prepareCallHierarchy answered with nothing
+		// (or, for typescript's hover, a reply that does not decode) and rename with an
+		// empty edit, where the same requests on the open document answered in full;
+		// prepareRename answered the same empty placeholder either way and neither
+		// implements the type hierarchy.
+		all  = adapterRow(1, 1, 1, 1, 1, 1)
+		none = adapterRow(0, 0, 0, 0, 0, 0)
 		// positions: kotlin-lsp answers a position query from its own project
 		// index for a document plumb never opened — measured against the real
 		// binary, where definition, references and hover all resolved unopened
 		// while documentSymbol alone failed. documentSymbol therefore stays in
 		// `all` and these three do not.
-		positions = map[string]int{"swift": 1, "zig": 1, "html": 1, "kotlin": 0}
-		// prepares: the HTML server resolves a prepare against the document it
-		// already holds, and kotlin-lsp from its index; swift and zig need it open.
-		prepares = map[string]int{"swift": 1, "zig": 1, "html": 0, "kotlin": 0}
-		// swiftOnly: sourcekit-lsp is the only one that needs the document open
-		// for a rename.
-		swiftOnly = map[string]int{"swift": 1, "zig": 0, "html": 0, "kotlin": 0}
+		positions = adapterRow(1, 1, 1, 0, 1, 1)
+		// prepareRename: sourcekit-lsp and zls need the document open; the HTML
+		// server resolves it against the document it already holds, kotlin-lsp from
+		// its index, and pyright and typescript answer it the same either way.
+		prepareRename = adapterRow(1, 1, 0, 0, 0, 0)
+		// prepareCallHierarchy: as prepareRename, except that pyright and typescript
+		// answer it only for an open document.
+		prepareCallHierarchy = adapterRow(1, 1, 0, 0, 1, 1)
+		// prepareTypeHierarchy: pyright and typescript do not implement it.
+		prepareTypeHierarchy = adapterRow(1, 1, 0, 0, 0, 0)
+		// rename: sourcekit-lsp, pyright and typescript need the document open for a
+		// rename; zls answers it from its own index.
+		rename = adapterRow(1, 0, 0, 0, 1, 1)
 	)
 	methods := []lazyOpenMethod{
 		{protocol.MethodDocumentSymbols, []any{}, func(ctx context.Context, a lsp.Client, d protocol.TextDocumentIdentifier) error {
@@ -153,19 +196,19 @@ func lazyOpenMethods(t *testing.T) []lazyOpenMethod {
 		{protocol.MethodPrepareRename, map[string]any{}, func(ctx context.Context, a lsp.Client, d protocol.TextDocumentIdentifier) error {
 			_, err := a.PrepareRename(ctx, protocol.PrepareRenameParams{TextDocument: d})
 			return err
-		}, prepares},
+		}, prepareRename},
 		{protocol.MethodPrepareCallHierarchy, []any{}, func(ctx context.Context, a lsp.Client, d protocol.TextDocumentIdentifier) error {
 			_, err := a.PrepareCallHierarchy(ctx, protocol.PrepareCallHierarchyParams{TextDocument: d})
 			return err
-		}, prepares},
+		}, prepareCallHierarchy},
 		{protocol.MethodPrepareTypeHierarchy, []any{}, func(ctx context.Context, a lsp.Client, d protocol.TextDocumentIdentifier) error {
 			_, err := a.PrepareTypeHierarchy(ctx, protocol.PrepareTypeHierarchyParams{TextDocument: d})
 			return err
-		}, prepares},
+		}, prepareTypeHierarchy},
 		{protocol.MethodRename, map[string]any{}, func(ctx context.Context, a lsp.Client, d protocol.TextDocumentIdentifier) error {
 			_, err := a.Rename(ctx, protocol.RenameParams{TextDocument: d, NewName: "renamed"})
 			return err
-		}, swiftOnly},
+		}, rename},
 		{protocol.MethodWorkspaceSymbols, []any{}, func(ctx context.Context, a lsp.Client, _ protocol.TextDocumentIdentifier) error {
 			_, err := a.WorkspaceSymbols(ctx, protocol.WorkspaceSymbolParams{Query: "sample"})
 			return err
@@ -208,10 +251,12 @@ func lazyOpenMethods(t *testing.T) []lazyOpenMethod {
 // so zig deliberately does not override it; the HTML server answers rename and
 // both hierarchy prepares from the document it already holds, so html overrides
 // neither; kotlin-lsp needs it for documentSymbol alone and answers definition,
-// references and hover unopened. Making the adapters "consistent" therefore looks like tidying
-// and is not: it changes what plumb puts on the wire to three real servers —
-// an extra file read and an extra didOpen ahead of those requests — under cover
-// of a refactor. This table is the record of what each server actually needs.
+// references and hover unopened; pyright and typescript-language-server need it for
+// every request but the renames' prepare and the type hierarchy. Making the
+// adapters "consistent" therefore looks like tidying and is not: it changes what
+// plumb puts on the wire to real servers — an extra file read and an extra didOpen
+// ahead of those requests — under cover of a refactor. This table is the record
+// of what each server actually needs.
 func TestLazyOpenAdapters_DidOpenMatrix(t *testing.T) {
 	for _, m := range lazyOpenMethods(t) {
 		t.Run(m.method, func(t *testing.T) {
