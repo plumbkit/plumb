@@ -199,10 +199,16 @@ var fileKinds = []struct {
 	{"a clean file", false},
 }
 
+// serverAnswered is a pause long enough for a scripted server to have published all
+// it will for a close: the diagnostics call that follows then meets the server's answer
+// to the close already in the cache, not on its way.
+const serverAnswered = 30 * time.Millisecond
+
 // TestDiagnostics_StraightAfterFindReferences_EveryServer is the sequence an agent
-// produces: find_references, then diagnostics, with nothing between them, over and
-// over. Whatever the server answers the close with, and however it versions its
-// analyses, the file is reported as it is.
+// produces: find_references, then diagnostics, over and over, with nothing between them
+// in the odd rounds and a pause for the server's answer to the close in the even ones.
+// Whatever the server answers the close with, and however it versions its analyses, the
+// file is reported as it is.
 func TestDiagnostics_StraightAfterFindReferences_EveryServer(t *testing.T) {
 	for _, model := range serverModels {
 		for _, kind := range fileKinds {
@@ -216,6 +222,9 @@ func TestDiagnostics_StraightAfterFindReferences_EveryServer(t *testing.T) {
 
 				for round := 1; round <= 8; round++ {
 					rig.findReferences(path)
+					if round%2 == 0 {
+						time.Sleep(serverAnswered)
+					}
 					out, took, err := rig.diagnostics(path)
 					checkAnswer(t, out, took, err, kind.wantError)
 				}
