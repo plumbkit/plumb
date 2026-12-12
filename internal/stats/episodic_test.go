@@ -170,6 +170,50 @@ func TestLatestEpisodicBy_IsTheProducersOwn(t *testing.T) {
 	}
 }
 
+// Whether an author has been summarised since is asked of its own summaries only,
+// and of the author nobody can claim too: the question is not who may read it.
+func TestLastEpisodicAt(t *testing.T) {
+	db := openEpisodicDB(t)
+	for _, e := range []Episodic{
+		{Workspace: "/ws", SessionID: "owner", GeneratedAt: time.UnixMilli(1000), Summary: "old"},
+		{Workspace: "/ws", SessionID: "owner", GeneratedAt: time.UnixMilli(2000), Summary: "new"},
+		{Workspace: "/ws", SessionID: "peer", GeneratedAt: time.UnixMilli(9000), Summary: "peer"},
+		{Workspace: "/ws", SessionID: "", GeneratedAt: time.UnixMilli(4000), Summary: "nobody's"},
+		{Workspace: "/ws", Namespace: "ns", SessionID: "owner", GeneratedAt: time.UnixMilli(7000), Summary: "ns"},
+		{Workspace: "/other", SessionID: "owner", GeneratedAt: time.UnixMilli(8000), Summary: "other ws"},
+	} {
+		if err := db.recordEpisodic(e); err != nil {
+			t.Fatalf("recordEpisodic: %v", err)
+		}
+	}
+	for _, c := range []struct {
+		name                  string
+		workspace, ns, author string
+		want                  int64 // 0 means none
+	}{
+		{"the author's newest, not another's newer", "/ws", "", "owner", 2000},
+		{"the unclaimable author is asked after like any other", "/ws", "", "", 4000},
+		{"an author with no summary", "/ws", "", "stranger", 0},
+		{"a namespace sees its own", "/ws", "ns", "owner", 7000},
+		{"another workspace sees its own", "/other", "", "owner", 8000},
+		{"no workspace", "", "", "owner", 0},
+	} {
+		got, ok, err := db.LastEpisodicAt(c.workspace, c.ns, c.author)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if c.want == 0 {
+			if ok {
+				t.Errorf("%s: got %v, want none", c.name, got)
+			}
+			continue
+		}
+		if !ok || got.UnixMilli() != c.want {
+			t.Errorf("%s: got %v (ok=%v), want %d ms", c.name, got, ok, c.want)
+		}
+	}
+}
+
 // queryPlan is the EXPLAIN QUERY PLAN of query, one line per step.
 func queryPlan(t *testing.T, db *DB, query string, args ...any) string {
 	t.Helper()

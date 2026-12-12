@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/memory"
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
@@ -43,16 +45,26 @@ func TestGenerateEpisodicSummary_FilesEachSummaryUnderItsAgentsMailboxID(t *test
 // batch.
 func TestEpisodicBatches(t *testing.T) {
 	f := newSharedEpisodic(t)
-	f.s.recordLogicalAgentCall("conv/agent-1") // a subagent with no row
+	for _, sub := range []string{"conv/agent-1", "conv-2/agent-9"} {
+		f.s.recordLogicalAgentCall(sub) // subagents with no row
+	}
 	at := func(sec int64) time.Time { return time.UnixMilli(sec * 1000) }
 	call := func(sec int64, agent string) stats.Call {
 		return stats.Call{Tool: "edit_file", CalledAt: at(sec), LogicalAgent: agent}
 	}
 	calls := []stats.Call{
-		call(1, ""), call(5, "conv"), call(6, "conv-2"), call(7, "conv/agent-1"), call(8, ""), call(9, "conv"),
+		call(1, ""), call(5, "conv"), call(6, "conv-2"), call(7, "conv/agent-1"), call(8, ""),
+		call(9, "conv"), call(10, "conv-2/agent-9"), call(11, "stranger"),
 	}
 	owner := episodicAuthor{producer: f.s.sessionID(), name: f.s.sessionName()}
 	other := episodicAuthor{producer: f.s.sessionIDFor(f.other), name: f.s.sessionNameFor(f.other)}
+	pick := func(i ...int) []stats.Call {
+		out := make([]stats.Call, 0, len(i))
+		for _, n := range i {
+			out = append(out, calls[n])
+		}
+		return out
+	}
 
 	for _, c := range []struct {
 		name        string
@@ -60,17 +72,20 @@ func TestEpisodicBatches(t *testing.T) {
 		want        []episodicBatch
 	}{
 		{"shared from the fifth second", at(5), []episodicBatch{
-			{owner, []stats.Call{calls[0], calls[1], calls[5]}}, // the owner's calls from before and after the connection turned shared
-			{other, []stats.Call{calls[2]}},
-			{episodicAuthor{}, []stats.Call{calls[3], calls[4]}}, // the rowless subagent's and the anonymous call
+			{owner, pick(0, 1, 3, 5)},      // its own calls from before and after the connection turned shared, and its subagent's
+			{other, pick(2, 6)},            // its own and its subagent's, which has no row
+			{episodicAuthor{}, pick(4, 7)}, // the anonymous call, and a conversation that never held an identity
 		}},
 		{"never shared: every call without an id is the connection's own", time.Time{}, []episodicBatch{
-			{owner, []stats.Call{calls[0], calls[1], calls[4], calls[5]}},
-			{other, []stats.Call{calls[2]}},
-			{episodicAuthor{}, []stats.Call{calls[3]}},
+			{owner, pick(0, 1, 3, 4, 5)},
+			{other, pick(2, 6)},
+			{episodicAuthor{}, pick(7)},
 		}},
 	} {
-		got := f.s.episodicBatches(calls, c.sharedSince)
+		got, err := f.s.episodicBatches(calls, c.sharedSince)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
 		if len(got) != len(c.want) {
 			t.Fatalf("%s: %d batches, want %d: %+v", c.name, len(got), len(c.want), got)
 		}
@@ -79,6 +94,80 @@ func TestEpisodicBatches(t *testing.T) {
 				t.Errorf("%s: batch %d = {%+v %v}, want {%+v %v}", c.name, i, got[i].author, got[i].calls, w.author, w.calls)
 			}
 		}
+	}
+}
+
+// Whom a conversation answers to when its live state is gone: its recorded roster
+// identity, and nobody's when it has neither. An unreadable record is an error, not
+// "nobody's": the owner, which needs no record, is unaffected.
+func TestAgentAuthor(t *testing.T) {
+	f := newDurableEpisodic(t)
+	live := f.first.s
+	youName := live.sessionNameFor(stampedCtx(convB))
+	owner := episodicAuthor{producer: live.sessionID(), name: live.sessionName()}
+	you := episodicAuthor{producer: f.you, name: youName}
+	if got, err := live.agentAuthor(convB); err != nil || got != you {
+		t.Errorf("the live row: %+v, %v, want %+v", got, err, you)
+	}
+
+	live.close() // its rows are retired
+	c := f.reconnect(t)
+	for _, tc := range []struct {
+		agent string
+		want  episodicAuthor
+	}{
+		{convA, owner},
+		{convB, you}, // from the record: there is no shard
+		{"stranger", episodicAuthor{}},
+	} {
+		if got, err := c.s.agentAuthor(tc.agent); err != nil || got != tc.want {
+			t.Errorf("%s with only the record: %+v, %v, want %+v", tc.agent, got, err, tc.want)
+		}
+	}
+	if sh := c.s.knownShard(convB); sh != nil {
+		t.Error("resolving an agent's author gave it a shard")
+	}
+
+	f.w.ss.Close()
+	if _, err := c.s.agentAuthor(convB); err == nil {
+		t.Error("an unreadable record was answered as if the agent had none")
+	}
+	if got, err := c.s.agentAuthor(convA); err != nil || got != owner {
+		t.Errorf("the owner, which needs no record: %+v, %v, want %+v", got, err, owner)
+	}
+}
+
+// Pruning is once for all the memories an idle spell wrote, by its caller: writing
+// one agent's memory does not prune, and the pass does.
+func TestGenerateEpisodicSummary_PrunesOncePerIdleSpell(t *testing.T) {
+	f := newSharedEpisodic(t)
+	f.s.mutate(func(v *sessionView) { v.memory.GeneratedMemoryKeep = 2 })
+	for i := range 3 {
+		old := fmt.Sprintf("episodic-2026010%d-000000-old%d", i+1, i)
+		err := memory.WriteGenerated(nil, f.ws, old, "old", "A session modified `x.go`.\n", memory.Provenance{
+			Confidence: memory.ConfidenceGenerated, SourceSession: "old", CreatedAt: time.Date(2026, 1, i+1, 0, 0, 0, 0, time.UTC),
+		})
+		if err != nil {
+			t.Fatalf("seed an old memory: %v", err)
+		}
+	}
+	now := time.Now()
+	calls := []stats.Call{f.edit("conv", "owner.go", now.Add(-3*time.Second)), f.edit("conv-2", "other.go", now.Add(-2*time.Second))}
+
+	mcfg := config.Defaults().Memory
+	mcfg.GeneratedMemoryKeep = 2
+	one := episodicBatch{author: episodicAuthor{producer: f.s.sessionID(), name: f.s.sessionName()}, calls: calls[:1]}
+	if !f.s.recordEpisodicBatch(f.ws, mcfg, one) {
+		t.Fatal("control: the batch wrote no memory")
+	}
+	if got := len(episodicMemories(t, f.ws)); got != 4 {
+		t.Errorf("writing one agent's memory left %d memories, want 3 old and 1 new, unpruned", got)
+	}
+
+	seedCalls(t, calls...)
+	idle(t, f.s)
+	if got := episodicMemories(t, f.ws); len(got) != 2 {
+		t.Errorf("the idle spell left %d memories, want the 2 newest: %v", len(got), got)
 	}
 }
 

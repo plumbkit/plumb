@@ -246,8 +246,12 @@ func (r *connRegistry) summariseIdle(threshold time.Duration) {
 // A zero or negative ttl is a no-op (eviction disabled). It also summarises an
 // idle session that has not yet been summarised this spell BEFORE cancelling it,
 // so a session whose eviction TTL is shorter than the episodic-summary threshold
-// still gets a "Last session" summary (the summary goroutine reads only the
-// atomic view + the daemon-global stats writer, so it completes after teardown).
+// still gets a "Last session" summary. The summary goroutine may run after
+// teardown, so what it needs must outlive it: the atomic view, the daemon-global
+// stats writer, the linkage in the session file (Unregister ends the file and keeps
+// it for a grace period) and the roster identities recorded for the proxy session.
+// A live roster row is only preferred while it is still there; teardown retires
+// them, and agentAuthor falls back to the recorded identity.
 func (r *connRegistry) evictIdle(ttl time.Duration) {
 	if ttl <= 0 {
 		return

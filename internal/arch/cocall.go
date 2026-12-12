@@ -56,7 +56,8 @@ var CoCallRules = []CoCallRule{{
 		// retention cap. Spec §2 leaves episodic memories out; a shared finding is
 		// the same kind of entry in the same pruned pool.
 		"internal/tools.ShareFindings.run":                      "generated memory in plumb's auto-pruned pool (an agent-shared finding), plus that pool's prune; out of scope with episodic memories (spec §2)",
-		"internal/cli.connSession.writeGeneratedEpisodicMemory": "episodic memory and its pool's prune: out of scope (spec §2)",
+		"internal/cli.connSession.writeGeneratedEpisodicMemory": "episodic memory: out of scope (spec §2)",
+		"internal/cli.connSession.pruneEpisodicMemories":        "the prune of the episodic memory pool: out of scope with the memories (spec §2)",
 
 		// Mutants: temporary modifications reverted within the test call.
 		"internal/tools.MutationTest.runOne":        "temporary mutant restored within the call (owner decision)",

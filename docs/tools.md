@@ -193,16 +193,25 @@ naming them and the areas (directories/packages) they recently touched. Idempote
 `## Last session` block: what the caller's own most recent idle session did ("In
 your last session, 2 hours ago, you modified `a.go` (1 write)."). A connection
 that several agents share (other conversations, a conversation's subagents)
-records every agent's calls under one session, so each agent is summarised from
-its own calls only, and filed under the identity it answers to as a peer. A
-caller with no summary of its own is shown the newest any other session left,
-named and dated ("Session tall-otter (22 days ago), not you, modified …"). Calls
-that cannot be attributed to an agent (a call carrying no identity once the
-connection is shared, a subagent that never held a session row) are summarised
-apart and are nobody's. Calls recorded before the connection turned shared are
-its owner's. A caller is only ever told a summary is its own when it was filed
-under its own identity (or the predecessor it provably resumed), never because a
-name matches.
+records every agent's calls under one session, so each conversation is summarised
+from its own calls and its hook-stamped subagents' (`<conversation>/<agent>`)
+only, and filed under the identity it answers to as a peer: the connection's for
+the conversation it is linked to, its own roster identity for any other. That
+identity is read from what outlives the connection (the linkage in the session
+file, the roster identity recorded for the proxy session), so a daemon restart or
+an idle eviction does not change whose work it was. A conversation is summarised
+again only when it has made a call since its last summary. A caller with no
+summary of its own is shown the newest any other session left, named and dated
+("Session tall-otter (22 days ago), not you, modified …"). Calls that cannot be
+attributed to a conversation (a call carrying no identity once the connection is
+shared, a conversation that never held a session identity) are summarised apart
+and are nobody's. A call recorded before the connection turned shared carries no
+identity whoever made it, so it is attributed to the connection's owner, which
+plumb treated as the connection until then: exact when the conversation the
+connection is linked to made it, and not when another conversation used the
+connection first. A caller is only ever told a summary is its own when it was
+filed under its own identity (or the predecessor it provably resumed), never
+because a name matches.
 
 The git policy section says where the tiers came from when the workspace did not
 set them itself: an `INHERITED` line names the trusted project config above it
@@ -1132,11 +1141,13 @@ When `[memory] generated_summaries = true`, plumb also writes conservative,
 redacted generated memories for idle sessions that touched workspace files. These
 are named `episodic-*`, carry generated provenance, and are pruned by
 `[memory] generated_memory_keep` (default 50; 0 disables pruning). They summarise
-activity only; they do not infer architectural lessons. Each agent on a connection
-several agents share gets a memory of its own: its file is named for the agent
-(`episodic-<time>-<connection>-<agent id>`, or `…-unattributed` for calls no agent
-can claim), opens with that agent's session name, and holds only its calls; the
-connection's own agent keeps the plain `episodic-<time>-<connection>` name.
+activity only; they do not infer architectural lessons. Each conversation on a
+connection several agents share gets a memory of its own, written when it has made
+a call since its last summary: its file is named for the conversation
+(`episodic-<time>-<connection>-<agent id>`, or `…-unattributed` for calls nobody
+can claim), opens with that conversation's session name, and holds only its calls
+and its subagents'; the connection's own conversation keeps the plain
+`episodic-<time>-<connection>` name. The oldest are pruned once per idle spell.
 
 ### Resources and prompts
 

@@ -70,6 +70,16 @@ func (d *DB) LatestEpisodicBy(workspace, namespace string, producers []string) (
 	return d.latestEpisodic(workspace, namespace, claimable)
 }
 
+// LastEpisodicAt is when the newest summary recorded under producer was
+// generated, ok=false when none was. It asks whether an author has been
+// summarised since, which a blank producer (the author nobody can claim) is as
+// entitled to as any, so unlike LatestEpisodicBy it takes "" at its word.
+// namespace scopes it as it does LatestEpisodic.
+func (d *DB) LastEpisodicAt(workspace, namespace, producer string) (time.Time, bool, error) {
+	e, ok, err := d.latestEpisodic(workspace, namespace, []string{producer})
+	return e.GeneratedAt, ok, err
+}
+
 // latestEpisodicSQL builds the newest-summary query: the workspace and namespace
 // scope, narrowed to producers when there are any. Split out so the plan the
 // narrowing gets is testable. Every added predicate is a bound placeholder, so

@@ -151,10 +151,8 @@ func (s *connSession) pendingDeclarationForCall(ctx context.Context) (p pendingD
 // (self-pinned, or restored from its own persisted pin). Takes shardsMu then the
 // shard's mu, the documented order; callers hold neither.
 func (s *connSession) agentChoseRoot(id string) bool {
-	s.shardsMu.Lock()
-	sh, ok := s.shards[id]
-	s.shardsMu.Unlock()
-	if !ok {
+	sh := s.knownShard(id)
+	if sh == nil {
 		return false
 	}
 	sh.mu.RLock()

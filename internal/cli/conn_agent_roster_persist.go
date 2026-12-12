@@ -42,7 +42,7 @@ func (s *connSession) claimRosterIdentity(agentID string, fresh session.Info) se
 		return fresh
 	}
 	proxyID := v.proxySessionID
-	rec, found, err := s.sessionState.RosterIdentityFor(proxyID, agentID)
+	rec, found, err := s.recordedRosterIdentity(agentID)
 	if err != nil {
 		// An unreadable store is not evidence that the agent is new, and writing the
 		// fresh identity over an intact record is how a momentary failure becomes a
@@ -58,6 +58,20 @@ func (s *connSession) claimRosterIdentity(agentID string, fresh session.Info) se
 		return fresh
 	}
 	return s.restoreRosterIdentity(agentID, rec, fresh)
+}
+
+// recordedRosterIdentity is the identity agentID held under this connection's
+// proxy session, for a reader that only needs to know whom the agent answers to
+// and must not give it an identity to find out (claimRosterIdentity is the path
+// that does). found is false when none was recorded, and when the connection has
+// no proxy credential or persistence: there is no record that could be its own.
+// An unreadable store is an error, not an absence.
+func (s *connSession) recordedRosterIdentity(agentID string) (rec sessionstate.RosterIdentity, found bool, err error) {
+	v := s.view()
+	if !s.namePersistEnabled(v) {
+		return sessionstate.RosterIdentity{}, false, nil
+	}
+	return s.sessionState.RosterIdentityFor(v.proxySessionID, agentID)
 }
 
 // restoreRosterIdentity applies a recorded identity to a freshly registered row:

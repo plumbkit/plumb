@@ -75,11 +75,20 @@ func seedCalls(t *testing.T, calls ...stats.Call) {
 }
 
 // idle is the connection going idle: summaries generated, then the stats writer
-// drained, so the rows can be read back without polling.
+// drained, so the rows can be read back without polling. The connection gets a
+// writer of its own again, so it can go idle once more.
 func idle(t *testing.T, s *connSession) {
 	t.Helper()
 	s.generateEpisodicSummary()
 	s.statsStore.Close()
+	s.statsStore = newStatsStore()
+}
+
+// shardCount is how many agents the connection holds state for.
+func (f *sharedEpisodic) shardCount() int {
+	f.s.shardsMu.Lock()
+	defer f.s.shardsMu.Unlock()
+	return len(f.s.shards)
 }
 
 // lastSession is what session_start's "Last session" block is built from for the
@@ -295,31 +304,138 @@ func TestGenerateEpisodicSummary_EachAgentGetsItsOwnMemory(t *testing.T) {
 	}
 }
 
-// A subagent that never needed a roster row has no identity to file its summary
-// under, and registering one here would put a finished agent in the live roster.
-// Its work is nobody's: not its parent's, and not claimable by a later row.
-func TestGenerateEpisodicSummary_ASubagentWithNoRowIsNotItsParents(t *testing.T) {
-	f := newSharedEpisodic(t)
-	f.s.recordLogicalAgentCall("conv/agent-1")
-	shards := func() int {
-		f.s.shardsMu.Lock()
-		defer f.s.shardsMu.Unlock()
-		return len(f.s.shards)
+// A subagent's work is its conversation's: summarised with it and told to it as
+// its own, whether or not the subagent ever held an identity of its own. It is not
+// left in a summary no conversation reads as theirs, nor filed under a subagent's
+// identity nobody asks for it under, and generating the summaries registers no
+// row for a subagent that never needed one.
+func TestGenerateEpisodicSummary_ASubagentsWorkIsItsConversations(t *testing.T) {
+	file := map[string]string{"conv": "owner.go", "conv-2": "other.go"}
+	for _, tc := range []struct {
+		name, conversation, peer, subagent string
+		holdsRow                           bool // the subagent has an identity of its own
+	}{
+		{"the owner's subagent", "conv", "conv-2", "conv/agent-1", false},
+		{"the owner's subagent that holds a row of its own", "conv", "conv-2", "conv/agent-1", true},
+		{"another conversation's subagent", "conv-2", "conv", "conv-2/agent-9", false},
+		{"another conversation's subagent that holds a row of its own", "conv-2", "conv", "conv-2/agent-9", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSharedEpisodic(t)
+			f.s.recordLogicalAgentCall(tc.subagent)
+			subCtx := stampedCtx(tc.subagent)
+			if tc.holdsRow {
+				if id := f.s.sessionIDFor(subCtx); id == "" || id == f.s.sessionID() {
+					t.Fatalf("control: the subagent's session ID is %q, want a row of its own", id)
+				}
+			}
+			now := time.Now()
+			seedCalls(t,
+				f.edit(tc.conversation, file[tc.conversation], now.Add(-4*time.Second)),
+				f.edit(tc.subagent, "sub.go", now.Add(-3*time.Second)),
+				f.edit(tc.peer, file[tc.peer], now.Add(-2*time.Second)))
+			before := f.shardCount()
+			idle(t, f.s)
+			if after := f.shardCount(); after != before {
+				t.Errorf("generating the summaries created %d agent shard(s)", after-before)
+			}
+
+			got := f.lastSession(t, stampedCtx(tc.conversation))
+			if !got.Mine {
+				t.Errorf("the conversation was told its subagent's work is another session's: %+v", got)
+			}
+			for _, want := range []string{file[tc.conversation], "sub.go"} {
+				if !strings.Contains(got.Activity, want) {
+					t.Errorf("the conversation's summary is %q, want %s in it", got.Activity, want)
+				}
+			}
+			if strings.Contains(got.Activity, file[tc.peer]) {
+				t.Errorf("the conversation's summary %q holds the other conversation's %s", got.Activity, file[tc.peer])
+			}
+			if mems := episodicMemories(t, f.ws); len(mems) != 2 {
+				t.Errorf("want a memory for each of the two conversations and none for the subagent, got %v", mems)
+			}
+		})
 	}
-	before := shards()
+}
+
+// An agent that did nothing since its last summary is not summarised again: the
+// window is the last 24 hours, so a finished agent is in it at every later idle
+// spell. One that did something is, and so is the author nobody can claim.
+func TestGenerateEpisodicSummary_OnlyNewWorkIsSummarisedAgain(t *testing.T) {
+	f := newSharedEpisodic(t)
+	owner, other := f.s.sessionID(), f.s.sessionIDFor(f.other)
+	now := time.Now()
+	for _, producer := range []string{owner, other, ""} {
+		recordEpisodic(t, stats.Episodic{Workspace: f.ws, SessionID: producer, Summary: "modified `x.go` (1 write).", GeneratedAt: now.Add(-10 * time.Minute)})
+	}
 	seedCalls(t,
-		f.edit("conv", "owner.go", time.Now().Add(-3*time.Second)),
-		f.edit("conv/agent-1", "sub.go", time.Now().Add(-2*time.Second)))
+		f.edit("conv-2", "other.go", now.Add(-20*time.Minute)), // before its summary
+		f.edit("", "anon.go", now.Add(-15*time.Minute)),        // before it, and after the connection turned shared
+		f.edit("conv", "owner.go", now.Add(-5*time.Minute)))    // after its summary
 	idle(t, f.s)
-	if after := shards(); after != before {
-		t.Errorf("generating the summaries created %d agent shard(s)", after-before)
+
+	mems := episodicMemories(t, f.ws)
+	if len(mems) != 1 {
+		t.Fatalf("want a memory for the owner's new work alone, got %v", mems)
+	}
+	for name, body := range mems {
+		if !strings.Contains(body, "owner.go") || strings.HasSuffix(name, "-unattributed") {
+			t.Errorf("memory %s is %q, want the owner's", name, body)
+		}
+	}
+	ro, _ := stats.SharedReadOnly()
+	first, ok, _ := ro.LatestEpisodicBy(f.ws, "", []string{owner})
+	if !ok || !first.GeneratedAt.After(now.Add(-time.Minute)) {
+		t.Fatalf("control: the owner was not summarised for its new work: %+v ok=%v", first, ok)
 	}
 
-	if got := f.lastSession(t, f.owner); strings.Contains(got.Activity, "sub.go") || !strings.Contains(got.Activity, "owner.go") {
-		t.Errorf("the owner's summary is %q, want its own work without its subagent's", got.Activity)
+	// The others do something, and the owner does not.
+	seedCalls(t,
+		f.edit("conv-2", "other2.go", now.Add(-2*time.Minute)),
+		f.edit("", "anon2.go", now.Add(-time.Minute)))
+	idle(t, f.s)
+
+	mems = episodicMemories(t, f.ws)
+	var unattributed, second bool
+	for name, body := range mems {
+		unattributed = unattributed || (strings.HasSuffix(name, "-unattributed") && strings.Contains(body, "anon2.go"))
+		second = second || (strings.HasSuffix(name, "-"+other) && strings.Contains(body, "other2.go"))
 	}
-	if mem := fmt.Sprint(episodicMemories(t, f.ws)); !strings.Contains(mem, "sub.go") {
-		t.Errorf("the subagent's work was dropped, not just kept apart: %s", mem)
+	if len(mems) != 3 || !unattributed || !second {
+		t.Errorf("want the owner's memory and a new one each for the second conversation and the unattributed calls, got %v", mems)
+	}
+	if again, _, _ := ro.LatestEpisodicBy(f.ws, "", []string{owner}); !again.GeneratedAt.Equal(first.GeneratedAt) {
+		t.Errorf("the owner did nothing new and was summarised again: %v then %v", first.GeneratedAt, again.GeneratedAt)
+	}
+}
+
+// Agent ids are stored from the moment a connection turned shared, however long ago
+// that was. A connection that named an agent before the 24-hour window began was
+// shared throughout it, so a call without an id inside it was never the owner's:
+// bounding the lookup to the window would take the window's start for the moment
+// the connection turned shared, and hand the owner whatever it could not attribute.
+func TestGenerateEpisodicSummary_TheConnectionTurnedSharedBeforeTheWindow(t *testing.T) {
+	f := newSharedEpisodic(t)
+	now := time.Now()
+	seedCalls(t,
+		f.edit("conv-2", "old.go", now.Add(-30*time.Hour)),
+		f.edit("", "anon.go", now.Add(-time.Hour)))
+	idle(t, f.s)
+
+	for name, ctx := range map[string]context.Context{"the owner": f.owner, "the second conversation": f.other} {
+		if got, ok := f.s.latestEpisodic(ctx, f.ws); ok && got.Mine {
+			t.Errorf("%s was handed the anonymous call as its own work: %+v", name, got)
+		}
+	}
+	mems := episodicMemories(t, f.ws)
+	if len(mems) != 1 {
+		t.Fatalf("want the one summary of the unattributed call, got %v", mems)
+	}
+	for name, body := range mems {
+		if !strings.HasSuffix(name, "-unattributed") || !strings.HasPrefix(body, "A session modified `anon.go`") {
+			t.Errorf("memory %s is %q, want the unattributed call's", name, body)
+		}
 	}
 }
 

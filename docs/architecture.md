@@ -711,15 +711,26 @@ session at query time.
 
 In `tool_calls`, `session_id` is the connection and `logical_agent` is the agent
 that made the call, stored only once several agents share the connection. In
-`episodic_memories`, `session_id` is the *producer*: one row per agent, filed
-under the mailbox ID that agent answers to (the connection's session ID for its
-owner, the agent's own roster row ID for any other), and blank for calls no agent
+`episodic_memories`, `session_id` is the *producer*: one row per conversation,
+filed under the mailbox ID that conversation answers to (the connection's session
+ID for its owner, its own roster row ID for any other), and blank for calls nobody
 can claim, which no caller reads as its own. The summaries of one idle spell are
-split from the connection's calls by `logical_agent`; a call without one that was
-recorded before the connection's first agent-stamped call belongs to the owner,
-who was then its only agent. `session_start` reads the newest row under any of the
-caller's own identities, and the newest of any producer's when it has none. The
-query is keyed by `idx_em_ws`, and no schema change was needed.
+split from the connection's calls by `logical_agent`, a hook-stamped subagent
+(`<conversation>/<agent>`) counting as its conversation. A call without one that
+was recorded before the connection's first agent-stamped call is attributed to the
+owner: until then no call carries an id, whoever made it, and plumb answered
+whichever agent had called as the connection's owner. That is exact when the
+conversation the connection is linked to was calling, and an approximation when
+another used the connection first. A conversation's row ID is read from its live
+roster row or, once teardown (idle eviction) or a restart has dropped that, from
+the identity recorded for it under the proxy session in `session_state`; a record
+that cannot be read ends the pass, because writing without it would file the
+work under nobody. A producer is summarised again only when it has a call newer
+than its newest row (`LastEpisodicAt`); for the blank producer that row is the
+workspace's, whichever connection wrote it. `session_start` reads the newest row
+under any of the caller's own identities, and the newest of any producer's when it
+has none. The queries are keyed by `idx_em_ws` and `idx_tc_ws_session`, and no
+schema change was needed.
 
 Two small tables sit beside them. `health_daily` holds the standing health
 metrics `plumb stats --health` computes, one idempotent row per UTC day, metric

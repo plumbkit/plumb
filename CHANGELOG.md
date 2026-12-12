@@ -155,21 +155,29 @@
   on a `plumb serve` shared by several conversations (or a conversation and its
   subagents) the owner's summary listed a peer's files, and the peer was told
   "Session <owner>, not you" about its own work. A connection that goes idle now
-  leaves one summary per agent, built from that agent's calls alone and filed
-  under the identity it answers to as a peer: the connection's session ID for its
-  owner, its own roster row for any other. `session_start` shows the caller's own
-  newest summary, and only when it has none the newest any other session left,
-  as before. Calls recorded before the connection turned shared are its owner's,
-  who was then its only agent. A call that carries no identity once it is shared,
-  and a subagent that never held a session row, are nobody's: they are
-  summarised apart, no caller is told that summary is its own, and no agent's
-  summary holds them. Each agent also gets its own `episodic-*` memory, named for
-  the agent (`…-<agent id>`, or `…-unattributed`) and opening with its own
-  session's name; one agent on an unshared connection is summarised exactly as
-  before, and memory files written earlier are left as they are. No schema
-  change: the stats `logical_agent` column already held the agent. A shared
-  connection now spends `[memory] generated_memory_keep` slots on one memory per
-  agent.
+  leaves one summary per conversation, built from that conversation's calls and
+  those of its hook-stamped subagents, and filed under the identity it answers to
+  as a peer: the connection's session ID for the conversation it is linked to, its
+  own roster identity for any other. That identity is read from what outlives the
+  connection (the linkage in the session file, the roster identity recorded for the
+  proxy session), so the same conversation's work is filed under it after a daemon
+  restart or an idle eviction too. `session_start` shows the caller's own newest
+  summary, and only when it has none the newest any other
+  session left, as before. A conversation is summarised again only when it has made
+  a call since its last summary, so a finished one is not re-summarised at every
+  later idle spell. A call recorded before the connection
+  turned shared carries no identity, and is attributed to the connection's owner,
+  which plumb treated as the connection until then; a call that carries none after
+  it, and a conversation that never held an identity, are nobody's: they are
+  summarised apart, no caller is told that summary is its own, and no
+  conversation's summary holds them. Each conversation also gets its own
+  `episodic-*` memory, named for it (`…-<agent id>`, or `…-unattributed`) and
+  opening with its own session's name; one agent on an unshared connection is
+  summarised as before (an idle spell with nothing new writes no second copy), and
+  memory files written earlier are left as they are. No
+  schema change: the stats `logical_agent` column already held the agent. On a
+  shared connection `[memory] generated_memory_keep` counts one memory per
+  conversation.
 
 ## 0.40.0 (2026-12-12)
 

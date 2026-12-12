@@ -45,6 +45,11 @@ var episodicSymbolTools = map[string]bool{
 // idle. No-op when generated summaries are disabled for the workspace or there
 // is no activity. One agent on the connection gets one summary, as it always
 // did; agents sharing it get one each (see episodicBatches).
+//
+// An agent is summarised only if it has done something since its last summary
+// (needsEpisodic): the window is the last 24 hours, so an agent that finished
+// earlier is still in it at every later idle spell, and summarising it again each
+// time would fill the store and the memory directory with copies of one summary.
 func (s *connSession) generateEpisodicSummary() {
 	ws := s.view().acquiredRoot
 	if ws == "" {
@@ -69,18 +74,48 @@ func (s *connSession) generateEpisodicSummary() {
 		slog.Warn("episodic: reading when the connection turned shared failed; no summary written", "err", err)
 		return
 	}
-	for _, b := range s.episodicBatches(calls, sharedSince) {
-		s.recordEpisodicBatch(ws, mcfg, b)
+	batches, err := s.episodicBatches(calls, sharedSince)
+	if err != nil {
+		slog.Warn("episodic: could not tell whose work this is; no summary written", "err", err)
+		return
 	}
+	var wroteMemory bool
+	for _, b := range batches {
+		if s.needsEpisodic(ro, ws, b) {
+			wroteMemory = s.recordEpisodicBatch(ws, mcfg, b) || wroteMemory
+		}
+	}
+	if wroteMemory {
+		s.pruneEpisodicMemories(ws, mcfg)
+	}
+}
+
+// needsEpisodic reports whether b's author has made a call since the last summary
+// recorded under its producer, or has no summary yet. Producers are compared, so a
+// conversation that was restarted, evicted or only came back under its identity is
+// still the same author, and the author nobody can claim (an empty producer) is
+// compared against the workspace's last summary of work no agent could be named
+// for, whichever connection left it.
+//
+// A summary that cannot be looked up is not written: the calls stay in the window,
+// so the next idle spell summarises them, whereas writing blind is the copy this
+// check exists to prevent.
+func (s *connSession) needsEpisodic(ro *stats.DB, ws string, b episodicBatch) bool {
+	last, ok, err := ro.LastEpisodicAt(ws, s.view().namespace, b.author.producer)
+	if err != nil {
+		slog.Warn("episodic: reading the author's last summary failed; none written", "err", err)
+		return false
+	}
+	return !ok || b.newest().After(last)
 }
 
 // recordEpisodicBatch persists one agent's summary, in the stats table the
 // "Last session" block reads and as a durable memory. A batch with nothing worth
-// saying leaves no trace.
-func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b episodicBatch) {
+// saying leaves no trace. It reports whether a memory was written.
+func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b episodicBatch) bool {
 	detail := buildEpisodicDetail(b.calls, ws)
 	if detail.Summary == "" {
-		return
+		return false
 	}
 	summary, _ := redact.Redact(detail.Summary)
 	summary = textfmt.ClampBytes(summary, episodicBudget(mcfg))
@@ -95,7 +130,7 @@ func (s *connSession) recordEpisodicBatch(ws string, mcfg config.MemoryConfig, b
 		ReadCount:    detail.ReadN,
 		WriteCount:   detail.WriteN,
 	})
-	s.writeGeneratedEpisodicMemory(ws, mcfg, b.author, summary, detail)
+	return s.writeGeneratedEpisodicMemory(ws, b.author, summary, detail)
 }
 
 // latestEpisodic returns the episodic summary for the workspace the
@@ -131,20 +166,25 @@ func (s *connSession) latestEpisodic(ctx context.Context, ws string) (tools.Epis
 }
 
 // ownsEpisodic reports whether a summary recorded under producer is the caller's
-// in ctx. A summary is recorded under the producing agent's mailbox ID
-// (agentAuthor), so the test is the caller's mailbox identity, which
-// follows the same rule: the connection's ID for the owner wherever it is pinned
-// (its roster row ID is only an alias), a subagent's own row ID, and nothing for
-// an unattributable caller. The aliases add the predecessor the owner provably
-// resumed, and nobody else's. So a subagent is never handed its parent's
-// summary as its own, and an empty producer ID is nobody's.
+// in ctx. A summary is recorded under the producing conversation's mailbox ID
+// (agentAuthor), so the test is the caller's mailbox identity, which follows the
+// same rule: the connection's ID for the owner wherever it is pinned (its roster
+// row ID is only an alias), a conversation's own row ID, and nothing for an
+// unattributable caller. The aliases add the predecessor the owner provably
+// resumed, and nobody else's. A subagent's work is its conversation's, so the
+// subagent is not handed its conversation's summary as its own, and an empty
+// producer ID is nobody's.
 func (s *connSession) ownsEpisodic(ctx context.Context, producer string) bool {
 	return producer != "" && slices.Contains(s.mailboxIdentitiesFor(ctx), producer)
 }
 
-func (s *connSession) writeGeneratedEpisodicMemory(ws string, mcfg config.MemoryConfig, author episodicAuthor, summary string, detail episodicDetail) {
+// writeGeneratedEpisodicMemory writes one author's summary as a generated memory
+// of its own, and reports whether it did: a summary of reads alone leaves none.
+// Pruning the oldest is left to the caller, which does it once for all the memories
+// an idle spell wrote.
+func (s *connSession) writeGeneratedEpisodicMemory(ws string, author episodicAuthor, summary string, detail episodicDetail) bool {
 	if len(detail.SourcePaths) == 0 {
-		return
+		return false
 	}
 	now := time.Now().UTC()
 	name := episodicMemoryName(now, s.sessionID(), author.producer)
@@ -163,9 +203,15 @@ func (s *connSession) writeGeneratedEpisodicMemory(ws string, mcfg config.Memory
 	})
 	if err != nil {
 		slog.Warn("memory: generated episodic write failed", "name", name, "err", err)
-		return
+		return false
 	}
-	if _, err := memory.PruneGeneratedEpisodic(ix, ws, mcfg.GeneratedMemoryKeep); err != nil {
+	return true
+}
+
+// pruneEpisodicMemories drops the oldest generated episodic memories past the
+// configured keep.
+func (s *connSession) pruneEpisodicMemories(ws string, mcfg config.MemoryConfig) {
+	if _, err := memory.PruneGeneratedEpisodic(s.memoryIndexLive(), ws, mcfg.GeneratedMemoryKeep); err != nil {
 		slog.Warn("memory: generated episodic prune failed", "err", err)
 	}
 }
