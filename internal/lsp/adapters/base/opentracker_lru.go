@@ -12,10 +12,11 @@ import (
 // maxUnheldDocuments bounds how many documents the tracker keeps open for its own
 // queries (Ensure and Hold) that nobody holds. A lazily opening adapter used to leave
 // every document it opened open until the file changed on disk, so a session that
-// asked about many files grew without limit: 600 documentSymbol calls left 600
-// documents open, and the servers' resident memory climbed by hundreds of megabytes
-// (pyright 75 to 216 MB, typescript-language-server 321 to 748 MB). Past this many,
-// each new document closes the least recently used one nothing holds.
+// asked about many files held them all: 600 documentSymbol calls left 600 documents
+// open. The bound is on the open documents; how much server memory it saves depends
+// on the server (measured, typescript-language-server grew about a third less over
+// 600 files outside the project, and pyright no less). Past this many, each new
+// document closes the least recently used one nothing holds.
 const maxUnheldDocuments = 64
 
 // fileStamp is what the tracker remembers of a file when it opened it, to see whether
