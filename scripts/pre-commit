@@ -4,6 +4,53 @@
 set -e
 go build ./...
 
+# Lint only what this commit touches. A one-file commit should not pay a full
+# repository lint; the full sweep is `make verify` (and CI). A staged path that
+# can change how every package parses or is linted — go.mod/go.sum, the linter
+# config, the CI pin, this hook or its lint scripts — and a stage with no Go file
+# fall back to `./...`. So does a stage that cannot be read (not in a git
+# repository, e.g. the hermetic hook test's throwaway tree).
+#
+# Targets are package directories (`./internal/tools`), not `...` patterns: the
+# linter analyses dependencies anyway, and only the packages named are
+# REPORTED, so a peer's unrelated finding cannot fail this commit.
+lint_targets() {
+	staged="$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null)" || staged=""
+	if [ -z "$staged" ]; then
+		echo ./...
+		return
+	fi
+	if printf '%s\n' "$staged" | grep -qxE 'go\.(mod|sum)|\.golangci[^/]*|\.github/workflows/ci\.yml|scripts/pre-commit|scripts/lint-with-retry\.sh|scripts/build-tags\.sh'; then
+		echo ./...
+		return
+	fi
+	go_files="$(printf '%s\n' "$staged" | grep -E '\.go$' || true)"
+	if [ -z "$go_files" ]; then
+		echo ./...
+		return
+	fi
+	printf '%s\n' "$go_files" |
+		awk '{ if ($0 !~ /\//) { print "."; next } sub(/\/[^\/]*$/, "", $0); print "./" $0 }' |
+		sort -u
+}
+LINT_TARGETS="$(lint_targets)"
+
+# A package whose files are all behind build tags has nothing for the default
+# build to lint; golangci-lint fails on it with "build constraints exclude all
+# Go files". The tagged sweep below covers those files instead. `go list` also
+# drops a staged file under a directory that is not a package at all (a testdata
+# fixture). If nothing survives, the plain lint is skipped: there is nothing in
+# the default build this commit touches.
+lintable=""
+# shellcheck disable=SC2086 # one target per line, word-split on purpose
+for t in $LINT_TARGETS; do
+	if go list -e -f '{{if or .GoFiles .CgoFiles}}ok{{end}}' "$t" 2>/dev/null | grep -q ok; then
+		lintable="$lintable $t"
+	fi
+done
+# shellcheck disable=SC2086
+LINT_TARGETS="$lintable"
+
 # Resolve golangci-lint: PATH first, then the Go tool bin dir ($GOBIN, else
 # $GOPATH/bin, else ~/go/bin).
 #
@@ -95,15 +142,29 @@ fi
 #
 # `golangci-lint fmt --diff` is deliberately not used: it ignores build tags, so
 # it would judge files `run` (and CI) never analyse, and it walks far more.
-if ! lint_out="$("$GOLANGCI_LINT" run --allow-parallel-runners ./... 2>&1)"; then
-	printf '%s\n' "$lint_out" >&2
-	unformatted="$(printf '%s\n' "$lint_out" | grep -E '^[^[:space:]:]+\.go:[0-9]+(:[0-9]+)?: .*\((gofumpt|goimports|gofmt|gci)\)$' | cut -d: -f1 | sort -u || true)"
-	if [ -n "$unformatted" ]; then
-		echo "pre-commit: these files are not formatted (nothing was changed):" >&2
-		printf '%s\n' "$unformatted" | sed 's/^/  /' >&2
-		echo "  Fix with: golangci-lint run --fix ./...   then review, stage the files, and commit again." >&2
+# shellcheck disable=SC2086 # one target per line, word-split on purpose
+if [ -n "$LINT_TARGETS" ]; then
+	if ! lint_out="$("$GOLANGCI_LINT" run --allow-parallel-runners $LINT_TARGETS 2>&1)"; then
+		printf '%s\n' "$lint_out" >&2
+		unformatted="$(printf '%s\n' "$lint_out" | grep -E '^[^[:space:]:]+\.go:[0-9]+(:[0-9]+)?: .*\((gofumpt|goimports|gofmt|gci)\)$' | cut -d: -f1 | sort -u || true)"
+		if [ -n "$unformatted" ]; then
+			echo "pre-commit: these files are not formatted (nothing was changed):" >&2
+			printf '%s\n' "$unformatted" | sed 's/^/  /' >&2
+			echo "  Fix with: golangci-lint run --fix ./...   then review, stage the files, and commit again." >&2
+		fi
+		exit 1
 	fi
-	exit 1
+fi
+# Files behind custom build tags are invisible to the plain lint, which analyses
+# only the current build, so a staged tagged file gets the tagged sweep now
+# instead of surfacing only at `make verify`. Guarded: the hermetic hook test's
+# throwaway tree has neither script.
+staged_go="$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null | grep -E '\.go$' || true)"
+if [ -n "$staged_go" ] && [ -f scripts/build-tags.sh ] && [ -f scripts/lint-with-retry.sh ] &&
+	printf '%s\n' "$staged_go" | xargs grep -l '^//go:build' 2>/dev/null | grep -q .; then
+	echo "pre-commit: a staged Go file is build-tagged; linting the tagged tree too" >&2
+	tags="$(scripts/build-tags.sh)" || exit 1
+	./scripts/lint-with-retry.sh --build-tags="$tags"
 fi
 # Enforce the ~600-line file-size rule (grandfather baseline in scripts/).
 scripts/check-file-size.sh

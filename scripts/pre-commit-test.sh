@@ -28,6 +28,14 @@ trap 'rm -rf "$work"' EXIT INT TERM
 mkdir -p "$work/bin"
 cat >"$work/bin/go" <<'EOF'
 #!/bin/sh
+# `go list` answers for buildability filtering; a tagonly directory has no
+# default-build files, so it prints nothing for that target.
+case "${1:-}" in
+list)
+	case "$*" in *tagonly*) exit 0 ;; esac
+	echo ok
+	;;
+esac
 exit 0
 EOF
 # STUB_PEER: another golangci-lint holds the lock (refused unless the caller
@@ -168,6 +176,95 @@ run_hook $pinned_env GOBIN_STUB_VERSION=2.13.0
 grep -q '^gobin run ' "$work/who" && fail "control: GOBIN ran lint although it does not match the pin" "$(cat "$work/who")"
 printf '%s' "$out" | grep -q 'does not match the CI pin' || fail "control: the mismatch was not reported" "$out"
 rm -rf "$repo/.github"
+
+# ── scoped linting and tagged files ─────────────────────────────────────────
+# A commit lints the packages it stages, not the whole repository; the full
+# sweep is `make verify`. These cases drive a real index in the throwaway repo —
+# the cases above rely on the fallback that a stage which cannot be read lints
+# ./... (their repo is not a git repository).
+gitc() { (cd "$repo" && git "$@" >/dev/null 2>&1); }
+gitc init -q
+gitc config user.email t@example.com
+gitc config user.name T
+mkdir -p "$repo/sub"
+printf 'package sub\n\nfunc F() {}\n' >"$repo/sub/b.go"
+
+# 6. A one-package stage lints that package, not the repository.
+total=$((total + 1))
+gitc add sub/b.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a clean staged Go file failed the hook (rc=$rc)" "$out"
+grep -q -- '^run .*--allow-parallel-runners ./sub$' "$work/log" || fail "the hook did not lint only the staged package's directory" "$(cat "$work/log")"
+if grep -q -- '^run .*\./\.\.\.' "$work/log"; then fail "a one-package stage still linted the whole repository" "$(cat "$work/log")"; fi
+
+# 6c. Control: a stage with no Go file falls back to the full lint, so check 6
+#     cannot pass by always narrowing.
+total=$((total + 1))
+gitc rm -r --cached -q . || true
+printf 'docs\n' >"$repo/README.md"
+gitc add README.md
+run_hook
+[ "$rc" -eq 0 ] || fail "a non-Go stage failed the hook (rc=$rc)" "$out"
+grep -q -- '^run .*\./\.\.\.' "$work/log" || fail "a stage with no Go file did not fall back to the full lint" "$(cat "$work/log")"
+
+# 7. A module file can change every package's build: full lint.
+total=$((total + 1))
+printf 'module example.com/x\n\ngo 1.22\n' >"$repo/go.mod"
+gitc rm -r --cached -q . || true
+gitc add go.mod
+run_hook
+[ "$rc" -eq 0 ] || fail "a go.mod stage failed the hook (rc=$rc)" "$out"
+grep -q -- '^run .*\./\.\.\.' "$work/log" || fail "a go.mod stage did not fall back to the full lint" "$(cat "$work/log")"
+
+# 8. A staged build-tagged file gets the tagged sweep, which the plain lint
+#    cannot see. Both helper scripts are stubbed, so this checks the wiring only.
+total=$((total + 1))
+printf '#!/bin/sh\necho stub\n' >"$repo/scripts/build-tags.sh"
+printf '#!/bin/sh\necho "tags-run $*" >"%s/tagslog"\n' "$work" >"$repo/scripts/lint-with-retry.sh"
+chmod +x "$repo/scripts/build-tags.sh" "$repo/scripts/lint-with-retry.sh"
+printf '//go:build integration\n\npackage sub\n' >"$repo/sub/tagged.go"
+gitc rm -r --cached -q . || true
+gitc add sub/tagged.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a staged tagged file failed the hook (rc=$rc)" "$out"
+grep -q 'tags-run --build-tags=stub' "$work/tagslog" 2>/dev/null || fail "a staged build-tagged file did not run the tagged lint" "$(cat "$work/tagslog" 2>/dev/null)"
+
+# 8c. Control: an untagged Go stage does not run the tagged sweep.
+total=$((total + 1))
+: >"$work/tagslog"
+gitc rm -r --cached -q . || true
+gitc add sub/b.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a clean untagged stage failed the hook (rc=$rc)" "$out"
+if [ -s "$work/tagslog" ]; then fail "an untagged stage ran the tagged lint" "$(cat "$work/tagslog")"; fi
+
+# 9. A package two or more directories deep is passed as ONE argument. The first
+#    version rebuilt awk's $0 with its default OFS and split `./internal/tools`
+#    into `./internal tools`, so every nested staged file failed the commit while
+#    a one-level case still passed.
+total=$((total + 1))
+gitc rm -r --cached -q . || true
+mkdir -p "$repo/pkg/deep"
+printf 'package deep\n\nfunc F() {}\n' >"$repo/pkg/deep/x.go"
+gitc add pkg/deep/x.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a nested staged package failed the hook (rc=$rc)" "$out"
+grep -q -- '^run .*--allow-parallel-runners ./pkg/deep$' "$work/log" || fail "a nested package path was not passed as one argument" "$(cat "$work/log")"
+if grep -qE '^run .*--allow-parallel-runners \./pkg deep' "$work/log"; then fail "the nested package path was split into two arguments" "$(cat "$work/log")"; fi
+
+# 10. A package whose only files are behind build tags has nothing for the default
+#     build: `golangci-lint` on it fails with "build constraints exclude all Go
+#     files", so it must be left to the tagged sweep.
+total=$((total + 1))
+: >"$work/tagslog"
+gitc rm -r --cached -q . || true
+mkdir -p "$repo/tagonly"
+printf '//go:build integration\n\npackage tagonly\n' >"$repo/tagonly/x.go"
+gitc add tagonly/x.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a tag-only staged package failed the hook (rc=$rc)" "$out"
+if grep -q -- '^run .*tagonly' "$work/log"; then fail "the plain lint was given a package the default build excludes" "$(cat "$work/log")"; fi
+grep -q 'tags-run --build-tags=stub' "$work/tagslog" 2>/dev/null || fail "a tag-only stage did not run the tagged sweep" "$(cat "$work/tagslog" 2>/dev/null)"
 
 echo "pre-commit-test: $total cases, $failed failed assertion(s)"
 [ "$failed" -eq 0 ]

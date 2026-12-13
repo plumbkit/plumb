@@ -79,6 +79,7 @@ Detailed rules and exceptions live in [`docs/contributing.md`](docs/contributing
 - Gate tests needing external binaries with `//go:build integration`; do not chase TUI coverage.
 - Use `topology_affected` during the edit loop. Before delivery run `make verify-full-container` (the full gate in Docker: its daemon-starting suites refuse on a developer machine); run `make lint-cross` after platform-constrained or linter-config changes. `make cover` and `make vuln` remain separate CI/on-demand gates.
 - `make test` puts `t.TempDir()` under repository `.testcache`; tests must not assume a system-temp ancestry.
+- A file that declares a `max*`, `*Limit` or `*Cap` constant must be checked with `go test ./internal/tools -run TestCapConstantsAreAudited`: the cut-site guard fails for a size cap no row of its table covers, and `topology_affected` cannot see that link (it follows imports, not a constant's name), so `make verify` is otherwise the only place it runs.
 
 ## Delivery and risk
 
