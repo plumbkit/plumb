@@ -36,6 +36,7 @@ language `none`.
 | [`plumb namespace`](#plumb-namespace) | Create, renew, release and list namespaces for isolated end-to-end runs |
 | [`plumb mail`](#plumb-mail) | Report whether a session has unread agent-to-agent messages |
 | [`plumb history`](#plumb-history) | Review the diffs of every file write plumb made |
+| [`plumb memory audit`](#plumb-memory-audit) | Report which memories are most likely out of date, from the repository's history (read-only) |
 | [`plumb stats`](#plumb-stats) | Show tool-call statistics (alias: `status`) |
 | [`plumb stats collisions`](#plumb-stats-collisions) | How often a write was refused because the file changed, and who changed it |
 | [`plumb trace`](#plumb-trace) | One session's tool calls in order, what each cost, and the patterns worth fixing |
@@ -1142,6 +1143,107 @@ A change recorded without a diff shows its content marker in brackets: at the en
 - `[withheld:overflow]`: the write queue overflowed or the row could not be written in full, so only its metadata was kept.
 
 Redaction does not use a marker. A stored diff shows each secret it masked as a labelled placeholder (`[REDACTED:aws-key]` and so on), and the JSON output counts them in `redactions`.
+
+---
+
+## `plumb memory audit`
+
+```
+plumb memory audit [--workspace PATH] [--dir DIR]... [--client claude-code]
+                   [--since T] [--json | --brief]
+```
+
+Memories are prose about code, and code moves. `plumb memory audit` reads each
+memory's text, takes the files, directories, symbols, flags and `make` targets
+it names, and checks them against the repository's history, so the memories
+most likely to be wrong today come first. It runs without the daemon, stores
+nothing, writes nothing (the memory files and the repository are only read),
+adds no MCP tool and needs no schema or anchors in the memories.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--workspace <path>` | current workspace | Workspace whose repository the memories are checked against. |
+| `--dir <dir>` | `<workspace>/.plumb/memories` | A directory of markdown memories. Repeatable; replaces the default. |
+| `--client claude-code` | none | Also audit Claude Code's memory directory for the workspace: `<config dir>/projects/<slug>/memory`, the config dir being `$CLAUDE_CONFIG_DIR` or `~/.claude`, and the slug the workspace path with every character that is not an ASCII letter or digit replaced by `-` (`/Users/x/proj` is `-Users-x-proj`). |
+| `--since <T>` | none | Ignore code changes before `T` (RFC 3339, `YYYY-MM-DD`, or an age like `30d`): a memory older than `T` is audited as though written at `T`. A `T` in the future is refused: nothing can have changed after it. |
+| `--json` | `false` | Print the report as JSON. The shape is stable and carries no clock reading, so two runs over the same files and history print the same bytes. |
+| `--brief` | `false` | Print only the names of the memories the audit found a reason to doubt (suspect, unresolved, ambiguous), one per line; how many it could not check, and how many memory files it could not read, go to stderr. Cannot be combined with `--json`. |
+
+**What it reports, per memory.**
+
+- **Baseline:** the date the memory is taken to describe the code as of: its
+  `metadata.modified`, else `created_at`, else the first commit that added the
+  file, else the file's modification time, which a checkout or a copy resets and
+  the report labels unreliable. A date in the future is not one a memory can
+  carry (a typo, a wrong clock, a copied file): it is passed over for the next
+  source, and the report says which was ignored. A memory with no date left is
+  `undetermined` with that cause. A date written without a zone (`2026-03-01`)
+  is read as UTC, so east of UTC a commit made in the first hours of that day can
+  fall before the baseline and not be counted. For the same reason, east of UTC a
+  zoneless date of today can lie after the clock (it is still yesterday in UTC)
+  and is then passed over as a date in the future: the safe direction, since the
+  memory falls to its next source or to `undetermined`, never to a false `ok`.
+  (`--since YYYY-MM-DD` is read in the local zone, so today's date is not refused.)
+- **Changed since the baseline:** for each file or directory the text names and
+  the repository tracks, the number of commits that touched it since the
+  baseline and the newest of them. One `git log --name-only` pass per repository
+  serves every memory (a checked-out submodule is its own repository), and a
+  path written inside a submodule resolves through its trailing path. A bare
+  file or directory name that several tracked paths share (`config.go`, with one
+  at the root and one under `internal/`) is ambiguous, never bound to one of them;
+  write the path to say which. Two spellings say it without a longer path: a
+  leading `./` names the workspace root's own (`./README.md` is the root file,
+  whatever else is called `README.md`), and a trailing slash names a directory
+  (`data.json/` is a directory even where a file `data.json` exists; two
+  directories of that name are still ambiguous, and `./docs/` is the root's). A
+  `./name` the root does not have is resolved as the bare name, since a memory
+  written inside a submodule means that submodule's root. Git reads the repository
+  at the workspace, not one named by an inherited `GIT_DIR` or the like.
+- **Unresolved or ambiguous:** a path that no longer exists; a symbol declared
+  in no Go file, or in two or more (write `path#Symbol` to say which); a
+  `--flag` that no code, script or config registers or spells out; a `make`
+  target no makefile defines. Symbol checks are labelled *approximate, Go
+  declarations*: a line regex over tracked `.go` files.
+- **Routing:** `paths:` globs that match no tracked file. When the glob would
+  match behind a checked-out submodule's prefix, the cause is *wrong root* and
+  the report gives the prefixed glob.
+- **Kind and roles:** from Claude's `type:` header, else the name and opening
+  lines. A `feedback` memory is a lesson: the code it names is where it was
+  learnt, so that code changing or going away is reported but never makes it
+  suspect. `project` and `reference` memories describe state.
+
+**Verdicts**, listed worst first: `suspect` (a subject anchor changed after the
+baseline), `unresolved`, `ambiguous`, `undetermined` and `ok`. Within `suspect`,
+the memory whose busiest anchor saw the most commits since the baseline comes
+first; every other verdict, and ties, go by source then name. `ok` needs
+evidence: a file or directory that was compared with history and did not change,
+measured from a date the memory carries itself. A memory with nothing to
+compare, a directory outside git, a repository with no commits, a shallow clone,
+and a memory dated only by its file modification time are `undetermined`, never
+`ok` (such a memory can still be `suspect`, and an unresolved or ambiguous anchor
+still counts). A markdown file that cannot be read (a dangling symlink, a
+permission, a named pipe or a device, which are never opened, or a file over 1
+MiB) does not fail the run: it is left out and named in the limits, the first
+five and a count of the rest, while the source's `unreadable` count stays exact.
+The report ends with what it could not determine.
+A path that exists but is not tracked, a slash-separated word that matches
+nothing and a flag outside a `plumb` command are reported as undetermined, not
+held against the memory. Plumb's own `episodic-` and `finding-` memories and a
+client's `MEMORY` index are skipped.
+
+**Limits.** Only commits reachable from `HEAD` are read, dated by the date each
+was made, and a merge commit lists no files of its own. A change that arrives
+through a merge commit is counted on the merged branch's own commits, at the
+date they were made rather than the date they were merged, so a branch merged
+after the memory was written but built before it is not seen as a change, and a
+change that exists only in a merge's conflict resolution is not seen at all.
+Plumb squash-merges, which has neither effect; a repository that merges with
+merge commits should read `suspect` and `ok` with that in mind. In the text
+forms every name, path and commit subject is shown with control characters in
+caret notation (`^[`) and bidirectional embeddings, overrides and isolates
+(U+202A to U+202E, U+2066 to U+2069) replaced by U+FFFD, so a file or a memory
+named with a terminal escape cannot act on the terminal and a name cannot be
+displayed reordered; `--json` carries the real bytes, escaped as JSON.
 
 ---
 

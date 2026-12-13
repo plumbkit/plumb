@@ -1,10 +1,12 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -176,6 +178,53 @@ func gitNonInteractiveEnv() [][2]string {
 		{"GIT_SEQUENCE_EDITOR", "true"},
 		{"GIT_TERMINAL_PROMPT", "0"},
 	}
+}
+
+// gitDirCommand is gitCommand for a read that must see the repository found from
+// the directory it is run in (-C dir), whatever environment plumb itself was
+// started in. A process launched from a git hook, or by a tool that exports
+// GIT_DIR, hands every child that variable, and git then reads the named
+// repository instead of the one at -C: the report would describe the wrong
+// repository without a sign of it. gitRepoSelection lists what is dropped.
+func gitDirCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := gitCommand(ctx, args...)
+	cmd.Env = withoutGitRepoSelection(cmd.Env)
+	return cmd
+}
+
+// withoutGitRepoSelection returns env without the variables that name a
+// repository, a work tree, an index or an object store (gitRepoSelection).
+// Configuration (GIT_CONFIG_*), identity and GIT_EXEC_PATH are kept, so the
+// user's settings still apply and git still finds its helpers.
+//
+// GIT_CEILING_DIRECTORIES is kept too, on purpose: it only stops git looking
+// higher, so honouring it can turn a read into "not a repository" (undetermined,
+// a safe failure) but never into another repository's history, which dropping it
+// could.
+func withoutGitRepoSelection(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if name, _, ok := strings.Cut(kv, "="); ok && gitRepoSelection(name) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// gitRepoSelection reports whether name is an environment variable that points
+// git at a particular repository, work tree, index or object store, or changes
+// which objects a read sees (replace refs, grafts, a shallow file), or is set by
+// git for a hook (GIT_PREFIX, GIT_QUARANTINE_PATH).
+func gitRepoSelection(name string) bool {
+	switch name {
+	case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_INDEX_VERSION",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX",
+		"GIT_QUARANTINE_PATH", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE",
+		"GIT_SHALLOW_FILE", "GIT_INTERNAL_SUPER_PREFIX":
+		return true
+	}
+	return false
 }
 
 // gitChildWaitDelay bounds how long cmd.Wait may keep waiting on the output

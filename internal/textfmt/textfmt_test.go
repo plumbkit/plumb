@@ -279,12 +279,21 @@ func TestTerminalSafe(t *testing.T) {
 		// scrub: Go decodes it as U+FFFD, a terminal may read it as CSI.
 		{"a\x9b2Jb", "a�2Jb"},
 		{"literal � stays", "literal � stays"},
+		// Bidirectional embeddings, overrides and isolates reorder the text around
+		// them: a name "gnp.exe" written with an override reads "exe.png". Each
+		// end of both ranges is scrubbed, the rune before and after is not.
+		{"evil\u202etxt.exe", "evil�txt.exe"},
+		{"\u2029\u202a\u202b\u202c\u202d\u202e\u202f", "\u2029�����\u202f"},
+		{"\u2065\u2066\u2067\u2068\u2069\u206a", "\u2065����\u206a"},
+		// Controls that only mark a direction, and right-to-left text itself, stay.
+		{"a\u200eb\u200fc", "a\u200eb\u200fc"},
+		{"שלום עולם", "שלום עולם"},
 	}
 	for _, c := range cases {
 		if got := TerminalSafe(c.in); got != c.want {
 			t.Errorf("TerminalSafe(%q) = %q, want %q", c.in, got, c.want)
 		}
-		if got := TerminalSafe(c.in); strings.ContainsAny(got, "\x1b\x07\r\x7f\u009b") || !utf8.ValidString(got) {
+		if got := TerminalSafe(c.in); strings.ContainsAny(got, "\x1b\x07\r\x7f\u009b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069") || !utf8.ValidString(got) {
 			t.Errorf("TerminalSafe(%q) still holds a control", c.in)
 		}
 	}
@@ -298,5 +307,10 @@ func TestTerminalSafeLine(t *testing.T) {
 	}
 	if got := TerminalSafeLine("plain"); got != "plain" {
 		t.Fatalf("plain text changed: %q", got)
+	}
+	// A single-line field is scrubbed of bidi controls too: a name must not be
+	// displayed reordered.
+	if got, want := TerminalSafeLine("photo\u202egpj.exe"), "photo�gpj.exe"; got != want {
+		t.Fatalf("TerminalSafeLine kept a bidi override: %q, want %q", got, want)
 	}
 }

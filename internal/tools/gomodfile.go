@@ -3,12 +3,9 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode"
 	"unicode/utf8"
 )
@@ -44,45 +41,11 @@ import (
 // making the daemon read without bound.
 const goConfigReadLimit = 1 << 20
 
-// errGoConfigNotRegular is returned for a path that is not a regular file.
-var errGoConfigNotRegular = errors.New("not a regular file")
-
-// readGoConfigFile reads a small regular file that a repository controls. The daemon
-// reads it on the git tool's and run_task's spawn path, so a file that is really a
-// device, a FIFO or something enormous — `go.work -> /dev/zero` committed to a
-// clone — must fail fast rather than exhaust memory or block forever:
-//
-//   - the path must stat as a regular file, following symlinks, before it is opened;
-//   - it is opened non-blocking and re-checked on the open descriptor, so a swap
-//     between the two checks cannot turn the read into one on a FIFO;
-//   - at most goConfigReadLimit bytes are read, and a longer file is an error.
+// readGoConfigFile reads a go.work, go.mod or go env file that a repository
+// controls. The daemon reads it on the git tool's and run_task's spawn path, so it
+// is bounded by readRegularFile: a regular file of at most goConfigReadLimit bytes.
 func readGoConfigFile(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, errGoConfigNotRegular
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: the path was found by walking up from a directory plumb is about to run a child in; it is read, never executed
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	if info, err = f.Stat(); err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, errGoConfigNotRegular
-	}
-	data, err := io.ReadAll(io.LimitReader(f, goConfigReadLimit+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > goConfigReadLimit {
-		return nil, fmt.Errorf("larger than %d bytes", goConfigReadLimit)
-	}
-	return data, nil
+	return readRegularFile(path, goConfigReadLimit)
 }
 
 // goWorkUses returns the directory of every `use` directive in the go.work at
