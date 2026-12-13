@@ -1241,9 +1241,11 @@ Plumb squash-merges, which has neither effect; a repository that merges with
 merge commits should read `suspect` and `ok` with that in mind. In the text
 forms every name, path and commit subject is shown with control characters in
 caret notation (`^[`) and bidirectional embeddings, overrides and isolates
-(U+202A to U+202E, U+2066 to U+2069) replaced by U+FFFD, so a file or a memory
-named with a terminal escape cannot act on the terminal and a name cannot be
-displayed reordered; `--json` carries the real bytes, escaped as JSON.
+(U+202A to U+202E, U+2066 to U+2069) plus the zero-width formatting characters
+(U+200B to U+200D, U+FEFF) replaced by U+FFFD, so a file or a memory
+named with a terminal escape cannot act on the terminal, a name cannot be
+displayed reordered, and a zero-width character cannot hide part of one;
+`--json` carries the real bytes, escaped as JSON.
 
 ---
 

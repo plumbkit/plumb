@@ -28,6 +28,18 @@
   project's `[topology] enabled = false`, the limit, or an index that could not be
   opened — rather than closing one another agent is using. The idle drain closes
   the ones no connection holds, freeing the slots again.
+### Security
+
+- **Terminal output no longer shows zero-width characters.** The scrub that shows
+  a terminal escape in a file name or a path as caret notation, and replaces the
+  bidirectional embeddings, overrides and isolates with U+FFFD, now also replaces
+  the zero-width formatting characters — U+200B to U+200D (space, non-joiner,
+  joiner) and U+FEFF (byte order mark / no-break space) — with U+FFFD. They have
+  no glyph, so they could hide part of a name or make two different names display
+  identically. It covers the same surfaces as the bidi scrub: the dashboard's diff
+  view, `plumb history` and `plumb trace` on a terminal, the `context_for_task`
+  pack's paths and names, and `plumb memory audit`. A joiner is meaningful in some
+  scripts and emoji sequences; the display loses a join it did not show anyway.
 
 ## 0.41.0 (2026-12-13)
 

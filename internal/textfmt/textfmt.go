@@ -164,7 +164,10 @@ func HumanBytesCompact[T ByteCount](b T) string {
 // though a Go range loop sees only U+FFFD, so the output must not keep it. So do
 // the bidirectional formatting controls (U+202A-U+202E embeddings and
 // overrides, U+2066-U+2069 isolates): they reorder the characters around them,
-// so a name can be displayed as another one ("Trojan Source"). The marks
+// so a name can be displayed as another one ("Trojan Source"). The zero-width
+// formatting characters (U+200B-U+200D and U+FEFF) become U+FFFD too: they have
+// no glyph, so they can hide part of a name or make two different names look the
+// same. The marks
 // U+200E and U+200F, which only set a direction, are left alone. Text without
 // any of these is returned unchanged, unallocated. It is for display only:
 // output meant for another program (a patch, JSON) should not be scrubbed.
@@ -215,11 +218,22 @@ func TerminalSafeLine(s string) string {
 // U+FFFD in the text (size 3) is fine as it is.
 func needsTerminalScrub(r rune, size int) bool {
 	return (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f || (r >= 0x80 && r <= 0x9f) ||
-		(r == utf8.RuneError && size == 1) || isBidiControl(r)
+		(r == utf8.RuneError && size == 1) || isBidiControl(r) || isZeroWidth(r)
 }
 
 // isBidiControl reports whether r is a bidirectional embedding, override or
 // isolate control, which changes the order the text after it is displayed in.
 func isBidiControl(r rune) bool {
 	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+}
+
+// isZeroWidth reports whether r is a formatting character with no glyph of its
+// own: the zero-width space, non-joiner and joiner (U+200B-U+200D), and the BOM /
+// zero-width no-break space (U+FEFF). Invisible in a terminal, they can hide
+// part of a name or make two different names display identically, so TerminalSafe
+// shows them as U+FFFD. The joiner and non-joiner are meaningful in some scripts
+// and emoji sequences; the display loses a join it did not show anyway, and the
+// alternative is an invisible character in a name the reader is asked to trust.
+func isZeroWidth(r rune) bool {
+	return r == 0x200b || r == 0x200c || r == 0x200d || r == 0xfeff
 }

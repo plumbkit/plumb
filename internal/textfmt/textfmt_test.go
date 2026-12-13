@@ -288,12 +288,21 @@ func TestTerminalSafe(t *testing.T) {
 		// Controls that only mark a direction, and right-to-left text itself, stay.
 		{"a\u200eb\u200fc", "a\u200eb\u200fc"},
 		{"שלום עולם", "שלום עולם"},
+		// Zero-width characters have no glyph of their own: they can hide part of a
+		// name or make two different names look identical, so each is shown as
+		// U+FFFD like the bidi controls. The joiner is meaningful in an emoji
+		// sequence, and the display loses a join it did not show anyway.
+		{"a\u200bb", "a�b"},
+		{"a\u200cb", "a�b"},
+		{"a\u200db", "a�b"},
+		{"a\ufeffb", "a�b"},
+		{"👨\u200d👩", "👨�👩"},
 	}
 	for _, c := range cases {
 		if got := TerminalSafe(c.in); got != c.want {
 			t.Errorf("TerminalSafe(%q) = %q, want %q", c.in, got, c.want)
 		}
-		if got := TerminalSafe(c.in); strings.ContainsAny(got, "\x1b\x07\r\x7f\u009b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069") || !utf8.ValidString(got) {
+		if got := TerminalSafe(c.in); strings.ContainsAny(got, "\x1b\x07\r\x7f\u009b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200b\u200c\u200d\ufeff") || !utf8.ValidString(got) {
 			t.Errorf("TerminalSafe(%q) still holds a control", c.in)
 		}
 	}
