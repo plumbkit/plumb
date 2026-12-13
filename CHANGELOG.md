@@ -40,6 +40,18 @@
   view, `plumb history` and `plumb trace` on a terminal, the `context_for_task`
   pack's paths and names, and `plumb memory audit`. A joiner is meaningful in some
   scripts and emoji sequences; the display loses a join it did not show anyway.
+### Changed
+
+- **The pre-commit hook lints only the packages a commit stages.** `go build ./...`
+  still runs first, but the linter is given the staged Go files' package
+  directories instead of `./...`; the full-repository lint stays in `make verify`
+  (and CI). Staging `go.mod`/`go.sum`, the linter config, the CI pin, the hook or
+  its lint scripts — or staging no Go file — falls back to `./...`, as does a
+  stage that cannot be read (outside a git repository, such as the hook's own
+  hermetic test). A staged file behind a build tag now also runs the tagged lint
+  that `make lint-tags` would do, instead of surfacing only at `make verify`. On a
+  warm cache a one-package lint takes under a second against about 74 s for the
+  whole repository.
 
 ## 0.41.0 (2026-12-13)
 
