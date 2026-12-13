@@ -14,6 +14,25 @@
   unaffected), waits for the check to end and settles again. If the wait bound
   runs out first the answer is `UNCONFIRMED` and says the file was not verified,
   never clean; a multi-URI batch lists the file as unverified.
+- **A connection that carries one conversation no longer refuses that
+  conversation's own `session_start` as a shared-connection steal.** The
+  sticky-pin guard (issue #182) is peer protection, but it also gated the pin's
+  own chooser while that chooser was the only identity the connection had ever
+  carried. A DSH conversation, whose per-agent `plumb serve` is declared
+  automatically at its launch directory, could therefore never register the git
+  worktree it worked in: its own declaration came back as a steal, and the
+  remedy it was given ("run one plumb serve per agent") described the setup it
+  already had. A live, unforced `session_start` from the pin's chooser now moves
+  it at the default agent scope when that chooser is the only identity the
+  connection has carried: no IDENTIFIED peer follows the move. An anonymous
+  caller still cannot move the pin, a caller that did not choose it gets its own
+  shard, a peer still cannot move the connection PIN without `force`, and
+  `scope: "connection"` still needs `force`. One limit remains and is documented
+  in G5: an identity-less
+  caller that was resolving against the pin (a non-multiplexing serve carrying
+  one identified conversation and one anonymous chat) follows the move, because
+  plumb cannot tell that chat from the chooser's conversation; identify it, or
+  run one serve per conversation.
 
 ### Added
 

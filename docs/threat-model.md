@@ -232,7 +232,10 @@ influence what they return.
 a write lands there.*
 
 Mitigations: the workspace pin is sticky against a conflicting `session_start`
-re-pin (requires `force: true`); pin provenance is recorded and surfaced in
+re-pin (requires `force: true`, except the sole identified conversation that
+chose it, whose own move at the default agent scope displaces no identified
+peer — an identity-less caller resolving against that pin follows it); pin
+provenance is recorded and surfaced in
 `daemon_info`; the pin is replayed across reconnects rather than re-derived;
 `findGitRoot` refuses an empty path rather than falling back to the daemon's
 working directory; boundary violations mark session health.

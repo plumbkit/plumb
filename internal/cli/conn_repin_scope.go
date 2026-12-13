@@ -237,6 +237,50 @@ func (s *connSession) refuseStickyRepin(ctx context.Context, v *sessionView, pre
 	)
 }
 
+// pinOwnedBySoleAgent reports whether THIS live explicit re-pin is the pin's own
+// conversation moving it, on a connection that has never carried another
+// identity.
+//
+// The sticky guard exists to stop a PEER stealing a pin (issue #182), and its
+// refusal says so: "silently moving it would retarget every relative-path call
+// made over this shared connection". On a connection that carries one
+// conversation there is no IDENTIFIED peer: the pin's chooser is the caller and
+// nothing identified follows a move. Demanding force asked the only agent there
+// is to promise not to displace itself. That is how a DSH conversation whose
+// per-agent `plumb serve` is declared automatically at its launch directory
+// could never register the git worktree it actually worked in: its own
+// declaration came back as a shared-connection steal, and the refusal told it
+// to do the thing it had already done (run one serve per agent).
+//
+// The exemption is not free of victims, and the doc says so (G5): an
+// identity-less caller that was resolving against this connection's pin (a
+// non-multiplexing serve carrying one identified conversation and one anonymous
+// chat) follows the move, because plumb cannot tell that chat from the chooser's
+// own conversation. Identifying the chat, or one serve per conversation, is the
+// remedy; on a multiplexing client the chat already resolves nowhere.
+//
+// Ownership, not merely being the only identity, is the test. An identified
+// caller that did not choose the pin (an identity-less chat did, or the client's
+// folders did) is still refused: it may be moving a workspace someone else is
+// working in. A caller on a connection that HAS carried a second identity never
+// reaches the guard — it routes to its own shard (repinShard).
+func (s *connSession) pinOwnedBySoleAgent(ctx context.Context, v *sessionView) bool {
+	id := mcp.LogicalAgentFromCtx(ctx)
+	if id == "" {
+		return false
+	}
+	linkage := linkageIDOf(id)
+	if linkage == "" || !chosenByAConversation(v.pinChooser) || v.pinChooser != linkage {
+		return false
+	}
+	// oneConversation is implied whenever this guard is reached: stickyPinHolds
+	// runs only when repinShard returned nil, and shardFor hands any caller a
+	// shard once a second identity has been seen. It is kept at the decision
+	// point as an assertion for a future caller of this predicate; the direct
+	// test pins it.
+	return s.logicalAgents.oneConversation(linkage)
+}
+
 // stickyPinHolds answers whether the sticky-pin guard (issue #182) stops this
 // re-pin, and with what error. handled=true means attachOrRepinTo must return
 // without moving anything; err distinguishes a refusal the caller must see from
@@ -254,6 +298,15 @@ func (s *connSession) stickyPinHolds(ctx context.Context, v *sessionView, origin
 	if !force && trigger == pinTriggerLive && prev != "" && root != prev &&
 		v.pinOrigin == sessionstate.PinSourceSessionStart {
 		if origin == sessionstate.PinSourceSessionStart {
+			// The pin's own conversation, alone on the connection, is not an
+			// IDENTIFIED peer stealing its pin: it moves what it already chose, and
+			// no identified agent follows (pinOwnedBySoleAgent). An identity-less
+			// caller that was resolving against the pin does follow it (G5).
+			if s.pinOwnedBySoleAgent(ctx, v) {
+				s.log().Info("daemon: own-pin re-pin without force allowed — the connection's sole agent moves its own pin",
+					"agent", logicalAgentLabel(mcp.LogicalAgentFromCtx(ctx)), "pinned", prev, "requested", root)
+				return false, nil
+			}
 			return true, s.refuseStickyRepin(ctx, v, prev, root)
 		}
 		// A roots-driven re-pin (the client dropped our root from its
