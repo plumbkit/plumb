@@ -106,8 +106,8 @@ func releaseParser(pool *sync.Pool, parser *tsg.Parser) {
 // into an error for the caller to record.
 //
 // A dead context starts no parse, whether it died of cancellation or of its
-// deadline — the same contract wasmts.Extract and the safeExtract watchdog above
-// it enforce. The two checks are not redundant: ctx.Err() is the only one that
+// deadline — the same contract the safeExtract watchdog above it enforces. The
+// two checks are not redundant: ctx.Err() is the only one that
 // sees a cancelled context (which usually carries no deadline at all), and the
 // budget check is the only one that sees a deadline that has passed but whose
 // context has not been marked yet. Neither covers a context cancelled AFTER the

@@ -92,10 +92,9 @@ Two capabilities landed as standalone surfaces rather than under a themed minor:
   isolation — and add a Windows CI matrix
   ([#8](https://github.com/plumbkit/plumb/issues/8)). Windows is intentionally not a
   1.0 gate.
-- **Tree-sitter cleanup.** Retire the WASM tree-sitter fallback once the
-  pure-Go extractors reach parity. The Swift triggers this once named
-  (implicitly-unwrapped optionals, `#` directives after a statement) are fixed
-  upstream; the remaining known gaps are a handful of swift-collections files
-  and TypeScript call-edge attribution.
+- **TypeScript call-edge parity.** On a 2026-12 corpus, four `zod` files attribute
+  call edges differently from the reference measured at the TS flip, while their
+  nodes are identical. Worth closing before promising exact call graphs for
+  TypeScript.
 
 Issues and ideas are welcome — see [CONTRIBUTING.md](../CONTRIBUTING.md).

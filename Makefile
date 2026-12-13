@@ -56,7 +56,7 @@ UNAME_S          := $(shell uname -s)
 CODESIGN_ID      := $(if $(CODESIGN_IDENTITY),$(CODESIGN_IDENTITY),-)
 CODESIGN_BUNDLE  := com.plumbkit.plumb
 
-.PHONY: build tool-sizes web-ui web-ui-audit test test-pure test-race integration-test fuzz build-integration lint lint-tags lint-cross check-size check-brief check-changelog check-site-claims check-verify-disclosure check-changelog-placement check-changelog-placement-test check-changelog-headings-test check-pre-commit cover cover-report vuln tidy-check verify verify-full run clean tidy install install-hooks hooks codesign ts-wasm swift-wasm install-clients clients-test clients-test-auth clients-test-conformance build-clients docker-integration docker-cleanroom verify-full-container site blog demo-gif
+.PHONY: build tool-sizes web-ui web-ui-audit test test-pure test-race integration-test fuzz build-integration lint lint-tags lint-cross check-size check-brief check-changelog check-site-claims check-verify-disclosure check-changelog-placement check-changelog-placement-test check-changelog-headings-test check-pre-commit cover cover-report vuln tidy-check verify verify-full run clean tidy install install-hooks hooks codesign install-clients clients-test clients-test-auth clients-test-conformance build-clients docker-integration docker-cleanroom verify-full-container site blog demo-gif
 
 $(TESTCACHE):
 	mkdir -p $(TESTCACHE)
@@ -249,8 +249,8 @@ lint:
 
 # lint-tags lints and format-checks the files behind custom build tags, which a
 # plain `make lint` never analyses: the integration suite, cmd/smoke, the
-# clientsmoke tiers, and the parity and race variants (scripts/build-tags.sh
-# finds the tags). They are linted together in one run, because the clientsmoke
+# clientsmoke tiers, and the race variant (scripts/build-tags.sh finds the
+# tags). They are linted together in one run, because the clientsmoke
 # tiers share one harness and linting each tier alone reports the helpers the
 # other tiers use as unused. A struct misaligned behind the clients_conformance
 # tag sat on main for seven weeks before this existed.
@@ -421,18 +421,6 @@ install: build
 		*":$(PREFIX)/bin:"*) ;; \
 		*) printf 'note: %s is not on your PATH — add it (e.g. fish_add_path %s, or export PATH=\"%s:$$PATH\")\n' "$(PREFIX)/bin" "$(PREFIX)/bin" "$(PREFIX)/bin" ;; \
 	esac
-
-# ts-wasm regenerates the embedded TypeScript/TSX tree-sitter wasm from the
-# vendored C sources. Dev-only — requires `zig`; building/running plumb needs
-# only Go + wazero. Run after updating the vendored grammar or runtime.
-ts-wasm:
-	bash internal/topology/extractors/wasmts/csrc/build.sh
-
-# swift-wasm regenerates the embedded Swift tree-sitter wasm (canonical
-# alex-pinkus grammar + its C external scanner) from the vendored C sources.
-# Dev-only — requires `zig`; building/running plumb needs only Go + wazero.
-swift-wasm:
-	bash internal/topology/extractors/wasmts/csrc/build-swift.sh
 
 # demo-gif records docs/demos/daemon-respawn.sh headlessly and renders it to
 # docs/assets/daemon-respawn.gif (the README's crash-resilience demo asset).

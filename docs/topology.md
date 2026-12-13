@@ -87,7 +87,7 @@ flowchart LR
   is syntactic (Go AST; pure-Go tree-sitter for TypeScript/TSX/JSX, JavaScript,
   Python, Java, Kotlin, Rust, Zig, Ruby, PHP, C, C++, Objective-C, C#, Dart,
   Elixir, Scala, Lua, Bash, HCL, SQL, Dockerfile, JSON, TOML, YAML, XML, CSS, SCSS,
-  HTML and Markdown; and canonical-grammar WASM for Swift), so it offers
+  HTML, Markdown and Swift), so it offers
   *broad recall*, not compiler-level precision or type resolution.
 - **LSP is the GPS.** Once you know *where* to work, the language-server tools
   (`get_definition`, `find_references`, `rename_symbol`, `diagnostics`) make and
@@ -134,10 +134,10 @@ pipeline has four parts:
    Swift (Python, JavaScript (`.js`/`.mjs`/`.cjs`), TypeScript (`.ts`), TSX/JSX
    (`.tsx`/`.jsx`), Java, Kotlin, Rust, Zig, Ruby, PHP, C, C++, Objective-C, C#,
    Dart, Elixir, Scala, Lua, Bash, HCL, SQL, Dockerfile, JSON, TOML, YAML, XML, CSS,
-   SCSS, HTML and Markdown) uses the pure-Go gotreesitter runtime; Swift uses the
-   canonical tree-sitter grammar compiled to WASM and run via wazero, until
-   the remaining upstream gotreesitter Swift parse gaps close.
-   None of this requires the code to compile.
+   SCSS, HTML and Markdown) uses the pure-Go gotreesitter runtime, Swift
+   included since the canonical-grammar WASM bundle was retired; a handful of
+   `swift-collections` files still differ from the canonical grammar and are
+   tracked upstream. None of this requires the code to compile.
 2. **A SQLite + FTS5 database stores the graph.** Entities and edges live in
    tables in `<workspace>/.plumb/topology.db`; an FTS5 (full-text search) virtual
    table powers ranked, typo-tolerant symbol search and splits

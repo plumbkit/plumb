@@ -15,7 +15,6 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 	golang "github.com/plumbkit/plumb/internal/topology/extractors/golang"
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
-	"github.com/plumbkit/plumb/internal/topology/extractors/wasmts"
 
 	_ "modernc.org/sqlite"
 )
@@ -70,7 +69,7 @@ func benchExtractors() []topology.Extractor {
 		golang.New(),
 		treesitter.NewPython(), treesitter.NewTypeScript(), treesitter.NewTSX(),
 		treesitter.NewJavaScript(), treesitter.NewRust(), treesitter.NewZig(),
-		treesitter.NewKotlin(), wasmts.NewSwift(), treesitter.NewJava(),
+		treesitter.NewKotlin(), treesitter.NewSwift(), treesitter.NewJava(),
 		treesitter.NewBash(), treesitter.NewHCL(), treesitter.NewSQL(),
 		treesitter.NewDockerfile(), treesitter.NewTOML(), treesitter.NewYAML(),
 		treesitter.NewMarkdown(), treesitter.NewHTML(), treesitter.NewRuby(),

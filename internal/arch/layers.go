@@ -150,8 +150,6 @@ var Layers = map[string]Layer{
 	"internal/topology":                       LayerIntelligence,
 	"internal/topology/extractors/golang":     LayerIntelligence,
 	"internal/topology/extractors/treesitter": LayerIntelligence,
-	"internal/topology/extractors/typescript": LayerIntelligence,
-	"internal/topology/extractors/wasmts":     LayerIntelligence,
 
 	// ── Application ──
 	"internal/tools":       LayerApplication,

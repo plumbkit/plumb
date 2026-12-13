@@ -10,7 +10,6 @@ import (
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/topology"
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
-	"github.com/plumbkit/plumb/internal/topology/extractors/wasmts"
 )
 
 func enabledTopologyConfig() config.TopologyConfig {
@@ -228,7 +227,7 @@ func TestBuildExtractorsCoversRegistry(t *testing.T) {
 
 // TestExtractorRegistryAlignment pins each extractor's Extensions() to its
 // langsupport row and its Language() label. The labels match the row Name except
-// the intentional tsx alias: the WASM TSX/JSX extractor labels its nodes
+// the intentional tsx alias: the TSX/JSX extractor labels its nodes
 // "typescript" so .ts and .tsx symbols search together under one language.
 func TestExtractorRegistryAlignment(t *testing.T) {
 	langOverride := map[string]string{"tsx": "typescript"}
@@ -252,12 +251,11 @@ func TestExtractorRegistryAlignment(t *testing.T) {
 	}
 }
 
-// TestExtractorCtors_EngineWiring pins the per-language gate split: TypeScript
+// TestExtractorCtors_EngineWiring pins the per-language engine split: TypeScript
 // and TSX index through the pure-Go gotreesitter extractor (435/435 corpus
-// extraction parity on v0.48.0, zero parse failures), while Swift deliberately
-// stays on the canonical-grammar WASM path until its six upstream parse
-// residuals clear. Reverting either side of that split is a production engine
-// change and must not happen silently.
+// extraction parity on v0.48.0, zero parse failures), and Swift joined them when
+// the WASM bundle was retired (1,709/1,720 corpus extraction parity). Reverting
+// either is a production engine change and must not happen silently.
 func TestExtractorCtors_EngineWiring(t *testing.T) {
 	if _, ok := extractorCtors["typescript"]().(*treesitter.TypeScriptExtractor); !ok {
 		t.Errorf("typescript extractor is %T, want *treesitter.TypeScriptExtractor (the TS flip)", extractorCtors["typescript"]())
@@ -265,8 +263,8 @@ func TestExtractorCtors_EngineWiring(t *testing.T) {
 	if _, ok := extractorCtors["tsx"]().(*treesitter.TypeScriptExtractor); !ok {
 		t.Errorf("tsx extractor is %T, want *treesitter.TypeScriptExtractor (the TS flip)", extractorCtors["tsx"]())
 	}
-	if _, ok := extractorCtors["swift"]().(*wasmts.Extractor); !ok {
-		t.Errorf("swift extractor is %T, want *wasmts.Extractor (Swift stays on WASM until its upstream residuals clear)", extractorCtors["swift"]())
+	if _, ok := extractorCtors["swift"]().(*treesitter.SwiftExtractor); !ok {
+		t.Errorf("swift extractor is %T, want *treesitter.SwiftExtractor (the Swift flip)", extractorCtors["swift"]())
 	}
 }
 
