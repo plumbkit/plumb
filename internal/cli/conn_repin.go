@@ -90,6 +90,9 @@ var errConnClosed = errors.New("repin: the connection has closed")
 // connection must not silently steal the pin the caller deliberately chose.
 // The refusal error names the remediation (retry with force: true), so a new
 // conversation deliberately switching projects still can, one round-trip later.
+// The pin's OWN conversation is exempt while it is the only identity on the
+// connection — it is not stealing from a peer, because there is none (see
+// pinOwnedBySoleAgent).
 func (s *connSession) repinWorkspace(ctx context.Context, folder, langOverride string, force, connectionScope bool) (tools.RepinReport, error) {
 	var (
 		out repinOutcome

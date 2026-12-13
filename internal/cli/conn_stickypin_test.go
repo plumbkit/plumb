@@ -9,6 +9,14 @@ package cli
 // a conflicting live re-pin must be refused unless forced, and a roots-driven
 // re-pin must not override it. Pins held via client roots or incidental
 // auto-attach are NOT sticky — the first explicit pin must always land.
+//
+// The guard protects PIN OWNERSHIP, not the pin itself: a connection carrying a
+// single conversation, whose own session_start chose the pin, is not a shared
+// connection and its caller is not a peer. That agent moves its own pin without
+// force (pinOwnedBySoleAgent) — the DSH per-agent-serve regression, where an
+// automatic declaration pinned the launch directory and the agent's worktree
+// declaration was refused as a steal. See conn_stickypin_sole_test.go for the
+// tests of that narrowed case.
 
 import (
 	"context"
