@@ -195,6 +195,19 @@ func TestOpenTracker_ADocumentChangedWhereTheWatcherDoesNotLookIsOpenedAgain(t *
 	if got := len(openedDocs(t, conn)); got != 3 {
 		t.Fatalf("sent %d didOpen after a change of modification time only, want 3", got)
 	}
+
+	// A new size under the modification time it had: an editor that restores the time,
+	// or two writes inside one tick of the file system's clock.
+	if err := os.WriteFile(path, []byte("shorter\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	holdAndRelease(t, tracker, uri)
+	if got := len(openedDocs(t, conn)); got != 4 {
+		t.Fatalf("sent %d didOpen after a change of size only, want 4", got)
+	}
 }
 
 // TestOpenTracker_AChangeUnderACallersHoldIsTheCallersToHandle pins what the check
@@ -237,5 +250,98 @@ func TestOpenTracker_ADeletedDocumentTheWatcherDidNotReportIsReportedByTheNextQu
 	}
 	if got := closedURIs(t, conn); len(got) != 1 || got[0] != uri {
 		t.Fatalf("closed %v, want the stale copy closed", got)
+	}
+}
+
+// TestOpenTracker_AChangeWhileARequestIsInFlightIsLeftToThatRequest pins the other half
+// of the check: a document a request is in flight on is not swapped under it, so a
+// second query that finds the file changed shares the copy, and the next one after both
+// have finished opens the new file.
+func TestOpenTracker_AChangeWhileARequestIsInFlightIsLeftToThatRequest(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	ctx := context.Background()
+	uri := writeDocs(t, 1)[0]
+	releaseFirst, err := tracker.Hold(ctx, uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.URIToPath(uri), []byte("changed while the first request is in flight\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	releaseSecond, err := tracker.Hold(ctx, uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if opens, closes := len(openedDocs(t, conn)), len(closedURIs(t, conn)); opens != 1 || closes != 0 {
+		t.Fatalf("%d didOpen and %d didClose with a request in flight, want the one open left alone", opens, closes)
+	}
+	releaseFirst()
+	releaseSecond()
+
+	holdAndRelease(t, tracker, uri)
+
+	opened := openedDocs(t, conn)
+	if len(opened) != 2 || opened[1].Text != "changed while the first request is in flight\n" {
+		t.Fatalf("didOpen = %#v, want the changed file opened once nothing was using the old copy", opened)
+	}
+}
+
+// TestOpenTracker_EnsureAloneKeepsTheUnheldDocumentsBounded is the bound for a caller
+// that only Ensures (it never releases anything): the 65th document opened closes the
+// least recently used with no request ending to trigger it.
+func TestOpenTracker_EnsureAloneKeepsTheUnheldDocumentsBounded(t *testing.T) {
+	const extra = 3
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "zig")
+	uris := writeDocs(t, base.MaxUnheldDocuments+extra)
+
+	for _, uri := range uris {
+		if err := tracker.Ensure(context.Background(), uri); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, want := closedURIs(t, conn), uris[:extra]; !slices.Equal(got, want) {
+		t.Fatalf("closed %v, want the %d least recently used %v", got, extra, want)
+	}
+}
+
+// cancelAwareCaller is a transport that refuses a notification once the context it was
+// sent under is done, as a connection being torn down does.
+type cancelAwareCaller struct{ *stubCaller }
+
+func (c cancelAwareCaller) Notify(ctx context.Context, method string, params any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return c.stubCaller.Notify(ctx, method, params)
+}
+
+// TestOpenTracker_AnEvictionIsSentWhoseRequestsContextIsAlreadyDone pins why the
+// eviction is detached from its caller: a request releases its hold after its context
+// ended (the tool's deadline passed, or the client went away), and the close it owes
+// the server must still go out, or the server keeps a document the tracker has
+// forgotten.
+func TestOpenTracker_AnEvictionIsSentWhoseRequestsContextIsAlreadyDone(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(cancelAwareCaller{conn}, "stubls"), "zig")
+	uris := writeDocs(t, base.MaxUnheldDocuments+1)
+	ctx, cancel := context.WithCancel(context.Background())
+	release, err := tracker.Hold(ctx, uris[0]) // the oldest, held while the others are opened
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, uri := range uris[1:] {
+		holdAndRelease(t, tracker, uri)
+	}
+	cancel()
+
+	release() // the 65th unheld document: the oldest is closed, under a context that is done
+
+	if got := closedURIs(t, conn); len(got) != 1 || got[0] != uris[0] {
+		t.Fatalf("closed %v, want the oldest, %s, closed although its request's context was done", got, filepath.Base(uris[0]))
 	}
 }
