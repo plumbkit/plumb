@@ -72,7 +72,7 @@ func (t *TopologyRoutes) Execute(ctx context.Context, raw json.RawMessage) (stri
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 	fws, siteCovered := siteFrameworks(a.Framework)
 	rep := &topology.RouteReport{}

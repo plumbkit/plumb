@@ -237,7 +237,8 @@ func registeredTool(t *testing.T, s *connSession, name string) mcp.Tool {
 // A5. Every topology reader was handed the connection's index
 // (topology_search/explore/impact/routes/status and the topology fallbacks), so
 // an agent pinned to project B was served project A's symbols, paths and
-// signatures.
+// signatures. B's own root is now indexed on demand, so the answer is B's (an
+// empty project's "no results"), never A's rows.
 func TestIsolationAudit_TopologySearchAnswersFromTheConnectionsProject(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	pool := newTopologyPool(enabledTopologyConfig())
@@ -264,8 +265,17 @@ func TestIsolationAudit_TopologySearchAnswersFromTheConnectionsProject(t *testin
 	if err != nil {
 		t.Fatalf("topology_search: %v", err)
 	}
-	if strings.Contains(out, "checkout.go") || strings.Contains(out, "Checkout") {
-		t.Errorf("an agent pinned to %s (an empty project) was served project A's index:\n%s", rootB, out)
+	// B's own empty project now gets an index opened on demand: the answer is
+	// B's (no results for the query), never A's file or root. The query text
+	// itself is expected back in the "no results" line.
+	if strings.Contains(out, "checkout.go") || strings.Contains(out, rootA) {
+		t.Errorf("an agent pinned to %s was served project A's index:\n%s", rootB, out)
+	}
+	if !strings.Contains(out, "no results") {
+		t.Errorf("conv-b's own empty index should answer that the query has no results:\n%s", out)
+	}
+	if pool.forRoot(rootB) == nil {
+		t.Error("conv-b's own root was not opened on demand")
 	}
 
 	// Control: the conversation on the connection's own project is served its

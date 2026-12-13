@@ -101,6 +101,49 @@ func (p *topologyPool) Acquire(root string, cfg config.TopologyConfig) *topology
 	}
 }
 
+// maxOpenTopologyStores bounds how many indexes the pool holds when a caller's
+// root is opened on demand. A long-lived shared serve can carry agents pinned to
+// several projects; each open index costs a database, a file watcher and an
+// indexer, so a caller's root is opened on demand only while the pool has room.
+// The idle drain closes the stores no connection holds, which is what frees a
+// slot again; at the bound a reader degrades to its "no index" answer rather
+// than closing one another agent is using. Attach and re-pin open their root
+// without this check (they are bounded by the connections themselves), so this
+// caps the on-demand opens, not the pool's total size.
+const maxOpenTopologyStores = 4
+
+// acquireForCaller returns the store for a root a caller is pinned to, opening it
+// on demand the first time and nil once the pool holds maxOpenTopologyStores. An
+// already-open root is always answered, even at the bound; one opened under a
+// different config (a global reload re-tunes stores to the global config) is
+// re-opened with cfg, so the caller's project's [topology] settings win for its
+// own root. A concurrent pair of first calls can briefly pass the bound; the
+// invariant is that no single caller walk makes the pool grow without one.
+func (p *topologyPool) acquireForCaller(root string, cfg config.TopologyConfig) *topology.Store {
+	if root == "" {
+		return nil
+	}
+	p.mu.Lock()
+	if s, ok := p.stores[root]; ok {
+		if reflect.DeepEqual(p.cfgs[root], cfg) {
+			p.used = stampUsedLocked(p.used, root)
+			p.mu.Unlock()
+			return s
+		}
+		// Opened under another config: a global reload re-tunes every store to the
+		// global one, and the caller's project must win for its own root. The store
+		// is already counted, so re-opening it does not grow the pool.
+		p.mu.Unlock()
+		return p.Acquire(root, cfg)
+	}
+	full := len(p.stores) >= maxOpenTopologyStores
+	p.mu.Unlock()
+	if full {
+		return nil
+	}
+	return p.Acquire(root, cfg)
+}
+
 // reopen closes old (when any) and opens root with cfg, both without p.mu, then
 // publishes the result and ends root's flight. Caller holds root's flight.
 func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.TopologyConfig, sweeps uint64) *topology.Store {

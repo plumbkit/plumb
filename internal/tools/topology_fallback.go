@@ -169,15 +169,20 @@ func activeTopology(ctx context.Context, fn topologyStoreFn) *topology.Store {
 	return fn(ctx)
 }
 
-// topologyDisabledMessage is the single response every topology_* tool returns
-// when the index is genuinely unavailable — topology disabled in config, or the
-// workspace not yet attached (storeFn returns nil). It is deliberately distinct
-// from a successful query that simply matched nothing: those return a
-// tool-specific "no results"/"not found" message, so an agent is never told
-// topology is off when it is actually indexed and working.
-func topologyDisabledMessage() string {
-	return "topology indexing is disabled for this session\n" +
-		"Set [topology] enabled = true in .plumb/config.toml to enable."
+// topologyNoIndexMessage is the single response every topology_* tool returns
+// when the accessor yields no index for the caller's root. It names every cause
+// plumb can produce — topology disabled for the project, the daemon already
+// holding its limit of open indexes, or an index that could not be opened —
+// rather than asserting one: the tool sees only the nil store, and a caller
+// pinned to a project with none open and the pool at its limit gets nil for a
+// different reason than a project with [topology] enabled = false. It stays
+// deliberately distinct from a successful query that matched nothing, so an
+// agent is never told topology is off while it is indexed and working.
+func topologyNoIndexMessage() string {
+	return "no topology index is available for this session, so there is nothing to report\n" +
+		"Topology may be disabled for this project ([topology] enabled = false; set it true in .plumb/config.toml or ~/.config/plumb/config.toml), " +
+		"or the daemon may already hold its limit of open indexes (retry after another workspace's session ends or re-pins), " +
+		"or the index could not be opened (see `plumb doctor`)."
 }
 
 // filterTopologyByName returns nodes whose name contains query (case-insensitive),

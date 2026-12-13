@@ -219,7 +219,7 @@ func (t *TopologyAffected) Execute(ctx context.Context, raw json.RawMessage) (st
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 	result, runErr := t.run(ctx, store, a)
 	if runErr != nil {

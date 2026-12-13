@@ -101,7 +101,7 @@ func (t *TopologySearch) Execute(ctx context.Context, raw json.RawMessage) (stri
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 
 	// Re-rank when semantics is active and the caller did not opt out. When

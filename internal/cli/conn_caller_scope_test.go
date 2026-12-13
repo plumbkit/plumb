@@ -8,6 +8,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // callerScopeConn is a connection whose own project is A (conv-a, the
@@ -60,12 +61,23 @@ func TestTopologyStoreFor_AnswersForTheCallersRoot(t *testing.T) {
 	if got := c.s.topologyStoreFor(c.ctxA); got != storeA {
 		t.Errorf("the connection's own caller got %p, want the connection's store %p", got, storeA)
 	}
-	if got := c.s.topologyStoreFor(c.ctxB); got != nil {
-		t.Errorf("a caller pinned to a root with no open index got a store (root %q)", got.Root())
+	// A caller pinned away from the connection's root gets its own index opened on
+	// demand (it used to be answered "no index"), and never the connection's.
+	storeB := c.s.topologyStoreFor(c.ctxB)
+	if storeB == nil {
+		t.Fatal("a caller pinned to B got no index: B's root must open on demand")
 	}
-	storeB := pool.Acquire(c.rootB, enabledTopologyConfig())
+	if storeB == storeA {
+		t.Error("a caller pinned to B was answered with the connection's store")
+	}
+	if got := pool.forRoot(paths.Canonical(c.rootB)); got != storeB {
+		t.Errorf("B's on-demand store is not the one the pool publishes")
+	}
 	if got := c.s.topologyStoreFor(c.ctxB); got != storeB {
-		t.Errorf("a caller pinned to B got %p, want B's open store %p", got, storeB)
+		t.Errorf("a second ask for B got %p, want the same store %p", got, storeB)
+	}
+	if got := pool.storeCount(); got != 2 {
+		t.Errorf("open stores = %d, want one per pinned root", got)
 	}
 	if !c.s.callerOnConnectionRoot(c.ctxA) || c.s.callerOnConnectionRoot(c.ctxB) {
 		t.Errorf("callerOnConnectionRoot: conv-a=%v conv-b=%v, want true/false",

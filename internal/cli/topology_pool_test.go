@@ -129,6 +129,62 @@ func TestTopologyPool_AcquireReopensOnConfigChange(t *testing.T) {
 	}
 }
 
+// TestTopologyPool_AcquireForCallerOpensOnDemandAndIsBounded: a caller's own
+// root opens the first time it is asked for, and the pool stops at its bound
+// instead of opening an index per project; an already-open root still answers at
+// the bound, and a disabling sweep frees the slots again.
+func TestTopologyPool_AcquireForCallerOpensOnDemandAndIsBounded(t *testing.T) {
+	cfg := enabledTopologyConfig()
+	p := newTopologyPool(cfg)
+	t.Cleanup(p.StopAll)
+
+	roots := make([]string, maxOpenTopologyStores+1)
+	for i := range roots {
+		roots[i] = t.TempDir()
+	}
+
+	first := p.acquireForCaller(roots[0], cfg)
+	if first == nil {
+		t.Fatal("a caller's root must open on demand")
+	}
+	if again := p.acquireForCaller(roots[0], cfg); again != first {
+		t.Error("a second ask for an open root must reuse the store")
+	}
+	for i := 1; i < maxOpenTopologyStores; i++ {
+		if p.acquireForCaller(roots[i], cfg) == nil {
+			t.Fatalf("root %d must open while the pool has room", i)
+		}
+	}
+	if got := p.acquireForCaller(roots[maxOpenTopologyStores], cfg); got != nil {
+		t.Error("past the bound a new root must not open an index")
+	}
+	if p.acquireForCaller(roots[0], cfg) == nil {
+		t.Error("an already-open root must still answer at the bound")
+	}
+	if got := p.storeCount(); got != maxOpenTopologyStores {
+		t.Errorf("open stores = %d, want the bound %d", got, maxOpenTopologyStores)
+	}
+
+	// A global reload re-tunes every open store to the global config; the next
+	// caller look must re-tune its own root back to that project's config.
+	global := enabledTopologyConfig()
+	global.ResyncBatch = 999
+	p.Reconcile(global)
+	if got := p.acquireForCaller(roots[0], cfg); got == nil {
+		t.Fatal("an already-open root must still answer after a global reload")
+	}
+	if got := p.openedConfig(roots[0]); !reflect.DeepEqual(got, cfg) {
+		t.Errorf("a global reload left root 0 on the global config: %+v, want the project's %+v", got, cfg)
+	}
+
+	// The idle drain is what frees a slot in production; a disabling sweep stands
+	// in for it here.
+	p.Reconcile(config.TopologyConfig{Enabled: false})
+	if got := p.acquireForCaller(roots[0], cfg); got == nil {
+		t.Error("a sweep must free the slots for a later on-demand open")
+	}
+}
+
 // TestTopologyPool_AcquireSameConfigReturnsSameStore pins the idempotent fast
 // path: re-acquiring a root with an unchanged config must reuse the instance,
 // not churn the store.
