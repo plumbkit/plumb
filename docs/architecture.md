@@ -90,7 +90,7 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
-| `internal/topology` | SQLite/FTS5 semantic graph; background indexer; Go AST + pure-Go tree-sitter (gotreesitter — most languages incl. TypeScript/TSX/JSX) + canonical-grammar WASM via wazero for Swift (`extractors/{golang,treesitter,wasmts}`); search + BFS explore/impact/affected/routes |
+| `internal/topology` | SQLite/FTS5 semantic graph; background indexer; Go AST + pure-Go tree-sitter (gotreesitter — every indexed language, Swift included) (`extractors/{golang,treesitter}`); search + BFS explore/impact/affected/routes |
 
 **Application**
 
@@ -165,16 +165,11 @@ production for a language is a deliberate per-language choice
 | Extractor | Status |
 |---|---|
 | `golang` | Go, via `go/parser`+`go/ast` (no CGo) |
-| `treesitter` | gotreesitter (pure Go), pinned in `go.mod`, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity |
-| `wasmts` | Grammar-generic WASM extractor driven by wazero (pure Go). Production for **Swift only**: the canonical alex-pinkus `tree-sitter-swift` grammar plus its C external scanner (`swift.wasm`, ~3.5 MB, `make swift-wasm`), held until gotreesitter clears six residual Swift parse shapes. Its TypeScript + TSX bundle (`ts.wasm`, ~2.9 MB, `make ts-wasm`) is no longer wired into production and is kept as the parity-sweep reference. Each bundle has its own builder; both need Zig only to regenerate |
+| `treesitter` | gotreesitter (pure Go), pinned in `go.mod`, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity. Swift is primary here since the WASM bundle retired (1,709/1,720 corpus extraction parity) |
 
 Config/IaC/markup grammars extract named declarations; TOML/YAML/Markdown/HTML
 also index nesting via containment edges, and HTML and Markdown are flagged
 `PreferStructuralOutline` so outline tools use the Map over the noisy LSP.
-
-`internal/topology/extractors/typescript` is the legacy regex TS/JS extractor.
-It is no longer production-reachable since the TS flip (it was the `wasmts` TS
-init-failure fallback) and is retained only for the parity harness.
 
 **Memory discipline.** Each extractor decodes its grammar **lazily** — a
 `lazyGrammar` resolved on first `Extract`, not in the constructor — and
@@ -204,7 +199,7 @@ flowchart LR
 ```
 
 ### 1. Plumb Topology (The Map)
-Topology uses **Go AST plus pure-Go tree-sitter (gotreesitter) extractors for most languages, and a canonical-grammar WASM (wazero) extractor for Swift,** and a local **SQLite/FTS5** database to maintain a persistent semantic graph of the codebase (symbols, calls, imports). **On by default** (opt out with `[topology] enabled = false`). It is exposed through the `topology_*` tools (`topology_status`, `topology_search`, `topology_explore`, `topology_impact`, `topology_affected`, `topology_routes`) plus `structural_query`. See the dedicated [Topology guide](topology.md) for an accessible overview of what it is, why it exists, and how it works.
+Topology uses **Go AST plus pure-Go tree-sitter (gotreesitter) extractors for every indexed language, Swift included,** and a local **SQLite/FTS5** database to maintain a persistent semantic graph of the codebase (symbols, calls, imports). **On by default** (opt out with `[topology] enabled = false`). It is exposed through the `topology_*` tools (`topology_status`, `topology_search`, `topology_explore`, `topology_impact`, `topology_affected`, `topology_routes`) plus `structural_query`. See the dedicated [Topology guide](topology.md) for an accessible overview of what it is, why it exists, and how it works.
 *   **Strengths:** Instant availability (no LSP boot time), minimal memory footprint, handles broken code gracefully, FTS5 ranked search, BFS neighbourhood exploration.
 *   **Role in Plumb:** Discovery engine. When an agent asks "Where is the routing logic?" or needs to see a symbol's neighbourhood, Topology handles it without waiting for the language server to index.
 *   **Trade-offs:** Syntactic extraction only — no type resolution. "Broad" recall, not compiler-level precision.

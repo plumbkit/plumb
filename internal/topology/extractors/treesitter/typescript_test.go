@@ -319,7 +319,7 @@ export interface After { x: number }
 // TestTypeScript_NoFunctionLocals pins the suppression invariant: only top-level
 // (and namespace-level) declarations are symbols, so locals declared inside a
 // function body must NOT reach the index — they would swamp topology_search with
-// noise. wasmts asserts the same thing for the WASM path; without this test the
+// noise. The retired WASM path asserted the same thing; without this test the
 // pure-Go extractor could start walking bodies and every presence-only
 // assertion in this file would stay green.
 func TestTypeScript_NoFunctionLocals(t *testing.T) {

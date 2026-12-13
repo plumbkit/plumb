@@ -9,8 +9,8 @@ import (
 
 // TestSwift_HashTokenAfterStatement_GotreesitterParsesCleanly guards the Swift
 // directive regression introduced in gotreesitter v0.54.0 and fixed in v0.56.0
-// (upstream #1399). Swift still indexes through wasmts; these cases protect the
-// pure-Go fallback without changing the WASM retirement gate.
+// (upstream #1399). Swift indexes through this extractor since the WASM bundle
+// was retired, so a regression here is a production regression.
 func TestSwift_HashTokenAfterStatement_GotreesitterParsesCleanly(t *testing.T) {
 	lang := grammars.SwiftLanguage()
 	hasError := func(t *testing.T, src string) bool {

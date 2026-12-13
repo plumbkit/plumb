@@ -12,7 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/tools"
 	"github.com/plumbkit/plumb/internal/topology"
-	"github.com/plumbkit/plumb/internal/topology/extractors/wasmts"
+	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
 )
 
 // TestTopologyRoutes_ArgumentParserEndToEnd indexes a real Swift ArgumentParser
@@ -37,11 +37,10 @@ struct Greet: ParsableCommand {
 		t.Fatal(err)
 	}
 
-	// Use the production Swift extractor (wasmts, the canonical-grammar WASM
-	// route) so this e2e exercises the real route path, not the init-failure
-	// fallback (treesitter.NewSwift).
+	// Use the production Swift extractor: the pure-Go path indexes Swift since
+	// the WASM bundle and wazero were retired.
 	store, err := topology.Open(ws, config.TopologyConfig{MaxFileSizeBytes: 512 * 1024},
-		[]topology.Extractor{wasmts.NewSwift()})
+		[]topology.Extractor{treesitter.NewSwift()})
 	if err != nil {
 		t.Fatalf("topology.Open: %v", err)
 	}

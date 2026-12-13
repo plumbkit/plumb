@@ -15,7 +15,6 @@ import (
 	"github.com/plumbkit/plumb/internal/topology"
 	"github.com/plumbkit/plumb/internal/topology/extractors/golang"
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
-	"github.com/plumbkit/plumb/internal/topology/extractors/wasmts"
 )
 
 // topologyPool manages one topology.Store per workspace root.
@@ -403,7 +402,7 @@ var extractorCtors = map[string]func() topology.Extractor{
 	"rust":       func() topology.Extractor { return treesitter.NewRust() },
 	"zig":        func() topology.Extractor { return treesitter.NewZig() },
 	"kotlin":     func() topology.Extractor { return treesitter.NewKotlin() },
-	"swift":      func() topology.Extractor { return wasmts.NewSwift() },
+	"swift":      func() topology.Extractor { return treesitter.NewSwift() },
 	"java":       func() topology.Extractor { return treesitter.NewJava() },
 	"bash":       func() topology.Extractor { return treesitter.NewBash() },
 	"hcl":        func() topology.Extractor { return treesitter.NewHCL() },

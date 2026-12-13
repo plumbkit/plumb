@@ -10,7 +10,6 @@ import (
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/topology"
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
-	"github.com/plumbkit/plumb/internal/topology/extractors/wasmts"
 )
 
 func enabledTopologyConfig() config.TopologyConfig {
@@ -265,8 +264,8 @@ func TestExtractorCtors_EngineWiring(t *testing.T) {
 	if _, ok := extractorCtors["tsx"]().(*treesitter.TypeScriptExtractor); !ok {
 		t.Errorf("tsx extractor is %T, want *treesitter.TypeScriptExtractor (the TS flip)", extractorCtors["tsx"]())
 	}
-	if _, ok := extractorCtors["swift"]().(*wasmts.Extractor); !ok {
-		t.Errorf("swift extractor is %T, want *wasmts.Extractor (Swift stays on WASM until its upstream residuals clear)", extractorCtors["swift"]())
+	if _, ok := extractorCtors["swift"]().(*treesitter.SwiftExtractor); !ok {
+		t.Errorf("swift extractor is %T, want *treesitter.SwiftExtractor (the Swift flip)", extractorCtors["swift"]())
 	}
 }
 

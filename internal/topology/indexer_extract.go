@@ -243,17 +243,12 @@ func runExtract(ctx context.Context, ex Extractor, relPath string, src []byte) (
 //
 // The abandoned goroutine is NOT killed — nothing here can stop a parse already
 // running inside a grammar. The gotreesitter parsers bound themselves from the
-// same ctx (SetTimeoutMicros). A wasm parse is NOT ctx-interruptible — the
-// interruptible wazero mode measured 4.8x slower and was rejected (see
-// wasmts.newRuntime) — so on deadline the wasm extractor stops waiting, drops
-// the abandoned goroutine's late result, and discards the runtime WITHOUT
-// closing it (the stuck goroutine is still executing inside), so later files
-// get a fresh runtime rather than serialising behind the stuck parse's lock.
-// This watchdog is the backstop for an engine that honours neither: it frees
-// the indexer worker to keep going while the orphan winds down on its own.
+// same ctx (SetTimeoutMicros) and honour the cancellation flag, so they stop on
+// their own. This watchdog is the backstop for anything that honours neither: it
+// frees the indexer worker to keep going while the orphan winds down.
 //
 // A context that is already dead starts no extract at all — the same contract
-// both engines below enforce (wasmts.Extract, treesitter.extractWith). Without
+// treesitter.extractWith enforces. Without
 // the guard the select below races an already-closed ctx.Done() against a
 // goroutine this call itself spawned, so a fast extractor could win and return
 // a result where the caller was promised ctx.Err().
