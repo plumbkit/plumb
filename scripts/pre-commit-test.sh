@@ -28,6 +28,14 @@ trap 'rm -rf "$work"' EXIT INT TERM
 mkdir -p "$work/bin"
 cat >"$work/bin/go" <<'EOF'
 #!/bin/sh
+# `go list` answers for buildability filtering; a tagonly directory has no
+# default-build files, so it prints nothing for that target.
+case "${1:-}" in
+list)
+	case "$*" in *tagonly*) exit 0 ;; esac
+	echo ok
+	;;
+esac
 exit 0
 EOF
 # STUB_PEER: another golangci-lint holds the lock (refused unless the caller
@@ -229,6 +237,34 @@ gitc add sub/b.go
 run_hook
 [ "$rc" -eq 0 ] || fail "a clean untagged stage failed the hook (rc=$rc)" "$out"
 if [ -s "$work/tagslog" ]; then fail "an untagged stage ran the tagged lint" "$(cat "$work/tagslog")"; fi
+
+# 9. A package two or more directories deep is passed as ONE argument. The first
+#    version rebuilt awk's $0 with its default OFS and split `./internal/tools`
+#    into `./internal tools`, so every nested staged file failed the commit while
+#    a one-level case still passed.
+total=$((total + 1))
+gitc rm -r --cached -q . || true
+mkdir -p "$repo/pkg/deep"
+printf 'package deep\n\nfunc F() {}\n' >"$repo/pkg/deep/x.go"
+gitc add pkg/deep/x.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a nested staged package failed the hook (rc=$rc)" "$out"
+grep -q -- '^run .*--allow-parallel-runners ./pkg/deep$' "$work/log" || fail "a nested package path was not passed as one argument" "$(cat "$work/log")"
+if grep -qE '^run .*--allow-parallel-runners \./pkg deep' "$work/log"; then fail "the nested package path was split into two arguments" "$(cat "$work/log")"; fi
+
+# 10. A package whose only files are behind build tags has nothing for the default
+#     build: `golangci-lint` on it fails with "build constraints exclude all Go
+#     files", so it must be left to the tagged sweep.
+total=$((total + 1))
+: >"$work/tagslog"
+gitc rm -r --cached -q . || true
+mkdir -p "$repo/tagonly"
+printf '//go:build integration\n\npackage tagonly\n' >"$repo/tagonly/x.go"
+gitc add tagonly/x.go
+run_hook
+[ "$rc" -eq 0 ] || fail "a tag-only staged package failed the hook (rc=$rc)" "$out"
+if grep -q -- '^run .*tagonly' "$work/log"; then fail "the plain lint was given a package the default build excludes" "$(cat "$work/log")"; fi
+grep -q 'tags-run --build-tags=stub' "$work/tagslog" 2>/dev/null || fail "a tag-only stage did not run the tagged sweep" "$(cat "$work/tagslog" 2>/dev/null)"
 
 echo "pre-commit-test: $total cases, $failed failed assertion(s)"
 [ "$failed" -eq 0 ]
