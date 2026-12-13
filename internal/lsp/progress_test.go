@@ -188,19 +188,34 @@ func TestProgressTracker_IgnoresTheBackgroundBuildCheck(t *testing.T) {
 	begin(t, &tr, `"rust-analyzer/flycheck/0"`, "cargo check")
 	progress(t, &tr, `"rust-analyzer/flycheck/0"`, `{"kind":"report","message":"demo"}`)
 	wantTitles(t, &tr)
+	wantCheck(t, &tr, true)
 
 	begin(t, &tr, `"rustAnalyzer/cachePriming"`, "Indexing")
 	begin(t, &tr, `"rust-analyzer/flycheck/1"`, "cargo check")
 	wantTitles(t, &tr, "Indexing")
+	wantCheck(t, &tr, true)
 
 	progress(t, &tr, `"rust-analyzer/flycheck/1"`, `{"kind":"end"}`)
 	wantTitles(t, &tr, "Indexing")
+	wantCheck(t, &tr, true) // flycheck/0 was begun and never ended
+
+	progress(t, &tr, `"rust-analyzer/flycheck/0"`, `{"kind":"end"}`)
+	wantCheck(t, &tr, false)
 
 	// The prefix is the whole token: a server whose own token merely resembles it,
-	// or an integer token, is counted.
+	// or an integer token, is counted as indexing work, not as a check.
 	begin(t, &tr, `"flycheck/0"`, "Checking")
 	begin(t, &tr, `7`, "Loading")
 	wantTitles(t, &tr, "Indexing", "Checking", "Loading")
+	wantCheck(t, &tr, false)
+}
+
+// wantCheck fails unless the tracker reports the background check state want.
+func wantCheck(t *testing.T, tr *lsp.ProgressTracker, want bool) {
+	t.Helper()
+	if got := tr.CheckActive(); got != want {
+		t.Errorf("CheckActive() = %v, want %v", got, want)
+	}
 }
 
 // A replaced server process never ends what it began.
@@ -208,8 +223,11 @@ func TestProgressTracker_ResetForgetsEverything(t *testing.T) {
 	var tr lsp.ProgressTracker
 	begin(t, &tr, `"a"`, "Indexing")
 	begin(t, &tr, `"b"`, "Roots Scanned")
+	begin(t, &tr, `"rust-analyzer/flycheck/0"`, "cargo check")
+	wantCheck(t, &tr, true)
 	tr.Reset()
 	wantTitles(t, &tr)
+	wantCheck(t, &tr, false)
 
 	begin(t, &tr, `"a"`, "Indexing") // the new process reuses a token name
 	wantTitles(t, &tr, "Indexing")

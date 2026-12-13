@@ -158,6 +158,41 @@ func progressRaw(t *testing.T, token, value string) json.RawMessage {
 	return raw
 }
 
+// CheckInFlight is resolution-only too, and must answer for the server serving the
+// file rather than for a neighbour's check.
+func TestRoutingProxy_CheckInFlightAnswersForTheServerThatServesTheFile(t *testing.T) {
+	rootA, rootB := setupTwoProjects(t)
+	pool := newTestPool()
+	installEntry(pool, rootA, &stubClient{id: "A"})
+	installEntry(pool, rootB, &stubClient{id: "B"})
+	pool.entries[poolKey{rootA, "go"}].progress.Handle(protocol.MethodProgress,
+		progressRaw(t, "rust-analyzer/flycheck/0", `{"kind":"begin","title":"cargo check"}`))
+
+	rp := newRoutingProxy(pool)
+	rp.setPrimary(rootA, "go", pool.entries[poolKey{rootA, "go"}].proxy)
+
+	if !rp.CheckInFlight("") {
+		t.Error("CheckInFlight(\"\") = false, want the primary's check")
+	}
+	if !rp.CheckInFlight("file://" + filepath.Join(rootA, "main.go")) {
+		t.Error("CheckInFlight(a file in A) = false, want A's check")
+	}
+	if rp.CheckInFlight("file://" + filepath.Join(rootB, "main.go")) {
+		t.Error("CheckInFlight(a file in B) = true: B is running no check, and A's is not B's")
+	}
+
+	pool.entries[poolKey{rootB, "go"}].progress.Handle(protocol.MethodProgress,
+		progressRaw(t, "rust-analyzer/flycheck/0", `{"kind":"begin","title":"cargo check"}`))
+	if !rp.CheckInFlight("file://" + filepath.Join(rootB, "main.go")) {
+		t.Error("CheckInFlight(a file in B) = false after B began its own check")
+	}
+	pool.entries[poolKey{rootB, "go"}].progress.Handle(protocol.MethodProgress,
+		progressRaw(t, "rust-analyzer/flycheck/0", `{"kind":"end"}`))
+	if rp.CheckInFlight("file://" + filepath.Join(rootB, "main.go")) {
+		t.Error("CheckInFlight(a file in B) = true after B's check ended")
+	}
+}
+
 // WorkProgress is resolution-only, like WarmupStatus: it answers for the server
 // that would serve the file (or the primary for ""), and never for a neighbour.
 func TestRoutingProxy_WorkProgressAnswersForTheServerThatServesTheFile(t *testing.T) {

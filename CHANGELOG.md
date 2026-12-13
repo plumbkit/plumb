@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.41.1 (unreleased)
+
+### Fixed
+
+- **A file is no longer reported clean while its language server is still running
+  a background build check.** rust-analyzer publishes an empty syntax-pass report
+  on open, runs `cargo check`, then publishes the check's findings about a second
+  later; an empty snapshot taken in that window settled after 200 ms of quiet and
+  was answered as `No issues found`, hiding a borrow error. `diagnostics` now
+  holds an empty report while a background check is in flight (rust-analyzer's
+  `rust-analyzer/flycheck/` progress, tracked apart from indexing so a banner is
+  unaffected), waits for the check to end and settles again. If the wait bound
+  runs out first the answer is `UNCONFIRMED` and says the file was not verified,
+  never clean; a multi-URI batch lists the file as unverified.
+
 ## 0.41.0 (2026-12-13)
 
 Follows up 0.40.0's shared-serve isolation with correctness fixes found by

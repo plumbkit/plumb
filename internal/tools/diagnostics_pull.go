@@ -365,9 +365,18 @@ func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResul
 		if !pull {
 			// A tracked push-mode URI is answered from the cache, keeping the common
 			// path fast — from the snapshot taken now, not a read at the end of the
-			// batch, which a concurrent close on the file would have emptied.
-			if diags, tracked := t.trackedSnapshot(ctx, uri); tracked {
-				result.settled[uri] = diags
+			// batch, which a concurrent close on the file would have emptied. One whose
+			// empty report is still unconfirmed (a background check is in flight) is
+			// not clean either: it is listed as unverified rather than settled.
+			if diags, tracked, confirmed := t.trackedSnapshot(ctx, uri); tracked {
+				if confirmed {
+					result.settled[uri] = diags
+				} else {
+					// An empty report whose check is still running is not clean. The batch
+					// verdict already says these files are not to be treated as clean; one
+					// list entry is enough, and no pull was attempted to blame.
+					result.unresolved = append(result.unresolved, uri)
+				}
 				continue
 			}
 			// An untracked one needs active verification — otherwise it renders clean in

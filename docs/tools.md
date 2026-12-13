@@ -696,7 +696,11 @@ is closed (pyright) does not leave the file looking clean: `diagnostics` verifie
 it again on its next call, including a call made straight after this one. A
 server that publishes in stages (gopls sends an empty list before the errors it is
 still working out) does not either: an empty report is given out as clean only
-once the server has been quiet about the file for 200 ms.
+once the server has been quiet about the file for 200 ms. A server that runs a
+background build check (rust-analyzer's `cargo check` after every save) is held
+to the same rule: the check's findings arrive after the empty syntax-pass report,
+so while it is in flight an empty report is not believed, and if the check
+outlasts the settle bound the answer is `UNCONFIRMED`, never clean.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either
@@ -765,6 +769,14 @@ runs a `workspace/diagnostic` sweep only when the server advertises that
 capability; otherwise it returns the cached view plus an honest note that
 only already-analysed or already-pulled files are covered — pass `uris` to
 check specific files.
+
+A background build check is the same hazard on a warm server. rust-analyzer runs
+`cargo check` after every save and publishes the findings about a second after
+the empty syntax-pass report, so an empty snapshot taken while the check runs is
+not the server's last word. `diagnostics` waits for the check to end (bounded by
+the same settle bound) and reports what it found; if the bound runs out first the
+answer is `UNCONFIRMED`, naming the check, and never clean. A batch lists such a
+file as unverified instead of settling it.
 
 A clean result names what was not looked at. "All tracked files are clean" is
 only said when something checks every tracked file; otherwise the verdict lists
