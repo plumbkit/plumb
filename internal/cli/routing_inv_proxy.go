@@ -402,6 +402,19 @@ func (r *routingInvProxy) WaitDiagnostics(ctx context.Context, uri string) ([]pr
 	return inv.WaitDiagnostics(ctx, uri)
 }
 
+// SettledDiagnostics routes to the invalidator that owns uri, like WaitDiagnostics; a
+// URI nothing owns, or one the boundary guard refuses, has no report to settle.
+func (r *routingInvProxy) SettledDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, bool) {
+	if err := r.checkURIFor(ctx, uri); err != nil {
+		return nil, false
+	}
+	inv := r.resolveInv(uri)
+	if inv == nil {
+		return nil, false
+	}
+	return inv.SettledDiagnostics(ctx, uri)
+}
+
 func (r *routingInvProxy) WaitNextDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error) {
 	if err := r.checkURIFor(ctx, uri); err != nil {
 		return nil, err

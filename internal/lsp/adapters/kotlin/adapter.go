@@ -23,7 +23,8 @@ import (
 // does differently, all of it measured against a real binary rather than assumed
 // (see doc.go for the build and date):
 //
-//   - DocumentSymbols needs the document open first. Unopened, the server fails
+//   - DocumentSymbols needs the document open first, and holds it open for the
+//     length of the request (base.OpenTracker.Hold). Unopened, the server fails
 //     it outright with "no stub serializer for kotlin.PACKAGE_DIRECTIVE" — an
 //     internal error, not an empty result. It is the ONLY method that needs
 //     this: definition, references, hover, prepareCallHierarchy and the pull
@@ -40,7 +41,7 @@ type Adapter struct {
 	*base.Adapter
 
 	// open is held as a NAMED field, never embedded: embedding it would promote
-	// Ensure and Refresh into this adapter's exported surface, which plumb
+	// Ensure, Hold and Refresh into this adapter's exported surface, which plumb
 	// resolves structurally (see the base package doc).
 	open *base.OpenTracker
 }
@@ -109,8 +110,10 @@ func (a *Adapter) Diagnostic(ctx context.Context, params protocol.DocumentDiagno
 // answers an unopened document with an internal "no stub serializer" error
 // rather than an empty result.
 func (a *Adapter) DocumentSymbols(ctx context.Context, params protocol.DocumentSymbolParams) ([]protocol.DocumentSymbol, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.DocumentSymbols(ctx, params)
 }

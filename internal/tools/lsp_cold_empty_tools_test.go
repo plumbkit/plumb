@@ -136,3 +136,7 @@ func (*trackedCleanDiags) Tracked(string) bool                              { re
 func (*trackedCleanDiags) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
 }
+
+func (*trackedCleanDiags) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, true
+}

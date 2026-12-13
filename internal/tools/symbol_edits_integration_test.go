@@ -23,6 +23,15 @@ import (
 // initialised against rootDir. Cleaned up via t.Cleanup.
 func startGoplsClient(t *testing.T, rootDir string) lsp.Client {
 	t.Helper()
+	return startGoplsAdapter(t, rootDir, false)
+}
+
+// startGoplsAdapter is startGoplsClient for a test that needs the adapter's own
+// surface. With pull set, gopls is initialised the way the pool does for
+// [lsp.go] diagnostics = "pull", so Diagnostic answers a textDocument/diagnostic
+// pull.
+func startGoplsAdapter(t *testing.T, rootDir string, pull bool) *gopls.Adapter {
+	t.Helper()
 	goplsPath, err := exec.LookPath("gopls")
 	if err != nil {
 		t.Skip("gopls not found on PATH")
@@ -46,10 +55,14 @@ func startGoplsClient(t *testing.T, rootDir string) lsp.Client {
 	conn := jsonrpc.NewConn(stdout, stdin)
 	t.Cleanup(func() { _ = conn.Close() })
 
-	var client lsp.Client = gopls.New(conn)
+	client := gopls.New(conn)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := client.Initialize(ctx, gopls.DefaultInitParams(protocol.FileURI(rootDir))); err != nil {
+	params := gopls.DefaultInitParams(protocol.FileURI(rootDir))
+	if pull {
+		client.EnablePullDiagnostics(&params)
+	}
+	if _, err := client.Initialize(ctx, params); err != nil {
 		t.Fatal("initialize:", err)
 	}
 	if err := client.Initialized(ctx); err != nil {

@@ -561,6 +561,140 @@
   clipped. `test_run` was capped at 256 characters, a limit learned only from a
   refusal; the cap is now 1000 (the most a Go regular expression's repeat count
   allows) and the parameter description states it.
+- **`find_references` no longer leaves the file open on the language server.** It
+  sent `textDocument/didOpen` before each query and never the matching
+  `didClose`. A server serves an open document from its in-memory copy, which a
+  later write to the file does not update, so after `find_references` on a file a
+  write that introduced a compile error was reported as clean by the next pull of
+  that file (measured against gopls v0.24). The flush the gopls adapter runs
+  before a pull opens and closes only the file it is pulling, so it repaired that
+  one file and left every other file `find_references` had touched stale. The
+  tool now closes the document when the call ends, on every path out (a failed
+  request or a passed deadline included); a file it could not read gets no close. Push-mode `diagnostics` closes the document it opens
+  for verification the same way, on a context a cancelled call cannot refuse,
+  where before a call cancelled while it waited left the document open. The close
+  is one helper (`lsp.CloseDocument`) that `find_references`, `diagnostics` and
+  the gopls flush share.
+- **A server that clears a document when it is closed no longer makes a broken
+  file read as clean.** pyright analyses only the documents that are open and
+  answers a `didClose` with an empty `publishDiagnostics`. plumb recorded that as
+  "analysed and clean", so `diagnostics` after `find_references` (or after another
+  `diagnostics`, whose push-mode verification also opens and closes the file) said
+  "file is tracked and clean" for a Python file with a type error in it (measured
+  against `pyright-langserver`). A document plumb closes is now no longer tracked,
+  the first empty publish that follows is taken as the server's answer to the
+  close and is not recorded, and the next `diagnostics` call verifies the file
+  again, so it reports what the server finds. A publish that carries diagnostics
+  is recorded as before, which is what gopls sends after a close, so a gopls file
+  with errors is still served from the cache; a clean file is verified again on
+  each call, at the cost of one open. A call made straight after another, before
+  the server has answered the earlier close, reopens the document with that answer
+  still on its way. Where the server puts a document version on the analysis of an
+  open document and none on the answer to a close (pyright, rust-analyzer) the two
+  are told apart by it. Where it sets no versions (zls, typescript-language-server,
+  sourcekit-lsp) nothing tells them apart, so an empty publish for a reopened
+  document is recorded but not believed clean until the server has said nothing
+  more about the file for two seconds, long enough for a close's answer to be
+  followed by the analysis behind it; a server that never answers a close
+  (sourcekit-lsp) costs a clean file those two seconds, not a ten second timeout.
+  A close nobody answered is forgotten when its document is opened again two
+  seconds on, after ten minutes whatever happens, and when the language server
+  restarts. A batch reports a file that was already tracked when it started from
+  the snapshot it took then, not from a read at the end that a concurrent close
+  could have emptied.
+- **`diagnostics` no longer reports a broken file as clean while gopls is still
+  working it out, and no longer waits out its timeout when another call has
+  closed the document.** gopls publishes a document's diagnostics in stages: an
+  empty list carrying the version just opened (the syntax pass), then the type
+  errors, a millisecond or so later. `diagnostics` took the first, empty, list as
+  its answer, so `find_references` and `diagnostics` running together on a file
+  with an error in it reported the file clean in about one answer in eighteen
+  (random interleavings against gopls: 17 of 301 answers). An empty report is now believed
+  clean once the server has been quiet about the document for 200 ms, and one with
+  diagnostics in it is given out at once; this holds for every server, and costs a
+  clean file at most 200 ms. Matching the publish's version against the version
+  last sent does not do it, since gopls sends its empty list with the current
+  version. Separately, calls on one file share one open of it, but the diagnostics
+  cache was told of every call's close, not of the one that was sent: a second
+  call, sharing the open, was left waiting for a publish that was never coming
+  and timed out after ten seconds (87 of those 301 answers, and four in eight
+  fresh runs of `find_references` beside `diagnostics` on a clean file against
+  zls). Each adapter now announces the `didOpen` and `didClose` it actually sends
+  to its subscribers, just before it sends them, and the cache learns of them
+  there rather than from the tools; the same random interleavings now give 0 false
+  answers and 0 timeouts (1,482 answers over 30 runs of 100 operations).
+- **Two tool calls on one file no longer close the document under each other,
+  and `find_references` by symbol name no longer loses its file.** Every adapter
+  now counts the calls that hold a document: the first call's `didOpen` goes out,
+  later calls share it, and the `didClose` is sent when the last lets go, so a call
+  ending cannot pull the document from one still using it. None did before, and two
+  overlapping calls on one TypeScript, gopls, pyright, jdtls or rust-analyzer file
+  closed the document under each other. On swift, zig, html
+  and kotlin, which answer a document they do not hold with an error
+  (sourcekit-lsp) or with nothing (zls, which reads as "No symbol named" for a
+  symbol that exists), each query that needs the document open now holds it for
+  the length of the request. A call by symbol name used to ask zls for the file's
+  symbols while holding nothing, so another call finishing in that moment closed
+  the file under it (2 to 8 wrong answers in 800 overlapping calls against zls,
+  none now). A `didOpen` the transport refused is closed again at once: the
+  transport finishes a write its caller gave up on, and the open may have reached
+  the server with nobody left to close it.
+- **`find_references` by symbol name finds a symbol in a Python or TypeScript
+  file the language server does not hold open.** pyright and
+  typescript-language-server answer a request for a document that is not open with
+  nothing: no symbols, no definition, no references, an empty rename edit, and (for
+  typescript-language-server) a hover reply that does not decode, all measured
+  against the real servers. The call asked for the file's symbols before it opened
+  the file, so a symbol that exists was reported as "No symbol named". The two
+  adapters now share one type, `base.LazyAdapter`, which opens the document for
+  those six requests (`documentSymbol`, `definition`, `references`, `hover`,
+  `prepareCallHierarchy` and `rename`) and holds it for as long as the server takes
+  to answer, so `find_references`, `lsp_query`, `rename_symbol` and the other
+  callers of those requests see the file the server was never told about. gopls,
+  rust-analyzer and jdtls answer from the project for a closed document and are
+  unchanged. A conformance test runs `documentSymbol` on a document nothing opened
+  against every adapter, so a server with the same need fails it. A document
+  opened this way takes its `languageId` from its own extension (`typescript`,
+  `typescriptreact`, `javascript`, `javascriptreact`), and `diagnostics`, which
+  opened those files as `plaintext`, now names the language too. Against the real
+  servers, `find_references` by name finds the symbol in a cold file on both.
+- **A language server's documents no longer pile up open, and a file that
+  changed where the watcher is not looking is noticed.** An adapter that opens a
+  document for its own queries (pyright, typescript-language-server, sourcekit-lsp,
+  zls, the html server and kotlin-lsp) left every document it opened open until
+  the file changed, so 600 `documentSymbol` calls left 600 documents open and 0
+  closed, and the server's resident memory climbed with them (pyright 75 to 216
+  MB, typescript-language-server 321 to 748 MB). At most 64 documents that
+  nothing holds are now kept open: opening one more closes the least recently
+  used, and the close is announced to the diagnostics cache like any other. A
+  document a caller holds, or one a request is in flight on, is never closed that
+  way. The tracker also checks the file's modification time and size at each
+  query and opens a copy that changed again: the watcher does not report
+  changes under `vendor`, `node_modules`, `dist` and the other directories it
+  skips, nor outside the workspace, and a document opened there was served
+  stale for as long as it stayed open. Separately, a second caller that opened a
+  document after a file change had closed the first caller's copy sent no
+  `didOpen` (it believed it was sharing the first caller's copy), so its
+  `diagnostics` waited out its timeout for a document the server did not have;
+  it now opens the document. The diagnostics cache also forgets a document's
+  publish time after ten minutes, with the other per-document records that were
+  already bounded, and its 200 ms quiet period and 2 s close-reply window are now
+  pinned by tests that build the cache the way production does.
+- **`diagnostics` no longer waits out its timeout for a TypeScript file the
+  server has gone quiet about.** typescript-language-server publishes a
+  document's diagnostics only when they differ from the empty report it last held
+  for the file, and it keeps that report for a file it has closed. When it
+  finished analysing a document after plumb had closed it (a short `find_references`
+  open on a busy machine), the document opened again for `diagnostics` was
+  analysed to the same empty report, nothing was published for as long as it
+  stayed open, and the call waited its 10 s and reported a timeout. The adapter
+  now closes a document that has stayed open for a second with no publish for it
+  and opens it again from the file, twice at most: closing drops the server's
+  report. Against the real server with every core busy, the parallel
+  diagnostics test timed out in 4 of 8 runs before and in none of 25 after (the
+  slowest answer 3.4 s). Any adapter built on `base.LazyAdapter` can ask for the
+  same re-sync with `base.WithPublishWatch`. The real-server test now lists every
+  answer that was wrong or slow, not the first five.
 
 ## 0.40.0 (2026-12-12)
 

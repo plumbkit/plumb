@@ -129,9 +129,26 @@ The consequences for anyone editing that package:
 
 - Escape hatches are package-level **functions** (`base.Call`, `CallPtr`,
   `CallRaw`, `Notify`, `Wrap`), never methods.
-- `base.OpenTracker` (lazy `didOpen` for swift/zig/html/kotlin) is held as a
-  **named field**, never embedded.
-- Four tests guard it: `TestExportedSurface_IsExactlyLSPClient`,
+- `base.OpenTracker` accounts for the documents every adapter has open. Each
+  `base.Adapter` owns one and routes `DidOpen` and `DidClose` through it
+  (`OpenTracker.Open`, `OpenTracker.Close`), which counts the calls holding a
+  document: it is closed when the last lets go. swift/zig/html/kotlin, which open
+  documents lazily for their own queries, take the tracker from
+  `base.NewOpenTracker`, hold it as a **named field**, never embedded, and wrap
+  each query that needs the document open in `OpenTracker.Hold`, so a request in
+  flight keeps its document open and the next query reopens it instead of
+  assuming it open. pyright and typescript-language-server need the same six
+  requests held and get them from one place, `base.LazyAdapter` (which exports
+  exactly `lsp.Client` and keeps the tracker as a named field), so
+  `find_references` by `symbol_name` finds a symbol in a file the server does not
+  hold. The tracker is also the one place a `didOpen` or `didClose`
+  leaves the adapter, so it announces each to the adapter's subscribers just
+  before sending it (`$/plumb/documentOpened`, `$/plumb/documentClosed`, never
+  put on the wire); the diagnostics invalidator hears them through the same
+  `Subscribe` that carries `publishDiagnostics`, and so knows exactly which closes
+  a server owes an answer to.
+- Five tests guard it: `TestLazyAdapter_ExportsExactlyTheLSPClientSurface`,
+  `TestExportedSurface_IsExactlyLSPClient`,
   `TestAdapters_OptionalInterfaceSurface`,
   `TestLazyOpenAdapters_LanguageIDAndExportedSurface`, and
   `TestLazyOpenAdapters_DidOpenMatrix` — the per-method `didOpen` count of each

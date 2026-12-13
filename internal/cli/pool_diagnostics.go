@@ -131,7 +131,8 @@ func (p *workspacePool) diagnosticsHybridFlip(e *poolEntry) func(string, json.Ra
 // process never matches a previousResultId it did not issue (a stale ID could
 // elicit a false "unchanged", and with it a false clean, violating the safety
 // invariant). Push diagnostics are left intact: a fresh server re-publishes
-// them.
+// them. The documents the old process had open, and the closes it owed an
+// answer to, are forgotten too (Invalidator.ResetDocuments).
 //
 // This is the single (re)start seam. It is invoked from poolOnStart, which the
 // supervisor re-runs on BOTH a fresh start and every wake from hibernation
@@ -146,6 +147,10 @@ func (p *workspacePool) diagnosticsHybridFlip(e *poolEntry) func(string, json.Ra
 func clearEntryPullState(e *poolEntry) {
 	if e.inv != nil {
 		e.inv.ClearPullState()
+		// The new process has been sent no didOpen and owes no answer to any didClose
+		// the old one was sent: a close nobody will answer must not swallow its first
+		// publish for the document.
+		e.inv.ResetDocuments()
 	}
 }
 

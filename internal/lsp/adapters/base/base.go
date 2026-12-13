@@ -68,6 +68,11 @@ type Adapter struct {
 	subMu sync.RWMutex
 	subID atomic.Int64
 	subs  map[int64]func(string, json.RawMessage)
+
+	// docs accounts for the documents open on the server and who holds them. It
+	// is the same for every adapter, so DidOpen and DidClose go through it here
+	// rather than in each language's package; see OpenTracker.
+	docs *OpenTracker
 }
 
 // Compile-time contract check: a mis-signed method fails here, in this package,
@@ -90,6 +95,7 @@ func New(conn jsonrpc.Caller, server string) *Adapter {
 		server: server,
 		subs:   make(map[int64]func(string, json.RawMessage)),
 	}
+	a.docs = newOpenTracker(a)
 	conn.SetNotificationHandler(a.dispatch)
 	conn.SetRequestHandler(a.handleServerRequest)
 	return a
@@ -188,9 +194,11 @@ func (a *Adapter) Exit(ctx context.Context) error {
 
 // ── Document lifecycle ───────────────────────────────────────────────────────
 
-// DidOpen notifies the server that a document has been opened.
+// DidOpen opens a document on the server for a caller that will DidClose it when
+// its call ends. Callers that overlap on one document share a single open, and the
+// server is told to close it when the last of them does: see OpenTracker.Open.
 func (a *Adapter) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
-	return Notify(ctx, a, "didOpen", protocol.MethodDidOpen, params)
+	return a.docs.Open(ctx, params)
 }
 
 // DidChange notifies the server of document changes. plumb uses full-document
@@ -199,9 +207,10 @@ func (a *Adapter) DidChange(ctx context.Context, params protocol.DidChangeTextDo
 	return Notify(ctx, a, "didChange", protocol.MethodDidChange, params)
 }
 
-// DidClose notifies the server that a document has been closed.
+// DidClose ends a caller's hold on a document, closing it on the server when it
+// was the last holder's: see OpenTracker.Close.
 func (a *Adapter) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
-	return Notify(ctx, a, "didClose", protocol.MethodDidClose, params)
+	return a.docs.Close(ctx, params)
 }
 
 // DidChangeWatchedFiles notifies the server that one or more files changed on
@@ -254,6 +263,18 @@ func (a *Adapter) dispatch(method string, params json.RawMessage) {
 	for _, h := range handlers {
 		h(method, params)
 	}
+}
+
+// announce tells the subscribers that this adapter is sending didOpen or didClose
+// for uri, as the plumb notification method names (protocol.MethodPlumbDocumentOpened
+// and MethodPlumbDocumentClosed). It runs on the caller's goroutine, so a subscriber
+// must be quick and must not call back into the adapter.
+func (a *Adapter) announce(method, uri string) {
+	params, err := json.Marshal(protocol.DocumentEventParams{URI: uri})
+	if err != nil {
+		return // a string cannot fail to marshal
+	}
+	a.dispatch(method, params)
 }
 
 // handleServerRequest responds to server-initiated requests. Every supported

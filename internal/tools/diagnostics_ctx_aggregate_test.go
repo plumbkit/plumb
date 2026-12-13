@@ -31,6 +31,10 @@ func (s stubCtxDiag) WaitDiagnostics(context.Context, string) ([]protocol.Diagno
 	return nil, nil
 }
 
+func (s stubCtxDiag) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
+}
+
 // TestDiagnostics_AllFilesUsesTheCtxAwareAggregate pins the whole-workspace
 // path's preference for AllDiagnosticsFor, which is what scopes a shared
 // connection's URI-less query to the calling agent's project.
@@ -74,4 +78,8 @@ func (s stubPlainDiag) AllDiagnostics() map[string][]protocol.Diagnostic { retur
 func (s stubPlainDiag) Tracked(string) bool                              { return false }
 func (s stubPlainDiag) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
+}
+
+func (s stubPlainDiag) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
 }

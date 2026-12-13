@@ -57,14 +57,18 @@ see `typescript.Adapter.Diagnostic`.
 
 The same reasoning applies to `base.OpenTracker`: the lazy-open adapters
 hold it as a **named field** (`open *base.OpenTracker`), never embedded, because
-embedding would promote `Ensure` and `Refresh` into the adapter's exported
-surface.
+embedding would promote `Ensure`, `Hold` and `Refresh` into the adapter's exported
+surface. `base.LazyAdapter` is the one exception that proves it: it embeds
+`*base.Adapter` and holds the tracker as a named field, and exports exactly
+`lsp.Client` (`TestLazyAdapter_ExportsExactlyTheLSPClientSurface`), so embedding
+it promotes nothing beyond what embedding `*base.Adapter` does.
 
-Four tests catch a breach:
+Five tests catch a breach:
 
 | Guard | Where | What it pins |
 |---|---|---|
 | `TestExportedSurface_IsExactlyLSPClient` | `internal/lsp/adapters/base/base_test.go` | The base's exported method set is exactly `lsp.Client`. |
+| `TestLazyAdapter_ExportsExactlyTheLSPClientSurface` | `internal/lsp/adapters/base/lazy_test.go` | `base.LazyAdapter`'s exported method set is exactly `lsp.Client`. |
 | `TestAdapters_OptionalInterfaceSurface` | `internal/lsp/conformance/optional_interfaces_test.go` | Which adapters expose the optional pull surfaces — in **both** directions. |
 | `TestLazyOpenAdapters_LanguageIDAndExportedSurface` | `internal/lsp/conformance/lazyopen_guard_test.go` | The lazy-open adapters' `languageId` and exported surface. |
 | `TestLazyOpenAdapters_DidOpenMatrix` | `internal/lsp/conformance/lazyopen_guard_test.go` | The per-method `didOpen` count for each lazy-open adapter, asserted in **both** directions. |
@@ -99,8 +103,130 @@ with `didChangeWatchedFiles` rather than the open-document lifecycle, so those
 adapters open lazily on first query and drop the copy when the file changes on
 disk.
 
+A caller can also hold the copy itself: `find_references` and push-mode
+`diagnostics` open the file for a request and close it again, because a server
+serves an open document from its in-memory copy and a later write to the file
+does not update it. On **every** adapter `DidOpen` and `DidClose` go through a
+tracker (`OpenTracker.Open`, `OpenTracker.Close`; `base.Adapter` owns one, so a
+new adapter gets this with no work), which counts the callers holding each
+document. The first holder's `didOpen` goes out; a later holder shares that copy
+and sends nothing; the `didClose` goes out when the last holder lets go. A call
+ending therefore cannot close a document from under another call still using it,
+whichever server it is. A `didOpen` the transport refused is closed again at once,
+because the transport finishes a write its caller gave up on and the open may have
+reached the server.
+
+The lazy-open adapters also keep the document open for their own queries, and take
+the tracker from `base.NewOpenTracker`, which names the `languageId` their
+`didOpen`s carry. The first holder's `didOpen` goes out under it, the last
+holder's close forgets the document so the next query reopens it, and that close
+also drops a copy the tracker had opened for an earlier query. A query holds its
+document for as long as the server takes to answer (`OpenTracker.Hold`, released
+by the adapter when the request returns): while a request is in flight on a
+document, no caller's close is sent for it. A query that only ensured the
+document held nothing, and a call finishing between its open and its request took
+the document from it. `find_references` by `symbol_name` is the case that showed
+it: its `documentSymbol` request ran before it held the file itself.
+`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened`,
+`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument`,
+`TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument` and
+`TestAdapters_OverlappingCallsShareOneOpen` pin it.
+
+pyright and typescript-language-server need the same six requests held
+(`documentSymbol`, `definition`, `references`, `hover`, `prepareCallHierarchy`
+and `rename`): measured against both, a closed document gets no symbols, no
+definition, no references, an empty rename edit and (typescript) a hover reply
+that does not decode, while `prepareRename` answers the same either way and
+neither implements the type hierarchy. They embed `base.LazyAdapter`, which
+holds those six and refreshes on a change on disk, so the set lives in one
+place; before it, `find_references` by `symbol_name` answered "No symbol named"
+for a symbol that exists, because the file's symbols were asked for before the
+file was open. gopls, rust-analyzer and jdtls answer from the project for a
+closed document and need nothing. The per-adapter `languageId` is a function of
+the document's URI (`base.NewOpenTrackerFor`, `protocol.LanguageIDForPath`), as
+typescript-language-server serves TypeScript and JavaScript, each with and
+without JSX, and wants each opened under its own.
+`TestEveryAdapter_DocumentSymbolsOnADocumentNobodyOpened` runs `documentSymbol`
+on a document nothing opened against **every** adapter, with a server that
+answers only for an open one, so a new adapter with the same need fails it.
+
+The documents a lazy-open adapter opens for its own queries are bounded and kept
+current. At most 64 (`maxUnheldDocuments`) are kept open that nothing holds: a query
+that opens a 65th closes the least recently used, and the close is announced like any
+other. Before the bound, 600 `documentSymbol` calls left 600 documents open on the
+server, and its resident memory grew by hundreds of megabytes (pyright 75 to 216 MB,
+typescript-language-server 321 to 748 MB). The file is also statted at each query: a
+copy whose file changed (modification time or size) is closed and opened again. The
+file watcher tells the tracker of a change except under the directories it skips
+(vendor, node_modules, dist, the other build output, dot directories, anything outside
+the workspace) and for an event it loses, so without the check a document there was
+served stale for as long as it stayed open. A second holder that arrives after a
+refresh closed the first holder's copy opens the document again; it used to share a
+copy the server no longer had.
+
+A server that analyses only open documents (pyright by default) answers a close
+by clearing the document with an empty `publishDiagnostics`. The diagnostics
+cache treats that as the answer to the close, not as an analysis of the file: a
+document plumb closes is no longer tracked, the first empty publish after it is
+not recorded, and the next `diagnostics` call verifies it again (open, wait,
+close). A server that republishes real diagnostics after a close (gopls) is
+recorded as before. A call straight after another, on the same file, reopens the
+document before the server has answered the earlier close; a server that puts a
+document version on the analysis of an open document and none on the answer to a
+close (pyright, rust-analyzer) is told apart by it. One that sets no versions (zls,
+typescript-language-server, sourcekit-lsp) gives nothing to tell them by, so an
+empty publish for a reopened document is recorded but not believed clean until the
+server has said nothing more about it for two seconds (a close's answer is
+followed by the analysis within milliseconds; sourcekit-lsp never answers a close,
+so its clean file costs the two seconds and no more).
+
+The cache hears of every `didOpen` and `didClose` from the adapter itself. The
+tracker is the one place either leaves the adapter, and it hands subscribers a
+`$/plumb/documentOpened` or `$/plumb/documentClosed` notification just before it
+sends the real one (`protocol.MethodPlumbDocumentOpened`,
+`MethodPlumbDocumentClosed`), so the invalidator, subscribed like any other
+handler, never hears of a close that was not sent (callers share one open, and a
+caller that lets go while another holds the document sends nothing) and never
+sees the server's answer before it knows the close is coming. A server restart
+clears what the cache knew (`Invalidator.ResetDocuments`), and a close nobody
+answered is forgotten after ten minutes. gopls publishes a document's
+diagnostics in stages: a versioned empty list for the version just opened (the
+syntax pass), then the type errors, so a versioned publish is no more an answer
+than an unversioned one. The cache therefore believes an empty report only after
+the server has been quiet about the document for 200 ms (a report with
+diagnostics in it is given out at once). Matching a publish's version against
+the version last opened was tried and rejected: gopls sends its partial list with
+the current version. This needs no work in a new adapter; it holds for any server
+whose publishes reach the invalidator.
+
+A server can also go quiet about a document that is open, and a call waiting for its
+diagnostics then waits out its whole timeout. typescript-language-server publishes a
+document's report only when it differs from the empty report it last held for the
+file, and it holds one for a file it has closed: a document whose analysis finished
+after plumb closed it (a short-lived open, a busy server) is analysed to the same
+empty report when it is opened again, and nothing is published for as long as it stays
+open. The server drops the report when the document is closed, so
+`base.WithPublishWatch(base.PublishWatch{After: time.Second, Max: 2})` makes a
+`LazyAdapter` close and open again, from the file, a document that has stayed open for
+`After` with no publish for it, at most `Max` times before it gives up. The close and
+the open are announced like any other, and the holders of the document and the
+requests in flight on it are not told: a document with a request in flight is looked
+at again later, since a server cancels the work on a document that closes. A publish
+for the document, or its close, ends the watch. Measured against the real server
+under load (every core busy), the parallel diagnostics test timed out in 4 of 8 runs
+before the watch and in none of 25 after it (the slowest answer 3.4 s: the second
+the watch waits, the server's analysis, and the two seconds the cache holds an empty
+report that could be a close's answer). The server publishes 0.3 to 0.4 s after an
+open, so a second is generous. A server that does not drop reports
+needs no watch, and should not have one: it costs a close and an open on a document
+the server is slow to analyse. `TestPublishWatch_*` (`internal/lsp/adapters/base`)
+pin the watch, `TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain`
+pins the typescript adapter's use of it, and the `typescript-language-server`
+scripted model in `internal/tools/diagnostics_servers_test.go` (with its control, which
+runs without the watch and stalls) pins it through the tools.
+
 **Which methods need the open differs per server**, and that is why each
-ensure-open site is written out in the concrete adapter rather than hidden in the
+hold site is written out in the concrete adapter rather than hidden in the
 base. sourcekit-lsp needs it for `Rename` (a caller may skip `PrepareRename`);
 zls deliberately does not. The HTML server needs it for the queries but not for
 the rename or hierarchy prepares, which it answers from the document it already
@@ -110,7 +236,7 @@ goes wrong.
 Since the `base.Adapter` migration the asymmetry is carried by method
 **absence** — an adapter that does not shadow a method inherits the base's plain
 forward, with no ensure-open — so making the adapters "consistent" looks
-like tidying and is not: it changes what plumb puts on the wire to three real
+like tidying and is not: it changes what plumb puts on the wire to the real
 servers, under cover of a refactor.
 `TestLazyOpenAdapters_DidOpenMatrix`
 (`internal/lsp/conformance/lazyopen_guard_test.go`) is the record of what each
@@ -182,7 +308,7 @@ below):
 
 | Adapter | Language | Status |
 |---|---|---|
-| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. |
+| `gopls` | Go | **Validated** — mock-transport unit tests + real-binary integration; `client/registerCapability` answered, `workspace/didChangeWatchedFiles` confirmed. gopls v0.25 debounces that notification (`watchedFileDelay`, 50 ms) instead of applying it before the next message, so before a pull the adapter opens and closes the file to flush it (`internal/lsp/adapters/gopls/watched_sync.go`); a new adapter whose server defers it the same way needs the same ordering guarantee before its pull. A document left open defeats that flush for every file but the one pulled, so a tool that opens a document for a request closes it again when the call ends (`find_references` does, through `lsp.CloseDocument`, which the flush itself uses too). |
 | `pyright` | Python | **Validated** — same coverage as gopls, against the real pyright-langserver binary. |
 | `jdtls` | Java | **Validated** — needs *both* `DidChangeWatchedFiles` and `DidOpen` (sent after the server's `ServiceReady`) for reliable diagnostics after external writes. |
 | `rust-analyzer` | Rust | **Validated** — cold start loads the sysroot + runs `cargo metadata` (minutes on a large workspace); the topology fallback keeps Rust symbol queries working while it warms. |
@@ -309,7 +435,7 @@ type Adapter struct {
 	*base.Adapter
 
 	// open is held as a NAMED field, never embedded: embedding it would promote
-	// Ensure and Refresh into this adapter's exported surface.
+	// Ensure, Hold and Refresh into this adapter's exported surface.
 	open *base.OpenTracker
 }
 
@@ -319,9 +445,11 @@ func New(conn jsonrpc.Caller) *Adapter {
 }
 
 func (a *Adapter) Hover(ctx context.Context, params protocol.HoverParams) (*protocol.Hover, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Hover(ctx, params)
 }
 ```
@@ -334,6 +462,13 @@ Pair it with a `DidChangeWatchedFiles` shadow that calls
 `a.open.Refresh(ctx, params.Changes)` before delegating — and pass the
 **unfiltered** change list: plumb's copy of a document is stale whatever the
 server's watcher globs say.
+
+If your server needs exactly the six requests pyright and
+typescript-language-server do (`documentSymbol`, `definition`, `references`,
+`hover`, `prepareCallHierarchy`, `rename`), do not write the overrides: embed
+`*base.LazyAdapter` instead of `*base.Adapter`, built with
+`base.NewLazyAdapter(conn, "<binary-name>", languageIDFunc)`, and add the adapter
+to the conformance matrix. A server with a different set keeps the pattern above.
 
 **A reply shape the base cannot decode** (union types) — use `base.CallRaw` and
 label your own decode failure with `base.Wrap`:
@@ -617,6 +752,12 @@ forced a shadowed method.
 - **Init options**: `pythonVersion: "3.12"`, `typeCheckingMode: "basic"`.
 - **Sync**: pyright requires full-document sync (`SyncFull`); the base sends the
   complete text in every `DidChange`, so nothing adapter-specific is needed.
+- **Adapter-specific surface**: **lazy open** through `base.LazyAdapter`.
+  pyright answers `documentSymbol`, `definition`, `references`, `hover`,
+  `prepareCallHierarchy` and `rename` for a document that is not open with
+  nothing (no symbols, no locations, an empty edit), so the adapter opens it for
+  those six and holds it for the request. `prepareRename` and the type hierarchy
+  are forwarded as they are.
 - **Notifications**: emits `textDocument/publishDiagnostics`.
 
 ### jdtls (Java)
@@ -707,7 +848,7 @@ forced a shadowed method.
   `-32001 "No language service for <uri> found"` for an unopened document, so
   `DocumentSymbols`, `Definition`, `References`, `Hover`, `PrepareRename`,
   `Rename`, `PrepareCallHierarchy` and `PrepareTypeHierarchy` each
-  `open.Ensure` first. `Rename` is included deliberately — a caller may invoke it
+  `open.Hold` the document for the request. `Rename` is included deliberately — a caller may invoke it
   without a preceding `PrepareRename` (zls, by contrast, does not need it).
   `Definition` also decodes the `Location | Location[] | LocationLink[] | null`
   union over `base.CallRaw`.
@@ -763,6 +904,11 @@ forced a shadowed method.
   (`SupportsPullDiagnostics` + `Diagnostic`), declared in the adapter's own
   package. In practice the server advertises no `diagnosticProvider` and answers
   `-32601`, so the capability check keeps it on the push path.
+- **Lazy open**: the same six requests as pyright (`documentSymbol`,
+  `definition`, `references`, `hover`, `prepareCallHierarchy`, `rename`) answer
+  nothing for a document that is not open, so the adapter embeds
+  `base.LazyAdapter`, with the `languageId` worked out from each file's
+  extension (`typescript`, `typescriptreact`, `javascript`, `javascriptreact`).
 - **Notifications**: emits `textDocument/publishDiagnostics`.
 - **Package-name note**: the adapter package is `typescript`, which collides by
   name (not import path) with the topology `typescript` *extractor* package; the
@@ -877,7 +1023,7 @@ structurally. Declare it in your own package over the `base.Call*` helpers. See
 *The promotion hazard* above.
 
 **Do not embed `base.OpenTracker`.** Hold it as a named field. Embedding promotes
-`Ensure` and `Refresh` into the adapter's exported surface, the same hazard.
+`Ensure`, `Hold` and `Refresh` into the adapter's exported surface, the same hazard.
 
 **Do not copy another adapter's ensure-open set.** Which methods need the
 document open first differs per server, and getting it wrong shows up as an

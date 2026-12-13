@@ -3,7 +3,11 @@ package typescript_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
 
 	ts "github.com/plumbkit/plumb/internal/lsp/adapters/typescript"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
@@ -34,6 +38,18 @@ func newAdapter(t *testing.T) (*ts.Adapter, *jsonrpc.MockCaller) {
 	mock.Handle(protocol.MethodShutdown, func(_ json.RawMessage) (any, error) { return nil, nil })
 	mock.Handle(protocol.MethodExit, func(_ json.RawMessage) (any, error) { return nil, nil })
 	return ts.New(mock), mock
+}
+
+// sourceURI writes a source file and returns its URI. The adapter opens a document
+// itself before the requests the server answers only for an open one, and reads the
+// file to do so, so a made-up URI would fail those requests before they were sent.
+func sourceURI(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("export class Greeter {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return protocol.FileURI(path)
 }
 
 func TestAdapter_Initialize(t *testing.T) {
@@ -164,7 +180,7 @@ func TestAdapter_DocumentSymbols(t *testing.T) {
 	}
 
 	syms, err := ad.DocumentSymbols(ctx, protocol.DocumentSymbolParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 	})
 	if err != nil {
 		t.Fatalf("DocumentSymbols: %v", err)
@@ -213,7 +229,7 @@ func TestAdapter_Definition(t *testing.T) {
 	}
 
 	locs, err := ad.Definition(ctx, protocol.DefinitionParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 		Position:     protocol.Position{Line: 12, Character: 4},
 	})
 	if err != nil {
@@ -239,7 +255,7 @@ func TestAdapter_References(t *testing.T) {
 	}
 
 	refs, err := ad.References(ctx, protocol.ReferenceParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 		Context:      protocol.ReferenceContext{IncludeDeclaration: true},
 	})
@@ -265,7 +281,7 @@ func TestAdapter_Hover(t *testing.T) {
 	}
 
 	hover, err := ad.Hover(ctx, protocol.HoverParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 	})
 	if err != nil {
@@ -301,7 +317,7 @@ func TestAdapter_Rename(t *testing.T) {
 	}
 
 	prep, err := ad.PrepareRename(ctx, protocol.PrepareRenameParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 	})
 	if err != nil {
@@ -312,7 +328,7 @@ func TestAdapter_Rename(t *testing.T) {
 	}
 
 	edit, err := ad.Rename(ctx, protocol.RenameParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///p/src/index.ts"},
+		TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, "index.ts")},
 		Position:     protocol.Position{Line: 3, Character: 6},
 		NewName:      "Welcomer",
 	})
@@ -454,5 +470,120 @@ func TestAdapter_Capabilities_NilBeforeInitialize(t *testing.T) {
 	ad := ts.New(mock)
 	if ad.Capabilities() != nil {
 		t.Fatal("expected nil capabilities before Initialize")
+	}
+}
+
+// TestAdapter_OpensEachDocumentUnderItsOwnLanguage pins what one adapter serving
+// TypeScript and JavaScript, each with and without JSX, must tell the server: the
+// languageId of the document it opens, taken from the document's own extension.
+func TestAdapter_OpensEachDocumentUnderItsOwnLanguage(t *testing.T) {
+	for name, want := range map[string]string{
+		"a.ts": "typescript", "b.tsx": "typescriptreact", "c.js": "javascript", "d.jsx": "javascriptreact",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ad, mock := newAdapter(t)
+			mock.HandleOK(protocol.MethodDocumentSymbols, []protocol.DocumentSymbol{})
+			if _, err := ad.Initialize(context.Background(), ts.DefaultInitParams("file:///p")); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := ad.DocumentSymbols(context.Background(), protocol.DocumentSymbolParams{
+				TextDocument: protocol.TextDocumentIdentifier{URI: sourceURI(t, name)},
+			}); err != nil {
+				t.Fatalf("DocumentSymbols: %v", err)
+			}
+
+			for _, c := range mock.Calls() {
+				if c.Method != protocol.MethodDidOpen {
+					continue
+				}
+				var p protocol.DidOpenTextDocumentParams
+				if err := json.Unmarshal(c.Params, &p); err != nil {
+					t.Fatal(err)
+				}
+				if p.TextDocument.LanguageID != want {
+					t.Fatalf("%s opened as %q, want %q", name, p.TextDocument.LanguageID, want)
+				}
+				return
+			}
+			t.Fatal("no didOpen was sent for a document the server was never told about")
+		})
+	}
+}
+
+// TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain is the adapter
+// wiring base.PublishWatch in, with the clock that ships: typescript-language-server
+// keeps the report it last held for a file, so a document opened again after its
+// analysis finished late publishes nothing, and the only way to hear from it is to
+// close it and open it again. The document comes back under its own language, from
+// the file, and only until the server has been asked twice.
+func TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain(t *testing.T) {
+	ad, mock := newAdapter(t)
+	for _, m := range []string{protocol.MethodDidOpen, protocol.MethodDidClose} {
+		mock.Handle(m, func(_ json.RawMessage) (any, error) { return nil, nil })
+	}
+	uri := sourceURI(t, "view.tsx")
+	if err := ad.DidOpen(context.Background(), protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: "typescriptreact", Version: 1, Text: "export class Greeter {}\n"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for countCalls(mock, protocol.MethodDidOpen) < 3 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	// A third re-sync, if the watch allowed one, would come a second after the second.
+	time.Sleep(1300 * time.Millisecond)
+
+	var sequence []string
+	for _, c := range mock.Calls() {
+		if c.Method != protocol.MethodDidOpen && c.Method != protocol.MethodDidClose {
+			continue
+		}
+		sequence = append(sequence, c.Method)
+		if c.Method != protocol.MethodDidOpen {
+			continue
+		}
+		var p protocol.DidOpenTextDocumentParams
+		if err := json.Unmarshal(c.Params, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.TextDocument.LanguageID != "typescriptreact" || p.TextDocument.Text != "export class Greeter {}\n" {
+			t.Errorf("didOpen = %q %q, want the document under its own language, with the file's text", p.TextDocument.LanguageID, p.TextDocument.Text)
+		}
+	}
+	want := []string{
+		protocol.MethodDidOpen,
+		protocol.MethodDidClose, protocol.MethodDidOpen,
+		protocol.MethodDidClose, protocol.MethodDidOpen,
+	}
+	if !reflect.DeepEqual(sequence, want) {
+		t.Fatalf("sent %q, want the open and then two re-syncs, each a close and an open: %q", sequence, want)
+	}
+}
+
+func countCalls(mock *jsonrpc.MockCaller, method string) int {
+	n := 0
+	for _, c := range mock.Calls() {
+		if c.Method == method {
+			n++
+		}
+	}
+	return n
+}
+
+// TestAdapter_PublishWatchIsOneSecondTwice pins the figures the watch ships with,
+// because each is a trade the real server decides. The server publishes 0.3 to 0.4 s
+// after an open, so a second does not re-sync a healthy document; and an answer that
+// had to be healed takes the second, the server's analysis and the two seconds the
+// diagnostics cache holds an empty report that could be a close's answer, about 3.4 s,
+// where the real-server test allows 5 s. Change them with a run of that test under
+// load.
+func TestAdapter_PublishWatchIsOneSecondTwice(t *testing.T) {
+	got := ts.ShippedPublishWatch()
+
+	if got.After != time.Second || got.Max != 2 {
+		t.Fatalf("publish watch = %+v, want After 1s and Max 2", got)
 	}
 }

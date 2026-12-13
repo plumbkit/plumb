@@ -180,6 +180,20 @@ type Diagnostic struct {
 type PublishDiagnosticsParams struct {
 	URI         string       `json:"uri"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
+
+	// Version is the document version the diagnostics were computed for. Some
+	// servers (pyright, gopls, rust-analyzer) set it on the analysis of an open
+	// document and leave it off what they say of a document that is not open,
+	// including their answer to a didClose, which is how the two are told apart.
+	// Others (zls, html, typescript-language-server, sourcekit-lsp) never set it.
+	Version *int32 `json:"version,omitempty"`
+}
+
+// DocumentEventParams is the payload of MethodPlumbDocumentOpened and
+// MethodPlumbDocumentClosed: the document an adapter has just sent didOpen or
+// didClose for.
+type DocumentEventParams struct {
+	URI string `json:"uri"`
 }
 
 // ─── Pull diagnostics (textDocument/diagnostic) ──────────────────────────────

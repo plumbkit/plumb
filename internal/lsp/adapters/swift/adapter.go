@@ -20,15 +20,16 @@ import (
 // The 23 lsp.Client methods come from base.Adapter, which labels each error
 // "sourcekit-lsp <label>: <cause>". This package overrides the ones that need
 // the document open first (sourcekit-lsp replies -32001 "No language service
-// for <uri> found" otherwise) and Definition, whose reply may be a bare single
-// Location.
+// for <uri> found" otherwise), each holding it open for the length of its
+// request (base.OpenTracker.Hold), and Definition, whose reply may be a bare
+// single Location.
 //
 // Concurrency: all exported methods are safe for concurrent use.
 type Adapter struct {
 	*base.Adapter
 
 	// open is held as a NAMED field, never embedded: embedding it would promote
-	// Ensure and Refresh into this adapter's exported surface, which plumb
+	// Ensure, Hold and Refresh into this adapter's exported surface, which plumb
 	// resolves structurally (see the base package doc).
 	open *base.OpenTracker
 }
@@ -73,17 +74,21 @@ func (a *Adapter) DidChangeWatchedFiles(ctx context.Context, params protocol.Did
 
 // DocumentSymbols returns all symbols in the document.
 func (a *Adapter) DocumentSymbols(ctx context.Context, params protocol.DocumentSymbolParams) ([]protocol.DocumentSymbol, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.DocumentSymbols(ctx, params)
 }
 
 // Definition returns the definition location(s) for the symbol at pos.
 func (a *Adapter) Definition(ctx context.Context, params protocol.DefinitionParams) ([]protocol.Location, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	// definition returns Location | Location[] | LocationLink[] | null (and some
 	// servers a bare single Location), so decode the union, not just []Location.
 	raw, err := base.CallRaw(ctx, a.Adapter, "definition", protocol.MethodDefinition, params)
@@ -99,17 +104,21 @@ func (a *Adapter) Definition(ctx context.Context, params protocol.DefinitionPara
 
 // References returns all references to the symbol at pos.
 func (a *Adapter) References(ctx context.Context, params protocol.ReferenceParams) ([]protocol.Location, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.References(ctx, params)
 }
 
 // Hover returns hover information at pos.
 func (a *Adapter) Hover(ctx context.Context, params protocol.HoverParams) (*protocol.Hover, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Hover(ctx, params)
 }
 
@@ -117,9 +126,11 @@ func (a *Adapter) Hover(ctx context.Context, params protocol.HoverParams) (*prot
 
 // PrepareRename checks whether rename is valid at pos.
 func (a *Adapter) PrepareRename(ctx context.Context, params protocol.PrepareRenameParams) (*protocol.PrepareRenameResult, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.PrepareRename(ctx, params)
 }
 
@@ -129,9 +140,11 @@ func (a *Adapter) PrepareRename(ctx context.Context, params protocol.PrepareRena
 // preceding PrepareRename, so without this the server would reply -32001 "No
 // language service found". The zls adapter deliberately does not.
 func (a *Adapter) Rename(ctx context.Context, params protocol.RenameParams) (*protocol.WorkspaceEdit, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.Rename(ctx, params)
 }
 
@@ -139,9 +152,11 @@ func (a *Adapter) Rename(ctx context.Context, params protocol.RenameParams) (*pr
 
 // PrepareCallHierarchy resolves the call-hierarchy item at pos.
 func (a *Adapter) PrepareCallHierarchy(ctx context.Context, params protocol.PrepareCallHierarchyParams) ([]protocol.CallHierarchyItem, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.PrepareCallHierarchy(ctx, params)
 }
 
@@ -149,8 +164,10 @@ func (a *Adapter) PrepareCallHierarchy(ctx context.Context, params protocol.Prep
 
 // PrepareTypeHierarchy resolves the type-hierarchy item at pos.
 func (a *Adapter) PrepareTypeHierarchy(ctx context.Context, params protocol.PrepareTypeHierarchyParams) ([]protocol.TypeHierarchyItem, error) {
-	if err := a.open.Ensure(ctx, params.TextDocument.URI); err != nil {
+	release, err := a.open.Hold(ctx, params.TextDocument.URI)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return a.Adapter.PrepareTypeHierarchy(ctx, params)
 }

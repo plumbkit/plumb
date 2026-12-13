@@ -683,7 +683,20 @@ always renders signature lines) and the result carries a notice pointing at
 ### `find_references`
 All usages of a symbol across the workspace, each with its source line.
 **Inputs:** `uri` (required), either `line` + `character` or `symbol_name`,
-`include_declaration` (bool, default true).
+`include_declaration` (bool, default true). The file is opened on the language
+server for the request and closed again when the call ends: a server serves an
+open document from its in-memory copy, which a later write to the file does not
+update, so a document left open would make the next diagnostics answer about
+text that is no longer there. Calls on one file overlap safely on every adapter:
+the close is sent when the last call holding the document ends, and where a
+server keeps documents open for its own queries (swift, zig, html, kotlin) a
+request in flight keeps its document open too, so a call by `symbol_name` is not
+left without the file it is asking about. A server that clears a document when it
+is closed (pyright) does not leave the file looking clean: `diagnostics` verifies
+it again on its next call, including a call made straight after this one. A
+server that publishes in stages (gopls sends an empty list before the errors it is
+still working out) does not either: an empty report is given out as clean only
+once the server has been quiet about the file for 200 ms.
 
 ### `call_hierarchy`
 Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either

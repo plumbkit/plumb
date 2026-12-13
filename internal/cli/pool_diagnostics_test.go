@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -213,6 +214,26 @@ func TestClearEntryPullState(t *testing.T) {
 
 	// Nil-safe: an entry with no Invalidator must not panic.
 	clearEntryPullState(&poolEntry{root: "/y", language: "go"})
+}
+
+// A server process that is restarted owes no answer to a close sent to its
+// predecessor: the new one's first publish for the document is its own analysis,
+// not a reply to be swallowed. The close reaches the invalidator the way an adapter's
+// own announcements do, through its Handle.
+func TestClearEntryPullState_ForgetsTheClosesTheOldServerOwed(t *testing.T) {
+	c := cache.New(time.Hour, 0)
+	defer c.Close()
+	inv := cache.NewInvalidator(c)
+	uri := "file:///x/a.go"
+	payload, _ := json.Marshal(protocol.DocumentEventParams{URI: uri})
+	inv.Handle(protocol.MethodPlumbDocumentClosed, payload) // the old process never answered it
+
+	clearEntryPullState(&poolEntry{root: "/x", language: "go", inv: inv})
+
+	pushDiag(t, inv, uri, nil) // the new process: nothing found
+	if !inv.Tracked(uri) {
+		t.Error("the restarted server's first publish was swallowed as the answer to a close it was never sent")
+	}
 }
 
 // diagModeFor reads the resolved mode of a pooled entry under the pool lock,

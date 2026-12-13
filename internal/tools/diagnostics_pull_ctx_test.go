@@ -39,6 +39,10 @@ func (s *ctxPullSource) WaitDiagnostics(context.Context, string) ([]protocol.Dia
 	return nil, nil
 }
 
+func (s *ctxPullSource) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
+}
+
 func (s *ctxPullSource) PullResultID(string) (string, bool) {
 	s.used = "plain"
 	return "", false
@@ -48,6 +52,7 @@ func (s *ctxPullSource) RecordPullResult(string, protocol.DocumentDiagnosticRepo
 	s.used = "plain"
 	return nil, nil
 }
+
 func (s *ctxPullSource) AllPullResultIDs() []protocol.PreviousResultID { return nil }
 
 func (s *ctxPullSource) PullResultIDFor(ctx context.Context, _ string) (string, bool) {
@@ -124,6 +129,11 @@ func (s *plainPullSource) Tracked(string) bool { return false }
 func (s *plainPullSource) WaitDiagnostics(context.Context, string) ([]protocol.Diagnostic, error) {
 	return nil, nil
 }
+
+func (s *plainPullSource) SettledDiagnostics(context.Context, string) ([]protocol.Diagnostic, bool) {
+	return nil, false
+}
+
 func (s *plainPullSource) PullResultID(string) (string, bool) { return "", false }
 func (s *plainPullSource) RecordPullResult(uri string, rep protocol.DocumentDiagnosticReport) (applied, unresolved []string) {
 	s.recorded = true

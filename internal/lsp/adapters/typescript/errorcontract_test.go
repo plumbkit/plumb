@@ -19,3 +19,13 @@ func TestErrorContract(t *testing.T) {
 		func(c jsonrpc.Caller) lsp.Client { return typescript.New(c) },
 		typescript.DefaultInitParams, "typescript-language-server", "main.ts", "export const x = 1;\n")
 }
+
+// TestLazyOpenErrorContract pins "typescript-language-server open <uri>: <cause>",
+// the label this adapter emits when the document it opens for a request is not
+// readable. TestErrorContract cannot reach it: it hands the adapter a real file on
+// purpose, so the request labels rather than this one are what fail there.
+func TestLazyOpenErrorContract(t *testing.T) {
+	conformance.RunLazyOpenErrorContract(t,
+		func(c jsonrpc.Caller) lsp.Client { return typescript.New(c) },
+		"typescript-language-server", "absent.ts")
+}
