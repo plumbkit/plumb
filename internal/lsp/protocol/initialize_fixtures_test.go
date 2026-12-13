@@ -8,10 +8,14 @@ import (
 )
 
 // The files under testdata/initialize are the initialize results nine language
-// servers returned to plumb's own handshake (ClientCapabilitiesFor(false), as it
-// stood when they were recorded), each captured once on a developer machine on
-// 2026-12-11 by a throwaway client that answered only
-// client/registerCapability and client/unregisterCapability. The capabilities
+// servers returned to plumb's own handshake (ClientCapabilitiesFor(false), which
+// advertises textDocument.callHierarchy and window.workDoneProgress), each
+// captured on a developer machine by a throwaway client that answered
+// client/registerCapability, client/unregisterCapability and
+// window/workDoneProgress/create. They were first recorded on 2026-12-11 under a
+// handshake that advertised neither capability and re-recorded on 2026-12-13
+// under the current one: eight servers returned the same capabilities, and
+// typescript-language-server alone gained callHierarchyProvider. The capabilities
 // objects are the servers' own, verbatim, with these exceptions:
 //
 //   - gopls reports its version as a JSON blob of build information; the
@@ -24,7 +28,7 @@ import (
 //     none, and the three that report no version are named "unreported". The
 //     typescript-language-server version (6.1.0) came from its --version.
 //
-// Because the handshake was plumb's, two cells depend on what plumb declares: a
+// Because the handshake is plumb's, two cells depend on what plumb declares: a
 // handshake that declares textDocument.callHierarchy makes
 // typescript-language-server declare callHierarchyProvider, and one that declares
 // rename.prepareSupport makes gopls declare prepareProvider. Nothing here
@@ -58,7 +62,7 @@ var capabilityMatrix = []struct {
 	{"documentSymbol", func(c *ServerCapabilities) bool { return declared(c.DocumentSymbolProvider) }, "YYYYYYYYY"},
 	{"rename", (*ServerCapabilities).RenameEnabled, "YYYYYYYYY"},
 	{"workspaceSymbol", func(c *ServerCapabilities) bool { return declared(c.WorkspaceSymbolProvider) }, "YYYYYYYY-"},
-	{"callHierarchy", (*ServerCapabilities).CallHierarchyEnabled, "YY-Y-YYY-"},
+	{"callHierarchy", (*ServerCapabilities).CallHierarchyEnabled, "YYYY-YYY-"},
 	{"typeHierarchy", func(c *ServerCapabilities) bool { return declared(c.TypeHierarchyProvider) }, "Y----YYY-"},
 	{"prepareRename", (*ServerCapabilities).PrepareRenameEnabled, "-Y-YYYYY-"},
 	{"pullDiagnostics", (*ServerCapabilities).PullDiagnosticsEnabled, "---Y--Y-Y"},

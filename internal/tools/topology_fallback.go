@@ -43,6 +43,24 @@ func lspWarmup(fn LSPWarmupFn, uri string) (bool, time.Duration) {
 	return fn(uri)
 }
 
+// LSPProgressFn reports the titles of the work-done progress the language server
+// that would serve uri is reporting right now, oldest first, or nil when it
+// reports none. It is how a tool tells a declaring server's empty answer given
+// while the server indexes from one given after it finished: a server reports
+// progress only to a client that advertises window.workDoneProgress, which
+// plumb's handshake does. Wired to the routing proxy's resolution-only
+// WorkProgress, so calling it never starts a server. Implementations must be safe
+// for concurrent use. A nil fn means no progress is known.
+type LSPProgressFn = func(uri string) []string
+
+// lspProgress resolves fn for uri, treating a nil fn as reporting nothing.
+func lspProgress(fn LSPProgressFn, uri string) []string {
+	if fn == nil {
+		return nil
+	}
+	return fn(uri)
+}
+
 // warmupElapsedSuffix renders the elapsed-time parenthetical for a warming note
 // — " (~4s elapsed)" — rounded to whole seconds, or "" when the rounded elapsed
 // time is zero (nothing useful to report).

@@ -692,16 +692,26 @@ Incoming and outgoing calls for a function. **Inputs:** `uri` (required), either
 `zls`) it falls back to the topology call graph, marked `source=topology`; asked
 about a type it says so and points to `type_hierarchy`, `find_references` or one
 of the type's methods. The cause it gives for a missing hierarchy claims only what
-the server's own `initialize` result backs. A server that declared no call
-hierarchy is said to have *declared* none, not to lack it: plumb's handshake
-advertises no call-hierarchy client capability, and `typescript-language-server`
-declares the provider only to a client that does, yet answers the request
-regardless (it sends no `client/registerCapability` for it either way, so there is
-no later declaration to read). A server that declared it but resolved nothing is
-said to have found no callable symbol, or not to have finished indexing, which
-plumb does not track (rust-analyzer, kotlin-lsp and jdtls can answer empty while
-they load). The declaration is looked up only where a note prints it, because on
-the daemon's routing proxy the lookup can start the server that owns the file.
+the server's own `initialize` result backs. plumb's handshake advertises
+`textDocument.callHierarchy` (not dynamically registered: plumb reads no
+`client/registerCapability` for it, so a server that registers it later would go
+unseen) and `window.workDoneProgress`. A server that declared no call hierarchy
+is said to have *declared* none, not to lack it: before the handshake advertised
+call hierarchy, `typescript-language-server` declared the provider only to a
+client that did, yet answered the request regardless, so a missing declaration is
+evidence about the handshake and not proof the server cannot answer. A server that
+declared it but resolved nothing is said to have found no callable symbol, or not
+to have finished indexing. Where the server reports work-done progress (plumb
+answers its `window/workDoneProgress/create` request and tracks `$/progress` per
+server) the note says `still indexing` and quotes the titles the server gave, such
+as `"Indexing"`; work that has made no report for two minutes no longer counts.
+Where it reports none the note says so and cannot rule indexing out, because a
+server only reports what it chooses to (pyright, zls and the HTML server send no
+progress at all, typescript-language-server reports only the first load of a
+project, and rust-analyzer's `cargo check` is not counted, since it does not stop
+it answering). The declaration and the progress are looked up only where a note
+prints them, because on the daemon's routing proxy the lookup can start the
+server that owns the file.
 Hidden from `tools/list` by default: `lsp_query` reaches it, `[tools] profile = "all"` lists it, and a call by name runs it either way.
 
 ### `type_hierarchy`

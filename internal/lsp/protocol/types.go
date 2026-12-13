@@ -367,12 +367,12 @@ type RenameOptions struct {
 //
 // It records what the server DECLARED in its initialize result, nothing more: a
 // field that is absent means the server did not declare it, which is not proof
-// the server refuses the request. typescript-language-server answers call
-// hierarchy while declaring none: plumb's handshake advertises no
-// textDocument.callHierarchy client capability, and that server declares the
-// provider only to a client that does (statically, in its initialize result; it
-// sends no client/registerCapability for it either way, so there is nothing
-// dynamic to read).
+// the server refuses the request. typescript-language-server answered call
+// hierarchy while declaring none to a client that advertised no
+// textDocument.callHierarchy capability: it declares the provider only to one
+// that does (statically, in its initialize result; it sends no
+// client/registerCapability for it either way, so there is nothing dynamic to
+// read), which is why plumb's handshake now advertises it.
 type ServerCapabilities struct {
 	TextDocumentSync           *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
 	HoverProvider              *BoolOrOptions           `json:"hoverProvider,omitempty"`
@@ -464,17 +464,26 @@ func (c *ServerCapabilities) PrepareRenameEnabled() bool {
 // once this is declared). The adapter's request handler responds OK to these
 // registrations — we don't track them, but accepting is essential so gopls
 // actually consumes our workspace/didChangeWatchedFiles notifications.
+//
+// Two more change what a server tells plumb, both for every language server:
+// textDocument.callHierarchy (static, dynamicRegistration false: typescript-language-server
+// declares callHierarchyProvider only to a client that advertises it, and plumb
+// answers no registration for it) and window.workDoneProgress (rust-analyzer
+// sends no progress without it, and a server that has it sends
+// window/workDoneProgress/create, which lsp.HandleServerRequest answers).
 func ClientCapabilitiesFor(pull bool) ClientCapabilities {
 	caps := ClientCapabilities{
 		TextDocument: TextDocumentClientCapabilities{
 			Synchronization:    &TextDocumentSyncClientCapabilities{DynamicRegistration: false},
 			DocumentSymbol:     &DocumentSymbolClientCapabilities{HierarchicalDocumentSymbolSupport: true},
 			PublishDiagnostics: &PublishDiagnosticsClientCapabilities{RelatedInformation: true},
+			CallHierarchy:      &CallHierarchyClientCapabilities{DynamicRegistration: false},
 		},
 		Workspace: WorkspaceClientCapabilities{
 			Symbol:                &WorkspaceSymbolClientCapabilities{},
 			DidChangeWatchedFiles: &DidChangeWatchedFilesClientCapabilities{DynamicRegistration: true},
 		},
+		Window: &WindowClientCapabilities{WorkDoneProgress: true},
 	}
 	if pull {
 		caps.TextDocument.Diagnostic = &DiagnosticClientCapabilities{RelatedDocumentSupport: true}
@@ -500,6 +509,7 @@ func DefaultClientCapabilities() ClientCapabilities {
 type ClientCapabilities struct {
 	TextDocument TextDocumentClientCapabilities `json:"textDocument"`
 	Workspace    WorkspaceClientCapabilities    `json:"workspace"`
+	Window       *WindowClientCapabilities      `json:"window,omitempty"`
 }
 
 // TextDocumentClientCapabilities describes client text-document capabilities.
@@ -508,6 +518,7 @@ type TextDocumentClientCapabilities struct {
 	DocumentSymbol     *DocumentSymbolClientCapabilities     `json:"documentSymbol,omitempty"`
 	PublishDiagnostics *PublishDiagnosticsClientCapabilities `json:"publishDiagnostics,omitempty"`
 	Diagnostic         *DiagnosticClientCapabilities         `json:"diagnostic,omitempty"`
+	CallHierarchy      *CallHierarchyClientCapabilities      `json:"callHierarchy,omitempty"`
 }
 
 // PublishDiagnosticsClientCapabilities declares the client accepts pushed

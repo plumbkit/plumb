@@ -57,6 +57,15 @@ func repoRoot(t *testing.T) string {
 // The adapter and process are cleaned up via t.Cleanup.
 func startRustAnalyzer(t *testing.T, ws string) *rust.Adapter {
 	t.Helper()
+	return startRustAnalyzerWith(t, ws, nil)
+}
+
+// startRustAnalyzerWith is startRustAnalyzer with a hook that runs on the adapter
+// before the handshake, for a test that must be subscribed before the server's
+// first notification (rust-analyzer begins work as soon as it is initialised). A
+// nil hook changes nothing.
+func startRustAnalyzerWith(t *testing.T, ws string, beforeInitialize func(*rust.Adapter)) *rust.Adapter {
+	t.Helper()
 	bin := requireRustAnalyzer(t)
 
 	cmd := exec.Command(bin)
@@ -81,6 +90,9 @@ func startRustAnalyzer(t *testing.T, ws string) *rust.Adapter {
 	t.Cleanup(func() { _ = conn.Close() })
 
 	ad := rust.New(conn)
+	if beforeInitialize != nil {
+		beforeInitialize(ad)
+	}
 	// rust-analyzer can take a long time to load the sysroot + run cargo
 	// metadata; the generous deadline tolerates a cold start.
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

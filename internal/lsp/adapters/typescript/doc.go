@@ -16,6 +16,12 @@
 // pull protocol types and the adapter's Diagnostic method remain as dormant,
 // unadvertised infrastructure for servers that genuinely require pull.)
 //
+// Call hierarchy gotcha: the server declares callHierarchyProvider only to a
+// client that advertises textDocument.callHierarchy, though it answers
+// prepareCallHierarchy either way. plumb's handshake advertises it (not
+// dynamically registered), so the declaration reaches the call_hierarchy note's
+// capability check.
+//
 // Install with: npm install -g typescript-language-server typescript
 //
 // This adapter provides the semantic GPS for TypeScript and JavaScript; the

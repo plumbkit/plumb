@@ -54,6 +54,7 @@ type CallHierarchy struct {
 	ws        WorkspaceFn     // may be nil; anchors a workspace-relative uri to the pinned root
 	contested ContestedFn     // may be nil; refuses a relative uri once the pin is contested
 	caps      CapabilitiesFn  // may be nil; the capabilities of the server that owns a uri (see WithCapabilities)
+	progress  LSPProgressFn   // may be nil; the work-done progress the server that owns a uri reports (see WithLSPProgress)
 }
 
 // NewCallHierarchy creates a CallHierarchy tool.
@@ -75,6 +76,15 @@ func (t *CallHierarchy) WithTopologyFallback(fn topologyStoreFn) *CallHierarchy 
 // failure. Nil-safe.
 func (t *CallHierarchy) WithLSPWarmup(fn LSPWarmupFn) *CallHierarchy {
 	t.warmup = fn
+	return t
+}
+
+// WithLSPProgress wires the work-done progress probe so an empty answer from a
+// server that declared call hierarchy says it is still indexing, naming the work
+// the server reported, rather than only that it may be. Nil-safe: without it the
+// answer keeps the caveat that plumb cannot tell.
+func (t *CallHierarchy) WithLSPProgress(fn LSPProgressFn) *CallHierarchy {
+	t.progress = fn
 	return t
 }
 
@@ -234,7 +244,7 @@ func (t *CallHierarchy) executeByPosition(ctx, lspCtx context.Context, waited ti
 		// routing proxy), and most paths through here print nothing: a failed request,
 		// a position that missed, a symbol the graph cannot resolve, a type. Those
 		// must not pay for, or provoke, a respawn.
-		sup := func() callHierarchySupport { return t.support(ctx, q.uri, err) }
+		sup := func() callHierarchyClaim { return t.support(ctx, q.uri, err) }
 		if out, ok := t.topologyCallHierarchy(ctx, lspCtx, q, sup); ok {
 			return out, nil
 		}
@@ -357,7 +367,7 @@ func writeCallHierarchySection(sb *strings.Builder, heading string, refs []callR
 // reconstruction is certain to print one (see executeByPosition). ok is false when
 // neither source can resolve the symbol, so the caller keeps the original LSP
 // behaviour.
-func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup func() callHierarchySupport) (string, bool) {
+func (t *CallHierarchy) topologyCallHierarchy(ctx, lspCtx context.Context, q callHierarchyQuery, sup func() callHierarchyClaim) (string, bool) {
 	store := activeTopology(ctx, t.topo)
 	if store == nil {
 		return "", false

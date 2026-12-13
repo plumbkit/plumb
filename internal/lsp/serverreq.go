@@ -9,10 +9,18 @@ import (
 )
 
 // HandleServerRequest answers a server-initiated request on behalf of an
-// adapter. Every adapter handles the same two methods identically:
+// adapter. Every adapter handles the same three methods identically:
 // client/registerCapability records watcher glob patterns on w so
-// DidChangeWatchedFiles can filter events, and client/unregisterCapability
-// removes them. Both return (nil, nil) — an empty success response.
+// DidChangeWatchedFiles can filter events, client/unregisterCapability removes
+// them, and window/workDoneProgress/create accepts the token a server is about
+// to report progress on. All three return (nil, nil) — an empty success response.
+//
+// The create request is answered here, for every adapter, because plumb's
+// handshake advertises window.workDoneProgress to every server, and a server
+// that has that creates its token first: one answered with a method-not-found may
+// drop the progress it meant to report, and one never answered at all can stall.
+// The token needs no record: its begin notification carries the title, and
+// ProgressTracker reads it from there.
 //
 // Any other method is answered with a *jsonrpc.MethodNotFoundError carrying the
 // method name, which the JSON-RPC layer maps to error code -32601. Methods that
@@ -28,6 +36,8 @@ func HandleServerRequest(w *watcher.Filter, method string, params json.RawMessag
 		return nil, nil
 	case protocol.MethodUnregisterCapability:
 		w.Unregister(params)
+		return nil, nil
+	case protocol.MethodWorkDoneProgressCreate:
 		return nil, nil
 	}
 	return nil, &jsonrpc.MethodNotFoundError{Method: method}

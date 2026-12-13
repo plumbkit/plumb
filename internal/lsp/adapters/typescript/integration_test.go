@@ -48,6 +48,13 @@ func repoRoot(t *testing.T) string {
 // startTSServer spawns typescript-language-server and returns a ready adapter.
 func startTSServer(t *testing.T, ws string) *ts.Adapter {
 	t.Helper()
+	return startTSServerWith(t, ws, nil)
+}
+
+// startTSServerWith is startTSServer with a hook over the handshake's params, for
+// a test that must change what the client advertises. A nil edit changes nothing.
+func startTSServerWith(t *testing.T, ws string, edit func(*protocol.InitializeParams)) *ts.Adapter {
+	t.Helper()
 	bin := requireTSServer(t)
 
 	cmd := exec.Command(bin, "--stdio")
@@ -76,6 +83,9 @@ func startTSServer(t *testing.T, ws string) *ts.Adapter {
 	defer cancel()
 	params := ts.DefaultInitParams(protocol.FileURI(ws))
 	params.InitializationOptions = tsServerInitOptions(t)
+	if edit != nil {
+		edit(&params)
+	}
 	if _, err := ad.Initialize(ctx, params); err != nil {
 		skipIfNoTSInstall(t, err)
 		t.Fatal("initialize:", err)

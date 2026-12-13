@@ -24,6 +24,8 @@ const (
 	MethodDiagnostic                 = "textDocument/diagnostic"
 	MethodWorkspaceDiagnostic        = "workspace/diagnostic"
 	MethodWorkspaceDiagnosticRefresh = "workspace/diagnostic/refresh"
+	MethodWorkDoneProgressCreate     = "window/workDoneProgress/create"
+	MethodProgress                   = "$/progress"
 
 	// Call hierarchy
 	MethodPrepareCallHierarchy  = "textDocument/prepareCallHierarchy"

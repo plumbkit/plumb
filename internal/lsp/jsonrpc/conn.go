@@ -355,6 +355,10 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 		return errors.New("jsonrpc: connection closed")
 	default:
 	}
+	// Read once, before the write can complete: a caller that sees the write land
+	// must not still be reading the variable, and the log and error below then name
+	// the value the timer used.
+	stall := writeStallTimeout
 	errc := make(chan error, 1)
 	go func() {
 		if trackNotify {
@@ -363,7 +367,7 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 		}
 		errc <- c.send(msg)
 	}()
-	timer := time.NewTimer(writeStallTimeout)
+	timer := time.NewTimer(stall)
 	defer timer.Stop()
 	select {
 	case err := <-errc:
@@ -373,9 +377,9 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 	case <-c.done:
 		return errors.New("jsonrpc: connection closed")
 	case <-timer.C:
-		slog.Warn("jsonrpc: write stalled — closing connection", "method", msg.Method, "timeout", writeStallTimeout)
+		slog.Warn("jsonrpc: write stalled — closing connection", "method", msg.Method, "timeout", stall)
 		_ = c.Close()
-		return fmt.Errorf("jsonrpc: write stalled after %s, connection closed", writeStallTimeout)
+		return fmt.Errorf("jsonrpc: write stalled after %s, connection closed", stall)
 	}
 }
 
@@ -447,40 +451,6 @@ func (c *Conn) readLoop(r *bufio.Reader) {
 			return
 		}
 		c.dispatch(msg)
-	}
-}
-
-func (c *Conn) dispatch(msg wireMessage) {
-	// A message has an ID when it is either a response to one of our calls or a
-	// server-initiated request. The spec allows string or integer IDs; we store
-	// the raw JSON as the map key so both forms round-trip without conversion.
-	if len(msg.ID) > 0 && string(msg.ID) != "null" {
-		if v, ok := c.pending.Load(string(msg.ID)); ok {
-			p := v.(*pending)
-			select {
-			case p.ch <- msg:
-			case <-p.ctx.Done():
-			case <-c.done:
-			}
-			return
-		}
-		// Server-initiated request — handle in a goroutine so the read loop
-		// can keep draining the wire.
-		if msg.Method != "" {
-			go c.handleServerRequest(msg)
-		}
-		return
-	}
-	// Server-initiated notification.
-	if msg.Method == "" {
-		return
-	}
-	// Queue for in-order, single-goroutine delivery. Spawning a goroutine per
-	// notification raced: an out-of-order publishDiagnostics for a URI could leave
-	// the stale set winning, and a flood spawned unbounded goroutines.
-	select {
-	case c.notifyQ <- notifyItem{method: msg.Method, params: msg.Params}:
-	case <-c.done:
 	}
 }
 

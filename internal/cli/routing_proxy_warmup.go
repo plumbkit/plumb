@@ -53,6 +53,19 @@ func (r *routingProxy) WarmupStatus(uri string) (warming bool, elapsed time.Dura
 	return r.pool.warmupFor(root, language)
 }
 
+// WorkProgress reports the titles of the work-done progress the language server
+// that would serve uri (or the connection's primary, when uri is empty) is
+// reporting right now, oldest first, or nil when it reports none. It is what
+// tells a declaring server's empty answer apart from one given while the server
+// is still indexing. Resolution-only, like WarmupStatus: it never starts a server.
+func (r *routingProxy) WorkProgress(uri string) []string {
+	root, language := r.warmupTarget(uri)
+	if root == "" || language == "" || language == LanguageNone {
+		return nil
+	}
+	return r.pool.progressFor(root, language)
+}
+
 // DiagMode reports the resolved diagnostics mode of the language server that
 // serves uri (or the connection's primary, when uri is empty): one of push /
 // pull / hybrid / pull-requested-but-unavailable, or "" when the target is not

@@ -78,6 +78,17 @@ package: an adapter cannot forget to wire them, and cannot re-wire them
 incorrectly. The old "forgot `SetRequestHandler`, server stalls waiting for a
 `client/registerCapability` reply" bug is now unrepresentable.
 
+The handshake advertises `textDocument.callHierarchy` and `window.workDoneProgress`,
+and the shared handler (`lsp.HandleServerRequest`) answers
+`window/workDoneProgress/create` for every adapter, because a server that
+receives no answer to it may never send its progress. The conformance harness
+holds both: the `handshake capabilities` row fails when the recorded `initialize`
+params lack either capability, and the `work-done progress` row fails when a
+`create` request goes unanswered or the begin and end of a progress token are not
+observed through `Subscribe`. A new adapter needs no code for progress: the pool
+subscribes one `lsp.ProgressTracker` per server, which is what the
+`call_hierarchy` note reads to say a server is still indexing.
+
 ### The ensure-open set is deliberately asymmetric
 
 Some servers answer a per-document request only for a document opened via

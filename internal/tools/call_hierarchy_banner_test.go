@@ -32,12 +32,13 @@ const (
 	oldAbsentClaim = "provides no call hierarchy"
 
 	// claimsLacks is what a missing declaration does not support: typescript-language-server
-	// answers prepareCallHierarchy without declaring it, so no server is told it lacks it.
+	// answered prepareCallHierarchy without declaring it (to a handshake that did not
+	// advertise call hierarchy), so no server is told it lacks it.
 	claimsLacks = "does not offer call hierarchy"
 	// indexingCaveat is what a declaring server's empty answer must admit it cannot rule out.
 	indexingCaveat = "has not finished indexing"
 	// answersUndeclared is the evidence the undeclared claim carries.
-	answersUndeclared = "typescript-language-server answers it without declaring it"
+	answersUndeclared = "a server can answer a request it never declared, as typescript-language-server did"
 )
 
 func fixtureCaps(t *testing.T, file string) *protocol.ServerCapabilities {
@@ -219,8 +220,8 @@ func TestCallHierarchyBanner_ControlFlippingTheProviderFlipsTheClaim(t *testing.
 // declared. Of the nine recorded servers, count how many an empty prepare is
 // answered with a claim their own initialize result contradicts: a statement of
 // absence for a server that declares call hierarchy, or a statement that it
-// found no callable symbol for one that does not. The old banner scores 6 (go,
-// python, rust, swift, kotlin, java); the contract is 0.
+// found no callable symbol for one that does not. The old banner scores 7 (go,
+// python, typescript, rust, swift, kotlin, java); the contract is 0.
 func TestCallHierarchyBanner_NoServerIsToldSomethingItsDeclarationContradicts(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(initializeFixtureDir, "*.json"))
 	if err != nil || len(files) != 9 {
@@ -246,8 +247,9 @@ func TestCallHierarchyBanner_NoServerIsToldSomethingItsDeclarationContradicts(t 
 			if (declares && absent) || (!declares && noSymbol) {
 				bad = true
 			}
-			// No declaration, however empty, supports "lacks": typescript-language-server
-			// answers without one, so no server is told it does not offer the request.
+			// No declaration, however empty, supports "lacks": a server can answer without
+			// one (typescript-language-server did before the handshake advertised call
+			// hierarchy), so no server is told it does not offer the request.
 			if strings.Contains(out, claimsLacks) {
 				bad = true
 			}
@@ -259,7 +261,7 @@ func TestCallHierarchyBanner_NoServerIsToldSomethingItsDeclarationContradicts(t 
 	}
 	t.Logf("servers whose declaration the empty-prepare answer contradicts: %d of %d (declaring call hierarchy: %d)",
 		contradicted, len(files), declared)
-	if declared != 6 {
-		t.Errorf("the recorded matrix has 6 servers declaring call hierarchy, fixtures show %d", declared)
+	if declared != 7 {
+		t.Errorf("the recorded matrix has 7 servers declaring call hierarchy, fixtures show %d", declared)
 	}
 }
