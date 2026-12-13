@@ -71,6 +71,18 @@
   that `make lint-tags` would do, instead of surfacing only at `make verify`. On a
   warm cache a one-package lint takes under a second against about 74 s for the
   whole repository.
+- **Swift parses with tree-sitter-swift 0.7.4 (from 0.7.1).** The committed
+  `swift.wasm` was built from the 0.7.1 npm package while gotreesitter already
+  pins the 0.7.4 tag, so the parity reference was three grammar versions behind
+  the parser it judged. Rebuilt from the `0.7.4-with-generated-files` tag (ABI 14,
+  no runtime change). On a 1,720-file Swift corpus the files whose extraction
+  differs from the canonical grammar fall from 201 to 11, all in
+  swift-collections; the two original reasons for the WASM path — implicitly-
+  unwrapped optionals (`var x: T!`) and a `#` directive after a statement — were
+  already fixed upstream (v0.47.1 and v0.56).
+- **Dependency patch bumps:** `modernc.org/libc` 1.83.0 → 1.83.2,
+  `modernc.org/memory` 1.13.1 → 1.13.2, `github.com/mattn/go-runewidth`
+  0.0.32 → 0.0.33, `github.com/ncruces/go-strftime` 1.2.0 → 1.2.1.
 
 ## 0.41.0 (2026-12-13)
 

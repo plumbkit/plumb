@@ -12,10 +12,14 @@ directory by `make ts-wasm` (see `build.sh`). It bundles:
 
 - **tree-sitter-swift** grammar + C external scanner (`swift/`) — the canonical
   alex-pinkus grammar, MIT, https://github.com/alex-pinkus/tree-sitter-swift
-  (pre-generated `parser.c`/`scanner.c` from the `tree-sitter-swift` 0.7.1 npm
-  package, ABI 14). Built by `make swift-wasm` (`build-swift.sh`). Rationale: the
-  pure-Go gotreesitter Swift grammar cannot parse implicitly-unwrapped optional
-  types (`var x: T!`); the canonical grammar does.
+  (`parser.c`/`scanner.c` generated from the `0.7.4-with-generated-files` tag,
+  `82bb3a533e08`, ABI 14; the `0.7.4` tag itself ships no generated parser).
+  Built by `make swift-wasm` (`build-swift.sh`). Rationale: the pure-Go
+  gotreesitter Swift path still extracts a different symbol set on a small
+  number of real files, so the canonical grammar stays the reference (and, for
+  now, the production path). Its two original triggers — `var x: T!` and a `#`
+  directive after a statement — are both fixed upstream and are no longer the
+  reason.
 
 These were packaged for a WASM build by https://github.com/malivvan/tree-sitter
 (MIT, see `LICENSE`); plumb owns the wazero binding (`../runtime.go`) and the
