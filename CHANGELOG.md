@@ -79,7 +79,7 @@
   differs from the canonical grammar fall from 201 to 11, all in
   swift-collections; the two original reasons for the WASM path — implicitly-
   unwrapped optionals (`var x: T!`) and a `#` directive after a statement — were
-  already fixed upstream (v0.47 and v0.56).
+  already fixed upstream (v0.47.1 and v0.56).
 - **Dependency patch bumps:** `modernc.org/libc` 1.83.0 → 1.83.2,
   `modernc.org/memory` 1.13.1 → 1.13.2, `github.com/mattn/go-runewidth`
   0.0.32 → 0.0.33, `github.com/ncruces/go-strftime` 1.2.0 → 1.2.1.

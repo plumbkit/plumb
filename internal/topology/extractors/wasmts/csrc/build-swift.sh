@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate swift.wasm from the vendored tree-sitter runtime + the canonical
 # alex-pinkus/tree-sitter-swift grammar (0.7.4, ABI14). Requires `zig` (provides
-# the wasm32-wasi clang). Output: ../swift.wasm.
+# the wasm32-wasi clang; 0.16.0 produced the committed swift.wasm). Output:
+# ../swift.wasm.
 #
 # Building or running plumb itself needs only Go + wazero — this script is a
 # dev-only step, run when the grammar or runtime is updated. See NOTICE.md.

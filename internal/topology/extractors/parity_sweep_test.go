@@ -3,10 +3,17 @@
 // Parity sweep harness for the WASM retirement gate. NOT part of the
 // normal test suite (build tag `parity`); delete after the sweep.
 //
-// Runs the WASM (canonical tree-sitter) and pure-Go (gotreesitter v0.48.x)
-// extractors over every .swift/.ts/.tsx file under PARITY_CORPUS and diffs the
-// extracted node/edge sets per file.
+// Runs the WASM (canonical tree-sitter) and pure-Go (gotreesitter, pinned by
+// go.mod) extractors over every .swift/.ts/.tsx file under PARITY_CORPUS and
+// diffs the extracted node/edge sets per file.
 // Usage: PARITY_CORPUS=<dir> go test -tags parity ./internal/topology/extractors/ -run TestParitySweep -v
+//
+// There is deliberately no default corpus (see TestParitySweep). The one used on
+// 2026-12-13, which produced the numbers in the 0.41.1 entry, was four shallow
+// clones — apple/swift-algorithms, apple/swift-collections,
+// pointfreeco/swift-composable-architecture and Alamofire/Alamofire — plus
+// colinhacks/zod and pmndrs/zustand in one directory: 1,720 .swift, 503 .ts,
+// 47 .tsx.
 //
 // `make lint-tags` (part of `make verify`) lints this file with the parity tag;
 // a plain `golangci-lint run` does not see it.

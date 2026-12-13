@@ -20,7 +20,7 @@ import (
 // most of what fails is the grammar's own gap, and 11 files still extract a
 // different symbol set, all in swift-collections. The two regressions this
 // package was born on are gone: implicitly-unwrapped optionals (`var x: T!`,
-// fixed in v0.47) and the `#`-token-after-a-statement directive bug (fixed in
+// fixed in v0.47.1) and the `#`-token-after-a-statement directive bug (fixed in
 // v0.56; guarded by TestSwift_HashTokenAfterStatement_GotreesitterParsesCleanly,
 // which asserts the clean parse rather than the old failure).
 //
