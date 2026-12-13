@@ -533,6 +533,8 @@ func TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain(t *testi
 	for countCalls(mock, protocol.MethodDidOpen) < 3 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
+	// A third re-sync, if the watch allowed one, would come a second after the second.
+	time.Sleep(1300 * time.Millisecond)
 
 	var sequence []string
 	for _, c := range mock.Calls() {

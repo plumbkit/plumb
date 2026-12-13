@@ -356,6 +356,33 @@ func TestPublishWatch_ACopyThatIsNotOpenIsNotResynced(t *testing.T) {
 	}
 }
 
+// TestPublishWatch_ADocumentThatClosedBeforeTheTimerRanIsNotOpenedAgain: a caller's close
+// can land between the timer finding the document watched and the re-sync taking the
+// tracker's lock, and the re-sync must not bring back a document that was just closed.
+func TestPublishWatch_ADocumentThatClosedBeforeTheTimerRanIsNotOpenedAgain(t *testing.T) {
+	ad, conn, _ := newWatchedAdapter(t, 2)
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "clean.ts", "export const x = 1\n")
+	if err := ad.DidOpen(ctx, openParams(uri, "x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ad.DidClose(ctx, closeParams(uri)); err != nil {
+		t.Fatal(err)
+	}
+	opened, closed := len(openedDocs(t, conn)), len(closedURIs(t, conn))
+
+	if base.Resync(ctx, base.TrackerOf(ad), uri) {
+		t.Fatal("a document that is not open was re-synced")
+	}
+
+	if got := len(openedDocs(t, conn)); got != opened {
+		t.Fatalf("didOpen sent %d times, want %d: the document was brought back", got, opened)
+	}
+	if got := len(closedURIs(t, conn)); got != closed {
+		t.Fatalf("didClose sent %d times, want %d", got, closed)
+	}
+}
+
 func TestPublishWatch_ADisabledWatchStartsNothing(t *testing.T) {
 	for _, cfg := range []base.PublishWatch{{}, {After: watchAfter}, {Max: 2}} {
 		conn := &stubCaller{}

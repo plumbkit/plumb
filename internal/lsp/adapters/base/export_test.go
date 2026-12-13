@@ -1,6 +1,7 @@
 package base
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -88,4 +89,10 @@ func (m *ManualTimers) fire(stopped bool) int {
 // WithManualPublishWatch is WithPublishWatch with timers the test fires.
 func WithManualPublishWatch(cfg PublishWatch, m *ManualTimers) LazyOption {
 	return withPublishWatch(cfg, m.timer)
+}
+
+// Resync is what the watch's timer does to uri, reported as whether it closed the
+// document and opened it again.
+func Resync(ctx context.Context, t *OpenTracker, uri string) bool {
+	return t.resync(ctx, uri) == resyncDone
 }
