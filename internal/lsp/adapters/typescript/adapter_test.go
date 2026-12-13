@@ -572,3 +572,18 @@ func countCalls(mock *jsonrpc.MockCaller, method string) int {
 	}
 	return n
 }
+
+// TestAdapter_PublishWatchIsOneSecondTwice pins the figures the watch ships with,
+// because each is a trade the real server decides. The server publishes 0.3 to 0.4 s
+// after an open, so a second does not re-sync a healthy document; and an answer that
+// had to be healed takes the second, the server's analysis and the two seconds the
+// diagnostics cache holds an empty report that could be a close's answer, about 3.4 s,
+// where the real-server test allows 5 s. Change them with a run of that test under
+// load.
+func TestAdapter_PublishWatchIsOneSecondTwice(t *testing.T) {
+	got := ts.ShippedPublishWatch()
+
+	if got.After != time.Second || got.Max != 2 {
+		t.Fatalf("publish watch = %+v, want After 1s and Max 2", got)
+	}
+}
