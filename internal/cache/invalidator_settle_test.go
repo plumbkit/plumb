@@ -342,3 +342,83 @@ func TestInvalidator_Settled_GivesUpWhenTheContextEnds(t *testing.T) {
 		t.Fatal("SettledDiagnostics reported an unsettled empty report as an answer once its context ended")
 	}
 }
+
+// The production defaults, which every other test here overrides with WithSettling.
+// Setting either to zero passed every suite: nothing built an Invalidator the way
+// production does and asked what it would wait.
+
+func TestInvalidator_Defaults_AnEmptyReportIsHeldBackForTheProductionQuietPeriod(t *testing.T) {
+	if cache.SettleQuiet != 200*time.Millisecond {
+		t.Fatalf("the quiet period is %v, want the 200 ms the changelog and the docs quote: gopls stages its publishes within milliseconds of each other", cache.SettleQuiet)
+	}
+	inv := newInv(t) // no WithSettling: the defaults NewInvalidator applies
+	now, advance := steppingClock()
+	inv.SetClock(now)
+	pushDiagnostics(inv, docURI, nil)
+
+	if got := inv.QuietWait(docURI); got != cache.SettleQuiet {
+		t.Fatalf("a default Invalidator holds an empty report back for %v, want %v", got, cache.SettleQuiet)
+	}
+	advance(cache.SettleQuiet / 2)
+	if got := inv.QuietWait(docURI); got != cache.SettleQuiet/2 {
+		t.Fatalf("half the quiet period on, it still holds the report back for %v, want %v", got, cache.SettleQuiet/2)
+	}
+	advance(cache.SettleQuiet / 2)
+	if got := inv.QuietWait(docURI); got != 0 {
+		t.Fatalf("after the quiet period it still holds the report back for %v, want the verdict given", got)
+	}
+}
+
+func TestInvalidator_Defaults_AnAmbiguousReportIsHeldBackForTheCloseReplyWindow(t *testing.T) {
+	inv := newInv(t)
+	now, advance := steppingClock()
+	inv.SetClock(now)
+	inv.DocumentClosed(docURI)
+	inv.DocumentOpened(docURI)
+	pushDiagnostics(inv, docURI, nil) // the close's answer, or the reopened document's analysis
+
+	if got := inv.QuietWait(docURI); got != cache.CloseReplyWindow {
+		t.Fatalf("a default Invalidator holds an ambiguous report back for %v, want %v", got, cache.CloseReplyWindow)
+	}
+	advance(cache.CloseReplyWindow)
+	if got := inv.QuietWait(docURI); got != 0 {
+		t.Fatalf("after the window it still holds the report back for %v", got)
+	}
+}
+
+func TestInvalidator_PublishTimes_AreBoundedByAge(t *testing.T) {
+	// gopls publishes for every file it analyses, opened or not: a time for each,
+	// kept for the life of the process, is a leak that grows with the workspace.
+	inv := newInv(t)
+	now, advance := steppingClock()
+	inv.SetClock(now)
+	for i := range 5 {
+		pushDiagnostics(inv, fmt.Sprintf("file:///p/p%d.py", i), nil)
+	}
+	advance(cache.CloseGuardTTL / 2)
+	pushDiagnostics(inv, "file:///p/half.py", nil)
+	if got := inv.PushesHeld(); got != 6 {
+		t.Fatalf("holds %d publish times inside the TTL, want all 6", got)
+	}
+
+	advance(cache.CloseGuardTTL/2 + time.Minute)
+	inv.DocumentOpened("file:///p/new.py") // an open sweeps; so does a close
+
+	if got := inv.PushesHeld(); got != 1 {
+		t.Fatalf("holds %d publish times past the TTL, want only the one younger than it", got)
+	}
+	if got := inv.QuietWait("file:///p/p0.py"); got != 0 {
+		t.Fatalf("a document quiet for longer than the TTL is held back for %v, want its report believed at once", got)
+	}
+}
+
+func TestInvalidator_ResetDocuments_ForgetsThePublishTimes(t *testing.T) {
+	inv := newInv(t)
+	pushDiagnostics(inv, docURI, nil)
+
+	inv.ResetDocuments()
+
+	if got := inv.PushesHeld(); got != 0 {
+		t.Fatalf("holds %d publish times after the server restarted, want none: the new process has published nothing", got)
+	}
+}

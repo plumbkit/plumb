@@ -512,3 +512,38 @@ func TestOpenTracker_ConcurrentHoldersCloseOnce(t *testing.T) {
 		t.Errorf("sent %d didClose notifications for %d holders, want 1", len(got), holders)
 	}
 }
+
+// TestOpenTracker_ASecondHolderAfterARefreshOpensTheDocumentAgain is the sequence
+// Open(A), Refresh, Open(B): the file changed under A, so the server's copy was closed,
+// and B must not be told it shares a copy that is gone. Before, B sent no didOpen
+// because A still held the document, and B's diagnostics waited out their timeout for
+// a document the server did not have.
+func TestOpenTracker_ASecondHolderAfterARefreshOpensTheDocumentAgain(t *testing.T) {
+	conn := &stubCaller{}
+	tracker := base.NewOpenTracker(base.New(conn, "stubls"), "swift")
+	ctx := context.Background()
+	uri := writeTrackedDoc(t, "Greeter.swift", "struct Greeter {}\n")
+	if err := tracker.Open(ctx, openParams(uri, "A\n")); err != nil {
+		t.Fatal(err)
+	}
+	tracker.Refresh(ctx, []protocol.FileEvent{{URI: uri, Type: protocol.FileChanged}})
+
+	if err := tracker.Open(ctx, openParams(uri, "B\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	opened := openedDocs(t, conn)
+	if len(opened) != 2 || opened[1].Text != "B\n" {
+		t.Fatalf("didOpen = %#v, want B's open sent after the refresh closed A's copy", opened)
+	}
+
+	// Both holders let go: the document is closed once more, by the last of them.
+	for range 2 {
+		if err := tracker.Close(ctx, protocol.DidCloseTextDocumentParams{TextDocument: protocol.TextDocumentIdentifier{URI: uri}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := closedURIs(t, conn); len(got) != 2 {
+		t.Fatalf("didClose sent %d times, want the refresh's and the last holder's", len(got))
+	}
+}

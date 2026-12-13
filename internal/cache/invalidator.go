@@ -51,7 +51,8 @@ type Invalidator struct {
 	// report for a reopened document that might have been the answer to a close
 	// rather than an analysis, and nothing has been published since. settle and
 	// ambiguity are how long WaitDiagnostics holds an empty report back after each.
-	// See quietWaitLocked.
+	// See quietWaitLocked. lastPush and ambiguousSince are forgotten with the closes,
+	// after closeGuardTTL (see sweepClosesLocked), and when the server restarts.
 	lastPush       map[string]time.Time
 	ambiguousSince map[string]time.Time
 	settle         time.Duration

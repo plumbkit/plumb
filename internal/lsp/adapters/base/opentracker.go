@@ -1,6 +1,7 @@
 package base
 
 import (
+	"container/list"
 	"context"
 	"os"
 	"sync"
@@ -39,6 +40,15 @@ import (
 // pyright and typescript-language-server do embeds LazyAdapter, which holds that
 // set once, instead of declaring the tracker and each override itself.
 //
+// A document the tracker opened for a query is the tracker's own, and two things bound
+// it. At most maxUnheldDocuments of them are kept open that nothing holds: opening one
+// more closes, and announces, the least recently used. And the file is statted at each
+// query, so a copy whose file changed is opened again even where the watcher is not
+// looking (vendor, node_modules, dist and the other directories it skips, and any
+// event it lost): without that, such a document was served stale for as long as it
+// stayed open. Documents a caller holds, and ones a request is in flight on, are the
+// holder's and are never closed by either.
+//
 // # Hold it as a named field, never embed it
 //
 // An embedded *OpenTracker would promote Ensure, Hold and Refresh into the
@@ -70,6 +80,13 @@ type OpenTracker struct {
 	// requests counts, per document, the requests in flight under a Hold. A
 	// document with a request in flight is not closed (see Close and Open).
 	requests map[string]int
+
+	// own holds the documents the tracker opened itself for a query (Ensure, Hold),
+	// as opposed to the ones a caller opened and holds, and recent orders them by use,
+	// most recent first. They are bounded (see maxUnheldDocuments) and checked for a
+	// change on disk the watcher did not report (see changedOnDiskLocked).
+	own    map[string]*ownedDoc
+	recent *list.List
 }
 
 func newOpenTracker(a *Adapter) *OpenTracker {
@@ -78,6 +95,8 @@ func newOpenTracker(a *Adapter) *OpenTracker {
 		open:     make(map[string]bool),
 		holds:    make(map[string]int),
 		requests: make(map[string]int),
+		own:      make(map[string]*ownedDoc),
+		recent:   list.New(),
 	}
 }
 
@@ -129,7 +148,10 @@ func (w wire) DidClose(ctx context.Context, params protocol.DidCloseTextDocument
 // closing it would take the document out from under the request. A later holder
 // shares the copy the first one opened and sends nothing: a second didOpen would
 // replace a document the first holder is mid-request on, and its close would take
-// the document away.
+// the document away. That holds only while the server HAS the document: when a
+// Refresh has closed it since (the file changed under the first holder), the later
+// holder opens it again, because sharing a copy that is gone leaves it asking the
+// server about a document the server does not hold.
 //
 // A failed open holds nothing, so the caller's Close for it is not owed. The
 // transport finishes a write the caller's context has given up on, so a refused
@@ -139,7 +161,7 @@ func (t *OpenTracker) Open(ctx context.Context, params protocol.DidOpenTextDocum
 	uri := params.TextDocument.URI
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.holds[uri] == 0 && (!t.open[uri] || t.requests[uri] == 0) {
+	if !t.open[uri] || t.unheldLocked(uri) {
 		if t.open[uri] {
 			_ = t.closeLocked(ctx, uri)
 		}
@@ -169,7 +191,11 @@ func (t *OpenTracker) openLocked(ctx context.Context, params protocol.DidOpenTex
 
 // Ensure makes sure uri's current on-disk content is open on the server,
 // reading the file and sending didOpen the first time it sees a URI.
-// Already-open documents are left untouched, so repeated queries cost nothing.
+// Already-open documents are left untouched, so repeated queries cost a stat of the
+// file: a document the tracker opened itself is opened again if the file has changed
+// since, which the watcher does not always say (see changedOnDiskLocked). The tracker
+// keeps at most maxUnheldDocuments such documents open that nothing holds, closing the
+// least recently used when a new one would exceed it.
 //
 // A document is recorded open only once the didOpen notification has been
 // handed to the transport: a failure on either half (reading the file, sending
@@ -182,15 +208,26 @@ func (t *OpenTracker) Ensure(ctx context.Context, uri string) error {
 
 func (t *OpenTracker) ensureLocked(ctx context.Context, uri string) error {
 	if t.open[uri] {
-		return nil
+		if !t.changedOnDiskLocked(uri) {
+			t.touchLocked(uri)
+			return nil
+		}
+		_ = t.closeLocked(ctx, uri) // the copy is out of date: open the file again below
 	}
-	content, err := os.ReadFile(paths.URIToPath(uri))
+	path := paths.URIToPath(uri)
+	stamp, _ := stampOf(path) // before the read: a file that changes between the two is reopened next time
+	content, err := os.ReadFile(path)
 	if err != nil {
 		return Wrap(t.base, "open "+uri, err)
 	}
-	return t.openLocked(ctx, protocol.DidOpenTextDocumentParams{
+	if err := t.openLocked(ctx, protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: t.languageIDOf(uri), Version: 1, Text: string(content)},
-	})
+	}); err != nil {
+		return err
+	}
+	t.adoptLocked(uri, stamp)
+	t.trimLocked(ctx)
+	return nil
 }
 
 // languageIDOf is the languageId a didOpen the tracker sends for uri carries: the
@@ -213,7 +250,9 @@ func (t *OpenTracker) languageIDOf(uri string) string {
 // until it changes on disk (Refresh) or a caller's Open finds no request on it and
 // replaces it. So a Close that arrives while a request is in flight sends nothing,
 // and a lazy-opening adapter's document can outlive the last holder that way. The
-// next Open closes it first. release is safe to call more than once.
+// next Open closes it first. Past maxUnheldDocuments such documents the least
+// recently used is closed, and announced, when a request on it ends or a new one
+// opens. release is safe to call more than once.
 func (t *OpenTracker) Hold(ctx context.Context, uri string) (release func(), err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -229,6 +268,7 @@ func (t *OpenTracker) Hold(ctx context.Context, uri string) (release func(), err
 			if t.requests[uri]--; t.requests[uri] <= 0 {
 				delete(t.requests, uri)
 			}
+			t.trimLocked(ctx)
 		})
 	}, nil
 }
@@ -297,6 +337,7 @@ func (t *OpenTracker) Close(ctx context.Context, params protocol.DidCloseTextDoc
 // closed behind its own back. The caller holds t.mu.
 func (t *OpenTracker) closeLocked(ctx context.Context, uri string) error {
 	delete(t.open, uri)
+	t.forgetOwnLocked(uri)
 	return wire{t.base}.DidClose(ctx, protocol.DidCloseTextDocumentParams{
 		TextDocument: protocol.TextDocumentIdentifier{URI: uri},
 	})

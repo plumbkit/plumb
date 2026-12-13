@@ -127,6 +127,10 @@ document, no caller's close is sent for it. A query that only ensured the
 document held nothing, and a call finishing between its open and its request took
 the document from it. `find_references` by `symbol_name` is the case that showed
 it: its `documentSymbol` request ran before it held the file itself.
+`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened`,
+`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument`,
+`TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument` and
+`TestAdapters_OverlappingCallsShareOneOpen` pin it.
 
 pyright and typescript-language-server need the same six requests held
 (`documentSymbol`, `definition`, `references`, `hover`, `prepareCallHierarchy`
@@ -145,10 +149,20 @@ without JSX, and wants each opened under its own.
 `TestEveryAdapter_DocumentSymbolsOnADocumentNobodyOpened` runs `documentSymbol`
 on a document nothing opened against **every** adapter, with a server that
 answers only for an open one, so a new adapter with the same need fails it.
-`TestLazyOpenAdapters_ADocumentClosedByACallerIsReopened`,
-`TestLazyOpenAdapters_OverlappingCallsShareTheirDocument`,
-`TestLazyOpenAdapters_EveryEnsuringRequestHoldsItsDocument` and
-`TestAdapters_OverlappingCallsShareOneOpen` pin it.
+
+The documents a lazy-open adapter opens for its own queries are bounded and kept
+current. At most 64 (`maxUnheldDocuments`) are kept open that nothing holds: a query
+that opens a 65th closes the least recently used, and the close is announced like any
+other. Before the bound, 600 `documentSymbol` calls left 600 documents open on the
+server, and its resident memory grew by hundreds of megabytes (pyright 75 to 216 MB,
+typescript-language-server 321 to 748 MB). The file is also statted at each query: a
+copy whose file changed (modification time or size) is closed and opened again. The
+file watcher tells the tracker of a change except under the directories it skips
+(vendor, node_modules, dist, the other build output, dot directories, anything outside
+the workspace) and for an event it loses, so without the check a document there was
+served stale for as long as it stayed open. A second holder that arrives after a
+refresh closed the first holder's copy opens the document again; it used to share a
+copy the server no longer had.
 
 A server that analyses only open documents (pyright by default) answers a close
 by clearing the document with an empty `publishDiagnostics`. The diagnostics

@@ -147,6 +147,7 @@ func (inv *Invalidator) ResetDocuments() {
 	defer inv.diagsMu.Unlock()
 	clear(inv.closes)
 	clear(inv.ambiguousSince)
+	clear(inv.lastPush)
 }
 
 // answersCloseLocked reports whether p is the server's answer to a didClose the
@@ -200,10 +201,16 @@ func (inv *Invalidator) staleLocked(g closeGuard) bool {
 	return !inv.versioned && inv.now().Sub(g.at) > closeReplyWindow
 }
 
-// sweepClosesLocked forgets the closes older than closeGuardTTL. A server that
-// never answers a close leaves its guard armed for good, so without this the map
-// would hold an entry for every document that was ever closed. It runs at most
-// once in a tenth of the TTL, on the next open or close. The caller must hold
+// sweepClosesLocked forgets the closes, the ambiguous empty reports and the publish
+// times older than closeGuardTTL. A server that never answers a close leaves its
+// guard armed for good, so without this the map would hold an entry for every
+// document that was ever closed; and a server that publishes for every file it
+// analyses (gopls) would leave a publish time for each, for the life of the process.
+// A document whose last publish is older than the TTL has been quiet for far longer
+// than any settling period, so forgetting it changes no verdict (see
+// quietWaitLocked). It runs at most once in a tenth of the TTL, on the next open or
+// close. A publish does not run it: a close's answer that arrives long after the close
+// must still find the guard it answers (see answersCloseLocked). The caller must hold
 // diagsMu.
 func (inv *Invalidator) sweepClosesLocked() {
 	now := inv.now()
@@ -219,6 +226,11 @@ func (inv *Invalidator) sweepClosesLocked() {
 	for uri, at := range inv.ambiguousSince {
 		if now.Sub(at) > closeGuardTTL {
 			delete(inv.ambiguousSince, uri)
+		}
+	}
+	for uri, at := range inv.lastPush {
+		if now.Sub(at) > closeGuardTTL {
+			delete(inv.lastPush, uri)
 		}
 	}
 }

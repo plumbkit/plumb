@@ -658,6 +658,28 @@
   `typescriptreact`, `javascript`, `javascriptreact`), and `diagnostics`, which
   opened those files as `plaintext`, now names the language too. Against the real
   servers, `find_references` by name finds the symbol in a cold file on both.
+- **A language server's documents no longer pile up open, and a file that
+  changed where the watcher is not looking is noticed.** An adapter that opens a
+  document for its own queries (pyright, typescript-language-server, sourcekit-lsp,
+  zls, the html server and kotlin-lsp) left every document it opened open until
+  the file changed, so 600 `documentSymbol` calls left 600 documents open and 0
+  closed, and the server's resident memory climbed with them (pyright 75 to 216
+  MB, typescript-language-server 321 to 748 MB). At most 64 documents that
+  nothing holds are now kept open: opening one more closes the least recently
+  used, and the close is announced to the diagnostics cache like any other. A
+  document a caller holds, or one a request is in flight on, is never closed that
+  way. The tracker also checks the file's modification time and size at each
+  query and opens a copy that changed again: the watcher does not report
+  changes under `vendor`, `node_modules`, `dist` and the other directories it
+  skips, nor outside the workspace, and a document opened there was served
+  stale for as long as it stayed open. Separately, a second caller that opened a
+  document after a file change had closed the first caller's copy sent no
+  `didOpen` (it believed it was sharing the first caller's copy), so its
+  `diagnostics` waited out its timeout for a document the server did not have;
+  it now opens the document. The diagnostics cache also forgets a document's
+  publish time after ten minutes, with the other per-document records that were
+  already bounded, and its 200 ms quiet period and 2 s close-reply window are now
+  pinned by tests that build the cache the way production does.
 
 ## 0.40.0 (2026-12-12)
 
