@@ -114,6 +114,7 @@ type Diagnostics struct {
 	ws        WorkspaceFn      // may be nil; anchors workspace-relative uris to the pinned root
 	contested ContestedFn      // may be nil; refuses a relative uri once the pin is contested
 	routed    RoutedLanguageFn // may be nil; names the server each file went to, for a clean verdict
+	checks    LSPCheckFn       // may be nil; a background build check in flight, whose findings are still to come
 }
 
 func NewDiagnostics(inv waitableDiagnosticsSource) *Diagnostics {
@@ -136,6 +137,16 @@ func (t *Diagnostics) WithBoundary(guard BoundaryGuard) *Diagnostics {
 // an agent reads as "my change compiles". Nil-safe.
 func (t *Diagnostics) WithLSPWarmup(fn LSPWarmupFn) *Diagnostics {
 	t.warmup = fn
+	return t
+}
+
+// WithLSPCheck wires the background-check probe so an empty diagnostics report
+// is not answered as clean while the server that published it is still running a
+// build check whose findings are still to come (rust-analyzer's flycheck: the
+// empty list is the syntax pass, the borrow errors follow the cargo check).
+// Nil-safe: without it an empty report is settled as before.
+func (t *Diagnostics) WithLSPCheck(fn LSPCheckFn) *Diagnostics {
+	t.checks = fn
 	return t
 }
 
@@ -257,7 +268,7 @@ func (t *Diagnostics) singleURI(ctx context.Context, uri string) string {
 func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 	// Distinguish "analysed and clean" from "not analysed": a file the server has
 	// not reported on, or one plumb has since closed on it, has no answer to give.
-	diags, tracked := t.trackedSnapshot(ctx, uri)
+	diags, tracked, confirmed := t.trackedSnapshot(ctx, uri)
 	if !tracked {
 		if t.opener != nil {
 			return t.openAndWait(ctx, uri)
@@ -266,6 +277,9 @@ func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 		return fmt.Sprintf("File %s is not yet tracked by the language server. "+
 			"No LSP client is available to trigger analysis.", path)
 	}
+	if !confirmed {
+		return unconfirmedCheckVerdict(uri)
+	}
 	if len(diags) == 0 {
 		return "No issues found — file is tracked and clean."
 	}
@@ -273,35 +287,86 @@ func (t *Diagnostics) singleURIPush(ctx context.Context, uri string) string {
 }
 
 // settleBound caps how long an empty snapshot is given to settle (see
-// trackedSnapshot) before the file is verified afresh instead.
+// trackedSnapshot) before the file is verified afresh instead. It bounds the
+// whole wait, including time spent waiting for a background check to end.
 const settleBound = 5 * time.Second
 
-// trackedSnapshot returns the cache's diagnostics for uri and whether the cache
-// holds an analysis of it. A call elsewhere that closes the document drops its
-// snapshot (cache.Invalidator.DocumentClosed), so the answer is read between two
-// checks that the document is tracked: a snapshot emptied by a close is never
-// returned as an empty, clean answer.
+// checkPollInterval is how often an empty snapshot's wait re-asks whether the
+// server's background check is still running. It is short because the tracker
+// exposes the answer as a query, not a channel, and the wait should end soon
+// after the check's end notification arrives; it is not a latency cost of its
+// own, since the answer is only needed after the settle rule has failed once.
+const checkPollInterval = 25 * time.Millisecond
+
+// trackedSnapshot returns the cache's diagnostics for uri, whether the cache
+// holds an analysis of it, and whether the snapshot is the server's last word.
+// A call elsewhere that closes the document drops its snapshot
+// (cache.Invalidator.DocumentClosed), so the answer is read between two checks
+// that the document is tracked: a snapshot emptied by a close is never returned
+// as an empty, clean answer.
 //
 // An empty snapshot is not believed at once either: the server may not have
 // finished (gopls publishes an empty list ahead of the errors it is still
 // working out), so it is held until the server has been quiet about the file
-// (cache.Invalidator.SettledDiagnostics). One that does not settle, or is closed
-// meanwhile, is not an answer.
-func (t *Diagnostics) trackedSnapshot(ctx context.Context, uri string) ([]protocol.Diagnostic, bool) {
+// (cache.Invalidator.SettledDiagnostics). While a background build check is in
+// flight the empty report is not even settled: rust-analyzer's flycheck
+// publishes its findings after the syntax pass, so the wait lasts until the
+// check ends and the settle starts again. One that does not settle, or is closed
+// meanwhile, is not an answer; one whose bound runs out while the check is still
+// running is unconfirmed, never clean.
+func (t *Diagnostics) trackedSnapshot(ctx context.Context, uri string) (diags []protocol.Diagnostic, tracked, confirmed bool) {
 	if !t.inv.Tracked(uri) {
-		return nil, false
+		return nil, false, false
 	}
-	diags := t.inv.Diagnostics(uri)
-	if len(diags) == 0 {
-		settleCtx, cancel := context.WithTimeout(ctx, settleBound)
-		defer cancel()
+	diags = t.inv.Diagnostics(uri)
+	if len(diags) != 0 {
+		return diags, true, true
+	}
+	settleCtx, cancel := context.WithTimeout(ctx, settleBound)
+	defer cancel()
+	for {
+		if !t.waitForCheck(settleCtx, uri) {
+			return nil, true, false // the bound ran out with a check still in flight
+		}
 		settled, ok := t.inv.SettledDiagnostics(settleCtx, uri)
 		if !ok {
-			return nil, false
+			return nil, false, false
 		}
-		diags = settled
+		if !lspCheck(t.checks, uri) {
+			return settled, t.inv.Tracked(uri), true
+		}
+		// A check began while the snapshot was settling: its findings are still
+		// to come, so the settle must start again rather than believe this one.
 	}
-	return diags, t.inv.Tracked(uri)
+}
+
+// waitForCheck blocks while the language server serving uri has a background
+// build check in flight, and reports false when ctx ends first. It is a no-op
+// without a check probe or with no check running.
+func (t *Diagnostics) waitForCheck(ctx context.Context, uri string) bool {
+	if !lspCheck(t.checks, uri) {
+		return true
+	}
+	ticker := time.NewTicker(checkPollInterval)
+	defer ticker.Stop()
+	for lspCheck(t.checks, uri) {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
+	return true
+}
+
+// unconfirmedCheckVerdict is the answer for a file whose only report is an empty
+// one published while the language server is still running a background build
+// check. It is deliberately not a clean verdict: the check's findings have not
+// landed, so nothing about the file has been verified.
+func unconfirmedCheckVerdict(uri string) string {
+	return fmt.Sprintf("UNCONFIRMED — %s has an empty diagnostics report, but the language server is still running "+
+		"a background build check (e.g. cargo check), whose findings arrive after that report. "+
+		"The file was NOT verified as clean; retry in a few seconds.", paths.URIToPath(uri))
 }
 
 // openAndWait sends textDocument/didOpen for uri, waits up to 10 s for gopls

@@ -66,6 +66,21 @@ func (r *routingProxy) WorkProgress(uri string) []string {
 	return r.pool.progressFor(root, language)
 }
 
+// CheckInFlight reports whether the language server that would serve uri (or
+// the connection's primary, when uri is empty) is running a background build
+// check (rust-analyzer's flycheck). A check is not indexing, so WorkProgress
+// never names it; diagnostics uses this instead, because the check's findings
+// are published after the empty report that precedes them, so an empty snapshot
+// taken while it runs is not the server's last word. Resolution-only, like
+// WarmupStatus: it never starts a server.
+func (r *routingProxy) CheckInFlight(uri string) bool {
+	root, language := r.warmupTarget(uri)
+	if root == "" || language == "" || language == LanguageNone {
+		return false
+	}
+	return r.pool.checkFor(root, language)
+}
+
 // DiagMode reports the resolved diagnostics mode of the language server that
 // serves uri (or the connection's primary, when uri is empty): one of push /
 // pull / hybrid / pull-requested-but-unavailable, or "" when the target is not

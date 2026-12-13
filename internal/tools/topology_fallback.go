@@ -61,6 +61,24 @@ func lspProgress(fn LSPProgressFn, uri string) []string {
 	return fn(uri)
 }
 
+// LSPCheckFn reports whether the language server that would serve uri has a
+// background build check in flight (rust-analyzer's flycheck). Such a check is
+// not indexing, so it is absent from LSPProgressFn's titles, but it publishes its
+// diagnostics after the empty report that precedes it: an empty snapshot taken
+// while it runs is not the server's last word. Wired to the routing proxy's
+// resolution-only CheckInFlight, so calling it never starts a server.
+// Implementations must be safe for concurrent use. A nil fn means no check is
+// known, which is the old behaviour.
+type LSPCheckFn = func(uri string) bool
+
+// lspCheck resolves fn for uri, treating a nil fn as reporting no check.
+func lspCheck(fn LSPCheckFn, uri string) bool {
+	if fn == nil {
+		return false
+	}
+	return fn(uri)
+}
+
 // warmupElapsedSuffix renders the elapsed-time parenthetical for a warming note
 // — " (~4s elapsed)" — rounded to whole seconds, or "" when the rounded elapsed
 // time is zero (nothing useful to report).

@@ -34,3 +34,17 @@ func (p *workspacePool) progressFor(root, language string) []string {
 	}
 	return e.progress.Titles()
 }
+
+// checkFor reports whether the language server for (root, language) has a
+// background build check in flight (rust-analyzer's flycheck), so diagnostics can
+// wait for the findings a check publishes after the empty report that precedes
+// it. Resolution-only like progressFor: it never starts or wakes a server.
+func (p *workspacePool) checkFor(root, language string) bool {
+	p.mu.Lock()
+	e, ok := p.entries[poolKey{root, language}]
+	p.mu.Unlock()
+	if !ok {
+		return false
+	}
+	return e.progress.CheckActive()
+}

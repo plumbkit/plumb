@@ -32,7 +32,10 @@ const untitledProgress = "untitled progress"
 // begins, as the token's raw JSON (a string, so quoted). That run follows every
 // save and says nothing about whether the server can answer a query, so counting
 // it would have a banner call a ready server "still indexing" for as long as the
-// build ran. The server's own indexing and loading work is under other tokens
+// build ran. It is tracked separately instead (see CheckActive): the check's
+// diagnostics land after the empty publish that precedes it, so a diagnostics
+// answer must know a check is in flight even though no banner should. The
+// server's own indexing and loading work is under other tokens
 // (rustAnalyzer/cachePriming, rustAnalyzer/Fetching, and so on).
 const backgroundCheckPrefix = `"rust-analyzer/flycheck/`
 
@@ -67,6 +70,9 @@ type ProgressTracker struct {
 	mu     sync.Mutex
 	seq    uint64
 	active map[string]WorkItem // keyed by the token's raw JSON, so 1 and "1" are two tokens
+	// checks holds the background build checks in flight (backgroundCheckPrefix),
+	// which are progress but not indexing: see CheckActive.
+	checks map[string]WorkItem
 
 	// now is the clock, nil for time.Now. A test sets it before the tracker is
 	// shared, to move time without sleeping.
@@ -83,8 +89,9 @@ func (p *ProgressTracker) clock() time.Time {
 
 // Handle is a notification handler (the shape lsp.Client.Subscribe takes). It
 // acts only on $/progress carrying work-done progress and ignores everything
-// else, so subscribing it beside the diagnostics handlers is harmless. It also
-// ignores a build check that is not indexing (backgroundCheckPrefix).
+// else, so subscribing it beside the diagnostics handlers is harmless. A build
+// check that is not indexing (backgroundCheckPrefix) is kept out of Active and
+// Titles and recorded for CheckActive instead.
 //
 // A report or end for a token that never began is ignored: with no begin there is
 // no title, and plumb claims nothing it cannot name. A begin for a token already
@@ -106,48 +113,56 @@ func (p *ProgressTracker) Handle(method string, params json.RawMessage) {
 		return // a partial result, which plumb never asks for, is an array or object of another shape
 	}
 	key := string(pp.Token)
-	if strings.HasPrefix(key, backgroundCheckPrefix) {
-		return
-	}
+	check := strings.HasPrefix(key, backgroundCheckPrefix)
 
 	now := p.clock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	items := p.active
+	if check {
+		items = p.checks
+	}
 	switch v.Kind {
 	case protocol.WorkDoneProgressBegin:
-		p.beginLocked(key, v, now)
+		if check {
+			p.checks = p.beginLocked(p.checks, key, v, now)
+		} else {
+			p.active = p.beginLocked(p.active, key, v, now)
+		}
 	case protocol.WorkDoneProgressReport:
-		if item, ok := p.active[key]; ok {
+		if item, ok := items[key]; ok {
 			item.Message, item.Percentage, item.seen = v.Message, v.Percentage, now
-			p.active[key] = item
+			items[key] = item
 		}
 	case protocol.WorkDoneProgressEnd:
-		delete(p.active, key)
+		delete(items, key)
 	}
 }
 
-// beginLocked records a begin, evicting the oldest unfinished token when the
-// tracker is full. Caller holds p.mu.
-func (p *ProgressTracker) beginLocked(key string, v protocol.WorkDoneProgressValue, now time.Time) {
-	if p.active == nil {
-		p.active = make(map[string]WorkItem)
+// beginLocked records a begin in items, evicting the oldest unfinished token
+// when that map is full, and returns the map (creating it when nil). Caller
+// holds p.mu.
+func (p *ProgressTracker) beginLocked(items map[string]WorkItem, key string, v protocol.WorkDoneProgressValue, now time.Time) map[string]WorkItem {
+	if items == nil {
+		items = make(map[string]WorkItem)
 	}
-	if _, restart := p.active[key]; !restart && len(p.active) >= maxTrackedProgress {
+	if _, restart := items[key]; !restart && len(items) >= maxTrackedProgress {
 		oldest, found := "", false
 		var oldestSeq uint64
-		for k, item := range p.active {
+		for k, item := range items {
 			if !found || item.seq < oldestSeq {
 				oldest, oldestSeq, found = k, item.seq, true
 			}
 		}
-		delete(p.active, oldest)
+		delete(items, oldest)
 	}
 	title := v.Title
 	if title == "" {
 		title = untitledProgress
 	}
 	p.seq++
-	p.active[key] = WorkItem{Title: title, Message: v.Message, Percentage: v.Percentage, seq: p.seq, seen: now}
+	items[key] = WorkItem{Title: title, Message: v.Message, Percentage: v.Percentage, seq: p.seq, seen: now}
+	return items
 }
 
 // Active returns the work the server has begun and not ended and has reported on
@@ -186,11 +201,30 @@ func (p *ProgressTracker) Titles() []string {
 	return titles
 }
 
+// CheckActive reports whether the server has begun a background build check
+// (rust-analyzer's flycheck) and has not ended it, and has reported on it within
+// progressStaleAfter. A check is progress but not indexing, so it is absent from
+// Active and Titles; diagnostics uses it another way, because the empty report
+// rust-analyzer publishes before a check is not its last word about a file, and
+// an empty snapshot is therefore not a clean answer while this is true.
+func (p *ProgressTracker) CheckActive() bool {
+	now := p.clock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, item := range p.checks {
+		if now.Sub(item.seen) < progressStaleAfter {
+			return true
+		}
+	}
+	return false
+}
+
 // Reset forgets every token. Call it when the server process behind the tracker
 // is replaced: the new process has begun nothing, and the old one will never end
 // what it began.
 func (p *ProgressTracker) Reset() {
 	p.mu.Lock()
 	clear(p.active)
+	clear(p.checks)
 	p.mu.Unlock()
 }
