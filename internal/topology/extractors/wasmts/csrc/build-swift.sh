@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Regenerate swift.wasm from the vendored tree-sitter runtime + the canonical
-# alex-pinkus/tree-sitter-swift grammar (0.7.1, ABI14). Requires `zig` (provides
+# alex-pinkus/tree-sitter-swift grammar (0.7.4, ABI14). Requires `zig` (provides
 # the wasm32-wasi clang). Output: ../swift.wasm.
 #
 # Building or running plumb itself needs only Go + wazero — this script is a
 # dev-only step, run when the grammar or runtime is updated. See NOTICE.md.
 #
-# Why WASM for Swift: the pure-Go gotreesitter port cannot reduce an implicitly-
-# unwrapped optional type (`var x: T!`) — it emits an ERROR that collapses the
-# enclosing type. The canonical grammar + its canonical C external scanner parse
-# it correctly, so we run them via wazero.
+# Why WASM for Swift: the pure-Go gotreesitter port still extracts a different
+# symbol set on a small number of real files, so the canonical grammar remains
+# the reference and the production path.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
