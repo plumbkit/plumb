@@ -249,8 +249,8 @@ lint:
 
 # lint-tags lints and format-checks the files behind custom build tags, which a
 # plain `make lint` never analyses: the integration suite, cmd/smoke, the
-# clientsmoke tiers, and the parity and race variants (scripts/build-tags.sh
-# finds the tags). They are linted together in one run, because the clientsmoke
+# clientsmoke tiers, and the race variant (scripts/build-tags.sh finds the
+# tags). They are linted together in one run, because the clientsmoke
 # tiers share one harness and linting each tier alone reports the helpers the
 # other tiers use as unused. A struct misaligned behind the clients_conformance
 # tag sat on main for seven weeks before this existed.

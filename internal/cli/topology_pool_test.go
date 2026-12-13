@@ -251,12 +251,11 @@ func TestExtractorRegistryAlignment(t *testing.T) {
 	}
 }
 
-// TestExtractorCtors_EngineWiring pins the per-language gate split: TypeScript
+// TestExtractorCtors_EngineWiring pins the per-language engine split: TypeScript
 // and TSX index through the pure-Go gotreesitter extractor (435/435 corpus
-// extraction parity on v0.48.0, zero parse failures), while Swift deliberately
-// stays on the canonical-grammar WASM path until its six upstream parse
-// residuals clear. Reverting either side of that split is a production engine
-// change and must not happen silently.
+// extraction parity on v0.48.0, zero parse failures), and Swift joined them when
+// the WASM bundle was retired (1,709/1,720 corpus extraction parity). Reverting
+// either is a production engine change and must not happen silently.
 func TestExtractorCtors_EngineWiring(t *testing.T) {
 	if _, ok := extractorCtors["typescript"]().(*treesitter.TypeScriptExtractor); !ok {
 		t.Errorf("typescript extractor is %T, want *treesitter.TypeScriptExtractor (the TS flip)", extractorCtors["typescript"]())

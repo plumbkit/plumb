@@ -1,6 +1,6 @@
 # Dependabot keeps the dependency surface current without anyone having to
-# remember to look. plumb embeds a WASM runtime, SQLite, and tree-sitter
-# grammars, so a stale module graph is a real exposure — govulncheck (see
+# remember to look. plumb embeds SQLite and tree-sitter grammars, so a stale
+# module graph is a real exposure — govulncheck (see
 # ci.yml) tells us when something is *known* bad; this reduces how long we sit
 # on anything at all.
 #

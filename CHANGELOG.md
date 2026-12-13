@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.41.2 (unreleased)
+
+### Removed
+
+- **The WASM Swift path, and `wazero` with it.** Swift now indexes through the
+  pure-Go gotreesitter extractor — the same tree-sitter-swift 0.7.4 grammar the
+  WASM bundle had been rebuilt from, so the oracle and the parser finally agree.
+  On the 1,720-file corpus the extracted symbol sets agree on 1,709 files; the 11
+  that differ are recovery divergences (both parsers report ERROR on them), not
+  clean-input failures. Removed with it: `swift.wasm` (4.1 MB), `ts.wasm`
+  (2.9 MB), the dead `extractors/typescript` regex fallback, the parity-sweep
+  harness and the `ts-wasm`/`swift-wasm` make targets; `wazero` leaves `go.mod`.
+  The binary drops from 77.0 MB to 69.0 MB. The indexer is incremental on mtime
+  and content hash, so an existing repository keeps its wasm-era Swift rows until
+  those files change or the index is rebuilt.
+
 ## 0.41.1 (2026-12-14)
 
 Fixes and ergonomics found while dogfooding 0.41.0. Diagnostics no longer answer
@@ -96,18 +112,6 @@ binary it started with.
 - **Dependency patch bumps:** `modernc.org/libc` 1.83.0 → 1.83.2,
   `modernc.org/memory` 1.13.1 → 1.13.2, `github.com/mattn/go-runewidth`
   0.0.32 → 0.0.33, `github.com/ncruces/go-strftime` 1.2.0 → 1.2.1.
-
-### Removed
-
-- **The WASM Swift path, and `wazero` with it.** Swift now indexes through the
-  pure-Go gotreesitter extractor — the same tree-sitter-swift 0.7.4 grammar the
-  WASM bundle had been rebuilt from, so the oracle and the parser finally agree.
-  On the 1,720-file corpus the extracted symbol sets agree on 1,709 files; the 11
-  that differ are `swift-collections` shapes whose parse gap is the grammar's own
-  and are tracked upstream. Removed with it: `swift.wasm` (4.1 MB), `ts.wasm`
-  (2.9 MB), the dead `extractors/typescript` regex fallback, the parity-sweep
-  harness and the `ts-wasm`/`swift-wasm` make targets; `wazero` leaves `go.mod`.
-  The binary drops from 77.0 MB to 69.0 MB.
 
 ## 0.41.0 (2026-12-13)
 

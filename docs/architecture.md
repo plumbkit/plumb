@@ -158,7 +158,7 @@ The consequences for anyone editing that package:
 
 ### Structural extractors and their memory discipline
 
-`internal/topology/extractors/` holds three engines, and which one is
+`internal/topology/extractors/` holds two engines, and which one is
 production for a language is a deliberate per-language choice
 (`internal/langsupport` is the registry, and the seam for moving a language):
 

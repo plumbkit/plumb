@@ -65,7 +65,7 @@ func TestByName(t *testing.T) {
 		{"go", EngineNativeAST, "gopls"},
 		{"python", EngineTreeSitter, "pyright-langserver"},
 		{"typescript", EngineTreeSitter, "typescript-language-server"}, // .ts on tree-sitter
-		{"tsx", EngineTreeSitter, "typescript-language-server"},        // .tsx/.jsx on canonical tree-sitter via WASM
+		{"tsx", EngineTreeSitter, "typescript-language-server"},        // .tsx/.jsx on pure-Go tree-sitter
 		{"javascript", EngineTreeSitter, ""},
 		{"rust", EngineTreeSitter, ""},
 		{"zig", EngineTreeSitter, ""},

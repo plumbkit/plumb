@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print, comma-separated, every custom build tag the tree's //go:build lines
 # use: the ones a plain `go vet` or `golangci-lint run` never enables
-# (integration, clients, parity, race, ...). GOOS/GOARCH names, unix, cgo, the
+# (integration, clients, race, ...). GOOS/GOARCH names, unix, cgo, the
 # compiler names and go1.N release tags are dropped; those vary by platform and
 # toolchain, not by flag. `make lint-tags` lints with this list, and works it out
 # each time, so a tag added later is linted without anyone remembering to:

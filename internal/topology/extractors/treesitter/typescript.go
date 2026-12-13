@@ -14,8 +14,8 @@ import (
 // TypeScript and TSX grammars.
 //
 // WIRED as the primary TS/TSX path: extractorCtors builds this extractor for
-// "typescript" and "tsx" (the per-language gate split — Swift stays on the
-// canonical WASM grammar until its upstream parse residuals clear).
+// "typescript" and "tsx". It is the only TS/TSX implementation since the WASM
+// bundles were retired.
 // gotreesitter v0.20.x cascaded ERROR nodes on typed arrow parameters
 // (`(a: number) => a`) and default-valued arrow params (`(a = 5) => a`), which
 // is what originally forced TS/TSX onto WASM; on v0.48.0 — which ships the

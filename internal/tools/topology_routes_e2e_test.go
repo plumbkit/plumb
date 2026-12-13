@@ -47,12 +47,12 @@ struct Greet: ParsableCommand {
 	t.Cleanup(func() { _ = store.Close() })
 
 	uri := "file://" + path
-	// Wait for the WASM Swift extractor to index the file. The deadline is
-	// generous: under -race on a loaded CI runner, wazero's cold start can take
-	// several seconds, and a too-short wait makes route detection run against an
-	// empty index — surfacing as a misleading "no route patterns matched".
+	// Wait for the Swift extractor to index the file. The deadline is generous
+	// because under -race on a loaded CI runner the indexer's background pass
+	// can take a while, and a too-short wait makes route detection run against
+	// an empty index — surfacing as a misleading "no route patterns matched".
 	indexed := false
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if nodes, _ := store.SymbolsInFile(context.Background(), uri); len(nodes) > 0 {
 			indexed = true
