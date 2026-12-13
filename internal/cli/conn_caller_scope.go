@@ -54,17 +54,18 @@ func (s *connSession) topologyStoreFor(ctx context.Context) *topology.Store {
 		return s.topologyStoreLive()
 	}
 	root := paths.Canonical(ws)
-	if st := s.topologyStoreForRoot(root); st != nil {
-		return st
+	// The pool owns an open store for this root, re-tunes one opened under
+	// another config (a global reload re-tunes every store to the global one) and
+	// opens one on demand. The read-only accessor is the fallback for a nil pool
+	// or a disabled project, so a store another path opened is still answered.
+	if s.topologyPool != nil {
+		if cfg := s.topologyConfigFor(ws); cfg.Enabled {
+			if st := s.topologyPool.acquireForCaller(root, cfg); st != nil {
+				return st
+			}
+		}
 	}
-	if s.topologyPool == nil {
-		return nil
-	}
-	cfg := s.topologyConfigFor(ws)
-	if !cfg.Enabled {
-		return nil
-	}
-	return s.topologyPool.acquireForCaller(root, cfg)
+	return s.topologyStoreForRoot(root)
 }
 
 // inConnectionRoot reports whether path names a file of the connection's own

@@ -181,7 +181,7 @@ func activeTopology(ctx context.Context, fn topologyStoreFn) *topology.Store {
 func topologyNoIndexMessage() string {
 	return "no topology index is available for this session, so there is nothing to report\n" +
 		"Topology may be disabled for this project ([topology] enabled = false; set it true in .plumb/config.toml or ~/.config/plumb/config.toml), " +
-		"or the daemon may already hold its limit of open indexes (retry after another workspace's session goes idle), " +
+		"or the daemon may already hold its limit of open indexes (retry after another workspace's session ends or re-pins), " +
 		"or the index could not be opened (see `plumb doctor`)."
 }
 
