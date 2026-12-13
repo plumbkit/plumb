@@ -11,9 +11,11 @@ import (
 )
 
 // maxTrackedProgress bounds how many unfinished work-done tokens one server can
-// make the tracker hold. A server that begins work and never ends it would
-// otherwise grow the map without limit; past this the oldest is forgotten, which
-// can only make plumb say less about what the server is doing, never more.
+// make one map of the tracker hold (indexing work, and background checks, each
+// maps to its own): so at most twice this many unfinished tokens survive. A
+// server that begins work and never ends it would otherwise grow a map without
+// limit; past this the oldest is forgotten, which can only make plumb say less
+// about what the server is doing, never more.
 const maxTrackedProgress = 32
 
 // progressStaleAfter is how long a token may go without a begin or a report

@@ -372,8 +372,10 @@ func (t *Diagnostics) pullAll(ctx context.Context, uris []string) pullBatchResul
 				if confirmed {
 					result.settled[uri] = diags
 				} else {
+					// An empty report whose check is still running is not clean. The batch
+					// verdict already says these files are not to be treated as clean; one
+					// list entry is enough, and no pull was attempted to blame.
 					result.unresolved = append(result.unresolved, uri)
-					result.notes = append(result.notes, paths.URIToPath(uri)+": UNCONFIRMED — the language server is still running a background build check; its findings have not landed, so the file is not verified")
 				}
 				continue
 			}

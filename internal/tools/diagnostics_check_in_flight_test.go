@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/tools"
@@ -98,6 +99,50 @@ func TestDiagnostics_ACheckThatBeginsWhileTheEmptyReportSettles(t *testing.T) {
 	}()
 
 	diag := tools.NewDiagnostics(inv).WithLSPCheck(func(string) bool { return tracker.CheckActive() })
+	out := execDiagnostics(t, diag, map[string]any{"uri": path})
+
+	requireReportsError(t, out)
+}
+
+// publishingOpener is a file opener that behaves like a staged server: didOpen
+// publishes the empty syntax-pass report at once, then (with the test's tracker)
+// a check runs and its findings are published after delay.
+type publishingOpener struct {
+	t        *testing.T
+	inv      *cache.Invalidator
+	uri      string
+	tracker  *lsp.ProgressTracker
+	findings []protocol.Diagnostic
+	delay    time.Duration
+}
+
+func (o *publishingOpener) DidOpen(context.Context, protocol.DidOpenTextDocumentParams) error {
+	publishVersioned(o.t, o.inv, o.uri, nil) // the syntax pass: nothing yet
+	go func() {
+		time.Sleep(o.delay)
+		publishVersioned(o.t, o.inv, o.uri, o.findings)
+		progressTo(o.t, o.tracker, "rust-analyzer/flycheck/0", `{"kind":"end"}`)
+	}()
+	return nil
+}
+
+func (o *publishingOpener) DidClose(context.Context, protocol.DidCloseTextDocumentParams) error {
+	return nil
+}
+
+// TestDiagnostics_AnUntrackedFileWithACheckInFlightIsNotClean covers the
+// first-call path: the file is not tracked yet, so diagnostics opens it and waits
+// for the first publish. That wait settles on the empty syntax-pass report while
+// the check runs, so the path had the same false clean until it consulted the
+// check too.
+func TestDiagnostics_AnUntrackedFileWithACheckInFlightIsNotClean(t *testing.T) {
+	path := pythonFile(t, "m.py")
+	inv := newTestInvalidator(t).WithSettling(30*time.Millisecond, time.Second)
+	var tracker lsp.ProgressTracker
+
+	progressTo(t, &tracker, "rust-analyzer/flycheck/0", `{"kind":"begin","title":"cargo check"}`)
+	opener := &publishingOpener{t: t, inv: inv, uri: path, tracker: &tracker, findings: pythonFindings(), delay: 200 * time.Millisecond}
+	diag := tools.NewDiagnosticsWithOpener(inv, opener).WithLSPCheck(func(string) bool { return tracker.CheckActive() })
 	out := execDiagnostics(t, diag, map[string]any{"uri": path})
 
 	requireReportsError(t, out)

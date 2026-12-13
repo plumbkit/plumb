@@ -182,6 +182,11 @@ func TestRoutingProxy_CheckInFlightAnswersForTheServerThatServesTheFile(t *testi
 	}
 
 	pool.entries[poolKey{rootB, "go"}].progress.Handle(protocol.MethodProgress,
+		progressRaw(t, "rust-analyzer/flycheck/0", `{"kind":"begin","title":"cargo check"}`))
+	if !rp.CheckInFlight("file://" + filepath.Join(rootB, "main.go")) {
+		t.Error("CheckInFlight(a file in B) = false after B began its own check")
+	}
+	pool.entries[poolKey{rootB, "go"}].progress.Handle(protocol.MethodProgress,
 		progressRaw(t, "rust-analyzer/flycheck/0", `{"kind":"end"}`))
 	if rp.CheckInFlight("file://" + filepath.Join(rootB, "main.go")) {
 		t.Error("CheckInFlight(a file in B) = true after B's check ended")

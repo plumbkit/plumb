@@ -333,6 +333,11 @@ func (t *Diagnostics) trackedSnapshot(ctx context.Context, uri string) (diags []
 			return nil, false, false
 		}
 		if !lspCheck(t.checks, uri) {
+			// Findings can land between the settle and this probe. Report them
+			// rather than the snapshot the settle returned.
+			if fresh := t.inv.Diagnostics(uri); len(fresh) != 0 {
+				return fresh, true, true
+			}
 			return settled, t.inv.Tracked(uri), true
 		}
 		// A check began while the snapshot was settling: its findings are still
@@ -412,6 +417,21 @@ func (t *Diagnostics) openAndWaitVerify(ctx context.Context, uri string) ([]prot
 	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	diags, waitErr := t.inv.WaitDiagnostics(waitCtx, uri)
+	if waitErr == nil && len(diags) == 0 && lspCheck(t.checks, uri) {
+		// An empty report is the syntax pass of a server that is now running a
+		// background check, not its last word: rust-analyzer publishes the
+		// check's findings a moment later. Wait for the check and take the
+		// settled snapshot; if the bound runs out first the verification fails
+		// rather than reporting the file clean (the first-call path had exactly
+		// the false-clean this tool exists to avoid).
+		if !t.waitForCheck(waitCtx, uri) {
+			_ = lsp.CloseDocument(ctx, t.opener, uri)
+			return nil, fmt.Errorf("a background build check for %s is still running; the file was not verified as clean", path)
+		}
+		if settled, ok := t.inv.SettledDiagnostics(waitCtx, uri); ok {
+			diags = settled
+		}
+	}
 	_ = lsp.CloseDocument(ctx, t.opener, uri)
 	if waitErr != nil {
 		return nil, fmt.Errorf("timed out waiting for diagnostics for %s (gopls may still be indexing)", path)
