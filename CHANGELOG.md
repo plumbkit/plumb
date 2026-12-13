@@ -14,6 +14,7 @@
   unaffected), waits for the check to end and settles again. If the wait bound
   runs out first the answer is `UNCONFIRMED` and says the file was not verified,
   never clean; a multi-URI batch lists the file as unverified.
+
 ### Added
 
 - **An agent pinned away from the connection's root gets its own topology index.**
