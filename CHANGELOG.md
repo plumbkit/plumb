@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.41.1 (unreleased)
+## 0.41.1 (2026-12-14)
+
+Fixes and ergonomics found while dogfooding 0.41.0. Diagnostics no longer answer
+`No issues found` while a language server's background build check is still
+running, and a connection that carries one conversation no longer refuses that
+conversation's own `session_start` as a shared-connection steal. An agent pinned
+away from the connection's root gets its own on-demand topology index. Terminal
+output scrubs zero-width characters, the pre-commit hook lints only the staged
+packages, and the Swift parity oracle is rebuilt at tree-sitter-swift 0.7.4 with
+four dependency patch bumps.
+
+**After upgrading, restart the daemon (`plumb restart`) and then quit and
+restart every MCP client that runs plumb:** a running `plumb serve` keeps the
+binary it started with.
 
 ### Fixed
 
