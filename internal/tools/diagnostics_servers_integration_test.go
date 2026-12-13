@@ -255,7 +255,9 @@ func TestIntegration_Diagnostics_ParallelWithFindReferences_RealServers(t *testi
 				t.Fatal("no diagnostics answers were collected: the run measured nothing")
 			}
 			if len(wrong) > 0 {
-				t.Fatalf("%d of %d diagnostics answers were wrong or timed out; first:\n%s", len(wrong), answers, strings.Join(wrong[:min(len(wrong), 5)], "\n"))
+				// All of them: a log that shows only the first few cannot say whether the rest
+				// were the same failure, and a wrong verdict is not a slow one.
+				t.Fatalf("%d of %d diagnostics answers were wrong or timed out:\n%s", len(wrong), answers, strings.Join(wrong, "\n"))
 			}
 		})
 	}

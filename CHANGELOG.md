@@ -680,6 +680,21 @@
   publish time after ten minutes, with the other per-document records that were
   already bounded, and its 200 ms quiet period and 2 s close-reply window are now
   pinned by tests that build the cache the way production does.
+- **`diagnostics` no longer waits out its timeout for a TypeScript file the
+  server has gone quiet about.** typescript-language-server publishes a
+  document's diagnostics only when they differ from the empty report it last held
+  for the file, and it keeps that report for a file it has closed. When it
+  finished analysing a document after plumb had closed it (a short `find_references`
+  open on a busy machine), the document opened again for `diagnostics` was
+  analysed to the same empty report, nothing was published for as long as it
+  stayed open, and the call waited its 10 s and reported a timeout. The adapter
+  now closes a document that has stayed open for a second with no publish for it
+  and opens it again from the file, twice at most: closing drops the server's
+  report. Against the real server with every core busy, the parallel
+  diagnostics test timed out in 4 of 8 runs before and in none of 20 after (the
+  slowest answer 3.4 s). Any adapter built on `base.LazyAdapter` can ask for the
+  same re-sync with `base.WithPublishWatch`. The real-server test now lists every
+  answer that was wrong or slow, not the first five.
 
 ## 0.40.0 (2026-12-12)
 

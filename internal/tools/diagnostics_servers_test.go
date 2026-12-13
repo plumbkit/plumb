@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/cache"
+	"github.com/plumbkit/plumb/internal/lsp"
+	"github.com/plumbkit/plumb/internal/lsp/adapters/base"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/pyright"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
@@ -38,13 +40,35 @@ type serverModel struct {
 	versioned bool // the analysis of an open document carries its version
 	staged    bool // a versioned empty list comes ahead of the findings (gopls)
 	onClose   closeReaction
+
+	// keepsReport is typescript-language-server: it publishes a document's analysis
+	// only if it differs from the empty report it last held for the document, and it
+	// holds one for a document it has finished analysing after the document was
+	// closed. Opened again, such a document is analysed to the same empty report and
+	// publishes nothing at all until it is closed. watch is how the adapter gets
+	// round that; the zero value is an adapter that does not.
+	keepsReport bool
+	watch       base.PublishWatch
 }
+
+// quickWatch is the adapter's publish watch, as a scripted server's milliseconds
+// need it: the production one waits a second.
+var quickWatch = base.PublishWatch{After: 150 * time.Millisecond, Max: 2}
 
 var serverModels = []serverModel{
 	{name: "gopls", versioned: true, staged: true, onClose: closeRepublishes},
 	{name: "pyright", versioned: true, onClose: closeClears},
 	{name: "zls", onClose: closeClears},
 	{name: "sourcekit-lsp", onClose: closeNothing},
+	{name: "typescript-language-server", keepsReport: true, watch: quickWatch},
+}
+
+// client is the real adapter for the model's server, over conn.
+func (m serverModel) client(conn jsonrpc.Caller) lsp.Client {
+	if m.keepsReport {
+		return base.NewLazyAdapter(conn, m.name, func(string) string { return "typescript" }, base.WithPublishWatch(m.watch))
+	}
+	return pyright.New(conn)
 }
 
 // scriptedConn is the connection to a scripted server. What the server publishes
@@ -56,6 +80,7 @@ type scriptedConn struct {
 
 	mu      sync.Mutex
 	handler func(string, json.RawMessage)
+	held    map[string][]protocol.Diagnostic // keepsReport: the last report published, per URI
 	out     chan func()
 	done    chan struct{}
 }
@@ -67,7 +92,10 @@ const (
 
 func newScriptedConn(t *testing.T, model serverModel, findings map[string][]protocol.Diagnostic) *scriptedConn {
 	t.Helper()
-	c := &scriptedConn{model: model, findings: findings, out: make(chan func(), 1024), done: make(chan struct{})}
+	c := &scriptedConn{
+		model: model, findings: findings, held: map[string][]protocol.Diagnostic{},
+		out: make(chan func(), 1024), done: make(chan struct{}),
+	}
 	go func() {
 		defer close(c.done)
 		for send := range c.out {
@@ -90,9 +118,22 @@ func (c *scriptedConn) SetRequestHandler(jsonrpc.RequestHandler)     {}
 func (c *scriptedConn) Close() error                                 { return nil }
 func (c *scriptedConn) Call(context.Context, string, any, any) error { return nil }
 func (c *scriptedConn) publishLater(uri string, diags []protocol.Diagnostic, version *int32, after time.Duration) {
-	raw, _ := json.Marshal(protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags, Version: version})
+	c.later(after, func() (protocol.PublishDiagnosticsParams, bool) {
+		return protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: diags, Version: version}, true
+	})
+}
+
+// later publishes what decide returns once after has passed, in order with all else the
+// server says. decide runs then, not when the publish is scheduled, so what it decides
+// is a matter of what the server has done in between.
+func (c *scriptedConn) later(after time.Duration, decide func() (protocol.PublishDiagnosticsParams, bool)) {
 	c.out <- func() {
 		time.Sleep(after)
+		p, ok := decide()
+		if !ok {
+			return
+		}
+		raw, _ := json.Marshal(p)
 		c.mu.Lock()
 		fn := c.handler
 		c.mu.Unlock()
@@ -111,6 +152,10 @@ func (c *scriptedConn) Notify(_ context.Context, method string, params any) erro
 }
 
 func (c *scriptedConn) opened(uri string, version int32) {
+	if c.model.keepsReport {
+		c.analyseKeepingReport(uri)
+		return
+	}
 	var v *int32
 	if c.model.versioned {
 		v = &version
@@ -124,7 +169,35 @@ func (c *scriptedConn) opened(uri string, version int32) {
 	c.publishLater(uri, found, v, analysisLag)
 }
 
+// analyseKeepingReport is the analysis of a document by a server that publishes it only
+// when it differs from an empty report already held, which it records whether or not
+// the document is still open when the analysis lands.
+func (c *scriptedConn) analyseKeepingReport(uri string) {
+	c.later(analysisLag, func() (protocol.PublishDiagnosticsParams, bool) {
+		found := c.findings[uri]
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if last, ok := c.held[uri]; ok && len(last) == 0 && len(found) == 0 {
+			return protocol.PublishDiagnosticsParams{}, false
+		}
+		c.held[uri] = found
+		return protocol.PublishDiagnosticsParams{URI: uri, Diagnostics: found}, true
+	})
+}
+
 func (c *scriptedConn) closed(uri string) {
+	if c.model.keepsReport {
+		// Closing a document it holds a report for answers with an empty one and forgets
+		// the report; closing one it has not analysed yet says nothing.
+		c.mu.Lock()
+		_, held := c.held[uri]
+		delete(c.held, uri)
+		c.mu.Unlock()
+		if held {
+			c.publishLater(uri, nil, nil, analysisLag)
+		}
+		return
+	}
 	switch c.model.onClose {
 	case closeClears:
 		c.publishLater(uri, nil, nil, analysisLag)
@@ -144,7 +217,7 @@ type serverRig struct {
 func newServerRig(t *testing.T, model serverModel, findings map[string][]protocol.Diagnostic, quiet, ambiguity time.Duration) *serverRig {
 	t.Helper()
 	inv := newTestInvalidator(t).WithSettling(quiet, ambiguity)
-	ad := pyright.New(newScriptedConn(t, model, findings))
+	ad := model.client(newScriptedConn(t, model, findings))
 	ad.Subscribe(inv.Handle)
 	return &serverRig{
 		inv:  inv,
@@ -269,6 +342,59 @@ func TestDiagnostics_ParallelWithFindReferences_EveryServer(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// typescriptStall is the sequence that leaves typescript-language-server silent about a
+// clean file: find_references opens it, reads, and closes it before the server has
+// analysed it, the server finishes the analysis of the closed file and holds its empty
+// report, and the file opened again for diagnostics is analysed to the same report and
+// published for no more. It reports what diagnostics says, within limit.
+func typescriptStall(t *testing.T, model serverModel, limit time.Duration) (string, time.Duration) {
+	t.Helper()
+	path := pythonFile(t, "clean.ts")
+	rig := newServerRig(t, model, nil, 100*time.Millisecond, 400*time.Millisecond)
+	raw, err := json.Marshal(map[string]any{"uri": path})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rig.findReferences(path)
+	time.Sleep(serverAnswered)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	start := time.Now()
+	out, _ := rig.diag.Execute(ctx, raw)
+	return out, time.Since(start)
+}
+
+// TestDiagnostics_ATypescriptServerKeepingItsReportIsSilentAboutAReopenedCleanFile is
+// the control for the typescript-language-server model: without the adapter's publish
+// watch the diagnostics call gets nothing from the server for as long as it waits, and
+// must not read that as the file being clean. The tests that follow the model through
+// the tools mean something only because it does this.
+func TestDiagnostics_ATypescriptServerKeepingItsReportIsSilentAboutAReopenedCleanFile(t *testing.T) {
+	out, took := typescriptStall(t, serverModel{name: "typescript-language-server", keepsReport: true}, 2*time.Second)
+
+	if strings.Contains(out, "No issues") {
+		t.Fatalf("diagnostics = %q after %v, want no verdict: the server never analysed the reopened file", out, took)
+	}
+	if took < time.Second {
+		t.Fatalf("diagnostics answered in %v with %q, want it to wait for a report the server does not send", took, out)
+	}
+}
+
+// TestDiagnostics_AReopenedCleanFileATypescriptServerIsSilentAboutIsAnswered is the same
+// sequence with the watch: the file is closed and opened again, the server publishes
+// for it, and the call says so in about the time the watch and the server's answer take.
+func TestDiagnostics_AReopenedCleanFileATypescriptServerIsSilentAboutIsAnswered(t *testing.T) {
+	out, took := typescriptStall(t, serverModels[len(serverModels)-1], 10*time.Second)
+
+	if !strings.Contains(out, "No issues") {
+		t.Fatalf("diagnostics = %q after %v, want the clean file reported clean", out, took)
+	}
+	if took > maxAnswerTime {
+		t.Fatalf("diagnostics took %v, want it within %v: the watch waits %v", took, maxAnswerTime, quickWatch.After)
 	}
 }
 

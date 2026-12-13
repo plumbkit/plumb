@@ -199,6 +199,32 @@ the version last opened was tried and rejected: gopls sends its partial list wit
 the current version. This needs no work in a new adapter; it holds for any server
 whose publishes reach the invalidator.
 
+A server can also go quiet about a document that is open, and a call waiting for its
+diagnostics then waits out its whole timeout. typescript-language-server publishes a
+document's report only when it differs from the empty report it last held for the
+file, and it holds one for a file it has closed: a document whose analysis finished
+after plumb closed it (a short-lived open, a busy server) is analysed to the same
+empty report when it is opened again, and nothing is published for as long as it stays
+open. The server drops the report when the document is closed, so
+`base.WithPublishWatch(base.PublishWatch{After: time.Second, Max: 2})` makes a
+`LazyAdapter` close and open again, from the file, a document that has stayed open for
+`After` with no publish for it, at most `Max` times before it gives up. The close and
+the open are announced like any other, and the holders of the document and the
+requests in flight on it are not told: a document with a request in flight is looked
+at again later, since a server cancels the work on a document that closes. A publish
+for the document, or its close, ends the watch. Measured against the real server
+under load (every core busy), the parallel diagnostics test timed out in 4 of 8 runs
+before the watch and in none of 20 after it (the slowest answer 3.4 s: the second
+the watch waits, the server's analysis, and the two seconds the cache holds an empty
+report that could be a close's answer). The server publishes 0.3 to 0.4 s after an
+open, so a second is generous. A server that does not drop reports
+needs no watch, and should not have one: it costs a close and an open on a document
+the server is slow to analyse. `TestPublishWatch_*` (`internal/lsp/adapters/base`)
+pin the watch, `TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain`
+pins the typescript adapter's use of it, and the `typescript-language-server`
+scripted model in `internal/tools/diagnostics_servers_test.go` (with its control, which
+runs without the watch and stalls) pins it through the tools.
+
 **Which methods need the open differs per server**, and that is why each
 hold site is written out in the concrete adapter rather than hidden in the
 base. sourcekit-lsp needs it for `Rename` (a caller may skip `PrepareRename`);

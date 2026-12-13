@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
 
 	ts "github.com/plumbkit/plumb/internal/lsp/adapters/typescript"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
@@ -507,4 +509,64 @@ func TestAdapter_OpensEachDocumentUnderItsOwnLanguage(t *testing.T) {
 			t.Fatal("no didOpen was sent for a document the server was never told about")
 		})
 	}
+}
+
+// TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain is the adapter
+// wiring base.PublishWatch in, with the clock that ships: typescript-language-server
+// keeps the report it last held for a file, so a document opened again after its
+// analysis finished late publishes nothing, and the only way to hear from it is to
+// close it and open it again. The document comes back under its own language, from
+// the file, and only until the server has been asked twice.
+func TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain(t *testing.T) {
+	ad, mock := newAdapter(t)
+	for _, m := range []string{protocol.MethodDidOpen, protocol.MethodDidClose} {
+		mock.Handle(m, func(_ json.RawMessage) (any, error) { return nil, nil })
+	}
+	uri := sourceURI(t, "view.tsx")
+	if err := ad.DidOpen(context.Background(), protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{URI: uri, LanguageID: "typescriptreact", Version: 1, Text: "export class Greeter {}\n"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for countCalls(mock, protocol.MethodDidOpen) < 3 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	var sequence []string
+	for _, c := range mock.Calls() {
+		if c.Method != protocol.MethodDidOpen && c.Method != protocol.MethodDidClose {
+			continue
+		}
+		sequence = append(sequence, c.Method)
+		if c.Method != protocol.MethodDidOpen {
+			continue
+		}
+		var p protocol.DidOpenTextDocumentParams
+		if err := json.Unmarshal(c.Params, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.TextDocument.LanguageID != "typescriptreact" || p.TextDocument.Text != "export class Greeter {}\n" {
+			t.Errorf("didOpen = %q %q, want the document under its own language, with the file's text", p.TextDocument.LanguageID, p.TextDocument.Text)
+		}
+	}
+	want := []string{
+		protocol.MethodDidOpen,
+		protocol.MethodDidClose, protocol.MethodDidOpen,
+		protocol.MethodDidClose, protocol.MethodDidOpen,
+	}
+	if !reflect.DeepEqual(sequence, want) {
+		t.Fatalf("sent %q, want the open and then two re-syncs, each a close and an open: %q", sequence, want)
+	}
+}
+
+func countCalls(mock *jsonrpc.MockCaller, method string) int {
+	n := 0
+	for _, c := range mock.Calls() {
+		if c.Method == method {
+			n++
+		}
+	}
+	return n
 }

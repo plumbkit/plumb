@@ -39,12 +39,33 @@ type LazyAdapter struct {
 // Compile-time contract check, as for Adapter: a mis-signed override fails here.
 var _ lsp.Client = (*LazyAdapter)(nil)
 
+// LazyOption configures a LazyAdapter at construction.
+type LazyOption func(*LazyAdapter)
+
+// WithPublishWatch makes the adapter re-sync a document its server stays quiet about
+// (see PublishWatch). A watch that does nothing (a zero After or Max) is not started.
+func WithPublishWatch(cfg PublishWatch) LazyOption {
+	return withPublishWatch(cfg, realTimer)
+}
+
+func withPublishWatch(cfg PublishWatch, timer timerFunc) LazyOption {
+	return func(a *LazyAdapter) {
+		if cfg.enabled() {
+			newPublishWatcher(a.open, cfg, timer)
+		}
+	}
+}
+
 // NewLazyAdapter creates a LazyAdapter wired to conn, labelling every error it returns
 // with server. languageID names the languageId of each document it opens itself; the
 // caller must call Initialize before any query method.
-func NewLazyAdapter(conn jsonrpc.Caller, server string, languageID func(uri string) string) *LazyAdapter {
+func NewLazyAdapter(conn jsonrpc.Caller, server string, languageID func(uri string) string, opts ...LazyOption) *LazyAdapter {
 	a := New(conn, server)
-	return &LazyAdapter{Adapter: a, open: NewOpenTrackerFor(a, languageID)}
+	l := &LazyAdapter{Adapter: a, open: NewOpenTrackerFor(a, languageID)}
+	for _, opt := range opts {
+		opt(l)
+	}
+	return l
 }
 
 // held runs call with uri held open on t for as long as it takes: the document is

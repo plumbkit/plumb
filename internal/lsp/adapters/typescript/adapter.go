@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"context"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/base"
@@ -36,10 +37,26 @@ type Adapter struct{ *base.LazyAdapter }
 // rather than as a confusing error wherever the adapter is used as an lsp.Client.
 var _ lsp.Client = (*Adapter)(nil)
 
+// publishWatch is how the adapter copes with a server that stops publishing for an
+// open document. typescript-language-server publishes only a report that differs from
+// the last it held for the file, and it keeps that record for a file it has closed, so
+// a document whose analysis finished after it was closed, and which is opened and
+// analysed again, gets an identical empty report and no publish, for as long as it
+// stays open. Closing and opening it drops the record. The server publishes 0.3 to
+// 0.4 s after an open, even on a machine with every core busy (it waits 300 ms to batch
+// a burst of opens), so a document with none after a second is re-synced, twice at
+// most. base.PublishWatch says why that works, and
+// TestAdapter_ADocumentTheServerGoesQuietAboutIsClosedAndOpenedAgain pins it.
+var publishWatch = base.PublishWatch{After: time.Second, Max: 2}
+
 // New creates an Adapter wired to conn. The caller must call Initialize before
 // any query method.
 func New(conn jsonrpc.Caller) *Adapter {
-	return &Adapter{base.NewLazyAdapter(conn, "typescript-language-server", languageID)}
+	return newAdapter(conn, publishWatch)
+}
+
+func newAdapter(conn jsonrpc.Caller, watch base.PublishWatch) *Adapter {
+	return &Adapter{base.NewLazyAdapter(conn, "typescript-language-server", languageID, base.WithPublishWatch(watch))}
 }
 
 // languageID is the languageId of the document at uri: the server serves TypeScript
