@@ -48,11 +48,12 @@ struct Greet: ParsableCommand {
 
 	uri := "file://" + path
 	// Wait for the Swift extractor to index the file. The deadline is generous
-	// because under -race on a loaded CI runner the indexer's background pass
-	// can take a while, and a too-short wait makes route detection run against
-	// an empty index — surfacing as a misleading "no route patterns matched".
+	// because the first Swift parse in a process pays the grammar decode, and
+	// under -race on a loaded CI runner that can take seconds; a too-short wait
+	// makes route detection run against an empty index — surfacing as a
+	// misleading "no route patterns matched".
 	indexed := false
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if nodes, _ := store.SymbolsInFile(context.Background(), uri); len(nodes) > 0 {
 			indexed = true
