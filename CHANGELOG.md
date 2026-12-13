@@ -691,7 +691,7 @@
   now closes a document that has stayed open for a second with no publish for it
   and opens it again from the file, twice at most: closing drops the server's
   report. Against the real server with every core busy, the parallel
-  diagnostics test timed out in 4 of 8 runs before and in none of 20 after (the
+  diagnostics test timed out in 4 of 8 runs before and in none of 25 after (the
   slowest answer 3.4 s). Any adapter built on `base.LazyAdapter` can ask for the
   same re-sync with `base.WithPublishWatch`. The real-server test now lists every
   answer that was wrong or slow, not the first five.

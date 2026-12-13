@@ -214,7 +214,7 @@ requests in flight on it are not told: a document with a request in flight is lo
 at again later, since a server cancels the work on a document that closes. A publish
 for the document, or its close, ends the watch. Measured against the real server
 under load (every core busy), the parallel diagnostics test timed out in 4 of 8 runs
-before the watch and in none of 20 after it (the slowest answer 3.4 s: the second
+before the watch and in none of 25 after it (the slowest answer 3.4 s: the second
 the watch waits, the server's analysis, and the two seconds the cache holds an empty
 report that could be a close's answer). The server publishes 0.3 to 0.4 s after an
 open, so a second is generous. A server that does not drop reports
