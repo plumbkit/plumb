@@ -1,6 +1,22 @@
 # Changelog
 
-## 0.41.0 (unreleased)
+## 0.41.0 (2026-12-13)
+
+Follows up 0.40.0's shared-serve isolation with correctness fixes found by
+using plumb to build plumb. Diagnostics no longer report a file as clean while
+its server is still publishing (gopls, pyright, typescript-language-server,
+zls, sourcekit-lsp), and `find_references` closes the documents it opens.
+Identity and trust follow symlinked project paths safely. A stale-read refusal
+says `unknown` when history cannot vouch for the gap. The tools agents use
+most explain themselves better: `git` can wait for a detached commit,
+`mutation_test` queues instead of refusing, and cut results say why. New:
+`plumb memory audit`, `plumb --version`, and language servers are told plumb
+supports call hierarchy and work-done progress, so a banner can say when a
+server is still indexing.
+
+**After upgrading, restart the daemon (`plumb restart`) and then quit and
+restart every MCP client that runs plumb:** a running `plumb serve` keeps the
+binary it started with.
 
 ### Security
 
