@@ -48,7 +48,7 @@ func TestTopologyStatus_OpensAPinnedAgentsOwnRootOnDemand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(outB, "topology indexing is disabled") {
+	if strings.Contains(outB, "no topology index is available") {
 		t.Fatalf("agent B's own root got no index:\n%s", outB)
 	}
 	if !strings.Contains(outB, rootB) {

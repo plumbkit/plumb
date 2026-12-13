@@ -98,7 +98,7 @@ func (t *StructuralQuery) Execute(ctx context.Context, raw json.RawMessage) (str
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 	findings, runErr := t.run(ctx, store, a)
 	if runErr != nil {

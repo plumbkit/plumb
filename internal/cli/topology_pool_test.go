@@ -165,6 +165,18 @@ func TestTopologyPool_AcquireForCallerOpensOnDemandAndIsBounded(t *testing.T) {
 		t.Errorf("open stores = %d, want the bound %d", got, maxOpenTopologyStores)
 	}
 
+	// A global reload re-tunes every open store to the global config; the next
+	// caller look must re-tune its own root back to that project's config.
+	global := enabledTopologyConfig()
+	global.ResyncBatch = 999
+	p.Reconcile(global)
+	if got := p.acquireForCaller(roots[0], cfg); got == nil {
+		t.Fatal("an already-open root must still answer after a global reload")
+	}
+	if got := p.openedConfig(roots[0]); !reflect.DeepEqual(got, cfg) {
+		t.Errorf("a global reload left root 0 on the global config: %+v, want the project's %+v", got, cfg)
+	}
+
 	// The idle drain is what frees a slot in production; a disabling sweep stands
 	// in for it here.
 	p.Reconcile(config.TopologyConfig{Enabled: false})

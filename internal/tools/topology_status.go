@@ -47,7 +47,7 @@ func (*TopologyStatus) Description() string {
 		"indexer state, indexed/skipped file counts (with the recorded reason for each " +
 		"skipped file, most recent first), total nodes and edges, database size, " +
 		"last sync time, indexed languages, and the most recent indexing error if any. " +
-		"Returns a clear message when topology indexing is disabled."
+		"Returns a clear message when no index is available for the session."
 }
 
 type topologyStatusArgs struct {
@@ -94,8 +94,7 @@ func parseTopologyStatusArgs(raw json.RawMessage) (topologyStatusArgs, error) {
 // not that label when it names another one.
 func formatTopologyStatus(store *topology.Store, requested string) string {
 	if store == nil {
-		return "topology indexing is disabled for this session\n" +
-			"Set [topology] enabled = true in .plumb/config.toml or ~/.config/plumb/config.toml to enable."
+		return topologyNoIndexMessage()
 	}
 	s := store.Status()
 	out := requestedElsewhereNote(requested, store.Root()) + topology.FormatStatus(s, store.Root())

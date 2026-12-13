@@ -106,7 +106,7 @@ func (t *TopologyExplore) Execute(ctx context.Context, raw json.RawMessage) (str
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 	nb, alts, runErr := t.run(ctx, store, a)
 	if runErr != nil {

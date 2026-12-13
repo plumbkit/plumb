@@ -136,7 +136,7 @@ func (t *TopologyImpact) Execute(ctx context.Context, raw json.RawMessage) (stri
 	}
 	store := t.storeFn(ctx)
 	if store == nil {
-		return topologyDisabledMessage(), nil
+		return topologyNoIndexMessage(), nil
 	}
 	if a.Mode == modeReachability {
 		var out string
