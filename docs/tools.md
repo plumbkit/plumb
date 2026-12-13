@@ -1315,6 +1315,13 @@ the report is always of your own session's index and is labelled with that
 index's real root, so naming another workspace adds a note saying so and never
 relabels the figures).
 
+An agent pinned away from the connection's root is not left without an index:
+the first topology call opens one for that root, on demand, under that project's
+`[topology]` settings. The daemon holds at most four open indexes at once (a
+shared serve can carry agents on several projects); at the bound a call answers
+with no index rather than closing one another agent is using, and the idle drain
+closes the ones no connection holds to free the slots again.
+
 ### `topology_search`
 FTS5 ranked symbol/file search. **Inputs:** `query` (required), `kinds`
 (filter), `language` (filter), `limit` (default 20), `include_snippets`

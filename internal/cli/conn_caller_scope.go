@@ -38,9 +38,13 @@ func (s *connSession) callerOnConnectionRoot(ctx context.Context) bool {
 // topologyStoreFor is the topology index of the caller's workspace: the
 // connection's own store for a caller on the connection's root — exactly what
 // every topology reader was handed before — and otherwise the store the daemon
-// holds open for the caller's root (topologyStoreForRoot), or nil when it holds
-// none. nil degrades the reader to its "no index" answer; it never falls back to
-// the connection's store, which describes another project.
+// holds open for the caller's root, or one opened on demand for it. A per-agent
+// re-pin opens no index by itself, so without the on-demand open an agent pinned
+// away from the connection's root saw every topology tool answer "disabled".
+// The open is bounded by the pool (maxOpenTopologyStores) and skipped when
+// topology is off for that project; nil then degrades the reader to its "no
+// index" answer, and it never falls back to the connection's store, which
+// describes another project.
 func (s *connSession) topologyStoreFor(ctx context.Context) *topology.Store {
 	ws := s.workspaceFor(ctx)
 	if ws == "" {
@@ -49,7 +53,18 @@ func (s *connSession) topologyStoreFor(ctx context.Context) *topology.Store {
 	if ws == s.workspace() {
 		return s.topologyStoreLive()
 	}
-	return s.topologyStoreForRoot(paths.Canonical(ws))
+	root := paths.Canonical(ws)
+	if st := s.topologyStoreForRoot(root); st != nil {
+		return st
+	}
+	if s.topologyPool == nil {
+		return nil
+	}
+	cfg := s.topologyConfigFor(ws)
+	if !cfg.Enabled {
+		return nil
+	}
+	return s.topologyPool.acquireForCaller(root, cfg)
 }
 
 // inConnectionRoot reports whether path names a file of the connection's own

@@ -101,6 +101,38 @@ func (p *topologyPool) Acquire(root string, cfg config.TopologyConfig) *topology
 	}
 }
 
+// maxOpenTopologyStores bounds how many indexes the pool holds at once. A
+// long-lived shared serve can carry agents pinned to several projects; each open
+// index costs a database, a file watcher and an indexer, so a caller's root is
+// opened on demand only while the pool has room. The idle drain closes the stores
+// no connection holds, which is what frees a slot again; at the bound a reader
+// degrades to its "no index" answer rather than closing one another agent is
+// using.
+const maxOpenTopologyStores = 4
+
+// acquireForCaller returns the store for a root a caller is pinned to, opening it
+// on demand the first time and nil once the pool holds maxOpenTopologyStores. An
+// already-open root is always answered, even at the bound. A concurrent pair of
+// first calls can briefly pass the bound; the invariant is that no single caller
+// walk makes the pool grow without one.
+func (p *topologyPool) acquireForCaller(root string, cfg config.TopologyConfig) *topology.Store {
+	if root == "" {
+		return nil
+	}
+	p.mu.Lock()
+	if s, ok := p.stores[root]; ok {
+		p.used = stampUsedLocked(p.used, root)
+		p.mu.Unlock()
+		return s
+	}
+	full := len(p.stores) >= maxOpenTopologyStores
+	p.mu.Unlock()
+	if full {
+		return nil
+	}
+	return p.Acquire(root, cfg)
+}
+
 // reopen closes old (when any) and opens root with cfg, both without p.mu, then
 // publishes the result and ends root's flight. Caller holds root's flight.
 func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.TopologyConfig, sweeps uint64) *topology.Store {

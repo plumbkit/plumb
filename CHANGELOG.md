@@ -14,6 +14,17 @@
   unaffected), waits for the check to end and settles again. If the wait bound
   runs out first the answer is `UNCONFIRMED` and says the file was not verified,
   never clean; a multi-URI batch lists the file as unverified.
+### Added
+
+- **An agent pinned away from the connection's root gets its own topology index.**
+  `topology_*`, `structural_query`, `workspace_search`, `minimal_diff_review` and
+  the symbol tools' fallbacks used that agent with "topology indexing is disabled":
+  only the connection's root was ever opened, and a per-agent re-pin opens no
+  index. The first topology call for such a root now opens one on demand, under
+  that project's `[topology]` settings, and the report is labelled with it. The
+  pool holds at most four open indexes at once: at the bound a call answers with
+  no index and says so rather than closing one another agent is using, and the
+  idle drain closes the ones no connection holds to free the slots again.
 
 ## 0.41.0 (2026-12-13)
 
