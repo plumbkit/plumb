@@ -48,11 +48,11 @@ var searchInFilesSchema = json.RawMessage(`{
   "properties": {
     "pattern": {
       "type": "string",
-      "description": "Text to find; a regex when use_regex is true."
+      "description": "Text to find."
     },
     "use_regex": {
       "type": "boolean",
-      "description": "Treat pattern as Go RE2. Omitted: literal, retried as RE2 if that finds nothing; false: literal only."
+      "description": "Treat pattern as Go RE2. Omitted: literal; an obvious regex is retried if that finds nothing; false: literal only."
     },
     "path": {
       "type": "string",
