@@ -12,9 +12,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,11 +31,12 @@ const modulePath = "github.com/plumbkit/plumb"
 // value of it. Erring that way costs a re-read. Erring the other way would keep stale
 // symbols.
 type extractorHasher struct {
-	t       *testing.T
-	root    string
-	overlay map[string]string // absolute path → content to use instead of the file's
-	modules map[string]string // module path → version, from go.mod
-	pkgs    map[string]*hashedPackage
+	t         *testing.T
+	root      string
+	overlay   map[string]string // absolute path → content to use instead of the file's
+	modules   map[string]string // module path → version, from go.mod
+	toolchain string            // the Go toolchain go.mod names
+	pkgs      map[string]*hashedPackage
 }
 
 // hashedPackage is one package of this module, type-checked without its imports.
@@ -46,14 +47,21 @@ type hashedPackage struct {
 	pkg     *types.Package
 	decls   map[types.Object]ast.Node
 	methods map[types.Object][]types.Object // type → its methods
+	onLoad  []types.Object                  // init functions, and blank variables run for their value
 }
 
 func newExtractorHasher(t *testing.T, overlay map[string]string) *extractorHasher {
 	t.Helper()
 	h := &extractorHasher{t: t, root: moduleRoot(t), overlay: overlay, modules: map[string]string{}, pkgs: map[string]*hashedPackage{}}
 	require := regexp.MustCompile(`(?m)^\s*(?:require\s+)?(\S+\.\S+/\S+)\s+(v\S+)`)
-	for _, m := range require.FindAllStringSubmatch(string(h.read(filepath.Join(h.root, "go.mod"))), -1) {
+	goMod := string(h.read(filepath.Join(h.root, "go.mod")))
+	for _, m := range require.FindAllStringSubmatch(goMod, -1) {
 		h.modules[m[1]] = m[2]
+	}
+	if m := regexp.MustCompile(`(?m)^toolchain (\S+)`).FindStringSubmatch(goMod); m != nil {
+		h.toolchain = m[1]
+	} else {
+		t.Fatal("go.mod names no toolchain")
 	}
 	return h
 }
@@ -70,15 +78,27 @@ func (h *extractorHasher) read(file string) []byte {
 	return src
 }
 
-// versions hashes every extractor plumb registers.
+// versions hashes every extractor plumb registers, starting from its entry in
+// extractorCtors: the constructor it calls, and what it passes, are part of what the
+// extractor does.
 func (h *extractorHasher) versions() map[string]string {
+	h.t.Helper()
+	p := h.check(modulePath+"/internal/cli", []string{filepath.Join(h.root, "internal/cli/topology_pool.go")})
+	spec, ok := p.decls[p.pkg.Scope().Lookup("extractorCtors")].(*ast.ValueSpec)
+	if !ok || len(spec.Values) != 1 {
+		h.t.Fatal("extractorCtors is not a single map literal any more")
+	}
 	out := make(map[string]string, len(extractorCtors))
-	for lang, ctor := range extractorCtors {
-		typ := reflect.TypeOf(ctor())
-		if typ.Kind() == reflect.Pointer {
-			typ = typ.Elem()
+	for _, elt := range spec.Values[0].(*ast.CompositeLit).Elts {
+		entry := elt.(*ast.KeyValueExpr)
+		lang, err := strconv.Unquote(entry.Key.(*ast.BasicLit).Value)
+		if err != nil {
+			h.t.Fatal(err)
 		}
-		out[lang] = h.version(typ.PkgPath(), typ.Name())
+		out[lang] = h.version(p, entry.Value)
+	}
+	if len(out) != len(extractorCtors) {
+		h.t.Fatalf("read %d entries of extractorCtors, want %d", len(out), len(extractorCtors))
 	}
 	return out
 }
@@ -103,6 +123,17 @@ func (h *extractorHasher) load(importPath string) *hashedPackage {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	names = slices.DeleteFunc(names, func(name string) bool {
+		return strings.HasSuffix(name, "_test.go") || name == filepath.Join(h.root, "internal/topology/extractor_versions_gen.go")
+	})
+	p := h.check(importPath, names) // every platform's files, so the hash is the same on all of them
+	h.pkgs[importPath] = p
+	return p
+}
+
+// check parses and type-checks files as the package importPath.
+func (h *extractorHasher) check(importPath string, names []string) *hashedPackage {
+	h.t.Helper()
 	p := &hashedPackage{
 		src:     map[*token.File][]byte{},
 		fset:    token.NewFileSet(),
@@ -110,11 +141,8 @@ func (h *extractorHasher) load(importPath string) *hashedPackage {
 		decls:   map[types.Object]ast.Node{},
 		methods: map[types.Object][]types.Object{},
 	}
-	var files []*ast.File
-	for _, name := range names { // every platform's files, so the hash is the same on all of them
-		if strings.HasSuffix(name, "_test.go") || filepath.Join(h.root, "internal/topology/extractor_versions_gen.go") == name {
-			continue
-		}
+	files := make([]*ast.File, 0, len(names))
+	for _, name := range names {
 		src := h.read(name)
 		f, err := parser.ParseFile(p.fset, name, src, parser.SkipObjectResolution)
 		if err != nil {
@@ -123,14 +151,19 @@ func (h *extractorHasher) load(importPath string) *hashedPackage {
 		p.src[p.fset.File(f.Pos())] = src
 		files = append(files, f)
 	}
-	conf := types.Config{Importer: noImports{}, Error: func(error) {}}
+	conf := types.Config{Importer: noImports{}, Error: func(err error) {
+		// Unresolved imports are expected. A name declared once per platform is not: only
+		// one of the declarations would be reached, and changing the other missed.
+		if strings.Contains(err.Error(), "redeclared") {
+			h.t.Errorf("%v: extractorHasher cannot follow both", err)
+		}
+	}}
 	p.pkg, _ = conf.Check(importPath, p.fset, files, p.info) // errors are the unresolved imports
 	for _, f := range files {
 		for _, d := range f.Decls {
 			p.addDecl(d)
 		}
 	}
-	h.pkgs[importPath] = p
 	return p
 }
 
@@ -139,6 +172,9 @@ func (p *hashedPackage) addDecl(d ast.Decl) {
 	case *ast.FuncDecl:
 		fn := p.info.Defs[d.Name]
 		p.decls[fn] = d
+		if d.Recv == nil && d.Name.Name == "init" {
+			p.onLoad = append(p.onLoad, fn)
+		}
 		if d.Recv != nil && len(d.Recv.List) == 1 {
 			recv := p.info.Uses[receiverIdent(d.Recv.List[0].Type)]
 			p.methods[recv] = append(p.methods[recv], fn)
@@ -156,6 +192,9 @@ func (p *hashedPackage) addDecl(d ast.Decl) {
 			case *ast.ValueSpec:
 				for _, name := range s.Names {
 					p.decls[p.info.Defs[name]] = node
+					if name.Name == "_" && s.Type == nil { // with a type it is a compile-time assertion
+						p.onLoad = append(p.onLoad, p.info.Defs[name])
+					}
 				}
 			}
 		}
@@ -198,23 +237,11 @@ func receiverIdent(e ast.Expr) *ast.Ident {
 	}
 }
 
-// version hashes what the extractor type typeName of importPath reaches, starting from
-// the type, the functions that construct it, and the package's init functions.
-func (h *extractorHasher) version(importPath, typeName string) string {
+// version hashes ctor, an expression of p, and everything it reaches.
+func (h *extractorHasher) version(p *hashedPackage, ctor ast.Node) string {
 	h.t.Helper()
-	p := h.load(importPath)
-	root := p.pkg.Scope().Lookup(typeName)
-	if root == nil {
-		h.t.Fatalf("%s has no type %s", importPath, typeName)
-	}
-	w := &hashWalk{h: h, seen: map[types.Object]bool{}, parts: map[string]bool{}}
-	w.reach(p, root)
-	for obj, node := range p.decls {
-		fn, ok := node.(*ast.FuncDecl)
-		if ok && fn.Recv == nil && (fn.Name.Name == "init" || p.returns(fn, root)) {
-			w.reach(p, obj)
-		}
-	}
+	w := &hashWalk{h: h, seen: map[types.Object]bool{}, entered: map[*hashedPackage]bool{p: true}, parts: map[string]bool{}}
+	w.add(p, ctor)
 	sum := sha256.New()
 	for _, part := range slices.Sorted(maps.Keys(w.parts)) {
 		sum.Write([]byte(part + "\x00"))
@@ -222,20 +249,11 @@ func (h *extractorHasher) version(importPath, typeName string) string {
 	return hex.EncodeToString(sum.Sum(nil))[:16]
 }
 
-func (p *hashedPackage) returns(fn *ast.FuncDecl, typ types.Object) bool {
-	if fn.Type.Results == nil {
-		return false
-	}
-	return slices.ContainsFunc(fn.Type.Results.List, func(f *ast.Field) bool {
-		id := receiverIdent(f.Type)
-		return id != nil && p.info.Uses[id] == typ
-	})
-}
-
 type hashWalk struct {
-	h     *extractorHasher
-	seen  map[types.Object]bool
-	parts map[string]bool // each reached declaration's tokens, and each used module's version
+	h       *extractorHasher
+	seen    map[types.Object]bool
+	entered map[*hashedPackage]bool
+	parts   map[string]bool // each reached declaration's tokens, and each used module's version
 }
 
 // reach adds obj, a declaration of p, and everything it uses. An object that is not
@@ -246,10 +264,21 @@ func (w *hashWalk) reach(p *hashedPackage, obj types.Object) {
 		return
 	}
 	w.seen[obj] = true
-	w.parts[p.pkg.Path()+"\x01"+p.tokens(w.h.t, node)] = true
+	if !w.entered[p] { // what runs when the package is loaded can change anything in it
+		w.entered[p] = true
+		for _, o := range p.onLoad {
+			w.reach(p, o)
+		}
+	}
 	for _, m := range p.methods[obj] {
 		w.reach(p, m)
 	}
+	w.add(p, node)
+}
+
+// add adds node, a piece of p's source, and everything it uses.
+func (w *hashWalk) add(p *hashedPackage, node ast.Node) {
+	w.parts[p.pkg.Path()+"\x01"+p.tokens(w.h.t, node)] = true
 	ast.Inspect(node, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
@@ -278,7 +307,10 @@ func (w *hashWalk) reachImported(importPath, name string) {
 			return
 		}
 	}
-	if first, _, _ := strings.Cut(importPath, "/"); strings.Contains(first, ".") {
+	switch first, _, _ := strings.Cut(importPath, "/"); {
+	case first == "go": // the Go extractor's parser comes with the toolchain
+		w.parts["go@"+w.h.toolchain] = true
+	case strings.Contains(first, "."):
 		w.h.t.Fatalf("no module in go.mod provides %s", importPath)
 	}
 }

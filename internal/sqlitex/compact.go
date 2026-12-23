@@ -39,17 +39,18 @@ func SpaceOf(ctx context.Context, db *sql.DB) (Space, error) {
 // out their busy timeout; under WAL, readers carry on. It needs free disk space of up
 // to twice the live data, and a failure leaves the database as it was.
 //
-// The rewrite goes through the WAL, so the file itself only shrinks at the checkpoint
-// that follows. A reader still on the old snapshot can hold that checkpoint back,
-// which is not an error: the compacted pages are committed, and a later checkpoint
-// shortens the file.
-func Compact(ctx context.Context, db *sql.DB) error {
+// The rewrite goes through the WAL, so the file only shrinks at a checkpoint. Compact
+// runs one, and shrunk reports whether it went through: a reader still on the old
+// snapshot holds it back. That is not an error. The compacted pages are committed, the
+// checkpoint SQLite runs after a later write shortens the file, and walSizeLimit then
+// shortens the WAL.
+func Compact(ctx context.Context, db *sql.DB) (shrunk bool, err error) {
 	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
-		return fmt.Errorf("sqlitex: vacuum: %w", err)
+		return false, fmt.Errorf("sqlitex: vacuum: %w", err)
 	}
 	var busy, logged, checkpointed int
 	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logged, &checkpointed); err != nil {
-		return fmt.Errorf("sqlitex: checkpoint after vacuum: %w", err)
+		return false, fmt.Errorf("sqlitex: checkpoint after vacuum: %w", err)
 	}
-	return nil
+	return busy == 0, nil
 }

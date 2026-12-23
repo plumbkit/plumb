@@ -23,6 +23,7 @@
   symbols until someone remembered to rebuild every index. Each row now records
   the version of the extractor that read it. The version is computed from the
   extractor's code and its parser's version, and only that language is read again.
+  Existing rows have no version, so the first start reads every file once.
 - **Re-indexing a file no longer scans every call site in the workspace.**
   Deleting a symbol cascades to its call sites, and that foreign key had no
   index. On an index of 187,000 call sites, replacing one 33-symbol file drops
@@ -36,7 +37,8 @@
 - **A global config reload keeps each project's `[topology]` settings.** It
   re-opened every index with the global settings alone, so a project's
   `exclude_patterns` were dropped and the excluded files indexed again until a
-  session next used the index.
+  session next used the index. A project that turns topology off now has its
+  index closed on a reload rather than re-opened.
 - **`topology_status` no longer says per-project topology tuning is ignored.** It
   has been honoured for some time; `exclude_patterns` needs `plumb trust`.
 

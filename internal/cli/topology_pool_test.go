@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -138,6 +139,44 @@ func TestTopologyPool_ReconcileKeepsProjectSettings(t *testing.T) {
 	}
 	if len(opened) != 2 {
 		t.Errorf("the project root was opened %d times, want 2 (attach and reload)", len(opened))
+	}
+}
+
+// The pool the daemon runs must read a project's own file on a global reload, and close
+// the index of a project that turns topology off.
+func TestDaemonTopologyPool_ReloadReadsEachProjectsFile(t *testing.T) {
+	tuned, off := t.TempDir(), t.TempDir()
+	for root, body := range map[string]string{
+		tuned: "[topology]\nresync_batch = 7\n",
+		off:   "[topology]\nenabled = false\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, ".plumb"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, ".plumb", "config.toml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	global := config.Defaults()
+	global.Topology = enabledTopologyConfig()
+	p := newDaemonTopologyPool(config.NewStore(global))
+	t.Cleanup(p.StopAll)
+	for _, root := range []string{tuned, off} { // both opened before their files counted
+		if p.Acquire(root, global.Topology) == nil {
+			t.Fatal("expected a store")
+		}
+	}
+	closed := p.get(off)
+
+	changed := global.Topology
+	changed.ResyncPauseMs = 3
+	p.Reconcile(changed)
+
+	if got := p.openedConfig(tuned); got.ResyncBatch != 7 || got.ResyncPauseMs != 3 {
+		t.Errorf("tuned root runs %+v, want its own resync_batch and the new global pause", got)
+	}
+	if p.get(off) != nil || !closed.Closed() {
+		t.Error("a project with topology off still has an open index after a reload")
 	}
 }
 

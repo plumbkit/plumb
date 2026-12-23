@@ -197,7 +197,7 @@ func Vacuum(path string) error {
 		return fmt.Errorf("history: open for vacuum: %w", err)
 	}
 	defer db.Close()
-	if err := sqlitex.Compact(context.Background(), db); err != nil {
+	if _, err := sqlitex.Compact(context.Background(), db); err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
 	return nil

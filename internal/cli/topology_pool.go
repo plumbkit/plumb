@@ -52,8 +52,8 @@ type topologyPool struct {
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
 	// cfgFor returns the effective config for root given a global one: the global
 	// config with the root's own project settings merged over it. Reconcile re-tunes
-	// each store with it. nil means the global config for every root. Set by the
-	// daemon before use.
+	// each store with it. nil means the global config for every root
+	// (newDaemonTopologyPool sets it).
 	cfgFor func(root string, global config.TopologyConfig) config.TopologyConfig
 	// watchHub shares the root's OS file watcher with its language servers;
 	// nil gives each store its own. Set by the daemon before use.
@@ -66,6 +66,18 @@ func newTopologyPool(cfg config.TopologyConfig) *topologyPool {
 		cfgs:   make(map[string]config.TopologyConfig),
 		cfg:    cfg,
 	}
+}
+
+// newDaemonTopologyPool is the pool the daemon runs: tuned by the config store, each
+// root under its own project's settings.
+func newDaemonTopologyPool(store *config.Store) *topologyPool {
+	p := newTopologyPool(store.Current().Topology)
+	p.cfgFor = func(root string, global config.TopologyConfig) config.TopologyConfig {
+		base := store.Current()
+		base.Topology = global
+		return projectTopologyConfig(base, root)
+	}
+	return p
 }
 
 // Acquire returns the Store for root, creating and starting it with cfg when
@@ -185,6 +197,28 @@ func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.Topol
 	}
 	slog.Info("topology: store opened", "root", root)
 	return s
+}
+
+// closeRoot closes root's store, if one is open, and forgets it.
+func (p *topologyPool) closeRoot(root string) {
+	p.mu.Lock()
+	wait, leader := p.flight.begin(root)
+	for !leader {
+		p.mu.Unlock()
+		<-wait
+		p.mu.Lock()
+		wait, leader = p.flight.begin(root)
+	}
+	s := p.stores[root]
+	delete(p.stores, root)
+	delete(p.cfgs, root)
+	p.mu.Unlock()
+	defer p.endFlightUnlessEnded(root, new(bool)) // also when Close panics
+	if s != nil {
+		if err := s.Close(); err != nil {
+			slog.Warn("topology: close a disabled project's store", "root", root, "err", err)
+		}
+	}
 }
 
 // endFlightUnlessEnded ends root's flight when the leader's open did not reach
@@ -339,7 +373,11 @@ func (p *topologyPool) Reconcile(cfg config.TopologyConfig) {
 		if p.cfgFor != nil {
 			rootCfg = p.cfgFor(root, cfg)
 		}
-		p.Acquire(root, rootCfg)
+		if rootCfg.Enabled {
+			p.Acquire(root, rootCfg)
+		} else {
+			p.closeRoot(root)
+		}
 	}
 	slog.Info("topology: reconfigured via config reload", "roots", len(roots))
 }

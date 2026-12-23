@@ -916,7 +916,8 @@ also when the extractor that read it does. Each row records that extractor's ver
 plus the parser module's version in `go.mod`, so a changed extractor re-reads its own
 language's files and no others. The table is generated: after changing an extractor,
 run `go generate ./internal/topology`. A test in `internal/cli` fails when it is
-behind the code. `SchemaVersion` is for changes to the tables themselves.
+behind the code. `SchemaVersion` is for changes to the tables,
+or to what `internal/topology` itself writes to them (tokenising, inserting).
 
 **Disk space.** SQLite reuses the pages of deleted rows but never shortens the
 file. The indexer therefore compacts the database (`compactIfSparse`,

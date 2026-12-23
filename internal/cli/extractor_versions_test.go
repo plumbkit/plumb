@@ -97,6 +97,21 @@ func TestExtractorVersions_MoveWithWhatTheExtractorUses(t *testing.T) {
 			"github.com/odvcencio/gotreesitter v", "github.com/odvcencio/gotreesitter v9", treeSitter,
 		},
 		{
+			"the constructor a language is registered with", "internal/cli/topology_pool.go",
+			"return treesitter.NewTSX() }", "return treesitter.NewTypeScript() }",
+			[]string{"tsx"},
+		},
+		{
+			"the grammar a constructor picks", "internal/topology/extractors/treesitter/json.go",
+			"grammars.JsonLanguage", "grammars.TomlLanguage",
+			[]string{"json"},
+		},
+		{
+			"the Go toolchain, whose parser the Go extractor uses", "go.mod",
+			"toolchain go", "toolchain go9",
+			[]string{"go"},
+		},
+		{
 			"the Go extractor", "internal/topology/extractors/golang/extractor.go",
 			`return "go"`, `return ("go")`,
 			[]string{"go"},
