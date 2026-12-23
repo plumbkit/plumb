@@ -819,7 +819,7 @@ CREATE TABLE topology_files (           -- one row per indexed file
     language      TEXT    NOT NULL DEFAULT '',
     mtime_ns      INTEGER NOT NULL DEFAULT 0,    -- freshness anchor
     content_hash  TEXT    NOT NULL DEFAULT '',    -- SHA-256; reindex trigger
-    extractor_ver TEXT    NOT NULL DEFAULT '',
+    extractor_ver TEXT    NOT NULL DEFAULT '',    -- version of the extractor that read it; reindex trigger
     indexed_at    INTEGER NOT NULL DEFAULT 0,
     error_msg     TEXT    NOT NULL DEFAULT ''
 );
@@ -934,6 +934,22 @@ user_version` (`topology.SchemaVersion`, currently 10). When the on-disk version
 and recreates every table rather than migrating — the working tree is the source
 of truth, so the resync that runs at each attach repopulates it. `topology.db`
 (and its `-wal`/`-shm` siblings) is auto-added to `<workspace>/.plumb/.gitignore`.
+
+**Extractor versions.** A file is re-indexed when its mtime or content changes, and
+also when the extractor that read it does. Each row records that extractor's version
+(`topology.ExtractorVersion`), a hash of every declaration the extractor can reach
+plus its parser's version in `go.mod` (the Go toolchain's, for Go), so a changed extractor re-reads its own
+language's files and no others. The table is generated: after changing an extractor,
+run `go generate ./internal/topology`. A test in `internal/cli` fails when it is
+behind the code. `SchemaVersion` is for changes to the tables,
+or to what `internal/topology` itself writes to them (tokenising, inserting).
+
+**Disk space.** SQLite reuses the pages of deleted rows but never shortens the
+file. The indexer therefore compacts the database (`compactIfSparse`,
+`internal/topology/compact.go`) at the two moments that free pages in bulk: a
+schema rebuild, and a full resync whose prune removed a large tree. It rewrites
+only when at least 64 MiB and a quarter of the file are free. Readers carry on
+meanwhile; a failure is logged and retried after the next full resync.
 
 ### Memory index database (`memory.db`)
 
