@@ -108,7 +108,7 @@ const maxStatusFileErrors = 20
 // countFiles splits the file census by what actually happened to each row.
 //
 // A non-empty content_hash is the marker that a file was genuinely parsed:
-// readAndHash computes one only when an extractor matched, so a recognised but
+// readAndStamp computes one only when an extractor matched, so a recognised but
 // uncovered file (and an unrecognised one) carries the empty hash that also
 // makes it permanently non-stale. Counting those under "indexed" — as this did
 // until the coverage work — reported a Rails app as fully indexed while its Map

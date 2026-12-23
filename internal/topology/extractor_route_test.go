@@ -176,7 +176,7 @@ func TestStoreExtractFileGraph_ReadsAnObjectiveCHeaderWithTheObjectiveCExtractor
 	if err := os.WriteFile(filepath.Join(root, "Widget.h"), []byte(objcHeader), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &Store{workspace: root, idx: &Indexer{extractors: routeRegistry()}}
+	s := &Store{workspace: root, idx: &Indexer{extractors: routeRegistry(), versionOf: ExtractorVersion}}
 	nodes, _, err := s.ExtractFileGraph(context.Background(), "Widget.h")
 	if err != nil || len(nodes) != 1 || nodes[0].Language != "objc" {
 		t.Errorf("ExtractFileGraph = %+v, %v; want one objc symbol", nodes, err)

@@ -97,8 +97,5 @@ func formatTopologyStatus(store *topology.Store, requested string) string {
 		return topologyNoIndexMessage()
 	}
 	s := store.Status()
-	out := requestedElsewhereNote(requested, store.Root()) + topology.FormatStatus(s, store.Root())
-	out += "\nNote: topology tuning (resync_interval, batch, excludes, max_file_size) is pool-global — " +
-		"per-project overrides for these fields are not yet honoured; only enable/disable is per-project."
-	return out
+	return requestedElsewhereNote(requested, store.Root()) + topology.FormatStatus(s, store.Root())
 }
