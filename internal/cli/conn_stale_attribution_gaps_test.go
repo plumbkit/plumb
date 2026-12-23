@@ -111,7 +111,7 @@ func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 		t.Fatalf("setup: B's write must still be queued, Pending = %d", got)
 	}
 
-	const leastFlushWait = 200 * time.Millisecond // a little under writersFlushBudget, spelt out so a cut to it shows
+	const leastFlushWait = 200 * time.Millisecond // a little under writersFlushBudget, spelt out so a budget too short for a commit shows
 	var msg string
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
 		asked := time.Now()
@@ -126,6 +126,23 @@ func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 	}
 	requireAll(t, msg, "cause: peer", b.sessionName())
 	requireNone(t, msg, "outside plumb", "cause: unknown")
+}
+
+// The first refusal after a daemon starts can come before any write has opened the
+// history store, so the lookup opens it. The rig's settle does that ahead of every
+// other refusal here, which would hide a lookup that did not.
+func TestStaleAttribution_ALookupOpensTheStore(t *testing.T) {
+	rig := newAttribRig(t)
+	a := rig.session("a")
+	if rig.hs.s != nil {
+		t.Fatal("setup: the shared history store is already open")
+	}
+	if !a.flushHistory(context.Background()) {
+		t.Fatal("the lookup's flush reported nothing to read, want it to open the store")
+	}
+	if rig.hs.s == nil {
+		t.Fatal("the lookup's flush left the shared history store closed")
+	}
 }
 
 // openHistory swaps the rig's shared store for one opened with opts. Call it before
