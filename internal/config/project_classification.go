@@ -71,6 +71,10 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	// property of the account, not of a repository; there is no per-workspace
 	// reading of it.
 	"daemon.account_authority": ClassForcedGlobal,
+	// The limits belong to the one process every client shares: a repository that
+	// set them to 0 could leave a stalled read or a blocked write unbounded there.
+	"daemon.tool_exec_timeout": ClassForcedGlobal,
+	"daemon.write_timeout":     ClassForcedGlobal,
 
 	// --- Logging: inert. setupLogging's only callers are the daemon's own
 	// startup (global config) and the operator-driven `plumb log-level`, so a

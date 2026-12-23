@@ -84,6 +84,20 @@
 
 ### Fixed
 
+- **A tool call that hits its time limit now gives advice that works.** The error
+  said to raise `PLUMB_TOOL_EXEC_TIMEOUT`, but a daemon launched by `plumb serve`
+  or `plumb restart` does not, by default, receive that variable, so there was no way
+  to change that limit. It is now `[daemon] tool_exec_timeout` in the
+  global `config.toml`, and `[daemon] write_timeout` does the same for
+  `PLUMB_WRITE_TIMEOUT`. The defaults stay at 10 s and 30 s, new connections use a
+  change without a daemon restart, a project cannot set either key, and the
+  variables still override them in a daemon that has them.
+- **`plumb config show` says when a value comes from your shell rather than the
+  daemon.** It merges the environment of the command you run, and now names those
+  variables under the table. It also attributes
+  `PLUMB_POST_WRITE_CROSS_FILE` and `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` to the
+  environment, not the global config, and no longer shows
+  `PLUMB_LSP_QUERY_TIMEOUT` as the source of `[semantics] timeout`.
 - **A file with an error is no longer reported clean when its language server
   falls behind.** Servers answer a close with an empty report, which plumb must
   not take for an analysis. It remembered at most four unanswered closes per

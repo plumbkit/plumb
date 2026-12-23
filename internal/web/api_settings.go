@@ -42,7 +42,7 @@ type settingsDTO struct {
 var globalOnlySections = map[string]bool{
 	"ui": true, "web": true, "cache": true, "lsp_query": true,
 	"session": true, "log_level": true, "log_format": true, "log_file": true,
-	"agent_config_writes": true, "semantics": true, "lsp": true,
+	"agent_config_writes": true, "semantics": true, "lsp": true, "daemon": true,
 }
 
 // handleSettings returns the per-scope settings model: the Global scope plus one

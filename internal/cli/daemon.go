@@ -560,12 +560,10 @@ func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPoo
 	defer s.close()
 	defer func() { registry.remove(s.sessionID()) }()
 	srv := mcp.New(mcp.ServerInfo{Name: "plumb", Version: Version})
-	writeTimeout := serverWriteTimeout()
-	srv.WriteTimeout = writeTimeout
-	slog.Debug("daemon: MCP response write timeout configured", "timeout", writeTimeout)
-	toolExecTimeout := serverToolExecTimeout()
-	srv.ToolExecTimeout = toolExecTimeout
-	slog.Debug("daemon: MCP tool execution timeout configured", "timeout", toolExecTimeout)
+	limits := store.Current().Daemon
+	srv.WriteTimeout = limits.WriteTimeout.Duration
+	srv.ToolExecTimeout = limits.ToolExecTimeout.Duration
+	slog.Debug("daemon: MCP connection limits configured", "write_timeout", srv.WriteTimeout, "tool_exec_timeout", srv.ToolExecTimeout)
 	s.registerAllTools(srv, boot.startedAt)
 	s.registerHooks(srv)
 	// Serve on the session context (a child of the daemon ctx) — NOT the bare

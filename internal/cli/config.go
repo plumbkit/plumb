@@ -207,9 +207,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// sourceFor can only ever report the global layer, the environment or the
 	// default. It is shown anyway, because "which mode is my daemon in?" is the
 	// first question an operator asks when the socket is somewhere unexpected.
-	addConfigSection(cfgTable, "daemon", [][]string{
-		{"account_authority", strconv.FormatBool(projectCfg.Daemon.AccountAuthority), sourceFor("account_authority", defaultsCfg.Daemon.AccountAuthority, globalCfg.Daemon.AccountAuthority, projectCfg.Daemon.AccountAuthority)},
-	})
+	addConfigSection(cfgTable, "daemon", daemonConfigRows(defaultsCfg, globalCfg, projectCfg))
 
 	addConfigSection(cfgTable, "edits", editsConfigRows(defaultsCfg, globalCfg, projectCfg))
 
@@ -236,7 +234,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	addConfigSection(cfgTable, "git", gitConfigRows(defaultsCfg, globalCfg, projectCfg, policy))
 
 	addConfigSection(cfgTable, "lsp_query", [][]string{
-		{"timeout", projectCfg.LSPQuery.Timeout.String(), sourceFor("timeout", defaultsCfg.LSPQuery.Timeout, globalCfg.LSPQuery.Timeout, projectCfg.LSPQuery.Timeout)},
+		{"timeout", projectCfg.LSPQuery.Timeout.String(), sourceFor("lsp_query.timeout", defaultsCfg.LSPQuery.Timeout, globalCfg.LSPQuery.Timeout, projectCfg.LSPQuery.Timeout)},
 	})
 
 	sem, gsem, dsem := projectCfg.Semantics, globalCfg.Semantics, defaultsCfg.Semantics
@@ -301,6 +299,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 
 	outPrintln(renderConfigShowTable(cfgTable))
 	outPrintln(configShowMutedStyle().Render("LSP eligibility is derived from this command's merged config and PATH; use plumb debug lsp for running servers."))
+	printEnvNotice()
 	printProjectPolicyNotice(ws, policy)
 
 	// 4. Reload behaviour — which groups the running daemon applies live versus
@@ -316,7 +315,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	reloadTable.Row("log_level", configShowOkStyle().Render("live (set-level)"))
 	reloadTable.Row("ui.theme", configShowOkStyle().Render("live (TUI)"))
 	reloadTable.Row("topology", configShowOkStyle().Render("live (reconciled)"))
-	reloadTable.Row("workspace, quality, lsp_query", configShowOkStyle().Render("live on next attach/session"))
+	reloadTable.Row("workspace, quality, lsp_query, daemon.*_timeout", configShowOkStyle().Render("live on next attach/session"))
 	// The two halves of [lsp.<lang>] reload differently, and collapsing them into
 	// one "needs daemon restart" row was wrong in the direction that costs the
 	// user most: a project that enables a language in its own .plumb/config.toml
@@ -538,58 +537,4 @@ func gitConfigRows(defaultsCfg, globalCfg, projectCfg config.Config, policy conf
 		{"write_timeout", projectCfg.Git.WriteTimeout.String(), policySourceFor(policy, "git.write_timeout", sourceFor("write_timeout", defaultsCfg.Git.WriteTimeout, globalCfg.Git.WriteTimeout, projectCfg.Git.WriteTimeout))},
 		{"detach_after", projectCfg.Git.DetachAfter.String(), policySourceFor(policy, "git.detach_after", sourceFor("detach_after", defaultsCfg.Git.DetachAfter, globalCfg.Git.DetachAfter, projectCfg.Git.DetachAfter))},
 	}
-}
-
-// sourceFor returns a short label naming the layer that supplied the
-// current value. Comparison is order-sensitive: env > project > global > default.
-func sourceFor(field string, def, global, final any) string {
-	if v := envForField(field); v != "" {
-		return fmt.Sprintf("env (%s=%s)", envVarForField(field), v)
-	}
-	switch {
-	case fmt.Sprintf("%v", final) != fmt.Sprintf("%v", global):
-		return "project config"
-	case fmt.Sprintf("%v", global) != fmt.Sprintf("%v", def):
-		return "global config"
-	default:
-		return "default"
-	}
-}
-
-func envForField(field string) string {
-	return os.Getenv(envVarForField(field))
-}
-
-// fieldEnvVars maps a config field's short name to the environment variable that
-// overrides it. A table rather than a switch: the switch crossed gocyclo's limit
-// as [git] fields were added, and a lookup is the shape this always was — the
-// "logic" was one return per case.
-//
-// Short names, not dotted keys, because that is what sourceFor is handed. Two
-// sections can therefore collide on a name: "timeout" here is lsp_query's, and
-// git's is spelled write_timeout, which is why it has its own entry.
-var fieldEnvVars = map[string]string{
-	"strict":                    "PLUMB_STRICT_EDITS",
-	"rate_limit_per_minute":     "PLUMB_WRITE_RATE_LIMIT",
-	"log_level":                 "PLUMB_LOG_LEVEL",
-	"log_file":                  "PLUMB_LOG_FILE",
-	"refuse_home_roots":         "PLUMB_REFUSE_HOME_ROOTS",
-	"log_format":                "PLUMB_LOG_FORMAT",
-	"account_authority":         "PLUMB_ACCOUNT_AUTHORITY",
-	"post_write_diagnostics_ms": "PLUMB_POST_WRITE_DIAG_MS",
-	"block_dirty_writes":        "PLUMB_BLOCK_DIRTY_WRITES",
-	"compile_gate":              "PLUMB_COMPILE_GATE",
-	"auto_attach":               "PLUMB_AUTO_ATTACH",
-	"auto_attach_persist":       "PLUMB_AUTO_ATTACH_PERSIST",
-	"allow_writes":              "PLUMB_GIT_ALLOW_WRITES",
-	"allow_destructive":         "PLUMB_GIT_ALLOW_DESTRUCTIVE",
-	"allow_push":                "PLUMB_GIT_ALLOW_PUSH",
-	"commit_trailer":            "PLUMB_GIT_COMMIT_TRAILER",
-	"write_timeout":             "PLUMB_GIT_WRITE_TIMEOUT",
-	"detach_after":              "PLUMB_GIT_DETACH_AFTER",
-	"timeout":                   "PLUMB_LSP_QUERY_TIMEOUT",
-}
-
-func envVarForField(field string) string {
-	return fieldEnvVars[field]
 }

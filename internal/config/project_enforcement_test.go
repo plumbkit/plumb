@@ -90,6 +90,14 @@ var enforcementCases = map[string]struct {
 		"[daemon]\naccount_authority = false\n",
 		func(c Config) bool { return !c.Daemon.AccountAuthority },
 	},
+	"daemon.tool_exec_timeout": {
+		"[daemon]\ntool_exec_timeout = \"0\"\n",
+		func(c Config) bool { return c.Daemon.ToolExecTimeout != hardenedBase().Daemon.ToolExecTimeout },
+	},
+	"daemon.write_timeout": {
+		"[daemon]\nwrite_timeout = \"0\"\n",
+		func(c Config) bool { return c.Daemon.WriteTimeout != hardenedBase().Daemon.WriteTimeout },
+	},
 	"edits.block_dirty_writes": {
 		"[edits]\nblock_dirty_writes = false\n",
 		func(c Config) bool { return !c.Edits.BlockDirtyWrites },

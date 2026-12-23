@@ -442,7 +442,7 @@ proxy's own version alongside the daemon's when the two differ.
 
 ### Per-connection write deadline
 
-Each MCP response write to the socket is bounded by a `SetWriteDeadline` (`internal/mcp/server.go`; default 30 s, `PLUMB_WRITE_TIMEOUT`; `0`/`off` disables). Without it a blocked `conn.Write` would hold the connection's write mutex forever and wedge every later reply on that connection (`daemon_info` included) to the client timeout. A lapsed deadline fails the write, marks the connection broken, and cancels its `Serve` loop so the connection is torn down with a clear error — the resilient proxy then reconnects — rather than hanging. Transports without `SetWriteDeadline` (test pipes) are unaffected.
+Each MCP response write to the socket is bounded by a `SetWriteDeadline` (`internal/mcp/server.go`; default 30 s, `[daemon] write_timeout`; `0` disables). Without it a blocked `conn.Write` would hold the connection's write mutex forever and wedge every later reply on that connection (`daemon_info` included) to the client timeout. A lapsed deadline fails the write, marks the connection broken, and cancels its `Serve` loop so the connection is torn down with a clear error — the resilient proxy then reconnects — rather than hanging. Transports without `SetWriteDeadline` (test pipes) are unaffected.
 
 ### Memory bounds & introspection
 
@@ -1231,7 +1231,7 @@ view on a change, so `[edits]`, `[git]`, `[walk]`, and the rate limit apply live
 `reconfigureRoot` after a project reload): each live entry whose effective config
 changed is hibernated once no call holds it, given a supervisor built from the new
 config, and woken in place, so its leases and map slot survive. Settings the
-daemon cannot apply live — `[cache]`, `log_format` and `[daemon]`
+daemon cannot apply live — `[cache]`, `log_format` and `[daemon] account_authority`
 (`config.RestartSensitiveEqual`) — are reported as restart-needed by
 `Store.RestartNeeded()`: a daemon WARN on the offending reload, a line in the
 `daemon_info` tool, and a "Reload behaviour" legend in `plumb config show`.

@@ -23,6 +23,14 @@ var registryData = []Field{
 		Key: "daemon.account_authority", Type: FieldBool, ReloadTier: ReloadRestart,
 		Description: "One daemon per account: resolve the daemon, its sockets and its state from the OS account instead of this shell's HOME/XDG. Restart to apply. Off restores the environment-derived directories — the account launch lock is still taken.",
 	},
+	{
+		Key: "daemon.tool_exec_timeout", Type: FieldDuration, ReloadTier: ReloadNextSession,
+		Description: "Cap on one read_file call, so a stalled network, iCloud or FUSE mount returns an error instead of hanging. New connections use it. 0 disables.",
+	},
+	{
+		Key: "daemon.write_timeout", Type: FieldDuration, ReloadTier: ReloadNextSession,
+		Description: "Cap on one response write to a client that has stopped reading; the connection is then closed. New connections use it. 0 disables.",
+	},
 
 	// --- Appearance / Logging ---
 	{

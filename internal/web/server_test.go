@@ -99,6 +99,11 @@ func TestSettingsEndpoint_HasGlobalScopeAndWebPort(t *testing.T) {
 	if projectOverridable("web.port") {
 		t.Error("web.port should be global-only")
 	}
+	// So is [daemon]: LoadProject drops a project's value, so a workspace row
+	// would offer a control that does nothing.
+	if projectOverridable("daemon.write_timeout") {
+		t.Error("daemon.write_timeout should be global-only")
+	}
 }
 
 func TestDashboardEndpoint_OK(t *testing.T) {
