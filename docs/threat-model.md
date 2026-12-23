@@ -447,7 +447,8 @@ agent-writable, so an agent cannot widen its own permissions through
 
 **The Go compile check runs without `plumb trust`.** It runs when an agent edits a `.go`
 file with `fail_on_new_errors`, on `change_set` `check` and `commit`, and on `git commit`
-with `own_changes`. Its argv is plumb's own (`go list -e -export`), and it never reads
+with `own_changes`. Its argv is plumb's own (`go list -e -buildvcs=false -export`,
+so Go does not run `git` in the project to stamp a build), and it never reads
 `[tasks]`; opening a workspace does not trigger it. The project's files still decide what
 the Go command does with them, outside the command sandbox and with the daemon's environment:
 
@@ -582,11 +583,12 @@ not redaction.
 **Drafts and compile overlays are not redacted either.** While a `change_set` is open, each
 staged file is kept twice in plumb's state directory: as it was, and as drafted. That
 includes a gitignored or sensitive file (a `.env`), whose content write history would
-withhold. The copies are 0600 in 0700 directories whatever the file's own mode, which the
-commit restores. They go on commit or discard, after 14 days without use, or once the
+withhold. The copies are in 0700 directories, so no other user can read them whatever the file's
+own mode, which the commit restores. They go on commit or discard, after 14 days without use, or once the
 workspace is gone; until then a backup of the home directory picks them up. A compile
-overlay holds the `.go` files of one check and is removed when it ends; one left by a
-killed daemon goes after a day.
+overlay holds the files of one check (for a `change_set`, every staged file inside a Go
+module, not only `.go` files) and is removed when it ends; one left by a killed daemon is
+removed by a daily clean-up once it is a day old.
 
 Redaction is also pattern-based and cannot catch a secret with no recognisable
 shape. Support bundles are covered by [Known gaps](#known-gaps).

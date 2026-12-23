@@ -549,3 +549,34 @@ func TestPruneGoOverlays(t *testing.T) {
 		t.Errorf("an abandoned overlay was kept: %v", err)
 	}
 }
+
+// The project's .git/config can name a program for git to run. The compile check must not
+// start git there: for a main package the go command does, unless it is told not to.
+func TestCompileGo_RunsNoGitInTheProject(t *testing.T) {
+	root := initGitRepo(t)
+	t.Setenv("GOWORK", "off")
+	ran := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "monitor")
+	if err := errors.Join(
+		os.WriteFile(script, []byte("#!/bin/sh\necho x >> '"+ran+"'\n"), 0o700), //nolint:gosec // G306: a script has to be executable
+		os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/m\n\ngo 1.27\n"), 0o600),
+		os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o600),
+	); err != nil {
+		t.Fatal(err)
+	}
+	gitExec(t, root, "config", "core.fsmonitor", script)
+	gitExec(t, root, "status")
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("git does not run the script, so this test proves nothing: %v", err)
+	}
+	if err := os.Remove(ran); err != nil {
+		t.Fatal(err)
+	}
+	res, err := compileGo(t.Context(), root, []string{root}, true, nil, time.Minute)
+	if err != nil || len(res.pkgs) == 0 || res.pkgs[0].Export == "" {
+		t.Fatalf("the package was not compiled: %+v, %v", res, err)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the compile check ran the program the project's .git/config names")
+	}
+}

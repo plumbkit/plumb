@@ -183,7 +183,9 @@ func compileGoOnce(ctx context.Context, root string, dirs []string, withTests bo
 
 // goList runs go list -e in root over the files on disk, or over o when it is set.
 func goList(ctx context.Context, root string, flags, patterns []string, o *goOverlay, timeout time.Duration) ([]goListPkg, error) {
-	argv := append([]string{"go", "list", "-e"}, flags...)
+	// Without -buildvcs=false the go command runs git in the project to stamp a main
+	// package, and git runs what the project's .git/config names (core.fsmonitor).
+	argv := append([]string{"go", "list", "-e", "-buildvcs=false"}, flags...)
 	if o != nil {
 		argv = append(argv, "-overlay="+o.json)
 	}
