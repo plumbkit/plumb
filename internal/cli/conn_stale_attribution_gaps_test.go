@@ -96,7 +96,8 @@ func TestStaleAttribution_LaggingHistoryIsUnknown(t *testing.T) {
 // A lookup flushes the queue before it reads history.db. The store here commits
 // nothing by itself for an hour, so only that flush can land B's write and let the
 // refusal name B. On a loaded machine one lookup may run out of time before the
-// commit; the refusal changes nothing, so it is asked again.
+// commit; the refusal changes nothing, so it is asked again. But a lookup that gives
+// up sooner did not wait for the flush, and that is a failure.
 func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 	rig := newAttribRig(t)
 	store := rig.openHistory(history.Options{BatchWait: time.Hour})
@@ -110,11 +111,16 @@ func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 		t.Fatalf("setup: B's write must still be queued, Pending = %d", got)
 	}
 
+	const leastFlushWait = 200 * time.Millisecond // a little under writersFlushBudget, spelt out so a cut to it shows
 	var msg string
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		asked := time.Now()
 		msg = rig.refuseUnsettled(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
 		if !strings.Contains(msg, "history unavailable") {
 			break
+		}
+		if took := time.Since(asked); took < leastFlushWait {
+			t.Fatalf("the lookup gave up on the flush after %v, want it to wait at least %v:\n%s", took, leastFlushWait, msg)
 		}
 		time.Sleep(300 * time.Millisecond) // a refused edit counts against the write rate limit
 	}

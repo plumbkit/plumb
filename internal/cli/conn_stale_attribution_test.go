@@ -147,12 +147,13 @@ func (r *attribRig) nativeWrite(path, content string) {
 	}
 }
 
-// settle waits until every write recorded so far is committed to history.db.
+// settle opens the shared store, if nothing has yet, and waits until the writer has
+// dealt with every write recorded so far, so that a lookup finds neither to be done.
 func (r *attribRig) settle() {
 	r.t.Helper()
-	store := r.hs.s
+	store := r.hs.store()
 	if store == nil {
-		return // nothing has been recorded
+		r.t.Fatal("setup: the shared history store did not open")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -582,6 +583,7 @@ func TestWritersSince_NoIdentityIsUnknown(t *testing.T) {
 	if _, err := rig.edit(a, path, "alpha", "alpha 2", nil); err != nil {
 		t.Fatal(err)
 	}
+	rig.settle()
 	if rows, ok := a.writersSince(mcp.WithLogicalAgent(context.Background(), ""), path, ""); !ok || len(rows) == 0 {
 		t.Fatalf("control: an identified session reads its own row: %v %v", rows, ok)
 	}

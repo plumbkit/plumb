@@ -215,13 +215,13 @@ func TestPruneMarksTheRowsAWriterLandsWhileItRuns(t *testing.T) {
 				once.Do(func() { close(started) })
 			} // a busy timeout under load: that row was simply not landed
 			// The daemon's writer commits in batches, not back to back. This one rests
-			// nine times as long as its commit took, so it has the lock for a tenth of
-			// the time at most, however slow the machine is. A fixed rest is nothing
-			// beside a commit that load has stretched to milliseconds: the writer then
-			// all but owns the lock, and the prune's busy timeout runs out.
+			// nine times as long as its commit took, up to a second, so the prune finds
+			// the lock free most of the time however slow the machine is. A fixed rest is
+			// nothing beside a commit that load has stretched to milliseconds: the writer
+			// then all but owns the lock, and the prune's busy timeout runs out.
 			select {
 			case <-stop:
-			case <-time.After(max(200*time.Microsecond, 9*time.Since(begin))):
+			case <-time.After(min(max(200*time.Microsecond, 9*time.Since(begin)), time.Second)):
 			}
 		}
 	}()
