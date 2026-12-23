@@ -125,12 +125,29 @@ func (d demoDir) copyDemo(script string) {
 
 func (d demoDir) marker(root string) string { return d.path("markers/" + filepath.Base(root)) }
 
+// findTool finds a real command, the system's own first: one earlier on the
+// caller's PATH may be a wrapper that runs the next of its name on PATH, which in
+// a demo is the wrapper written here, and the two would call each other. An agent's
+// shell can hold such an rm. python3 stays the caller's choice: the system's own can
+// be an old one, or a shim that does not run.
+func findTool(name string) (string, error) {
+	if name == "python3" {
+		return exec.LookPath(name)
+	}
+	for _, dir := range []string{"/bin", "/usr/bin"} {
+		if found, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return found, nil
+		}
+	}
+	return exec.LookPath(name)
+}
+
 // tool puts a real command on the script's PATH, and skips without it.
 func (d demoDir) tool(name string) {
 	d.t.Helper()
-	found, err := exec.LookPath(name)
+	found, err := findTool(name)
 	if err != nil {
-		d.t.Skipf("%s not found on PATH", name)
+		d.t.Skipf("%s not found", name)
 	}
 	if name == "python3" { // which may be a shim that needs the usual PATH
 		out, err := exec.Command(found, "-c", "import sys; print(sys.executable)").Output() //nolint:gosec // found on PATH
@@ -413,6 +430,23 @@ func TestDemos_FindAPlumb(t *testing.T) {
 					r.exit, r.plumb, r.leftover, tc.exit, tc.want, r.out)
 			}
 		})
+	}
+}
+
+// TestDemos_RunBehindAWrappedRm: with an rm on the caller's PATH that runs the
+// next one there, every demo test that reached an rm failed.
+func TestDemos_RunBehindAWrappedRm(t *testing.T) {
+	d := demoDir{t, t.TempDir()}
+	d.write("rm", `#!/bin/sh
+[ -z "$WRAPPED" ] || { echo "rm: the wrappers call each other" >&2; exit 126; }
+export WRAPPED=1
+PATH=${PATH#"`+d.dir+`:"}
+exec rm "$@"
+`)
+	t.Setenv("PATH", d.dir+":"+os.Getenv("PATH"))
+	r := runDemo(t, demoScripts[0], demo{})
+	if r.exit != 0 || len(r.leftover) != 0 {
+		t.Fatalf("exit %d, left %q; want 0 and nothing:\n%s", r.exit, r.leftover, r.out)
 	}
 }
 
