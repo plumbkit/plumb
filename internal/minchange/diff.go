@@ -25,6 +25,9 @@ type FileDiff struct {
 
 // Hunk is one @@ region of a FileDiff.
 type Hunk struct {
+	// OldStart and OldCount are the old-side range exactly as the header writes
+	// it: 1-based, and for a count of zero git gives the line BEFORE the change.
+	OldStart, OldCount int
 	// NewStart is the 1-based first line number on the new side.
 	NewStart int
 	Lines    []Line
@@ -132,6 +135,7 @@ func (p *diffParser) feed(line string) {
 		p.flushHunk()
 		p.newLineNo = parseHunkNewStart(line)
 		p.hunk = &Hunk{NewStart: p.newLineNo}
+		p.hunk.OldStart, p.hunk.OldCount = parseHunkOld(line)
 		return
 	}
 	if p.hunk != nil {
@@ -306,6 +310,22 @@ func parseHunkNewStart(line string) int {
 		return 1
 	}
 	return n
+}
+
+// parseHunkOld reads the old-side start and count from a hunk header; an omitted
+// count is 1, and a header that does not parse is line 1, count 1.
+func parseHunkOld(line string) (start, count int) {
+	_, rest, ok := strings.Cut(line, "-")
+	if !ok {
+		return 1, 1
+	}
+	span, _, _ := strings.Cut(rest, " ")
+	first, n, hasCount := strings.Cut(span, ",")
+	count = 1
+	if hasCount {
+		count = atoiSafe(n)
+	}
+	return max(atoiSafe(first), 1), count
 }
 
 // atoiSafe parses a non-negative integer, returning 0 on any non-digit input.

@@ -407,7 +407,7 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 	if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "edit_file", "proceed"); err != nil && !conflictEditOfUnmergedPath(ctx, a, path) {
 		return dirtyWrite(&editLogicErr{err})
 	}
-	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
+	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx).forEdit(t.editPreview(path, a))); err != nil {
 		return err
 	}
 	return t.checkStrictRead(ctx, path)

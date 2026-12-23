@@ -15,6 +15,12 @@
   workspace, and only the agent that made them sees them. `commit` compiles the result,
   importing packages included, and writes every file or none; it refuses if a staged file
   changed on disk meanwhile. Go workspaces only.
+- **A stale-write refusal names the functions a peer changed.** Under
+  `cause: peer`, plumb lists the functions and types the other agent changed, and
+  for `edit_file` whether the refused edit touches any of them or is disjoint.
+  The names come from the topology index and only while it matches the file;
+  otherwise the refusal gives line numbers and says why, and it adds nothing when
+  write history cannot prove what the peer changed.
 
 ### Removed
 

@@ -204,6 +204,8 @@ type WriteDeps struct {
 	// does not call a change "outside plumb" while a plumb write of that age may have
 	// left no row. nil cannot vouch: such a refusal is unknown.
 	CoverageFn CoverageFn
+	// StaleSymbols lets a peer cause line name the functions the peer changed.
+	StaleSymbols StaleSymbolHooks
 	// SettingsFor, when set, resolves every per-project write setting above
 	// (strict, the dirty guard, the diagnostics windows, the diff relay and
 	// history) for the CALLER in ctx, and takes precedence over each Fn and

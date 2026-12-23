@@ -193,3 +193,21 @@ func applyHunkBody(lines []string, i int, old []string, pos int, out []string) (
 	}
 	return i, pos, out, nil
 }
+
+// Reverse turns a diff from before to after, as Render writes it, into the diff
+// from after back to before. A line it cannot read is left as it is, for Apply
+// to refuse.
+func Reverse(unified string) string {
+	lines := strings.Split(unified, "\n")
+	for i, l := range lines {
+		switch {
+		case hunkHeader.MatchString(l):
+			lines[i] = hunkHeader.ReplaceAllString(l, "@@ -$3,$4 +$1,$2 @@")
+		case strings.HasPrefix(l, string(Insert)):
+			lines[i] = string(Delete) + l[1:]
+		case strings.HasPrefix(l, string(Delete)):
+			lines[i] = string(Insert) + l[1:]
+		}
+	}
+	return strings.Join(lines, "\n")
+}

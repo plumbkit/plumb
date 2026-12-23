@@ -152,6 +152,7 @@ var Layers = map[string]Layer{
 	"internal/topology/extractors/treesitter": LayerIntelligence,
 
 	// ── Application ──
+	"internal/coord":       LayerApplication, // write-to-symbol mapping over the topology index
 	"internal/tools":       LayerApplication,
 	"internal/tools/txlog": LayerApplication,
 
