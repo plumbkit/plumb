@@ -21,23 +21,23 @@ var topologyImpactSchema = json.RawMessage(`{
     },
     "depth": {
       "type": "integer",
-      "description": "BFS depth both ways (default 3, max 4).",
+      "description": "BFS depth both ways (max 4).",
       "default": 3
     },
     "max_nodes": {
       "type": "integer",
-      "description": "Neighbours per direction (default 100, max 200).",
+      "description": "Neighbours per direction (max 200).",
       "default": 100
     },
     "max_bytes": {
       "type": "integer",
-      "description": "Byte budget per direction (default 30000, max 100000).",
+      "description": "Byte budget per direction (max 100000).",
       "default": 30000
     },
     "edge_kinds": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "Edge kinds to follow: calls, imports, contains, defines, inherits, implements (default imports, calls).",
+      "description": "Edge kinds to follow: calls, imports, contains, defines, inherits, implements.",
       "default": ["imports","calls"]
     },
     "path": {
@@ -50,13 +50,13 @@ var topologyImpactSchema = json.RawMessage(`{
     },
     "mode": {
       "type": "string",
-      "description": "\"reachability\" for entry-point reachability (Go only); roots, path_to and layers need it."
+      "description": "\"reachability\" (Go only); roots, path_to, layers and granularity need it."
     },
     "granularity": {
       "type": "string",
       "enum": ["package", "function"],
       "default": "package",
-      "description": "Reachability: package (default; production imports) or function (admitted call graph; test callers excluded, dynamic calls disclosed)."
+      "description": "Reachability: package or function."
     },
     "roots": {
       "type": "array",
@@ -65,7 +65,7 @@ var topologyImpactSchema = json.RawMessage(`{
     },
     "path_to": {
       "type": "string",
-      "description": "Reachability: return one shortest root-to-target chain (package dir or file.go#Symbol)."
+      "description": "Reachability: chain target (package dir or file.go#Symbol)."
     },
     "layers": {
       "type": "boolean",
