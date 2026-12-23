@@ -45,6 +45,10 @@ var gitSchema = json.RawMessage(`{
       "type": "boolean",
       "description": "commit only: fold the staged changes into HEAD (--amend); omit message to keep HEAD's."
     },
+    "own_changes": {
+      "type": "boolean",
+      "description": "commit only: commit just what you wrote through plumb, leaving other agents' changes, even in the same file."
+    },
     "clean_clone": {
       "type": "boolean",
       "description": "merge-tree only: preview in a clean clone."

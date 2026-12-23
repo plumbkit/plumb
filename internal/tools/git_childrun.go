@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os/exec"
 	"strings"
 	"time"
@@ -37,7 +38,9 @@ type gitChildRun struct {
 	// afterExit is the own-writes refresh (git_own_writes.go), run once the child
 	// has exited and before the per-repo lock is released.
 	afterExit func()
-	start     time.Time
+	// settle is the prepared child's (gitChildSpec.prepare), nil for every other.
+	settle func(ctx context.Context, childErr error) (string, error)
+	start  time.Time
 	// detachAfter is the call's foreground deadline, measured from start; zero
 	// means the call waits the child out.
 	detachAfter    time.Duration
@@ -68,6 +71,11 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 			return "", op, nil
 		}
 	}
+	note, serr := r.settled(err)
+	if serr != nil {
+		r.recordFailedRun()
+		return "", nil, serr
+	}
 	if err != nil {
 		// git check-ignore exits 1 when NONE of the listed paths are ignored —
 		// a normal "no match" result, not a failure.
@@ -76,11 +84,26 @@ func (r *gitChildRun) exec(argv []string) (string, *gitBackgroundOp, error) {
 			return out, nil, perr
 		}
 		r.recordFailedRun()
-		return "", nil, r.failure(err)
+		return "", nil, withGitNote(r.failure(err), note)
 	}
 	r.guard.postExec(r.execCtx)
 	processed, err := postProcessGit(r.ctx, r.repoRoot, r.sub, r.output(), r.window)
-	return r.warning + processed, nil, err
+	return r.warning + processed + note, nil, err
+}
+
+// settled runs settle once the child has exited.
+func (r *gitChildRun) settled(childErr error) (note string, err error) {
+	if r.settle == nil {
+		return "", nil
+	}
+	return r.settle(r.execCtx, childErr)
+}
+
+func withGitNote(err error, note string) error {
+	if note == "" {
+		return err
+	}
+	return fmt.Errorf("%w%s", err, note)
 }
 
 // recordFailedRun records the ref state a child left behind when it failed. A

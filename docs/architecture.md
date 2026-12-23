@@ -96,7 +96,7 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
-| `internal/coord` | Maps a write to the functions and types it touches, from topology spans, and says whether two changes share one; behind the symbol lines of a stale-read refusal |
+| `internal/coord` | Maps a write to the functions and types it touches, from topology spans, and says whether two changes share one; behind the symbol lines of a stale-read refusal. Also divides a file several agents changed into each one's lines (`share.go`), behind `git commit` with `own_changes` |
 | `internal/tools` | MCP tool implementations (63 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
 
 **Presentation**

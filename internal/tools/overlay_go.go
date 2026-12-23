@@ -40,6 +40,7 @@ import (
 type overlayFile struct {
 	path    string // absolute, as the caller spelled it
 	content []byte
+	absent  bool // the change leaves no such file
 }
 
 // goOverlay is a set of overlayFiles staged for the go command: the contents under
@@ -66,6 +67,10 @@ func newGoOverlay(files []overlayFile) (*goOverlay, error) {
 	o := &goOverlay{dir: dir, json: filepath.Join(dir, "overlay.json"), real: make(map[string]string, len(files))}
 	replace := make(map[string]string, len(files))
 	for i, f := range files {
+		if f.absent {
+			replace[f.path] = "" // go's spelling for a file that is not there
+			continue
+		}
 		// One directory per file, so that two files with one base name keep it: the
 		// compiler prints the staged name.
 		sub := filepath.Join(dir, strconv.Itoa(i))

@@ -186,27 +186,32 @@ func writersFromEntries(entries []history.Entry, sinceSHA, sessionID, agent stri
 		if agent != "" && e.LogicalAgent == "" && e.SessionID == sessionID {
 			return nil, false
 		}
-		self := isOwnRow(e, sessionID, agent)
-		w := tools.Writer{
-			Seq:            e.Seq,
-			AtUnix:         e.At.UnixMilli(),
-			Name:           e.SessionName,
-			SessionID:      e.SessionID,
-			Tool:           e.Tool,
-			BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
-			AfterSHA:       hex.EncodeToString(e.AfterSHA),
-			Self:           self,
-			SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
-			GapBefore:      e.GapBefore,
-			GapDropped:     e.GapDropped,
-			Replaces:       e.From != "",
-		}
+		w := writerOf(e, sessionID, agent)
 		out = append(out, w)
 		if sinceSHA == "" || w.BeforeSHA == sinceSHA {
 			return out, true
 		}
 	}
 	return out, len(entries) < limit
+}
+
+// writerOf is one history row as the caller sees it.
+func writerOf(e history.Entry, sessionID, agent string) tools.Writer {
+	self := isOwnRow(e, sessionID, agent)
+	return tools.Writer{
+		Seq:            e.Seq,
+		AtUnix:         e.At.UnixMilli(),
+		Name:           e.SessionName,
+		SessionID:      e.SessionID,
+		Tool:           e.Tool,
+		BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
+		AfterSHA:       hex.EncodeToString(e.AfterSHA),
+		Self:           self,
+		SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
+		GapBefore:      e.GapBefore,
+		GapDropped:     e.GapDropped,
+		Replaces:       e.From != "",
+	}
 }
 
 // isOwnRow reports a row written by the caller's own logical agent.

@@ -73,6 +73,9 @@ type WriteDeps struct {
 	// WritesFor, when set, resolves the WriteTracker for the logical agent in
 	// the call ctx. Takes precedence over Writes when non-nil.
 	WritesFor func(ctx context.Context) *WriteTracker
+	// FileWrites reads the recorded writes to files, for a commit of the caller's own
+	// changes (git_own_plan.go). nil makes own_changes refuse.
+	FileWrites FileWritesFn
 	// Boundary rejects paths outside the workspace pinned to this MCP
 	// connection. nil disables boundary checks (tests / unattached sessions).
 	Boundary BoundaryGuard

@@ -17,9 +17,12 @@ package cli
 // onto the idle one's pin. No routing decision now depends on a row's age.
 
 import (
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/stats"
 )
 
 // restoreRoutingState rebuilds this connection's routing from the rows recorded
@@ -120,6 +123,31 @@ func (l *logicalAgentState) seenLocked(id string) {
 		l.seen = make(map[string]struct{})
 	}
 	l.seen[id] = struct{}{}
+	if l.from.IsZero() {
+		l.first, l.from = id, time.Now().Truncate(time.Millisecond) // as history stores times
+	}
+	if l.sharedAt.IsZero() && len(l.seen) > 1 {
+		l.sharedAt = time.Now()
+	}
+}
+
+// blankRow says whose a history row without an agent id is, written on this connection
+// at t: the caller's, another agent's, or unclear. ids are the caller's own, and owner
+// says that the connection is the caller's. firstID is when the first row with an id was
+// recorded, the zero time for never.
+//
+// Being the connection's owner is not enough: a subagent can be the first to write on it.
+func (l *logicalAgentState) blankRow(t, firstID time.Time, ids []string, owner bool) (mine, unclear bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	isFirst := slices.Contains(ids, stats.SanitiseAgentID(l.first))
+	switch {
+	case !l.from.IsZero() && !t.Before(l.from) && (l.sharedAt.IsZero() || t.Before(l.sharedAt)):
+		return isFirst, false
+	case l.sharedAt.IsZero() && firstID.IsZero() && owner && (isFirst || l.first == ""):
+		return true, false // nobody else was ever here
+	}
+	return false, true
 }
 
 // count reports how many distinct identities this connection has committed.

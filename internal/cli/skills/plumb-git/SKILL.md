@@ -48,6 +48,12 @@ Output is capped — 200 lines for `log` and `blame`, 100 KiB overall — so ask
     git(subcommand="add", files=["internal/tools/git.go"])
     git(subcommand="commit", message="fix: bound the diagnostics wait")
 
+When other agents work in the same checkout, commit with `own_changes=true` instead of staging: it takes what you wrote through plumb and leaves their changes alone, in the same file too, and the result lists what stays behind and whose it is.
+
+    git(subcommand="commit", message="fix: bound the wait", own_changes=true)
+
+It refuses, committing nothing, where the write history cannot tell your lines from theirs, and says why for each file. Agree with that agent who commits such a file whole (`files`, without `own_changes`), or name only the other paths in `files`.
+
 Pre-commit hooks always run, so a commit can fail on a hook. Read that output before retrying — re-running unchanged will fail identically.
 
 A hook slower than `[git] detach_after` (45 s by default) makes the call return **still running in the background** instead of a result. That is not a failure: do not retry. Further writes to the repository are refused until it finishes. To wait for it, call `git(subcommand="status", wait=true)`: it waits up to the same deadline and leads with whether the commit landed (with the SHA) or failed (with the hook's output), or says it is still running, in which case call it again. Without `wait` a read answers at once and only notes the commit. To avoid detaching in the first place when you know the hook is slow, pass `wait=true` on the commit itself; that holds the call open (up to `[git] write_timeout`, reporting progress) and returns the real result.

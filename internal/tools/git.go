@@ -112,7 +112,10 @@ type gitToolArgs struct {
 	// (commit only). Wait asks a mutating call to wait for its child rather than
 	// detaching at [git] detach_after — see Execute.
 	Amend bool `json:"amend"`
-	Wait  bool `json:"wait"`
+	// OwnChanges commits what the caller wrote through plumb and nothing else
+	// (git_own_commit.go).
+	OwnChanges bool `json:"own_changes"`
+	Wait       bool `json:"wait"`
 	// CleanClone previews a merge-tree in a throwaway clean clone of the repository
 	// (git_clean_clone.go): the answer a machine with no local git configuration or
 	// system attributes would compute.
@@ -132,6 +135,9 @@ func (a gitToolArgs) validate() error {
 	}
 	if a.Amend && a.Subcommand != "commit" {
 		return fmt.Errorf("git: amend folds changes into HEAD, so it applies to commit, not %q", a.Subcommand)
+	}
+	if err := a.ownCommitArgs(); err != nil {
+		return badArgument(err)
 	}
 	if a.CleanClone && a.Subcommand != "merge-tree" {
 		return fmt.Errorf("git: clean_clone previews a merge in a clean clone, so it applies to merge-tree, not %q", a.Subcommand)
@@ -305,7 +311,9 @@ func (t *Git) runGitCommand(ctx context.Context, a gitToolArgs, tier gitTier, sw
 	// files it names are staged first (git_commit_stage.go) and the result says so.
 	var staged []string
 	var headBefore string
-	if a.Subcommand == "commit" && len(a.Files) > 0 {
+	if a.OwnChanges {
+		child = t.ownCommitChild(a, child)
+	} else if a.Subcommand == "commit" && len(a.Files) > 0 {
 		headBefore = headBeforeStaging(ctx, a.Repo)
 		if staged, err = t.stageNewForCommit(ctx, a, child); err != nil {
 			return "", err
@@ -347,6 +355,7 @@ func (t *Git) armRefGuard(ctx context.Context, a gitToolArgs, tier gitTier) *git
 		sessID:       sessID,
 		expectedHead: a.ExpectedHead,
 		confirm:      a.Confirm,
+		forward:      a.OwnChanges,
 		check:        tier == tierWrite || tier == tierDestructive || tier == tierNetwork,
 	}
 	g.sessName = t.sessionNameAt(ctx)

@@ -49,6 +49,9 @@ type gitChildSpec struct {
 	// Owner is the calling session's name, recorded on a child that outlives its call
 	// so a peer that finds it running can tell whose it is. "" for a caller with no name.
 	Owner string
+	// prepare, when set, runs under the per-repository lock just before the child starts
+	// (git_own_index.go). Its error refuses the call.
+	prepare func(ctx context.Context, repoRoot string) (*preparedChild, error)
 }
 
 // gitChildSpecFor adapts a resolved GitPolicy into the spec runGit needs.

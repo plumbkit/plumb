@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
@@ -37,6 +38,10 @@ type logicalAgentState struct {
 	// declared for the connection's life, so a later re-check cannot un-see it
 	// and flip the shared flag back off.
 	seen map[string]struct{}
+	// first is the first identity seen; from and sharedAt are when it and the second one
+	// were. Between the two, history rows carry no id and are all by first (blankRow).
+	first          string
+	from, sharedAt time.Time
 	// declared is the set of LINKAGES (linkageIDOf) that declared themselves
 	// through session_start on this connection — its session_id argument, or
 	// the per-call identity a successful session_start ran under. It is the
@@ -81,10 +86,7 @@ func (l *logicalAgentState) record(id string) (shared, transition bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	wasShared := len(l.seen) > 1
-	if l.seen == nil {
-		l.seen = make(map[string]struct{})
-	}
-	l.seen[id] = struct{}{}
+	l.seenLocked(id)
 	shared = len(l.seen) > 1
 	return shared, shared && !wasShared
 }

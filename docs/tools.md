@@ -1794,6 +1794,9 @@ them.
   `-f`/`--force` when the tag already exists (on a new one it is a write); list
   mode is **read**.
 - `--end-of-options` ends option parsing exactly as `--` does.
+- `commit` with `own_changes: true` commits what the calling agent wrote through plumb and
+  nothing else, for agents that share one working tree. See
+  [below](#committing-your-own-changes).
 - A `subcommand` that carries more than the verb (`worktree add`, `status -s`,
   `git diff --stat`) is read as the verb plus leading `args`, with a note naming
   the canonical form; every tier above is decided on the result. Text with
@@ -1981,6 +1984,35 @@ lines) or `pattern` (matching output lines instead of a range; literal unless
 **Cross-session guard.** A write is refused when a *different* session moved `HEAD`
 since this one last looked, so a peer's commit or checkout is never built on
 blind; `confirm: true` overrides it, and `expected_head` is the explicit form.
+
+#### Committing your own changes
+
+`git(subcommand="commit", message=…, own_changes=true)` takes the changes the caller made
+with plumb's write tools since the last commit, limited to `files` when given. Everything
+else stays on disk, uncommitted, and the result lists it with its writer's name.
+
+- **A file two agents changed** is divided by line. The commit holds the committed version
+  plus the caller's lines, a version that never was on disk; the other agent's own commit
+  later adds the rest.
+- **What decides whose a line is** is the write history (`[history]`, on by default),
+  followed hash by hash from the file on disk back to a committed version. Changes made by
+  a shell command, a formatter or a native edit are not in it.
+- **When it refuses.** Nothing is committed if a file with a change of the caller's cannot
+  be divided: both agents changed the same lines, the caller inserted beside lines the other
+  deleted, the file changed outside plumb, the other agent created it and has not committed
+  it, or its history is withheld (a sensitive or oversized file). The refusal names each
+  file and the reason. Commit those files whole with `files` once you have agreed who does,
+  or name only the others.
+- **Go is compiled as committed**, without what stays behind. If the caller's part needs a
+  function a peer has not committed, the commit is refused. `[edits] compile_gate = false`
+  turns the check off.
+- **Hooks run in the working tree**, as for every commit, so they see the peers'
+  uncommitted changes as well. A hook that stages files itself (a formatter with `git add`)
+  would put the other agent's lines in the commit; plumb then takes the commit back and
+  says so.
+- **The index.** The commit is built in a private one. In the shared index only the
+  committed paths are updated; what a peer staged stays staged.
+- It cannot be combined with `amend` or used during a merge, rebase, cherry-pick or revert.
 
 ### `git_init`
 Initialise a git repository at a path. **Inputs:** path, `init_plumb` (bool —

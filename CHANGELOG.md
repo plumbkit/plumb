@@ -22,6 +22,14 @@
   when the set lands or is dropped. Other functions of the file stay free, imports are
   never held, and a hold ends when its set has been idle for that many minutes or its
   agent disconnects. `change_set override` goes ahead anyway and tells the holder.
+- **`git commit` with `own_changes`: one agent's changes, out of a shared working tree.**
+  Agents on one checkout and one branch can each commit what they wrote through plumb, also
+  when two of them changed the same file: the commit takes the caller's lines and leaves the
+  others' on disk, uncommitted. The write history says whose a line is. Where it cannot (two
+  agents changed one line, or a formatter or native edit changed the file afterwards),
+  nothing is committed and the refusal names the file and why. For Go the commit is compiled
+  without what stays behind, and refused if it needs it. A peer's commit on the same branch
+  in the meantime no longer calls for `confirm: true`.
 - **A stale-write refusal names the functions a peer changed.** Under
   `cause: peer`, plumb lists the functions and types the other agent changed, and
   for `edit_file` whether the refused edit touches any of them or is disjoint.
