@@ -200,7 +200,8 @@ func (r *connRegistry) reloadProject(ws string) {
 // to the trust store calls for. One grant reaches further than the directory it
 // was given in — the repository's linked worktrees, and a workspace inside it
 // that inherits its [git] tiers — so which sessions it moves is only known by
-// each of them resolving its own config again.
+// each of them resolving its own config again. The language servers and indexes
+// of roots no session has as its workspace are trustReconciler's half.
 func (r *connRegistry) reloadAll() {
 	r.reloadWhere(func(string) bool { return true })
 }

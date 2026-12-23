@@ -300,19 +300,7 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 
 // Reconcile applies a new global config to the open stores when it reloads. It is a
 // no-op when the [topology] section is unchanged (so it stays cheap across unrelated
-// config edits). Each open store is re-tuned to its project's settings merged over the
-// new global ones, as a session would open it: re-opening a root with the bare global
-// config would index whatever the project excludes, and prune it again when a session
-// next re-acquired. A store whose effective config did not change is left open, and one
-// whose project has topology off, by its own choice or the global default, is closed.
-//
-// Closing a store under a session is safe: tool calls do query it synchronously
-// (Store.Search, for one), but a call racing the close gets a clean
-// database-closed error, and the session's handle re-acquires on its next use
-// (topologyStoreLive).
-//
-// The map is snapshotted under p.mu; every close and re-open runs without it,
-// one root at a time through that root's flight.
+// config edits).
 func (p *topologyPool) Reconcile(global config.Config) {
 	p.mu.Lock()
 	if reflect.DeepEqual(global.Topology, p.cfg) {
@@ -323,6 +311,25 @@ func (p *topologyPool) Reconcile(global config.Config) {
 	if !p.cfg.Enabled {
 		p.sweeps++
 	}
+	p.mu.Unlock()
+	p.retune(global)
+}
+
+// retune brings every open store to its project's settings merged over the global
+// ones, as a session would open it: re-opening a root with the bare global config
+// would index whatever the project excludes, and prune it again when a session next
+// re-acquired. A store whose effective config did not change is left open, and one
+// whose project has topology off, by its own choice or the global default, is closed.
+//
+// Closing a store under a session is safe: tool calls do query it synchronously
+// (Store.Search, for one), but a call racing the close gets a clean
+// database-closed error, and the session's handle re-acquires on its next use
+// (topologyStoreLive).
+//
+// The map is snapshotted under p.mu; every close and re-open runs without it,
+// one root at a time through that root's flight.
+func (p *topologyPool) retune(global config.Config) {
+	p.mu.Lock()
 	roots := slices.Collect(maps.Keys(p.stores))
 	p.mu.Unlock()
 
@@ -335,7 +342,7 @@ func (p *topologyPool) Reconcile(global config.Config) {
 			closed++
 		}
 	}
-	slog.Info("topology: reconfigured via config reload", "enabled", global.Topology.Enabled,
+	slog.Info("topology: open indexes re-tuned", "enabled", global.Topology.Enabled,
 		"roots", len(roots), "closed", closed)
 }
 

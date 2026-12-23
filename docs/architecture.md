@@ -1250,7 +1250,10 @@ A third watcher follows the trust store (`trust.json` in the data directory), th
 same way as the global config. Recording or revoking a grant leaves the project's
 own file untouched, and one grant can move sessions in several directories (the
 repository's linked worktrees, a workspace that inherits its `[git]` tiers), so
-the daemon re-applies every live session. Every reload, whichever watcher or
+the daemon re-applies every live session. It also re-checks every open index and
+every running language server, whoever holds them (`trustReconciler`): a server
+started from a project's own command must not outlive the grant that allowed it.
+Every reload, whichever watcher or
 command started it, goes through `connSession.reapplyProjectConfig`, which applies
 the session's settings and re-tunes its open topology index together.
 

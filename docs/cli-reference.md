@@ -1772,8 +1772,9 @@ fresh prompt. A `trust.json` written by an older plumb (the legacy boolean
 format) is treated as untrusted and re-confirmed once.
 
 A grant and its revocation both reach sessions that are already open, within a
-second or two: the daemon watches the file they are recorded in. The exception is
-`[xcode]`, which is evaluated when a session starts.
+second or two: the daemon watches the file they are recorded in. A language server
+whose project-supplied settings were granted or revoked is restarted. The
+exception is `[xcode]`, which is evaluated when a session starts.
 
 `--revoke` removes the workspace's grant instead. A linked git worktree shares
 its repository's grant for identical content and has no grant of its own to

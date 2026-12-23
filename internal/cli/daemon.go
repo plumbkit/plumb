@@ -430,7 +430,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	// A grant recorded or revoked by `plumb trust` or the TUI leaves the project's
 	// own file untouched, so the watch above never sees it.
 	go func() {
-		if err := newTrustStoreWatcher(registry.reloadAll).Run(ctx); err != nil {
+		if err := newTrustStoreWatcher(trustReconciler(store, topoPool, pool, registry)).Run(ctx); err != nil {
 			slog.Warn("daemon: trust store watcher unavailable; a grant lands on the next attach or `plumb config reload`", "err", err)
 		}
 	}()

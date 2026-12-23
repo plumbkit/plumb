@@ -80,6 +80,18 @@ func (p *workspacePool) applyGlobalLSP(cfg config.Config) int {
 	return p.reconfigureEntries(func(*poolEntry) bool { return true })
 }
 
+// reapplyTrust re-resolves every project's [lsp.<lang>] settings after the trust
+// store changed, and restarts the entries that changes. A project's server
+// command is honoured only under a grant, so a server started from one must not
+// outlive its revocation — whoever holds it: a server can belong to an agent
+// pinned away from its connection's workspace, or to nobody while it waits out
+// its idle grace, so this asks the pool rather than the sessions.
+func (p *workspacePool) reapplyTrust() int {
+	p.invalidateAllLanguageConfigs()
+	p.langsGen.Add(1)
+	return p.reconfigureEntries(func(*poolEntry) bool { return true })
+}
+
 // reconfigureRoot restarts the entries under root whose effective config a
 // project-config reload changed.
 func (p *workspacePool) reconfigureRoot(root string) int {
@@ -390,5 +402,17 @@ func globalConfigReconciler(store *config.Store, topo *topologyPool, pool *works
 		if store.RestartNeeded() {
 			slog.Warn("daemon: config change requires a restart to take effect (log format, cache, or account authority)")
 		}
+	}
+}
+
+// trustReconciler is the daemon's reaction to a change in the trust store. The
+// shared pools come first and cover every root they serve, then each session
+// re-applies its own project's settings and re-acquires the re-tuned index — the
+// order a global reload uses.
+func trustReconciler(store *config.Store, topo *topologyPool, pool *workspacePool, registry *connRegistry) func() {
+	return func() {
+		topo.retune(store.Current())
+		pool.reapplyTrust()
+		registry.reloadAll()
 	}
 }

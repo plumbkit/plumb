@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,7 +37,9 @@ func newTrustWatchFixture(t *testing.T) *trustWatchFixture {
 // watch starts the trust-store watcher; it stops with the test.
 func (f *trustWatchFixture) watch() {
 	f.t.Helper()
-	w := newTrustStoreWatcher(f.registry.reloadAll)
+	servers := newWorkspacePool(context.Background(), f.store.Current())
+	f.t.Cleanup(servers.close)
+	w := newTrustStoreWatcher(trustReconciler(f.store, f.pool, servers, f.registry))
 	w.debounce = 50 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -120,6 +123,45 @@ func TestTrustWatcher_ReachesALinkedWorktree(t *testing.T) {
 	f.watch()
 	grantExecTrust(t, main)
 	eventually(t, 15*time.Second, "the repository's grant reaching its worktree's session", func() bool { return s.view().git.AllowPush })
+}
+
+// TestTrustReconciler_CoversRootsNoSessionIsOn: a language server and an index
+// can belong to an agent pinned away from its connection's workspace, or wait out
+// an idle grace with nobody on them. A server started from a project's own
+// command must not outlive the grant that allowed it, so with no session on the
+// root at all both still follow the trust store.
+func TestTrustReconciler_CoversRootsNoSessionIsOn(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	root := paths.Canonical(markedRoot(t, "go.mod"))
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n\n[topology]\nexclude_patterns = ['generated/**']\n")
+	grantExecTrust(t, root)
+
+	e, err := servers.acquireLang(context.Background(), root, "go", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
+		t.Fatalf("control: the server runs with args %v, want the trusted project's [77]", c.Args)
+	}
+	f.pool.Acquire(root, projectTopologyConfig(f.store.Current(), root))
+	if got := f.pool.openedConfig(root).ExcludePatterns; len(got) != 1 {
+		t.Fatalf("control: the index opened with excludes %v, want the trusted project's one", got)
+	}
+
+	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
+		t.Fatal(err)
+	}
+	trustReconciler(f.store, f.pool, servers, f.registry)()
+
+	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
+	if got := f.pool.openedConfig(root).ExcludePatterns; len(got) != 0 {
+		t.Errorf("the open index still excludes %v after the revocation", got)
+	}
 }
 
 // TestProjectReload_RetunesTheOpenIndex: an edit to a project's [topology]
