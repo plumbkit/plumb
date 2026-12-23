@@ -41,7 +41,9 @@ One daemon serves every agent you run — which makes it the natural place for a
 - **Advisory intents** (opt-in: `[collab] intents`) — `share_intent` declares what an agent is working on; a peer whose write touches a claimed path gets a hint at the moment of the would-be collision. Intents are deliberately labelled as unverified claims, kept distinct from the daemon-recorded activity feed, and never block anything.
 - **Durable findings** (opt-in: `[collab] knowledge_handoff`) — `share_findings` turns what an agent just learned into a searchable, secret-scrubbed project memory immediately, so the knowledge outlives the session that produced it.
 
-Coordination is advisory by design — the write-safety above never depends on agents cooperating. Reference: [Cross-agent sharing](docs/tools.md#cross-agent-sharing-collab) in the tool docs and the [`[collab]` config section](docs/configuration.md#collab--cross-agent-sharing).
+- **Several agents on one branch** — in one checkout, each agent can draft privately and land all its files at once ([`change_set`](docs/tools.md#change_set), Go workspaces), and commit only the lines it wrote, even in a file another agent also changed ([`git commit` with `own_changes`](docs/tools.md#committing-your-own-changes)). Where the write history cannot tell whose a line is, the commit is refused, not guessed. Opt-in: `[collab] hold_minutes` briefly holds a function a peer is drafting, says who holds it, and messages both sides. Edits made outside plumb are not covered, and separate worktrees remain the better choice for large or risky changes.
+
+Coordination is advisory by default — only the opt-in holds refuse a write, and any agent can override one. The write-safety above never depends on agents cooperating. Reference: [Cross-agent sharing](docs/tools.md#cross-agent-sharing-collab) in the tool docs and the [`[collab]` config section](docs/configuration.md#collab--cross-agent-sharing).
 
 ### 3. Semantic intelligence
 The same primitives your editor has, exposed as structured tools:
