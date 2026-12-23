@@ -11,6 +11,18 @@
   when the file was deleted or created meanwhile. `change_set status` says beforehand
   which it will be.
 
+### Fixed
+
+- **The demos and `make docker-cleanroom` run again.** Since plumb started its
+  daemon only from a recorded service profile, a throwaway `HOME` no longer gave
+  the scripts in `docs/demos/` a daemon of their own, and they failed without
+  saying why. They now record their binary with `plumb service install`, as a
+  first install does, and show the server's own error when the connection
+  closes. They refuse to run outside a container, a CI runner or a declared
+  disposable VM, and where plumb already has a profile or a daemon, so they
+  cannot touch one in use. `make docker-cleanroom` runs both demos, CI runs it,
+  and `make demo-gif` records in that image.
+
 ## 0.42.0 (2026-12-24)
 
 Several agents can share one checkout and one branch. In Go workspaces,

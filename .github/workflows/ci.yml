@@ -383,3 +383,11 @@ jobs:
 
       - name: make integration-test
         run: make integration-test
+
+      # The demos in docs/demos, against the release-mode binary on a Debian with
+      # no toolchain, installed the way a first install is. Nothing else runs
+      # them: they stopped working once and no check noticed. A step here, not a
+      # job of its own, for the reason given at the CHANGELOG guard above.
+      - name: make docker-cleanroom (the demos, on a clean Debian)
+        if: runner.os == 'Linux'
+        run: make docker-cleanroom

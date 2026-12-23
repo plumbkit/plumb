@@ -65,7 +65,7 @@ checked-out branch runs that branch's hook script, as building it runs its code.
 | `make vuln` | Run `govulncheck`; requires network access. |
 | `make fuzz` | Time-boxed fuzzing of the discovered fuzz targets. Not a gate: the retained corpora under `<pkg>/testdata/fuzz/` already run as ordinary cases in `make test`. |
 | `make docker-integration` | The CI `integration` job (real gopls and pyright) in a Linux container, for a macOS developer. |
-| `make docker-cleanroom` | Prove a fresh Debian with no toolchain can build and run plumb end to end (drives the two-agents demo). |
+| `make docker-cleanroom` | Prove a fresh Debian with no toolchain can build and run plumb end to end (drives the demos in `docs/demos/`). |
 | `make check-brief` | Fail if `AGENTS.md` outgrows its line and byte budgets (also part of `make verify`). |
 | `make tidy` | `go mod tidy` |
 | `make clean` | Remove build artefacts. |
