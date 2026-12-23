@@ -64,6 +64,9 @@ The plan called 0.19.x the last 0.x release. It was not: releases from 0.20 into
   its next call.
 - **Repository upkeep** (0.41): conflict-hunk edits, an evidence-checked rebase of your
   own branch, and `plumb memory audit`.
+- **Several agents on one branch** (0.42): private drafts that land together, one
+  agent's lines committed out of a shared checkout, and opt-in holds on a function a
+  peer is drafting. So far tried only with scripted agents.
 
 ## Toward 1.0
 

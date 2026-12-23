@@ -1,6 +1,24 @@
 # Changelog
 
-## 0.41.2 (unreleased)
+## 0.42.0 (2026-12-24)
+
+Several agents can share one checkout and one branch. In Go workspaces,
+`change_set` keeps an agent's draft private and lands all its files at once.
+`git commit` with `own_changes` commits only the lines that agent wrote through
+plumb, and opt-in holds keep a peer off a function while it is being drafted.
+These have so far been tried only with scripted agents. An edit to Go files that
+asks for `fail_on_new_errors` is now compiled before anything is written, where
+plumb can get a verdict; `[edits] compile_gate = false` turns that off. Four
+wrong answers are fixed in diagnostics, `git` and `topology_affected`, and the
+limits on a slow file read and a blocked reply can be set in `config.toml`. The
+topology index gives disk space back and re-reads files when the code that
+parses them changes. Swift is indexed in pure Go, which makes the binary 8 MB
+smaller. The documentation and website were checked against the code.
+
+**After upgrading, restart the daemon (`plumb restart`) and then quit and
+restart every MCP client that runs plumb:** a running `plumb serve` keeps the
+binary it started with. The first time each project is opened, plumb reads every
+indexed file again, which can take a while in a large one.
 
 ### Added
 
