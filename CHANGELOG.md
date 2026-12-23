@@ -16,6 +16,12 @@
   and content hash, so an existing repository keeps its wasm-era Swift rows until
   those files change or the index is rebuilt.
 
+### Changed
+
+- **CI: the nightly client conformance run is rerun when GitHub never gave it a
+  runner.** Its macOS job was cancelled that way on 2026-12-17 and 2026-12-21,
+  and the workflow that reruns starved jobs watched only `CI`.
+
 ### Fixed
 
 - **A changed extractor re-reads the files it reads.** The topology index went by
