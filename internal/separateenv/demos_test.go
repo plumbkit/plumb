@@ -36,6 +36,7 @@ echo "$*" >> "$STUB_DIR/calls"
 case "$*" in
   "service show")
     [ -f "$STUB_DIR/service.toml" ] || { echo "$STUB_SHOW" >&2; exit 1; }
+    echo "WARN plumb: a warning comes first" >&2
     echo "$STUB_DIR/service.toml"
     echo 'HTTPS_PROXY = "http://user:secret@proxy.invalid"' ;;
   "service install") [ -z "$STUB_NO_INSTALL" ] || exit 4; : > "$STUB_DIR/service.toml" ;;
@@ -359,7 +360,7 @@ func TestDemos_LeaveAPlumbInUseAlone(t *testing.T) {
 		demo demo
 		says string
 	}{
-		"a profile":                     {demo{profile: true}, "service.toml"},
+		"a profile":                     {demo{profile: true}, "a profile is recorded"},
 		"a profile that cannot be read": {demo{showSays: "Error: permission denied"}, "permission denied"},
 		"a daemon without a profile":    {demo{daemonSays: "OK — 1 plumb daemon (32)"}, "1 plumb daemon (32)"},
 		"a process table unread":        {demo{daemonSays: "unknown — cannot tell"}, "cannot tell"},
