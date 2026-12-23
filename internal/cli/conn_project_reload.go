@@ -128,10 +128,10 @@ func (s *connSession) reconcileProjectConfig() {
 // reapplyProjectConfig re-resolves the project settings of a session that is
 // already open and applies ALL of them: the blocks the session holds
 // (applyProjectConfig) and the [topology] block, which lives in the pool's open
-// index rather than in the session. Every reload goes through here — a change to
-// the global config, to the project's file or to the trust store, and the
-// fallback poll — so no route can leave the index on settings the session has
-// dropped. Attach and re-pin do not: they open their index themselves.
+// index rather than in the session. Every reload runs both halves — here for a
+// change to the global config and the fallback poll, in connRegistry.reloadWhere
+// for the project's file and the trust store — so no route can leave the index on
+// settings the session has dropped. Attach and re-pin do not: they open their index themselves.
 func (s *connSession) reapplyProjectConfig() {
 	s.reapplyPolicy()
 	s.reapplyIndex()

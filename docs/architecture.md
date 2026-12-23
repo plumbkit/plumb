@@ -1254,8 +1254,10 @@ the daemon re-applies every live session. It also re-checks every open index and
 every running language server, whoever holds them (`trustReconciler`): a server
 started from a project's own command must not outlive the grant that allowed it.
 Every reload, whichever watcher or
-command started it, goes through `connSession.reapplyProjectConfig`, which applies
-the session's settings and re-tunes its open topology index together.
+command started it, applies the session's settings (`connSession.reapplyPolicy`)
+and re-tunes its open topology index (`reapplyIndex`). A reload that covers several
+sessions does the first for all of them before the second for any, because
+re-opening an index waits for its indexer and must not hold up a revocation.
 
 The recursive workspace watchers (the topology index and the LSP
 `didChangeWatchedFiles` feed) obey the same rule through `internal/fswatch`,

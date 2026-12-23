@@ -20,10 +20,10 @@ func (p *workspacePool) cfgForWorkspace(root, language string) (config.LSPConfig
 // resolution (resolveLanguages).
 //
 // A config that does not parse normally means "leave the server as it is until
-// the file is fixed". Not when the project holds no trust grant: a revocation must
-// not wait for a repair, so the entry's own config is returned with the
-// trust-gated fields back at their global values (config.UngrantedLSP), as valid.
-// A change to those global values reaches such an entry too.
+// the file is fixed". Not when the grant its server was started under is gone: a
+// revocation must not wait for a repair, so the entry's own config is returned
+// with the trust-gated fields back at their global values (config.UngrantedLSP),
+// as valid.
 // Takes p.mu briefly; callers must not hold it.
 func (p *workspacePool) entryConfig(e *poolEntry) (cfg config.LSPConfig, enabled, invalid bool) {
 	langs, invalid := p.resolveLanguages(e.root)

@@ -192,6 +192,7 @@ func serverChange(a, b config.LSPConfig) bool {
 	for _, c := range []*config.LSPConfig{&a, &b} {
 		c.IdleTimeout, c.MaxWorkspaces = config.Duration{}, 0
 		c.RootMarkers, c.WeakRootMarkers = nil, nil
+		c.GrantHash = "" // which grant allowed it, not what runs
 	}
 	return !reflect.DeepEqual(a, b)
 }

@@ -540,19 +540,36 @@ func forceLSPExecToBase(base, merged map[string]LSPConfig) map[string]LSPConfig 
 		lspCfg.InitializationOptions = maps.Clone(trusted.InitializationOptions)
 		lspCfg.RootMarkers = slices.Clone(trusted.RootMarkers)
 		lspCfg.WeakRootMarkers = slices.Clone(trusted.WeakRootMarkers)
+		lspCfg.GrantHash = ""
 		out[name] = lspCfg
 	}
 	return out
 }
 
-// UngrantedLSP is what a language server running cfg must fall back to while
-// root's project config cannot be parsed. With a grant still recorded the file is
-// taken to be mid-edit, and ok is false: leave the server be. With none, nothing
-// can be authorising the trust-gated fields it runs with, so they return to the
-// global values and the free ones stay. ok is false too for a language the global
-// config does not define.
+// stampLSPGrant records on each language whose trust-gated fields the project
+// supplied which grant allowed that (LSPConfig.GrantHash). st must be trusted.
+func stampLSPGrant(lsp map[string]LSPConfig, st ProjectPolicyStatus) {
+	hash := canonicalPolicyHash(st.Spec)
+	for _, e := range st.Spec {
+		lang, _, ok := lspPolicyKey(strings.ToLower(e.Key))
+		if cfg, known := lsp[lang]; ok && known {
+			cfg.GrantHash = hash
+			lsp[lang] = cfg
+		}
+	}
+}
+
+// UngrantedLSP is what a language server running cfg must fall back to when the
+// grant that allowed its trust-gated fields is gone: those fields return to the
+// global values, and the free ones stay. ok is false when there is nothing to
+// take back. It compares the grant cfg was started under rather than the project's
+// file, so it answers even while that file cannot be parsed; another grant for
+// root, or for the repository root is a worktree of, does not cover cfg.
 func UngrantedLSP(global map[string]LSPConfig, root, lang string, cfg LSPConfig) (_ LSPConfig, ok bool) {
-	if projectPolicyTrust().hasPolicyGrant(root) {
+	if cfg.GrantHash == "" {
+		return cfg, false
+	}
+	if trusted, _ := projectPolicyTrust().policyHashGrant(root, cfg.GrantHash); trusted {
 		return cfg, false
 	}
 	forced, ok := forceLSPExecToBase(global, map[string]LSPConfig{lang: cfg})[lang]

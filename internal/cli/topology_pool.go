@@ -306,10 +306,9 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 
 // Reconcile applies a new global config to the open stores when it reloads. It is a
 // no-op when the [topology] section is unchanged (so it stays cheap across unrelated
-// config edits).
+// config edits), and then never waits for a pass in progress: the rest of the reload,
+// which may be taking a permission away, runs after it.
 func (p *topologyPool) Reconcile(global config.Config) {
-	p.retuneMu.Lock()
-	defer p.retuneMu.Unlock()
 	p.mu.Lock()
 	if reflect.DeepEqual(global.Topology, p.cfg) {
 		p.mu.Unlock()
@@ -320,6 +319,8 @@ func (p *topologyPool) Reconcile(global config.Config) {
 		p.sweeps++
 	}
 	p.mu.Unlock()
+	p.retuneMu.Lock()
+	defer p.retuneMu.Unlock()
 	p.retuneLocked(global)
 }
 

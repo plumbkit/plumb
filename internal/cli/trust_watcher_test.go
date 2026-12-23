@@ -212,6 +212,66 @@ func TestReapplyTrust_RevokesUnderAnUnparsableConfig(t *testing.T) {
 	})
 }
 
+// TestReapplyTrust_AnotherGrantDoesNotCoverARevokedWorktree: a linked worktree
+// shares its repository's grant only for the same content, and that holds while
+// its own config cannot be parsed. The repository's grant for a different config
+// must not keep a server the worktree's own, now revoked, grant had allowed.
+func TestReapplyTrust_AnotherGrantDoesNotCoverARevokedWorktree(t *testing.T) {
+	newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	main, wt := worktreeOfTrustedRepo(t)
+	main, wt = paths.Canonical(main), paths.Canonical(wt)
+	writePoolProjectConfig(t, main, "[lsp.go]\nargs = [\"88\"]\n")
+	writePoolProjectConfig(t, wt, "[lsp.go]\nargs = [\"77\"]\n")
+	grantExecTrust(t, main)
+	grantExecTrust(t, wt)
+	e, err := servers.acquireLang(context.Background(), wt, "go", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
+		t.Fatalf("control: the server runs with args %v, want the worktree's own [77]", c.Args)
+	}
+	writePoolProjectConfig(t, wt, "[lsp.go\nargs = \n")
+	if err := config.NewTrustStore().SetTrusted(wt, false); err != nil {
+		t.Fatal(err)
+	}
+	servers.reapplyTrust()
+	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
+}
+
+// TestReapplyTrust_ANewerGrantForTheSameServerRestartsNothing: approving an
+// unrelated edit changes the grant's hash, not the server's argv. The server keeps
+// running, and from then on it is the newer grant that covers it.
+func TestReapplyTrust_ANewerGrantForTheSameServerRestartsNothing(t *testing.T) {
+	newTrustWatchFixture(t)
+	servers, _ := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	root := paths.Canonical(markedRoot(t, "go.mod"))
+	const lspBlock = "[lsp.go]\nargs = [\"77\"]\n"
+	writePoolProjectConfig(t, root, lspBlock)
+	grantExecTrust(t, root)
+	e, err := servers.acquireLang(context.Background(), root, "go", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, before, _ := entryNow(servers, e)
+	writePoolProjectConfig(t, root, lspBlock+"\n[git]\nallow_push = true\n")
+	grantExecTrust(t, root)
+	if n := servers.reapplyTrust(); n != 0 {
+		t.Fatalf("restarts started = %d for an unrelated approval, want 0", n)
+	}
+	now, after, _ := entryNow(servers, e)
+	if now != sup || after.GrantHash == before.GrantHash || !slices.Equal(after.Args, []string{"77"}) {
+		t.Fatalf("same server %v, grant moved on %v, args %v; want true, true, [77]", now == sup, after.GrantHash != before.GrantHash, after.Args)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
+	if n := servers.reapplyTrust(); n != 0 {
+		t.Errorf("restarts started = %d while the newer grant stands, want 0", n)
+	}
+}
+
 // TestReloadWhere_EveryPolicyBeforeAnyIndex: with several sessions open, one
 // session's index must not hold up a revocation in another.
 func TestReloadWhere_EveryPolicyBeforeAnyIndex(t *testing.T) {
@@ -339,6 +399,37 @@ func TestRetuneAll_DoesNotUndoAGlobalOff(t *testing.T) {
 			t.Errorf("the index of %s is open although topology was turned off", root)
 		}
 	}
+}
+
+// TestReconcile_AnUnrelatedEditDoesNotWaitForATrustPass: a global reload runs
+// Reconcile before anything else, so one that leaves [topology] alone must not
+// wait there for an index a trust pass is still re-opening.
+func TestReconcile_AnUnrelatedEditDoesNotWaitForATrustPass(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	on := f.store.Current()
+	f.pool.Acquire(paths.Canonical(t.TempDir()), on.Topology)
+	opening, release := make(chan struct{}), make(chan struct{})
+	f.pool.openStore = func(root string, cfg config.TopologyConfig) (*topology.Store, error) {
+		close(opening)
+		<-release
+		return topology.OpenWith(root, cfg, nil, nil)
+	}
+	changed := on
+	changed.Topology.MaxFileSizeBytes++ // so that the pass has to re-open it
+	passed, reconciled := make(chan struct{}), make(chan struct{})
+	go func() { f.pool.retuneAll(func() config.Config { return changed }); close(passed) }()
+	<-opening
+	unrelated := on
+	unrelated.Git.AllowPush = !on.Git.AllowPush
+	go func() { f.pool.Reconcile(unrelated); close(reconciled) }()
+	select {
+	case <-reconciled:
+	case <-time.After(5 * time.Second):
+		t.Error("a reload that left [topology] alone waited for the trust pass")
+	}
+	close(release)
+	<-passed
+	<-reconciled
 }
 
 // TestForcedReload_CoversAnUnchangedGlobalConfig: the store tells its subscribers
