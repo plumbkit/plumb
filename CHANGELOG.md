@@ -28,9 +28,9 @@
   clean-input failures. Removed with it: `swift.wasm` (4.1 MB), `ts.wasm`
   (2.9 MB), the dead `extractors/typescript` regex fallback, the parity-sweep
   harness and the `ts-wasm`/`swift-wasm` make targets; `wazero` leaves `go.mod`.
-  The binary drops from 77.0 MB to 69.0 MB. The indexer is incremental on mtime
-  and content hash, so an existing repository keeps its wasm-era Swift rows until
-  those files change or the index is rebuilt.
+  The binary drops from 77.0 MB to 69.0 MB. An existing index replaces its
+  wasm-era Swift rows on the first start after upgrading, when every file is read
+  once (see *A changed extractor re-reads the files it reads* below).
 
 ### Fixed
 

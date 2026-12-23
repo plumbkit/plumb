@@ -120,7 +120,10 @@ Wiring a language is a flip from `EngineNone` to `EngineTreeSitter` in
 `internal/langsupport` plus an extractor constructor — the registry doubles as
 the coverage roadmap. Because an uncovered file is stored with an empty content
 hash, adding an extractor makes every such file stale automatically and the next
-resync picks it up; no reindex flag or schema change is needed.
+resync picks it up; no reindex flag or schema change is needed. Changing an existing
+extractor works the same way: each row records the version of the extractor that read
+it, so only that language's files are read again. Run `go generate ./internal/topology`
+after either change to update the recorded versions.
 
 ## How it works (architecture)
 

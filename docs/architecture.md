@@ -880,6 +880,7 @@ CREATE TABLE topology_call_sites (      -- raw calls and import bindings, before
     outcome          INTEGER NOT NULL DEFAULT -1 -- the call resolver's result; -1 until it runs
 );
 CREATE INDEX idx_tcs_file ON topology_call_sites(file_id);
+CREATE INDEX idx_tcs_enclosing ON topology_call_sites(enclosing_id); -- for the cascade from topology_nodes
 CREATE INDEX idx_tcs_lookup ON topology_call_sites(language, site_kind, qualifier);
 CREATE INDEX idx_tcs_callee ON topology_call_sites(language, callee);
 
