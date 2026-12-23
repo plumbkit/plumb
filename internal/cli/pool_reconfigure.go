@@ -138,13 +138,18 @@ func (p *workspacePool) reconfigureEntries(selected func(*poolEntry) bool) int {
 func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 	for {
 		gen := p.langsGen.Load()
+		p.mu.Lock()
+		judged := e.sup
+		p.mu.Unlock()
 		want, enabled, invalid := p.entryConfig(e)
-		if invalid {
-			p.recheckPendingRestart(e)
-			return false
-		}
 		if p.reconfigureResolved != nil {
 			p.reconfigureResolved(e)
+		}
+		if invalid {
+			if p.replacedOrPending(e, judged) {
+				continue
+			}
+			return false
 		}
 		p.mu.Lock()
 		if p.langsGen.Load() != gen {
@@ -157,16 +162,20 @@ func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 	}
 }
 
-// recheckPendingRestart makes a restart already under way look at e again once it
-// has installed its config. entryConfig judged the config e runs now; the one that
-// restart is about to install may be the one whose grant is gone. The round then
-// leaves its server asleep until that is settled (restartOnce, nextRestart).
-func (p *workspacePool) recheckPendingRestart(e *poolEntry) {
+// replacedOrPending covers a restart that overlaps entryConfig's verdict on an
+// unparsable project config. That verdict is about the config e ran then; the one
+// the restart installs may be the one whose grant is gone. A restart still under
+// way is told to look again once it has installed its config, and leaves the
+// server asleep until then (restartOnce, nextRestart). One that has finished has
+// replaced the server that was judged: true asks the caller to judge the new one.
+func (p *workspacePool) replacedOrPending(e *poolEntry, judged *lsp.Supervisor) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if e.reconfiguring {
 		e.reconfigureAgain = true
+		return false
 	}
+	return e.sup != judged
 }
 
 // startReconfigureLocked starts e's restart onto want, or marks a running one

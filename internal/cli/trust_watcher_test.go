@@ -303,6 +303,35 @@ func TestReapplyTrust_ReachesARestartStillWaiting(t *testing.T) {
 	}
 }
 
+// TestReapplyTrust_JudgesTheServerThatIsRunning: the waiting restart can also
+// finish while the server it replaces is being judged. The verdict on the old one
+// says nothing about the new one, which must be judged in turn.
+func TestReapplyTrust_JudgesTheServerThatIsRunning(t *testing.T) {
+	newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	e, root, done := heldAndBusy(t, servers)
+	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
+	grantExecTrust(t, root)
+	if n := servers.reapplyTrust(); n != 1 {
+		t.Fatalf("control: restarts started = %d for the grant, want 1", n)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
+	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	servers.reconfigureResolved = func(*poolEntry) {
+		once.Do(func() { // the old server is judged; let the restart finish first
+			done()
+			waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, []string{"77"}) })
+			waitSettled(t, servers, e)
+		})
+	}
+	servers.reapplyTrust()
+	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
+}
+
 // TestStartMissing_ARevocationBeforeTheStartWins: a revocation that lands between
 // reading a project's config and starting its server finds no entry to restart, so
 // the start itself must notice.
