@@ -70,6 +70,11 @@
   where the global setting is off.
 - **`topology_status` no longer says per-project topology tuning is ignored.** It
   has been honoured for some time; `exclude_patterns` needs `plumb trust`.
+- **Diagnostics-settling tests no longer fail on a loaded machine.** They measured
+  a quiet period against real sleeps, so a sleep that overran it let the first
+  report settle early and the test failed although the code was right. They now
+  run on `testing/synctest`'s clock, which load cannot stretch, and compare the
+  waits exactly.
 
 ## 0.41.1 (2026-12-14)
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/cache"
@@ -18,6 +19,12 @@ import (
 // reported a file with errors in it as clean. And a server that never answers a close
 // (sourcekit-lsp), or answers it with nothing that tells it from an analysis (zls),
 // leaves a reopened document's empty publish ambiguous: it is held back, not dropped.
+//
+// The tests whose outcome turns on elapsed time run in a synctest bubble. Its clock
+// moves only when every goroutine in it is blocked, so a sleep lasts exactly as long as
+// it says however loaded the machine is, and the waits can be compared exactly. On the
+// real clock a sleep that overran the quiet period let the report settle too early, and
+// the test failed for it.
 
 const waitTimedOut = "timed out"
 
@@ -44,49 +51,53 @@ func TestInvalidator_Wait_AReportWithDiagnosticsIsGivenAtOnce(t *testing.T) {
 }
 
 func TestInvalidator_Wait_AnEmptyReportIsBelievedOnceTheServerIsQuiet(t *testing.T) {
-	const quiet = 80 * time.Millisecond
-	inv := newInv(t).WithSettling(quiet, time.Second)
-	pushDiagnostics(inv, docURI, nil)
-	pushed := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		const quiet = 80 * time.Millisecond
+		inv := newInv(t).WithSettling(quiet, time.Second)
+		pushDiagnostics(inv, docURI, nil)
+		pushed := time.Now()
 
-	if got := waitFor(t, inv, 20*time.Millisecond); got != waitTimedOut {
-		t.Fatalf("WaitDiagnostics = %s straight after an empty report, want it held back until the server is quiet", got)
-	}
-	if got := waitFor(t, inv, 2*time.Second); got != "0 diagnostics" {
-		t.Fatalf("WaitDiagnostics = %s once the server stayed quiet, want the clean verdict", got)
-	}
-	if took := time.Since(pushed); took < quiet {
-		t.Fatalf("an empty report was believed %v after it was published, want at least the quiet period %v", took, quiet)
-	}
+		if got := waitFor(t, inv, 20*time.Millisecond); got != waitTimedOut {
+			t.Fatalf("WaitDiagnostics = %s straight after an empty report, want it held back until the server is quiet", got)
+		}
+		if got := waitFor(t, inv, 2*time.Second); got != "0 diagnostics" {
+			t.Fatalf("WaitDiagnostics = %s once the server stayed quiet, want the clean verdict", got)
+		}
+		if took := time.Since(pushed); took != quiet {
+			t.Fatalf("an empty report was believed %v after it was published, want the quiet period %v", took, quiet)
+		}
+	})
 }
 
 func TestInvalidator_Wait_AStagedPublishReportsTheFinalErrors(t *testing.T) {
 	// gopls: a versioned empty list (the syntax pass), then the type errors, both for
 	// the version just opened. A caller arriving between the two must get the errors,
 	// however many call at once.
-	for round := range 10 {
-		inv := newInv(t).WithSettling(150*time.Millisecond, time.Second)
-		pushVersioned(t, inv, docURI, nil) // the partial
+	synctest.Test(t, func(t *testing.T) {
+		for round := range 10 {
+			inv := newInv(t).WithSettling(150*time.Millisecond, time.Second)
+			pushVersioned(t, inv, docURI, nil) // the partial
 
-		var wg sync.WaitGroup
-		results := make([]string, 4)
-		for i := range results {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				results[i] = waitFor(t, inv, 3*time.Second)
-			}()
-		}
-		time.Sleep(5 * time.Millisecond)
-		pushVersioned(t, inv, docURI, docError) // the final
-		wg.Wait()
+			var wg sync.WaitGroup
+			results := make([]string, 4)
+			for i := range results {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					results[i] = waitFor(t, inv, 3*time.Second)
+				}()
+			}
+			time.Sleep(5 * time.Millisecond)        // every caller is now waiting
+			pushVersioned(t, inv, docURI, docError) // the final
+			wg.Wait()
 
-		for i, got := range results {
-			if got != "1 diagnostics" {
-				t.Fatalf("round %d, caller %d: WaitDiagnostics = %s, want the error that followed the partial publish", round, i, got)
+			for i, got := range results {
+				if got != "1 diagnostics" {
+					t.Fatalf("round %d, caller %d: WaitDiagnostics = %s, want the error that followed the partial publish", round, i, got)
+				}
 			}
 		}
-	}
+	})
 }
 
 func TestInvalidator_Wait_ASecondCallerSharingTheOpenIsNotLeftWaiting(t *testing.T) {
@@ -103,22 +114,32 @@ func TestInvalidator_Wait_ASecondCallerSharingTheOpenIsNotLeftWaiting(t *testing
 }
 
 func TestInvalidator_Wait_ARepublishRestartsTheQuietPeriod(t *testing.T) {
-	const quiet = 100 * time.Millisecond
-	inv := newInv(t).WithSettling(quiet, time.Second)
-	pushDiagnostics(inv, docURI, nil)
+	synctest.Test(t, func(t *testing.T) {
+		const (
+			quiet = 100 * time.Millisecond
+			gap   = 60 * time.Millisecond // shorter than quiet: the first report is still held back
+		)
+		inv := newInv(t).WithSettling(quiet, time.Second)
+		pushDiagnostics(inv, docURI, nil)
 
-	done := make(chan string, 1)
-	go func() { done <- waitFor(t, inv, 3*time.Second) }()
-	time.Sleep(60 * time.Millisecond)
-	pushDiagnostics(inv, docURI, nil) // still talking: the quiet period starts again
-	republished := time.Now()
+		done := make(chan string, 1)
+		go func() { done <- waitFor(t, inv, 3*time.Second) }()
+		time.Sleep(gap)
+		select {
+		case got := <-done:
+			t.Fatalf("WaitDiagnostics = %s within %v of the first publish: no quiet period was left to restart", got, gap)
+		default:
+		}
+		pushDiagnostics(inv, docURI, nil) // still talking: the quiet period starts again
+		republished := time.Now()
 
-	if got := <-done; got != "0 diagnostics" {
-		t.Fatalf("WaitDiagnostics = %s, want the clean verdict once the server fell quiet", got)
-	}
-	if took := time.Since(republished); took < quiet-10*time.Millisecond {
-		t.Fatalf("believed %v after the last publish, want the full quiet period %v", took, quiet)
-	}
+		if got := <-done; got != "0 diagnostics" {
+			t.Fatalf("WaitDiagnostics = %s, want the clean verdict once the server fell quiet", got)
+		}
+		if took := time.Since(republished); took != quiet {
+			t.Fatalf("believed %v after the last publish, want the full quiet period %v", took, quiet)
+		}
+	})
 }
 
 func TestInvalidator_Wait_SettlingCanBeSwitchedOff(t *testing.T) {
@@ -145,34 +166,39 @@ func TestInvalidator_Wait_AnUnansweredCloseDoesNotCostATimeout(t *testing.T) {
 	// sourcekit-lsp never versions and never answers a close, so a reopened clean
 	// document's only publish may be the close's answer. It is held back for the
 	// ambiguity window and then believed: a short wait, never the caller's timeout.
-	const ambiguity = 120 * time.Millisecond
-	inv := reopenedBeforeTheAnswer(t).WithSettling(time.Millisecond, ambiguity)
-	pushDiagnostics(inv, docURI, nil)
-	pushed := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		const ambiguity = 120 * time.Millisecond
+		inv := reopenedBeforeTheAnswer(t).WithSettling(time.Millisecond, ambiguity)
+		pushDiagnostics(inv, docURI, nil)
+		pushed := time.Now()
 
-	if got := waitFor(t, inv, 2*time.Second); got != "0 diagnostics" {
-		t.Fatalf("WaitDiagnostics = %s, want the clean verdict after the ambiguity window", got)
-	}
-	if took := time.Since(pushed); took < ambiguity-10*time.Millisecond {
-		t.Fatalf("an empty publish that may be a close's answer was believed %v after it arrived, want at least %v", took, ambiguity)
-	}
+		if got := waitFor(t, inv, 2*time.Second); got != "0 diagnostics" {
+			t.Fatalf("WaitDiagnostics = %s, want the clean verdict after the ambiguity window", got)
+		}
+		if took := time.Since(pushed); took != ambiguity {
+			t.Fatalf("an empty publish that may be a close's answer was believed %v after it arrived, want %v", took, ambiguity)
+		}
+	})
 }
 
 func TestInvalidator_Wait_AnAnalysisAfterTheAnswerIsBelievedWithoutTheAmbiguityWindow(t *testing.T) {
 	// zls: the answer, then the analysis of a clean file, a few milliseconds apart.
 	// The second publish says the server is still working on the document, and says
 	// nothing is owed any more: the quiet period applies, not the ambiguity window.
-	inv := reopenedBeforeTheAnswer(t).WithSettling(30*time.Millisecond, 5*time.Second)
-	pushDiagnostics(inv, docURI, nil) // the close's answer
-	pushDiagnostics(inv, docURI, nil) // the analysis
+	synctest.Test(t, func(t *testing.T) {
+		const quiet = 30 * time.Millisecond
+		inv := reopenedBeforeTheAnswer(t).WithSettling(quiet, 5*time.Second)
+		pushDiagnostics(inv, docURI, nil) // the close's answer
+		pushDiagnostics(inv, docURI, nil) // the analysis
 
-	start := time.Now()
-	if got := waitFor(t, inv, 2*time.Second); got != "0 diagnostics" {
-		t.Fatalf("WaitDiagnostics = %s, want the clean verdict", got)
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("the clean verdict took %v: the ambiguity window was applied to an analysis", took)
-	}
+		start := time.Now()
+		if got := waitFor(t, inv, 10*time.Second); got != "0 diagnostics" {
+			t.Fatalf("WaitDiagnostics = %s, want the clean verdict", got)
+		}
+		if took := time.Since(start); took != quiet {
+			t.Fatalf("the clean verdict took %v, want the quiet period %v and not the ambiguity window", took, quiet)
+		}
+	})
 }
 
 func TestInvalidator_ResetDocuments_ForgetsTheClosesTheOldServerOwed(t *testing.T) {
@@ -276,60 +302,67 @@ func TestInvalidator_AmbiguousReports_AreBoundedByAge(t *testing.T) {
 }
 
 func TestInvalidator_Settled_AnUntrackedDocumentIsNotWaitedFor(t *testing.T) {
-	inv := newInv(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		inv := newInv(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	start := time.Now()
-	diags, ok := inv.SettledDiagnostics(ctx, docURI)
+		start := time.Now()
+		diags, ok := inv.SettledDiagnostics(ctx, docURI)
 
-	if ok || diags != nil {
-		t.Fatalf("SettledDiagnostics = (%v, %v) for a document nothing has reported on, want (nil, false)", diags, ok)
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("took %v: an untracked document was waited for, as WaitDiagnostics does", took)
-	}
+		if ok || diags != nil {
+			t.Fatalf("SettledDiagnostics = (%v, %v) for a document nothing has reported on, want (nil, false)", diags, ok)
+		}
+		if took := time.Since(start); took != 0 {
+			t.Fatalf("took %v: an untracked document was waited for, as WaitDiagnostics does", took)
+		}
+	})
 }
 
 func TestInvalidator_Settled_AClosedDocumentEndsTheWait(t *testing.T) {
 	// A call that holds an empty snapshot waits for it to settle; another call's close
 	// lands meanwhile and drops the snapshot. What the first call holds is no longer
 	// an answer, and it must hear so rather than wait for an analysis nobody asked for.
-	inv := newInv(t).WithSettling(150*time.Millisecond, time.Second)
-	pushVersioned(t, inv, docURI, nil)
+	synctest.Test(t, func(t *testing.T) {
+		const quiet = 150 * time.Millisecond
+		inv := newInv(t).WithSettling(quiet, time.Second)
+		pushVersioned(t, inv, docURI, nil)
 
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		inv.DocumentClosed(docURI)
-	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	start := time.Now()
-	_, ok := inv.SettledDiagnostics(ctx, docURI)
+		go func() {
+			time.Sleep(20 * time.Millisecond)
+			inv.DocumentClosed(docURI)
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		start := time.Now()
+		_, ok := inv.SettledDiagnostics(ctx, docURI)
 
-	if ok {
-		t.Fatal("SettledDiagnostics reported a snapshot that a close had dropped")
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("took %v to notice the close, want about the quiet period", took)
-	}
+		if ok {
+			t.Fatal("SettledDiagnostics reported a snapshot that a close had dropped")
+		}
+		if took := time.Since(start); took > quiet {
+			t.Fatalf("took %v to notice the close, want no more than the quiet period %v", took, quiet)
+		}
+	})
 }
 
 func TestInvalidator_Settled_ReportsWhatTheServerFinallySaid(t *testing.T) {
-	inv := newInv(t).WithSettling(100*time.Millisecond, time.Second)
-	pushVersioned(t, inv, docURI, nil)
-	go func() {
-		time.Sleep(5 * time.Millisecond)
-		pushVersioned(t, inv, docURI, docError)
-	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		inv := newInv(t).WithSettling(100*time.Millisecond, time.Second)
+		pushVersioned(t, inv, docURI, nil)
+		go func() {
+			time.Sleep(5 * time.Millisecond)
+			pushVersioned(t, inv, docURI, docError)
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	diags, ok := inv.SettledDiagnostics(ctx, docURI)
+		diags, ok := inv.SettledDiagnostics(ctx, docURI)
 
-	if !ok || len(diags) != 1 {
-		t.Fatalf("SettledDiagnostics = (%v, %v), want the error that followed the empty publish", diags, ok)
-	}
+		if !ok || len(diags) != 1 {
+			t.Fatalf("SettledDiagnostics = (%v, %v), want the error that followed the empty publish", diags, ok)
+		}
+	})
 }
 
 func TestInvalidator_Settled_GivesUpWhenTheContextEnds(t *testing.T) {

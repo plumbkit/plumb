@@ -3,6 +3,7 @@ package cache_test
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
@@ -157,52 +158,57 @@ func TestInvalidator_DocumentClosed_LeavesThePullSnapshotAlone(t *testing.T) {
 func TestInvalidator_SwallowedPublish_StillWakesWaitNext(t *testing.T) {
 	// The post-write path waits for the next publish of any kind; a close's answer
 	// arriving first must not leave it waiting out its window.
-	inv := newInv(t)
-	inv.DocumentClosed(docURI)
+	synctest.Test(t, func(t *testing.T) {
+		inv := newInv(t)
+		inv.DocumentClosed(docURI)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() {
-		_, err := inv.WaitNextDiagnostics(ctx, docURI)
-		done <- err
-	}()
-	time.Sleep(20 * time.Millisecond) // let the waiter subscribe
-	pushDiagnostics(inv, docURI, nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := inv.WaitNextDiagnostics(ctx, docURI)
+			done <- err
+		}()
+		synctest.Wait() // the waiter has subscribed
+		pushDiagnostics(inv, docURI, nil)
 
-	if err := <-done; err != nil {
-		t.Fatalf("WaitNextDiagnostics = %v, want it woken by the publish", err)
-	}
+		if err := <-done; err != nil {
+			t.Fatalf("WaitNextDiagnostics = %v, want it woken by the publish", err)
+		}
+	})
 }
 
 func TestInvalidator_SwallowedPublish_DoesNotReleaseWaitDiagnostics(t *testing.T) {
 	// WaitDiagnostics returns a document's analysis. The close's answer is not
 	// one, so it must keep waiting for the real thing.
-	inv := newInv(t)
-	inv.DocumentClosed(docURI)
+	synctest.Test(t, func(t *testing.T) {
+		inv := newInv(t)
+		inv.DocumentClosed(docURI)
 
-	type result struct {
-		diags []protocol.Diagnostic
-		err   error
-	}
-	done := make(chan result, 1)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	go func() {
-		diags, err := inv.WaitDiagnostics(ctx, docURI)
-		done <- result{diags, err}
-	}()
-	time.Sleep(20 * time.Millisecond)
-	pushDiagnostics(inv, docURI, nil) // the close's answer: swallowed
-	select {
-	case r := <-done:
-		t.Fatalf("WaitDiagnostics returned (%v, %v) on the close's answer; it must keep waiting", r.diags, r.err)
-	case <-time.After(100 * time.Millisecond):
-	}
+		type result struct {
+			diags []protocol.Diagnostic
+			err   error
+		}
+		done := make(chan result, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		go func() {
+			diags, err := inv.WaitDiagnostics(ctx, docURI)
+			done <- result{diags, err}
+		}()
+		synctest.Wait()                   // the waiter has subscribed
+		pushDiagnostics(inv, docURI, nil) // the close's answer: swallowed
+		synctest.Wait()                   // the waiter has dealt with it
+		select {
+		case r := <-done:
+			t.Fatalf("WaitDiagnostics returned (%v, %v) on the close's answer; it must keep waiting", r.diags, r.err)
+		default:
+		}
 
-	pushDiagnostics(inv, docURI, docError) // the real analysis
-	r := <-done
-	if r.err != nil || len(r.diags) != 1 {
-		t.Fatalf("WaitDiagnostics = (%v, %v), want the real analysis", r.diags, r.err)
-	}
+		pushDiagnostics(inv, docURI, docError) // the real analysis
+		r := <-done
+		if r.err != nil || len(r.diags) != 1 {
+			t.Fatalf("WaitDiagnostics = (%v, %v), want the real analysis", r.diags, r.err)
+		}
+	})
 }
