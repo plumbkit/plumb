@@ -140,6 +140,7 @@ func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 		gen := p.langsGen.Load()
 		want, enabled, invalid := p.entryConfig(e)
 		if invalid {
+			p.recheckPendingRestart(e)
 			return false
 		}
 		if p.reconfigureResolved != nil {
@@ -153,6 +154,18 @@ func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 		started := p.startReconfigureLocked(e, want, enabled)
 		p.mu.Unlock()
 		return started
+	}
+}
+
+// recheckPendingRestart makes a restart already under way look at e again once it
+// has installed its config. entryConfig judged the config e runs now; the one that
+// restart is about to install may be the one whose grant is gone. The round then
+// leaves its server asleep until that is settled (restartOnce, nextRestart).
+func (p *workspacePool) recheckPendingRestart(e *poolEntry) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e.reconfiguring {
+		e.reconfigureAgain = true
 	}
 }
 

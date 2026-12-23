@@ -92,9 +92,10 @@ type workspacePool struct {
 	// the cost, since the walk and the stats run on a hit as well. The guard would
 	// then pass while the regression it exists to catch was back.
 	langResolves atomic.Uint64
-	// reconfigureResolved, when set, runs in reconfigureEntry and wakeHeld
-	// between the unlocked resolve and the locked decision: a test seam for the
-	// window the config generation check closes. Nil in production.
+	// reconfigureResolved, when set, runs in reconfigureEntry, wakeHeld and
+	// startMissing (which has no entry yet, so passes nil) between the unlocked
+	// resolve and the locked decision: a test seam for the window the config
+	// generation check closes. Nil in production.
 	reconfigureResolved func(*poolEntry)
 
 	baseConfig     config.Config // global base for per-workspace LSP overrides
@@ -476,7 +477,7 @@ func (p *workspacePool) startOrReuse(root, language string, pin, call bool) (*po
 	// It refuses; it does not tear down. An entry left behind is unreferenced by
 	// this acquire and reaped by the idle path, so revoking a language never kills
 	// a request already in flight against it.
-	lspCfg, ok := p.cfgForWorkspace(root, language)
+	_, ok := p.cfgForWorkspace(root, language)
 	if !ok {
 		return nil, nil, fmt.Errorf("language %q not configured or not enabled for %s", language, root)
 	}
@@ -488,24 +489,7 @@ func (p *workspacePool) startOrReuse(root, language string, pin, call bool) (*po
 	}
 	p.mu.Unlock()
 
-	// A miss: compute the start environment unlocked, then re-check — another
-	// acquire may have started the server meanwhile, and a server is never
-	// spawned twice for one key.
-	env, goWorkOff := goLSPEnv(language, root, lspCfg, envFor(lspCfg))
-	p.mu.Lock()
-	if e, ok := p.entries[key]; ok {
-		return p.reuseUnlock(e, pin, call)
-	}
-	e, readyCh, err := p.startLocked(key, lspCfg, env, goWorkOff)
-	if err != nil {
-		p.mu.Unlock()
-		return nil, nil, err
-	}
-	p.leaseLocked(e, pin, call)
-	slog.Info("pool: new workspace (warming)", "root", root, "language", language, "refs", e.refs)
-	p.mu.Unlock()
-	p.attachWatcher(e)
-	return e, readyCh, nil
+	return p.startMissing(key, pin, call)
 }
 
 // warmupFor reports whether the language server for (root, language) is still

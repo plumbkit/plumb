@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -269,6 +270,68 @@ func TestReapplyTrust_ANewerGrantForTheSameServerRestartsNothing(t *testing.T) {
 	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
 	if n := servers.reapplyTrust(); n != 0 {
 		t.Errorf("restarts started = %d while the newer grant stands, want 0", n)
+	}
+}
+
+// TestReapplyTrust_ReachesARestartStillWaiting: a granted command can be waiting
+// for a call to end before it is started. Revoked in that window, with the file
+// broken as well, it must never start: the running config has nothing to take
+// back, so only the waiting one tells.
+func TestReapplyTrust_ReachesARestartStillWaiting(t *testing.T) {
+	logs := captureLogs(t)
+	newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	e, root, done := heldAndBusy(t, servers)
+	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
+	grantExecTrust(t, root)
+	if n := servers.reapplyTrust(); n != 1 {
+		t.Fatalf("control: restarts started = %d for the grant, want 1", n)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
+	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
+		t.Fatal(err)
+	}
+	servers.reapplyTrust()
+	done()
+	waitSettled(t, servers, e)
+	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, cfg.LSP["go"].Args) {
+		t.Fatalf("the server ended on the revoked args %v", c.Args)
+	}
+	if !strings.Contains(logs.String(), "its wake waits for the newer config") {
+		t.Errorf("the revoked command was started; log:\n%s", logs.String())
+	}
+}
+
+// TestStartMissing_ARevocationBeforeTheStartWins: a revocation that lands between
+// reading a project's config and starting its server finds no entry to restart, so
+// the start itself must notice.
+func TestStartMissing_ARevocationBeforeTheStartWins(t *testing.T) {
+	newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	root := paths.Canonical(markedRoot(t, "go.mod"))
+	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
+	grantExecTrust(t, root)
+	resolves := 0
+	servers.reconfigureResolved = func(*poolEntry) {
+		if resolves++; resolves > 1 {
+			return
+		}
+		if c, _ := servers.cfgForWorkspace(root, "go"); !slices.Equal(c.Args, []string{"77"}) {
+			t.Errorf("control: resolved args %v, want the granted [77]", c.Args)
+		}
+		if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
+			t.Error(err)
+		}
+		servers.reapplyTrust()
+	}
+	e, err := servers.acquireLang(context.Background(), root, "go", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, cfg.LSP["go"].Args) {
+		t.Errorf("the server was started with the revoked args %v", c.Args)
 	}
 }
 

@@ -131,7 +131,8 @@ func (s *connSession) reconcileProjectConfig() {
 // index rather than in the session. Every reload runs both halves — here for a
 // change to the global config and the fallback poll, in connRegistry.reloadWhere
 // for the project's file and the trust store — so no route can leave the index on
-// settings the session has dropped. Attach and re-pin do not: they open their index themselves.
+// settings the session has dropped. Attach and re-pin do not: they open their
+// index themselves.
 func (s *connSession) reapplyProjectConfig() {
 	s.reapplyPolicy()
 	s.reapplyIndex()
