@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -47,7 +48,7 @@ func TestTopologyPool_ReconcileDisableClosesStores(t *testing.T) {
 		t.Fatalf("store count = %d, want 1 after Acquire", got)
 	}
 
-	p.Reconcile(config.TopologyConfig{Enabled: false})
+	p.Reconcile(globalWith(config.TopologyConfig{Enabled: false}))
 
 	if got := p.storeCount(); got != 0 {
 		t.Errorf("store count = %d, want 0 after disable reconcile", got)
@@ -65,7 +66,7 @@ func TestTopologyPool_ReconcileNoOpKeepsStore(t *testing.T) {
 		t.Fatal("expected a store")
 	}
 
-	p.Reconcile(cfg) // identical config → no-op
+	p.Reconcile(globalWith(cfg)) // identical config → no-op
 
 	s2 := p.Acquire(dir, cfg)
 	if s1 != s2 {
@@ -85,7 +86,7 @@ func TestTopologyPool_ReconcileReopensOnTuningChange(t *testing.T) {
 
 	changed := enabledTopologyConfig()
 	changed.MaxFileSizeBytes = 256 * 1024 // tuning change while still enabled
-	p.Reconcile(changed)
+	p.Reconcile(globalWith(changed))
 
 	if got := p.storeCount(); got != 1 {
 		t.Fatalf("store count = %d, want 1 after re-open", got)
@@ -93,6 +94,91 @@ func TestTopologyPool_ReconcileReopensOnTuningChange(t *testing.T) {
 	s2 := p.Acquire(dir, changed)
 	if s1 == s2 {
 		t.Error("a tuning change should re-open the store (new instance)")
+	}
+}
+
+// globalWith is a global config whose [topology] section is cfg.
+func globalWith(cfg config.TopologyConfig) config.Config {
+	c := config.Defaults()
+	c.Topology = cfg
+	return c
+}
+
+func projectWithConfig(t *testing.T, body string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".plumb"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".plumb", "config.toml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// A global reload must re-tune each root under its own project's settings. Re-opening it
+// with the bare global config indexed every tree the project excludes, until a session
+// next asked for the store and pruned them again.
+func TestTopologyPool_ReconcileKeepsProjectSettings(t *testing.T) {
+	tuned, off, plain := projectWithConfig(t, "[topology]\nresync_batch = 7\n"),
+		projectWithConfig(t, "[topology]\nenabled = false\n"), t.TempDir()
+	global := enabledTopologyConfig()
+	p := newTopologyPool(global)
+	opens := map[string]int{}
+	p.openStore = func(root string, cfg config.TopologyConfig) (*topology.Store, error) {
+		opens[root]++
+		return topology.Open(root, cfg, nil)
+	}
+	t.Cleanup(p.StopAll)
+	for _, root := range []string{tuned, off, plain} { // opened before their files counted
+		if p.Acquire(root, global) == nil {
+			t.Fatal("expected a store")
+		}
+	}
+	closed := p.get(off)
+
+	changed := global
+	changed.ResyncPauseMs = 3
+	p.Reconcile(globalWith(changed))
+
+	if got := p.openedConfig(tuned); got.ResyncBatch != 7 || got.ResyncPauseMs != 3 {
+		t.Errorf("the tuned root runs %+v, want its own resync_batch and the new global pause", got)
+	}
+	if opens[tuned] != 2 {
+		t.Errorf("the tuned root was opened %d times, want 2 (attach and reload)", opens[tuned])
+	}
+	if got := p.openedConfig(plain); !reflect.DeepEqual(got, changed) {
+		t.Errorf("the plain root runs %+v, want the new global config %+v", got, changed)
+	}
+	if p.get(off) != nil || !closed.Closed() {
+		t.Error("a project with topology off still has an open index after a reload")
+	}
+}
+
+// A project can turn topology on where the global config has it off, and a reload of the
+// global config must not take that away.
+func TestTopologyPool_ReconcileKeepsAProjectOptIn(t *testing.T) {
+	optedIn, plain := projectWithConfig(t, "[topology]\nenabled = true\n"), t.TempDir()
+	on := enabledTopologyConfig()
+	p := newTopologyPool(on)
+	t.Cleanup(p.StopAll)
+	p.Acquire(optedIn, on)
+	p.Acquire(plain, on)
+
+	off := on
+	off.Enabled = false
+	p.Reconcile(globalWith(off))
+	if p.get(optedIn) == nil {
+		t.Error("turning topology off globally closed the index of a project that turns it on")
+	}
+	if p.get(plain) != nil {
+		t.Error("turning topology off globally left a plain project's index open")
+	}
+
+	off.ResyncPauseMs = 3
+	p.Reconcile(globalWith(off))
+	if got := p.openedConfig(optedIn); got.ResyncPauseMs != 3 {
+		t.Errorf("the project runs %+v, want the new global pause", got)
 	}
 }
 
@@ -164,21 +250,21 @@ func TestTopologyPool_AcquireForCallerOpensOnDemandAndIsBounded(t *testing.T) {
 		t.Errorf("open stores = %d, want the bound %d", got, maxOpenTopologyStores)
 	}
 
-	// A global reload re-tunes every open store to the global config; the next
-	// caller look must re-tune its own root back to that project's config.
+	// A global reload re-tunes every open store; the next caller look must re-tune its
+	// root to the config it carries.
 	global := enabledTopologyConfig()
 	global.ResyncBatch = 999
-	p.Reconcile(global)
+	p.Reconcile(globalWith(global))
 	if got := p.acquireForCaller(roots[0], cfg); got == nil {
 		t.Fatal("an already-open root must still answer after a global reload")
 	}
 	if got := p.openedConfig(roots[0]); !reflect.DeepEqual(got, cfg) {
-		t.Errorf("a global reload left root 0 on the global config: %+v, want the project's %+v", got, cfg)
+		t.Errorf("a global reload left root 0 on another config: %+v, want the project's %+v", got, cfg)
 	}
 
 	// The idle drain is what frees a slot in production; a disabling sweep stands
 	// in for it here.
-	p.Reconcile(config.TopologyConfig{Enabled: false})
+	p.Reconcile(globalWith(config.TopologyConfig{Enabled: false}))
 	if got := p.acquireForCaller(roots[0], cfg); got == nil {
 		t.Error("a sweep must free the slots for a later on-demand open")
 	}

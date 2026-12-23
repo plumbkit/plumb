@@ -178,6 +178,11 @@ func OpenReadOnly(path string, opts ReadOnlyOptions) (*sql.DB, error) {
 	return db, nil
 }
 
+// walSizeLimit is the size a WAL file is cut back to once its content has been
+// checkpointed. SQLite otherwise reuses the file at the largest size one transaction
+// ever gave it, for as long as any connection stays open.
+const walSizeLimit = 16 << 20
+
 func readWriteDSN(path string, opts Options) string {
 	busy := opts.BusyTimeout
 	if busy <= 0 {
@@ -188,6 +193,7 @@ func readWriteDSN(path string, opts Options) string {
 		pragma("foreign_keys", "1"),
 		pragma("journal_mode", "WAL"),
 		pragma("synchronous", opts.Sync.pragma()),
+		pragma("journal_size_limit", strconv.Itoa(walSizeLimit)),
 	})
 }
 

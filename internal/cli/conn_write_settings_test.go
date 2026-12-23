@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -185,6 +186,45 @@ func TestWriteSettingsFor_MemoKeepsProjectsApartWithinACall(t *testing.T) {
 	}
 	if *loads != 2 {
 		t.Errorf("B and C loaded %d times in one call, want once each", *loads)
+	}
+}
+
+// The memo lives as long as the daemon and its keys are never reused, so without
+// eviction every call off its connection's root would leave an entry behind for good.
+func TestCallMemo_EvictsTheOldestPastTheCap(t *testing.T) {
+	memo := &callMemo{m: map[string]memoWriteConfig{}}
+	for i := range writeConfigMemoCap {
+		memo.put(strconv.Itoa(i), memoWriteConfig{})
+	}
+	// Control: a full memo has dropped nothing, and putting a key it holds is no
+	// reason to.
+	memo.put("0", memoWriteConfig{})
+	if _, ok := memo.get("0"); !ok || len(memo.m) != writeConfigMemoCap {
+		t.Fatalf("control: a memo filled to its cap holds %d entries (oldest present: %v), want all %d", len(memo.m), ok, writeConfigMemoCap)
+	}
+
+	memo.put("one more", memoWriteConfig{})
+	if _, ok := memo.get("0"); ok {
+		t.Error("the oldest entry outlived the cap")
+	}
+	for _, key := range []string{"1", "one more"} {
+		if _, ok := memo.get(key); !ok {
+			t.Errorf("entry %q was evicted, want only the oldest gone", key)
+		}
+	}
+
+	// Past the first eviction too: a queue that kept the evicted key at its head
+	// would evict nothing from here on.
+	for i := range writeConfigMemoCap {
+		memo.put("later "+strconv.Itoa(i), memoWriteConfig{})
+	}
+	for _, key := range []string{"1", strconv.Itoa(writeConfigMemoCap - 1), "one more"} {
+		if _, ok := memo.get(key); ok {
+			t.Errorf("entry %q outlived a full cap of newer ones", key)
+		}
+	}
+	if len(memo.m) != writeConfigMemoCap || len(memo.order) != writeConfigMemoCap {
+		t.Errorf("past its cap the memo holds %d entries in %d slots, want %d of each", len(memo.m), len(memo.order), writeConfigMemoCap)
 	}
 }
 

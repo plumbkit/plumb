@@ -171,7 +171,7 @@ func TestTopologyPool_NoPublishAfterStopOrSweep(t *testing.T) {
 	cfg := config.TopologyConfig{Enabled: true}
 	for name, interrupt := range map[string]func(p *topologyPool){
 		"stopped":  func(p *topologyPool) { p.StopAll() },
-		"disabled": func(p *topologyPool) { p.Reconcile(config.TopologyConfig{Enabled: false}) },
+		"disabled": func(p *topologyPool) { p.Reconcile(globalWith(config.TopologyConfig{Enabled: false})) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTopologyPool(cfg)

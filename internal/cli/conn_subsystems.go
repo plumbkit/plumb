@@ -54,7 +54,12 @@ func (s *connSession) startTopologyIndexer(v *sessionView, workspace string) {
 // both win over the global default. Falls back to the global config when the
 // project config cannot be read.
 func (s *connSession) topologyConfigFor(workspace string) config.TopologyConfig {
-	base := s.store.Current()
+	return projectTopologyConfig(s.store.Current(), workspace)
+}
+
+// projectTopologyConfig is topologyConfigFor against a given global base, for the
+// daemon's pool, which re-tunes a root whether or not a session is attached to it.
+func projectTopologyConfig(base config.Config, workspace string) config.TopologyConfig {
 	cfg, err := config.LoadProject(base, workspace)
 	if err != nil {
 		return base.Topology
