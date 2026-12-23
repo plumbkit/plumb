@@ -376,7 +376,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	defer pool.close()
 	pool.startJanitor(ctx)
 
-	topoPool := newDaemonTopologyPool(store)
+	topoPool := newTopologyPool(cfg.Topology)
 	// One OS file watcher per root, shared by its topology index and its
 	// language servers.
 	watchHub := fswatch.NewHub()

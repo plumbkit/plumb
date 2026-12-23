@@ -913,7 +913,7 @@ of truth, so the resync that runs at each attach repopulates it. `topology.db`
 **Extractor versions.** A file is re-indexed when its mtime or content changes, and
 also when the extractor that read it does. Each row records that extractor's version
 (`topology.ExtractorVersion`), a hash of every declaration the extractor can reach
-plus the parser module's version in `go.mod`, so a changed extractor re-reads its own
+plus its parser's version in `go.mod` (the Go toolchain's, for Go), so a changed extractor re-reads its own
 language's files and no others. The table is generated: after changing an extractor,
 run `go generate ./internal/topology`. A test in `internal/cli` fails when it is
 behind the code. `SchemaVersion` is for changes to the tables,

@@ -49,7 +49,7 @@ func compactIfSparse(ctx context.Context, db *sql.DB, log *slog.Logger, minFree 
 	}
 	shrunk, err := sqlitex.Compact(ctx, db)
 	if err != nil {
-		log.Warn("topology: could not compact the index", "err", err)
+		log.Warn("topology: compacting the index did not finish", "err", err)
 		return false
 	}
 	log.Info("topology: compacted the index", "was", textfmt.HumanBytes(before.TotalBytes),

@@ -8,8 +8,8 @@ package topology
 // also carries the version of the extractor that read it.
 //
 // The versions are not numbers someone bumps. extractorVersions is generated: each is a
-// hash of every declaration its extractor can reach and of the parser module's version
-// in go.mod. A test in internal/cli recomputes them and fails when the table is behind
+// hash of every declaration its extractor can reach and of the version go.mod gives its
+// parser: a module's, or the Go toolchain's for the Go extractor. A test in internal/cli recomputes them and fails when the table is behind
 // the code, so an extractor cannot change without its files being re-read.
 
 //go:generate go test ../cli -run TestExtractorVersions_MatchTheCode -update-extractor-versions

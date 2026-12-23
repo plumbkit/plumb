@@ -40,7 +40,7 @@ type topologyPool struct {
 	// pool stopped, so an open that finishes afterwards closes its store.
 	flight keyedFlight
 	closed bool
-	// sweeps counts the disabling reloads that closed every store; a leader
+	// sweeps counts the reloads that turned topology off globally; a leader
 	// whose open spans one does not publish its store (it would outlive the
 	// sweep on a pool the reload just disabled).
 	sweeps uint64
@@ -50,11 +50,6 @@ type topologyPool struct {
 	// openStore opens a store; nil means topology.Open with every extractor. A
 	// test seam for a slow or probing open.
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
-	// cfgFor returns the effective config for root given a global one: the global
-	// config with the root's own project settings merged over it. Reconcile re-tunes
-	// each store with it. nil means the global config for every root
-	// (newDaemonTopologyPool sets it).
-	cfgFor func(root string, global config.TopologyConfig) config.TopologyConfig
 	// watchHub shares the root's OS file watcher with its language servers;
 	// nil gives each store its own. Set by the daemon before use.
 	watchHub *fswatch.Hub
@@ -66,18 +61,6 @@ func newTopologyPool(cfg config.TopologyConfig) *topologyPool {
 		cfgs:   make(map[string]config.TopologyConfig),
 		cfg:    cfg,
 	}
-}
-
-// newDaemonTopologyPool is the pool the daemon runs: tuned by the config store, each
-// root under its own project's settings.
-func newDaemonTopologyPool(store *config.Store) *topologyPool {
-	p := newTopologyPool(store.Current().Topology)
-	p.cfgFor = func(root string, global config.TopologyConfig) config.TopologyConfig {
-		base := store.Current()
-		base.Topology = global
-		return projectTopologyConfig(base, root)
-	}
-	return p
 }
 
 // Acquire returns the Store for root, creating and starting it with cfg when
@@ -314,16 +297,13 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 	return s.Health(), true
 }
 
-// Reconcile applies a new global topology config to the pool when the global
-// config reloads. It is a no-op when the topology config is unchanged (so it
-// stays cheap across unrelated config edits). When topology is disabled it
-// closes every open store; when it stays enabled but the tuning changed it
-// re-opens each open store so the new settings (resync interval, excludes, size
-// caps) take effect, each under its own project's settings merged over the new
-// global ones: re-opening a root with the bare global config would index whatever
-// the project excludes, and prune it again when a session next re-acquired. A store
-// whose effective config did not change is left open. Stores opened afterwards use
-// the new config.
+// Reconcile applies a new global config to the open stores when it reloads. It is a
+// no-op when the [topology] section is unchanged (so it stays cheap across unrelated
+// config edits). Each open store is re-tuned to its project's settings merged over the
+// new global ones, as a session would open it: re-opening a root with the bare global
+// config would index whatever the project excludes, and prune it again when a session
+// next re-acquired. A store whose effective config did not change is left open, and one
+// whose project has topology off, by its own choice or the global default, is closed.
 //
 // Closing a store under a session is safe: tool calls do query it synchronously
 // (Store.Search, for one), but a call racing the close gets a clean
@@ -332,54 +312,30 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 //
 // The map is snapshotted under p.mu; every close and re-open runs without it,
 // one root at a time through that root's flight.
-func (p *topologyPool) Reconcile(cfg config.TopologyConfig) {
+func (p *topologyPool) Reconcile(global config.Config) {
 	p.mu.Lock()
-	if reflect.DeepEqual(cfg, p.cfg) {
+	if reflect.DeepEqual(global.Topology, p.cfg) {
 		p.mu.Unlock()
 		return
 	}
-	prevEnabled := p.cfg.Enabled
-	p.cfg = cfg
-
-	if !cfg.Enabled {
+	p.cfg = global.Topology
+	if !p.cfg.Enabled {
 		p.sweeps++
-		closing := make(map[string]*topology.Store, len(p.stores))
-		for root, s := range p.stores {
-			closing[root] = s
-			delete(p.stores, root)
-			delete(p.cfgs, root)
-		}
-		p.mu.Unlock()
-		for root, s := range closing {
-			if err := s.Close(); err != nil {
-				slog.Warn("topology: close on disable", "root", root, "err", err)
-			}
-		}
-		slog.Info("topology: disabled via config reload; stores closed")
-		return
 	}
 	roots := slices.Collect(maps.Keys(p.stores))
 	p.mu.Unlock()
 
-	if !prevEnabled {
-		// Was disabled, now enabled: nothing open yet; new Acquires use the new
-		// config. (Already-attached sessions pick it up on their next attach.)
-		slog.Info("topology: enabled via config reload")
-		return
-	}
-
+	closed := 0
 	for _, root := range roots {
-		rootCfg := cfg
-		if p.cfgFor != nil {
-			rootCfg = p.cfgFor(root, cfg)
-		}
-		if rootCfg.Enabled {
-			p.Acquire(root, rootCfg)
+		if cfg := projectTopologyConfig(global, root); cfg.Enabled {
+			p.Acquire(root, cfg)
 		} else {
 			p.closeRoot(root)
+			closed++
 		}
 	}
-	slog.Info("topology: reconfigured via config reload", "roots", len(roots))
+	slog.Info("topology: reconfigured via config reload", "enabled", global.Topology.Enabled,
+		"roots", len(roots), "closed", closed)
 }
 
 // topoStopAllGrace bounds StopAll's aggregate wait for every topology store to

@@ -385,7 +385,7 @@ func (p *workspacePool) newEntrySupervisor(e *poolEntry, cfg config.LSPConfig, e
 // needs a whole-daemon restart (cache, log format, account authority).
 func globalConfigReconciler(store *config.Store, topo *topologyPool, pool *workspacePool) func(config.Config) {
 	return func(c config.Config) {
-		topo.Reconcile(c.Topology)
+		topo.Reconcile(c)
 		pool.applyGlobalLSP(c)
 		if store.RestartNeeded() {
 			slog.Warn("daemon: config change requires a restart to take effect (log format, cache, or account authority)")

@@ -37,8 +37,9 @@
 - **A global config reload keeps each project's `[topology]` settings.** It
   re-opened every index with the global settings alone, so a project's
   `exclude_patterns` were dropped and the excluded files indexed again until a
-  session next used the index. A project that turns topology off now has its
-  index closed on a reload rather than re-opened.
+  session next used the index. A reload now also closes the index of a
+  project that turned topology off, and keeps that of a project that turns it on
+  where the global setting is off.
 - **`topology_status` no longer says per-project topology tuning is ignored.** It
   has been honoured for some time; `exclude_patterns` needs `plumb trust`.
 
