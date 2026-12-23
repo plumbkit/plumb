@@ -22,6 +22,8 @@ type sharedTree struct {
 	rows map[string][]RecordedWrite // absolute path → newest first
 	seq  int64
 	cfg  WriteSettings
+
+	limit []string // files a table's case commits, nil for all
 }
 
 func newSharedTree(t *testing.T, files map[string]string) *sharedTree {
@@ -293,6 +295,14 @@ func TestOwnCommit_Refusals(t *testing.T) {
 			s.write("peer", "f.txt", edit("5\n", "five\n"))
 			s.move("me", "f.txt", "g.txt")
 		}, nil, "moved it from f.txt"},
+		"the place it was moved from": {func(s *sharedTree) {
+			s.write("peer", "f.txt", edit("5\n", "five\n"))
+			s.move("me", "f.txt", "g.txt")
+		}, []string{"f.txt"}, "you moved or deleted it while it held uncommitted changes by peer"},
+		"the place a peer moved it from": {func(s *sharedTree) {
+			s.write("me", "f.txt", edit("5\n", "five\n"))
+			s.move("peer", "f.txt", "g.txt")
+		}, []string{"f.txt"}, "peer moved or deleted it with an uncommitted change of yours"},
 		"a file that did not change": {func(s *sharedTree) { s.write("me", "f.txt", "x\n") }, []string{"g.txt"}, "g.txt has no uncommitted change"},
 		"a merge in progress": {func(s *sharedTree) {
 			s.write("me", "f.txt", "x\n")
@@ -403,6 +413,30 @@ func TestOwnCommit_CarriedLines(t *testing.T) {
 			s.native("template.txt", "x\n")
 			s.copy("me", "template.txt", "b.txt")
 		}, nil, "", map[string]string{"b.txt": "x\n"}},
+		"moved as it was committed": {func(s *sharedTree) {
+			s.move("me", "a.txt", "b.txt")
+		}, nil, "", map[string]string{"b.txt": tenLines}},
+		"moved as it was committed, then the peer writes": {func(s *sharedTree) {
+			s.move("me", "a.txt", "b.txt")
+			s.write("peer", "b.txt", tenLines+"11\n")
+		}, nil, "", map[string]string{"b.txt": tenLines}},
+		"moved, with a native edit between my two": {func(s *sharedTree) {
+			s.write("me", "a.txt", peers)
+			s.native("a.txt", "one\n"+peers)
+			s.write("me", "a.txt", "one\n"+peers+"11\n")
+			s.move("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "you moved it from a.txt", nil},
+		"moved, with a native edit before mine": {func(s *sharedTree) {
+			s.native("a.txt", "one\n"+tenLines)
+			s.write("me", "a.txt", "one\n"+tenLines+"11\n")
+			s.move("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "you moved it from a.txt", nil},
+		"moved twice, the peer's lines from the first place": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.write("me", "a.txt", "0\n"+peers)
+			s.move("me", "a.txt", "b.txt")
+			s.move("me", "b.txt", "c.txt")
+		}, []string{"c.txt"}, "you moved it from b.txt", nil},
 		"moved with my lines, then the peer writes": {func(s *sharedTree) {
 			s.write("me", "a.txt", peers)
 			s.move("me", "a.txt", "b.txt")
@@ -427,6 +461,25 @@ func TestOwnCommit_CarriedLines(t *testing.T) {
 			gitExec(s.t, s.root, "commit", "-m", "the index as it was")
 			s.write("peer", "old.txt", peers+"11\n")
 		}, []string{"old.txt"}, "you moved it from a.txt", nil},
+		"copied over a file, and the peer commits its own part of that": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.copy("me", "a.txt", "ten.txt")
+			s.write("peer", "ten.txt", strings.Replace(peers, "2\n", "two\n", 1))
+			s.age()
+			s.mustCommit("peer", "ten.txt")
+			s.wantHead("ten.txt", strings.Replace(tenLines, "2\n", "two\n", 1))
+		}, []string{"ten.txt"}, "you copied it from a.txt", nil},
+		"copied after a native edit on top of the peer's": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.native("a.txt", "one\n"+peers)
+			s.copy("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "you copied it from a.txt", nil},
+		"copied after a native edit on top of a committed version": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.native("a.txt", "one\n"+peers)
+			s.copy("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "", map[string]string{"b.txt": "one\n" + peers}},
 		"copied, and the peer writes on at the source": {func(s *sharedTree) {
 			s.write("peer", "a.txt", peers)
 			s.copy("me", "a.txt", "b.txt")
@@ -435,7 +488,7 @@ func TestOwnCommit_CarriedLines(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s := newSharedTree(t, map[string]string{"a.txt": tenLines, "old.txt": "x\n"})
+			s := newSharedTree(t, map[string]string{"a.txt": tenLines, "old.txt": "x\n", "ten.txt": tenLines})
 			tc.setup(s)
 			before := s.out("rev-parse", "HEAD") + s.out("status", "--porcelain")
 			out, err := s.commit("me", tc.files...)
@@ -455,6 +508,56 @@ func TestOwnCommit_CarriedLines(t *testing.T) {
 				t.Errorf("a refusal changed something:\n%s\nwas\n%s", after, before)
 			}
 		})
+	}
+}
+
+// The peer's part of a file is committed after my change to it, which that commit does not
+// hold; then the file changes outside plumb. It stays, and I am told why it matters to me.
+func TestOwnCommit_SaysWhatMayBeMine(t *testing.T) {
+	t.Parallel()
+	s := newSharedTree(t, map[string]string{"f.txt": tenLines, "g.txt": "a\n"})
+	s.write("me", "f.txt", "0\n"+tenLines)
+	s.write("peer", "f.txt", "0\n"+tenLines+"11\n")
+	s.age()
+	s.mustCommit("peer")
+	s.native("f.txt", "00\n"+tenLines+"11\n")
+	s.write("me", "g.txt", "b\n")
+	if out := s.mustCommit("me"); !strings.Contains(out, "f.txt (changed outside plumb; it may hold an earlier change of yours)") {
+		t.Errorf("got %s", out)
+	}
+}
+
+// Two agents of one session are two writers with one name, which is said once.
+func TestOwnCommit_NamesOnce(t *testing.T) {
+	t.Parallel()
+	s := newSharedTree(t, map[string]string{"f.txt": tenLines})
+	s.write("me", "f.txt", "0\n"+tenLines)
+	s.write("p1", "f.txt", "0\n"+tenLines+"11\n")
+	s.write("p2", "f.txt", "0\n"+tenLines+"11\n12\n")
+	for i := range s.rows[s.abs("f.txt")] {
+		s.rows[s.abs("f.txt")][i].Name = "red-fox"
+	}
+	if out := s.mustCommit("me"); !strings.Contains(out, "part of f.txt (red-fox)") {
+		t.Errorf("got %s", out)
+	}
+}
+
+// Where the source cannot be looked up, a copy is allowed only from outside the repository.
+func TestCarriedOwn_SourceUnknown(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		w    RecordedWrite
+		err  error
+		want bool
+	}{
+		{RecordedWrite{CopiedFrom: "/elsewhere/a"}, errOutside, true},
+		{RecordedWrite{CopiedFrom: "/repo/a"}, errors.New("the history cannot be read"), false},
+		{RecordedWrite{MovedFrom: "/elsewhere/a"}, errOutside, false},
+		{RecordedWrite{}, errors.New("not asked"), true},
+	} {
+		if got := carriedOwn(tc.w, func(string) (ownFile, error) { return ownFile{}, tc.err }, maxOwnMoves); got != tc.want {
+			t.Errorf("%+v, %v: %v, want %v", tc.w, tc.err, got, tc.want)
+		}
 	}
 }
 
@@ -644,6 +747,11 @@ func TestOwnCommit_CompilesTheCommitAlone(t *testing.T) {
 			s.write("peer", "c.go", "package m\n\nfunc C() {}\n")
 			s.write("me", "a.go", "package m\n\nfunc A() { C() }\n")
 		}, "undefined: C"},
+		"mine needs my own new file, not named": {func(s *sharedTree) {
+			s.write("me", "c.go", "package m\n\nfunc C() {}\n")
+			s.write("me", "a.go", "package m\n\nfunc A() { C() }\n")
+			s.limit = []string{"a.go"}
+		}, "If it is yours, in a file you did not name, name that file too"},
 		"mine breaks the committed form of the peer's file": {func(s *sharedTree) {
 			s.write("peer", "b.go", "package m\n\nfunc B() { A(1) }\n")
 			s.write("me", "a.go", "package m\n\nfunc A(int) {}\n\nfunc a() { B() }\n")
@@ -656,7 +764,7 @@ func TestOwnCommit_CompilesTheCommitAlone(t *testing.T) {
 			s := newSharedTree(t, base)
 			s.cfg.CompileGate = true
 			tc.do(s)
-			out, err := s.commit("me")
+			out, err := s.commit("me", s.limit...)
 			switch {
 			case tc.refuse == "" && (err != nil || !strings.Contains(out, "commit alone: pass")):
 				t.Errorf("got %q, %v", out, err)

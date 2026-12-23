@@ -113,7 +113,10 @@ type verdict struct {
 	problem string  // why the caller's part cannot be told apart
 }
 
-var errNotAccounted = errors.New("not accounted for")
+var (
+	errNotAccounted = errors.New("not accounted for")
+	errOutside      = errors.New("outside the repository")
+)
 
 func (f ownFile) judge(source sourceFn) verdict {
 	if len(f.writes) == 0 {
@@ -123,7 +126,7 @@ func (f ownFile) judge(source sourceFn) verdict {
 		if f.wroteSinceCommit() {
 			return verdict{problem: "it changed outside plumb's write tools after the last recorded write (a formatter, a shell command or a native edit)"}
 		}
-		return verdict{others: "changed outside plumb"}
+		return verdict{others: "changed outside plumb" + f.maybeOwn()}
 	}
 	steps, reached := f.sinceCommit()
 	if reached && len(steps) > 0 {
@@ -131,19 +134,7 @@ func (f ownFile) judge(source sourceFn) verdict {
 			return v
 		}
 	}
-	v := f.divide()
-	if v.take {
-		if !reached && f.head.exists {
-			// The committed version never was on disk, so which steps it holds is not known
-			// here. A commit of this path after the step holds what the step brought.
-			since := f.lastCommit()
-			steps = slices.DeleteFunc(slices.Clone(steps), func(w RecordedWrite) bool { return w.AtUnix/1000 < since })
-		}
-		if p := carriedProblem(steps, source); p != "" {
-			return verdict{problem: p}
-		}
-	}
-	return v
+	return f.divide(source)
 }
 
 // wroteSinceCommit reports whether the caller wrote the file after it was last committed,
@@ -153,6 +144,16 @@ func (f ownFile) wroteSinceCommit() bool {
 	return slices.ContainsFunc(f.writes, func(w RecordedWrite) bool {
 		return (w.Self || w.Unclear) && w.AtUnix/1000 >= since
 	})
+}
+
+// maybeOwn is a remark on a file that is left although the caller wrote to it before the
+// last commit: that commit may have been another agent's part only.
+func (f ownFile) maybeOwn() string {
+	i := slices.IndexFunc(f.writes, func(w RecordedWrite) bool { return w.Self })
+	if i >= 0 && !slices.Contains(append(f.committed(), f.head.sha()), f.writes[i].AfterSHA) {
+		return "; it may hold an earlier change of yours"
+	}
+	return ""
 }
 
 // sinceCommit are the writes between the committed version and the disk, newest first.
@@ -236,37 +237,55 @@ func carriedOwn(w RecordedWrite, source sourceFn, left int) bool {
 	}
 	src, err := source(from)
 	if err != nil {
-		return !moved
+		return !moved && errors.Is(err, errOutside)
 	}
-	// What came before it at the source, where a rename has a row of its own.
-	at := slices.IndexFunc(src.writes, func(o RecordedWrite) bool { return o.Seq < w.Seq || (moved && o.Seq == w.Seq) })
-	if at < 0 {
-		return !moved
+	versions := src.committed()
+	if src.head.exists {
+		versions = append(versions, src.head.sha())
 	}
-	src.writes = src.writes[at:]
-	if !moved && (src.writes[0].AfterSHA != w.AfterSHA || slices.Contains(src.committed(), w.AfterSHA)) {
+	if slices.Contains(versions, w.AfterSHA) {
 		return true
 	}
-	steps, reached := src.sinceCommit()
-	if moved && !reached {
+	// What was written there before, back to a version some commit holds.
+	earlier := slices.DeleteFunc(slices.Clone(src.writes), func(o RecordedWrite) bool { return o.Seq >= w.Seq })
+	if moved && (len(earlier) == 0 || earlier[0].AfterSHA != w.AfterSHA) {
 		return false
 	}
-	return !slices.ContainsFunc(steps, func(s RecordedWrite) bool { return !s.Self || !carriedOwn(s, source, left-1) })
+	return allOwn(earlier, versions, moved, func(o RecordedWrite) bool { return o.Self && carriedOwn(o, source, left-1) })
+}
+
+// allOwn follows writes, newest first, back to a version some commit holds and reports
+// whether all of them are own. unbroken asks for a record without a gap that gets there.
+func allOwn(writes []RecordedWrite, versions []string, unbroken bool, own func(RecordedWrite) bool) bool {
+	for i, o := range writes {
+		switch {
+		case slices.Contains(versions, o.AfterSHA):
+			return true
+		case !own(o):
+			return false
+		case o.Created || slices.Contains(versions, o.BeforeSHA):
+			return true
+		case unbroken && i+1 < len(writes) && !continues(o, writes[i+1]):
+			return false
+		}
+	}
+	return !unbroken
 }
 
 // divide separates the caller's lines from the others' in a file both changed.
-func (f ownFile) divide() verdict {
+func (f ownFile) divide(source sourceFn) verdict {
 	var share coord.Share
-	var creator RecordedWrite
+	var writes []RecordedWrite // oldest first
 	names := map[string]string{}
 	err := errNotAccounted
 	f.replay(func(floor string, steps []replayed) bool {
+		writes = make([]RecordedWrite, 0, len(steps))
 		traced := make([]coord.Step, 0, len(steps))
 		for _, s := range steps {
+			writes = append(writes, s.RecordedWrite)
 			names[s.key()] = s.label()
 			traced = append(traced, coord.Step{By: s.key(), After: s.after})
 		}
-		creator = steps[0].RecordedWrite
 		share, err = coord.NewTrace(floor, traced).Of(ownKey, f.head.content)
 		return errors.Is(err, coord.ErrNotFromRecord)
 	})
@@ -275,15 +294,17 @@ func (f ownFile) divide() verdict {
 	case errors.As(err, &clash):
 		return verdict{problem: fmt.Sprintf("around line %d your change and one by %s are the same lines", clash.Line, names[clash.By])}
 	case err != nil && !f.wroteSinceCommit():
-		return verdict{others: labels(f.writes[:1])}
+		return verdict{others: labels(f.writes[:1]) + f.maybeOwn()}
 	case errors.Is(err, errNotAccounted):
-		return verdict{problem: "plumb's record does not lead from the committed version to the one on disk"}
+		return verdict{problem: f.unaccounted()}
 	case err != nil:
 		return verdict{problem: err.Error()}
 	}
 	others := make([]string, 0, len(share.Others))
 	for _, o := range share.Others {
-		others = append(others, names[o])
+		if !slices.Contains(others, names[o]) { // two agents of one session share its name
+			others = append(others, names[o])
+		}
 	}
 	v := verdict{others: strings.Join(others, ", ")}
 	if !share.Mine {
@@ -292,8 +313,11 @@ func (f ownFile) divide() verdict {
 	switch {
 	case !f.disk.exists && share.Content != "":
 		return verdict{problem: "it was deleted while it held uncommitted changes by " + v.others}
-	case !f.head.exists && creator.key() != ownKey:
-		return verdict{problem: creator.label() + " created it and has not committed it"}
+	case !f.head.exists && writes[0].key() != ownKey:
+		return verdict{problem: writes[0].label() + " created it and has not committed it"}
+	}
+	if p := carriedProblem(writes[share.Held:], source); p != "" {
+		return verdict{problem: p}
 	}
 	v.take, v.commit = true, version{exists: f.disk.exists, content: share.Content}
 	return v
@@ -303,6 +327,19 @@ func (f ownFile) divide() verdict {
 type replayed struct {
 	RecordedWrite
 	after string
+}
+
+// unaccounted is why replay came to nothing. Most often the file was renamed: that row
+// holds no content, so the lines cannot be followed, but who changed what is known.
+func (f ownFile) unaccounted() string {
+	steps, reached := f.sinceCommit()
+	switch {
+	case !reached || f.disk.exists:
+		return "plumb's record does not lead from the committed version to the one on disk"
+	case steps[0].Self:
+		return "you moved or deleted it while it held uncommitted changes by " + labels(steps)
+	}
+	return steps[0].label() + " moved or deleted it with an uncommitted change of yours in it"
 }
 
 // ownFloors bounds how many versions replay offers.

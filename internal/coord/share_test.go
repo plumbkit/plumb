@@ -247,3 +247,12 @@ func TestTrace_SharesOfWholeFunctions(t *testing.T) {
 		t.Errorf("only %d of 2000 cases were divided: the test proves little", divided)
 	}
 }
+
+func TestTrace_ShareSaysWhatIsHeld(t *testing.T) {
+	tr := NewTrace("a\nb\n", []Step{{"me", "A\nb\n"}, {"p", "A\nb\nc\n"}, {"me", "A\nb\nc\nd\n"}})
+	for head, want := range map[string]int{"a\nb\n": 0, "A\nb\n": 1, "a\nb\nc\n": 0, "A\nb\nc\n": 1, "A\nb\nc\nd\n": 3} {
+		if s, err := tr.Of("me", head); err != nil || s.Held != want {
+			t.Errorf("%q: held %d, %v; want %d", head, s.Held, err, want)
+		}
+	}
+}

@@ -103,7 +103,18 @@ func (t *Git) planOwnCommit(ctx context.Context, repoRoot string, files []string
 		}
 		return nil, badArgument(errors.New(msg))
 	}
-	return plan, t.compileOwn(ctx, plan)
+	return plan, t.compileOwn(ctx, plan, len(files) > 0)
+}
+
+func staysBehind(left []string, limited bool) string {
+	var out string
+	if limited {
+		out = "If it is yours, in a file you did not name, name that file too. "
+	}
+	if len(left) > 0 {
+		out += "Others' changes that stay behind:\n" + bulletList(left)
+	}
+	return out
 }
 
 func bulletList(items []string) string {
@@ -195,7 +206,7 @@ func (t *Git) judgeOne(ctx context.Context, plan *ownCommit, problems *[]string,
 func (t *Git) ownSource(ctx context.Context, repo ownRepo, path string) (ownFile, error) {
 	rel, err := filepath.Rel(repo.root, path)
 	if err != nil || strings.HasPrefix(rel, "..") {
-		return ownFile{}, errNotAccounted
+		return ownFile{}, errOutside
 	}
 	rel = filepath.ToSlash(rel)
 	writes, err := t.deps.FileWrites(ctx, []string{path})
@@ -225,7 +236,9 @@ func (r ownRepo) file(ctx context.Context, rel string, disk, head version, write
 // compileOwn asks the Go compiler about the commit as it will be, without the changes that
 // stay behind. The working tree compiles with both, which hides a commit that needs a
 // peer's uncommitted function; the peer's checkout of it would be the first to notice.
-func (t *Git) compileOwn(ctx context.Context, plan *ownCommit) error {
+//
+// limited says that the caller named files, so that what is missing can be its own.
+func (t *Git) compileOwn(ctx context.Context, plan *ownCommit, limited bool) error {
 	if !t.deps.compileGateOn(ctx) || t.deps.WorkspaceFn == nil {
 		return nil
 	}
@@ -249,9 +262,9 @@ func (t *Git) compileOwn(ctx context.Context, plan *ownCommit) error {
 		broken = append(broken, errs...)
 	}
 	if len(broken) > 0 {
-		return badArgument(fmt.Errorf("git commit: nothing was committed. Your changes alone do not compile: they need something that is still uncommitted.\n%s"+
-			"It stays behind with:\n%sLet that agent commit first, or commit the files whole with files and without own_changes",
-			listGoErrors(broken), bulletList(plan.left)))
+		return badArgument(fmt.Errorf("git commit: nothing was committed. Your changes alone do not compile: they need something that would stay uncommitted.\n%s"+
+			"%sLet the agent whose it is commit first, or commit the files whole with files and without own_changes",
+			listGoErrors(broken), staysBehind(plan.left, limited)))
 	}
 	if len(groups) > 0 {
 		plan.note = "compile check of the commit alone: pass (go)"

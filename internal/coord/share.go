@@ -156,6 +156,9 @@ type Share struct {
 	Content string // the file with that writer's changes and no other
 	Mine    bool   // Content differs from the committed version
 	Others  []string
+	// Held is the last of that writer's steps that the committed version holds, counted
+	// from 1 in the order NewTrace was given them; 0 for none.
+	Held int
 }
 
 // SharedLineError is a change that cannot be divided. Line counts in the newest version.
@@ -335,7 +338,7 @@ func (d *divider) share(head string) (Share, error) {
 		return Share{}, d.clash
 	}
 	if !d.mine {
-		return Share{Content: head, Others: d.others}, nil
+		return Share{Content: head, Others: d.others, Held: d.upTo[d.me]}, nil
 	}
 	var sb strings.Builder
 	for _, l := range d.t.lines {
@@ -347,5 +350,5 @@ func (d *divider) share(head string) (Share, error) {
 			sb.WriteString(l.text)
 		}
 	}
-	return Share{Content: sb.String(), Mine: true, Others: d.others}, nil
+	return Share{Content: sb.String(), Mine: true, Others: d.others, Held: d.upTo[d.me]}, nil
 }
