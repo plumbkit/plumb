@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.42.1 (unreleased)
+
+### Fixed
+
+- **The demos and `make docker-cleanroom` run again.** Since plumb started its
+  daemon only from a recorded service profile, a throwaway `HOME` no longer gave
+  the scripts in `docs/demos/` a daemon of their own, and they failed without
+  saying why. They now record their binary with `plumb service install`, as a
+  first install does, and show the server's own error when the connection
+  closes. They refuse to run outside a container, a CI runner or a declared
+  disposable VM, and where plumb already has a profile or a daemon, so they
+  cannot touch one in use. `make docker-cleanroom` runs both demos, CI runs it,
+  and `make demo-gif` records in that image.
+
 ## 0.42.0 (2026-12-24)
 
 Several agents can share one checkout and one branch. In Go workspaces,
@@ -163,23 +177,6 @@ indexed file again, which can take a while in a large one.
   the store-pool tests allow a slow open more than two seconds. New tests show that
   a prune refused the lock part-way is marked as far as it deleted, and that an
   attribution lookup flushes the queue itself.
-- **The two-agents demo and `make docker-cleanroom` run again.** Since plumb
-  started its daemon only from a recorded service profile, a throwaway `HOME` no
-  longer gave `docs/demos/two-agents-one-file.sh` a daemon of its own, and it
-  failed with only "connection closed mid-request". It now records its binary
-  with `plumb service install`, as a first install does, and shows the server's
-  own error when the connection closes. It refuses to run outside a container, a
-  CI runner or a declared disposable VM, and where plumb is already set up, so
-  it cannot touch a daemon in use.
-- **The demos and `make docker-cleanroom` run again.** Since plumb started its
-  daemon only from a recorded service profile, a throwaway `HOME` no longer gave
-  the scripts in `docs/demos/` a daemon of their own, and they failed without
-  saying why. They now record their binary with `plumb service install`, as a
-  first install does, and show the server's own error when the connection
-  closes. They refuse to run outside a container, a CI runner or a declared
-  disposable VM, and where plumb already has a profile or a daemon, so they
-  cannot touch one in use. `make docker-cleanroom` runs both demos, and `make demo-gif`
-  records in that image.
 
 ## 0.41.1 (2026-12-14)
 
