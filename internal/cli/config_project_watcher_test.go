@@ -387,6 +387,43 @@ func TestProjectWatchManager_PlumbDirSwapKeepsWatching(t *testing.T) {
 	awaitDispatch(t, sig, paths.Canonical(ws))
 }
 
+// TestProjectWatchManager_DeadWatchesStillReload pins that a watch fsnotify lost
+// without saying so costs at most a tick. On kqueue a path removed while fsnotify
+// is registering it leaves a dead watch that hides every later path of that name:
+// a recreated .plumb from the root watcher, a recreated config.toml from its own
+// (#595). Removing both OS watches behind the loop's back is that state, on every
+// platform and every run; the stat tick must see each change regardless.
+func TestProjectWatchManager_DeadWatchesStillReload(t *testing.T) {
+	m, sig := testWatchManager(t, nil)
+	watchers := captureWatchers(m)
+	ws := watchedTempDir(t, m)
+	writeProjectCfg(t, ws, "[edits]\nstrict = true\n")
+	m.acquire(ws)
+	root, cfg := nextLoopWatchers(t, watchers)
+	for _, w := range []*fsnotify.Watcher{root, cfg} {
+		watched := w.WatchList()
+		if len(watched) == 0 {
+			t.Fatal("precondition: an OS watcher watches nothing")
+		}
+		for _, path := range watched {
+			if err := w.Remove(path); err != nil {
+				t.Fatalf("kill the watch on %s: %v", path, err)
+			}
+		}
+	}
+
+	if err := os.RemoveAll(filepath.Join(ws, ".plumb")); err != nil {
+		t.Fatal(err)
+	}
+	awaitDispatch(t, sig, paths.Canonical(ws))
+	writeProjectCfg(t, ws, "[edits]\nstrict = false\n")
+	awaitDispatch(t, sig, paths.Canonical(ws))
+	// The file's watch was built afresh, so an in-place edit is seen again too.
+	noDispatchWithin(t, sig, 2*m.debounce)
+	writeProjectCfg(t, ws, "[edits]\nstrict = true\n")
+	awaitDispatch(t, sig, paths.Canonical(ws))
+}
+
 // TestProjectWatchManager_FailedRetryWaitsForLoopExit pins the retry gate: a
 // watch whose goroutine is STILL RUNNING (failed on a transient fsnotify
 // error) must not be respawned by acquire — that would orphan the live

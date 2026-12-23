@@ -69,14 +69,16 @@ func newLinkedWorktreeFilter(workspace string) linkedWorktreeFilter {
 
 // contains reports whether uri's path is inside one of the linked worktrees.
 func (f linkedWorktreeFilter) contains(uri string) bool {
-	if len(f) == 0 {
-		return false
-	}
-	p := filepath.Clean(paths.URIToPath(uri))
+	return len(f) > 0 && f.enclosing(paths.URIToPath(uri)) != ""
+}
+
+// enclosing is the linked worktree that path is inside, or "".
+func (f linkedWorktreeFilter) enclosing(path string) string {
+	p := filepath.Clean(path)
 	for _, prefix := range f {
 		if strings.HasPrefix(p, prefix) {
-			return true
+			return strings.TrimSuffix(prefix, string(filepath.Separator))
 		}
 	}
-	return false
+	return ""
 }

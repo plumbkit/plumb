@@ -12,9 +12,26 @@
   clean-input failures. Removed with it: `swift.wasm` (4.1 MB), `ts.wasm`
   (2.9 MB), the dead `extractors/typescript` regex fallback, the parity-sweep
   harness and the `ts-wasm`/`swift-wasm` make targets; `wazero` leaves `go.mod`.
-  The binary drops from 77.0 MB to 69.0 MB. The indexer is incremental on mtime
-  and content hash, so an existing repository keeps its wasm-era Swift rows until
-  those files change or the index is rebuilt.
+  The binary drops from 77.0 MB to 69.0 MB. The topology schema version goes to
+  11, so an existing index is rebuilt once on first open and holds no symbols the
+  retired engine read.
+
+### Fixed
+
+- **A file with an error is no longer reported clean when its language server
+  falls behind.** Servers answer a close with an empty report, which plumb must
+  not take for an analysis. It remembered at most four unanswered closes per
+  file, so after a burst of five or more the last answers were recorded as
+  "tracked and clean". Every close is now counted.
+- **The `git` tool refuses a repeated subcommand for every verb, not only push,
+  fetch and pull.** `subcommand: "status"` with `args: ["status", "--porcelain"]`
+  asked git about a path called `status`, and answered `(no output)` for a dirty
+  tree.
+- **`topology_affected` answers for a file in a linked worktree.** The index
+  leaves worktrees out, so the answer was "none found". It now comes from the
+  same file in the main checkout, and says so.
+- **`topology_affected` leaves out importers that sit in no Go module** (saved
+  probes, frozen fixtures), which `go test` cannot run, and counts them.
 
 ## 0.41.1 (2026-12-14)
 

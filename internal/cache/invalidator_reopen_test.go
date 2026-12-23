@@ -140,27 +140,28 @@ func TestInvalidator_Reopened_EachUnansweredCloseSwallowsOneAnswerOnAServerThatV
 	}
 }
 
-func TestInvalidator_Closed_TheDebtOfAServerThatNeverAnswersIsBounded(t *testing.T) {
-	// A server that does not answer closes must not owe them forever: only so many
-	// are remembered, and past them an empty publish is an analysis again.
-	inv := newInv(t)
-	for range 50 {
-		inv.DocumentClosed(docURI)
-	}
-
-	swallowed := 0
-	for i := 0; i < 50 && !inv.Tracked(docURI); i++ {
+func TestInvalidator_Closed_TheDebtIsExactlyTheClosesSent(t *testing.T) {
+	// Every close is owed one answer, however far behind the server is: an answer past
+	// a cap was recorded as an analysis, and a file with an error in it read as clean.
+	// The debt ends there too, so a server that never answers a close does not have its
+	// reports swallowed without end. Until then the document is not tracked, which
+	// makes the diagnostics tool verify the file rather than call it clean.
+	for _, closes := range []int{1, 4, 5, 50} {
+		inv := newInv(t)
+		for range closes {
+			inv.DocumentOpened(docURI)
+			inv.DocumentClosed(docURI)
+		}
+		for i := range closes {
+			pushDiagnostics(inv, docURI, nil)
+			if inv.Tracked(docURI) {
+				t.Fatalf("%d closes: answer %d was recorded as an analysis", closes, i+1)
+			}
+		}
 		pushDiagnostics(inv, docURI, nil)
 		if !inv.Tracked(docURI) {
-			swallowed++
+			t.Fatalf("%d closes: the analysis after the last answer was swallowed", closes)
 		}
-	}
-
-	if !inv.Tracked(docURI) {
-		t.Fatal("empty publishes were swallowed without end")
-	}
-	if swallowed == 0 || swallowed > 8 {
-		t.Fatalf("swallowed %d answers to 50 closes, want a small bounded number", swallowed)
 	}
 }
 

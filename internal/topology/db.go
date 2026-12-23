@@ -193,7 +193,10 @@ CREATE TABLE IF NOT EXISTS topology_embeddings (
 //	    no classes or methods. An unchanged file is never re-extracted, so
 //	    without the bump its rows would keep language 'c' and the misread
 //	    symbols. Same reasoning as 2.
-const SchemaVersion = 10
+//	11 — Swift is read by the pure-Go extractor, where a bundled WASM grammar
+//	    had read it. An unchanged file is never re-extracted, so without the bump
+//	    an index would mix the two engines' symbols for good. Same reasoning as 2.
+const SchemaVersion = 11
 
 // topologyTables are the topology tables/virtual tables, listed so the version
 // gate can DROP them in dependency order (children before parents). The

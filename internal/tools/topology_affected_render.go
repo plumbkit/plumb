@@ -48,6 +48,8 @@ func formatAffectedResult(result *affectedResult, a topologyAffectedArgs, scope 
 		fmt.Fprintf(&sb, "  %-42s %5d tests   %s\n", packageRunLabel(scope, p.Dir), p.Count, p.Reason)
 	}
 
+	sb.WriteString(modulelessLine(result.Moduleless))
+
 	// Name individual tests only where naming them helps: the packages the change
 	// actually landed in. Elsewhere every test carries an identical label, so the
 	// list is noise. Suppressed in compact mode where callers only need the package
@@ -84,6 +86,14 @@ func formatAffectedResult(result *affectedResult, a topologyAffectedArgs, scope 
 		sb.WriteString("\n[truncated: max_results reached — raise max_results for the full package list]\n")
 	}
 	return withTruncationBanner(strings.TrimRight(sb.String(), "\n"), affectedCut(result, a, len(pkgs), namedShown, namedTotal))
+}
+
+// modulelessLine counts the importers goModuleScope left out, or is "" for none.
+func modulelessLine(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("  (left out: %d Go file(s) that import the change but sit in no Go module, so go test cannot run them)\n", n)
 }
 
 // graphCutCause is deliberately not the max_results sentence: naming

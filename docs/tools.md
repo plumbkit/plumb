@@ -1412,6 +1412,13 @@ does not recover them; narrow the change set instead. On an index still on its
 first build the answer leads with `⚠ INCOMPLETE INDEX`, so an empty result is
 not read as "nothing affected".
 
+A changed file inside a linked git worktree, which the index leaves out, is
+answered from the same file in its main checkout; a leading note says so and gives
+the `run_task` `path` that runs the targets in the worktree. When the main checkout
+is not above the worktree in the workspace, the note says `NOT INDEXED` instead.
+A Go importer with no `go.mod` in or above its directory cannot be run by
+`go test`, so it is left out and counted, unless the change is in no module either.
+
 ### `topology_routes`
 Recovers entry points from registration sites in the topology index: route →
 handler for Go `net/http`, gorilla/mux, chi, gin and echo and for Python
