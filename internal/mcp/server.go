@@ -52,7 +52,7 @@ const DefaultWriteTimeout = 30 * time.Second
 // mount (a stalled network/iCloud/FUSE volume) runs unbounded until the MCP
 // client abandons the call at its own multi-minute timeout. 10s is far longer
 // than any healthy local read yet short enough to fail fast; the daemon
-// overrides it from PLUMB_TOOL_EXEC_TIMEOUT. 0 disables the bound.
+// overrides it from [daemon] tool_exec_timeout. 0 disables the bound.
 const DefaultToolExecTimeout = 10 * time.Second
 
 // JSON-RPC 2.0 standard error codes.
@@ -295,14 +295,14 @@ type Server struct {
 
 	// WriteTimeout bounds a single response write when the transport supports
 	// SetWriteDeadline. Defaults to DefaultWriteTimeout (set by New); the daemon
-	// overrides it from PLUMB_WRITE_TIMEOUT. 0 disables the deadline. Must be set
+	// overrides it from [daemon] write_timeout. 0 disables the deadline. Must be set
 	// before Serve.
 	WriteTimeout time.Duration // see DefaultWriteTimeout
 
 	// ToolExecTimeout bounds a single Execute call for tools that implement
 	// ExecTimeoutBounded. Defaults to DefaultToolExecTimeout (set by New); the
-	// daemon overrides it from PLUMB_TOOL_EXEC_TIMEOUT. 0 disables the bound. Must
-	// be set before Serve.
+	// daemon overrides it from [daemon] tool_exec_timeout. 0 disables the bound.
+	// Must be set before Serve.
 	ToolExecTimeout time.Duration // see DefaultToolExecTimeout
 
 	// pending tracks in-flight server-initiated requests by string ID.

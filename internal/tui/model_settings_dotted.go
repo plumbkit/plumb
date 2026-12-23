@@ -102,4 +102,6 @@ var settingDottedKeys = map[settingKey]string{
 	skSemTimeout:                 "semantics.timeout",
 	skAgentConfigWrites:          "agent_config_writes",
 	skDaemonAccountAuthority:     "daemon.account_authority",
+	skDaemonToolExecTimeout:      "daemon.tool_exec_timeout",
+	skDaemonWriteTimeout:         "daemon.write_timeout",
 }

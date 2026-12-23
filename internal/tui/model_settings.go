@@ -97,8 +97,10 @@ const (
 	skPathStyle
 	skWebPort
 	skAgentConfigWrites
-	// [daemon] row (the General tab, "Others" group): the account-wide service.
+	// [daemon] rows (the General tab, "Others" group): the account-wide service.
 	skDaemonAccountAuthority
+	skDaemonToolExecTimeout
+	skDaemonWriteTimeout
 	// Per-language [lsp.<lang>] rows carry the language in settingItem.lspLang.
 	skLSPEnabled
 	skLSPCommand
@@ -381,6 +383,8 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Others", label: "LSP query timeout", kind: settingCycle, key: skLSPTimeout, value: durValue(cfg.LSPQuery.Timeout, lspTimeoutOptions), options: lspTimeoutOptions},
 		{group: "Others", label: "Agent config writes", kind: settingToggle, key: skAgentConfigWrites, value: onOff(cfg.AgentConfigWrites)},
 		{group: "Others", label: "Account authority", kind: settingToggle, key: skDaemonAccountAuthority, value: onOff(cfg.Daemon.AccountAuthority)},
+		{group: "Others", label: "File read timeout", kind: settingCycle, key: skDaemonToolExecTimeout, value: durValue(cfg.Daemon.ToolExecTimeout, lspTimeoutOptions), options: lspTimeoutOptions},
+		{group: "Others", label: "Response write timeout", kind: settingCycle, key: skDaemonWriteTimeout, value: durValue(cfg.Daemon.WriteTimeout, lspTimeoutOptions), options: lspTimeoutOptions},
 	}, lspSettingItems(cfg)...), semanticsSettingItems(cfg)...))
 }
 

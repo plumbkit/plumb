@@ -52,6 +52,7 @@ func validate(cfg Config) error {
 		func() error { return validateCommands(cfg.Commands) },
 		func() error { return validateTools(cfg.Tools) },
 		func() error { return validateLSP(cfg.LSP) },
+		func() error { return validateDaemon(cfg.Daemon) },
 	} {
 		if err := check(); err != nil {
 			return err

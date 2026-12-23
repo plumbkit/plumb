@@ -29,7 +29,7 @@ everything else is inherited from the layer below.
    hot-reloaded: an fsnotify watch on the file, the `reload-config`
    control-socket command, and `plumb config reload` each trigger a re-read
    that propagates to every live session. Settings the daemon cannot apply
-   live (cache, log format, `[daemon]`) are flagged as
+   live (cache, log format, `[daemon] account_authority`) are flagged as
    restart-needed by `plumb config show` and the `daemon_info` tool. An
    `[lsp.<lang>]` change restarts only the servers it affects (see below).
 3. **Project config** — `<workspace>/.plumb/config.toml`. Loaded when a
@@ -64,7 +64,7 @@ language's, under the roots it governs), each once no call holds it; every other
 server and its warm state is left alone. A change to `idle_timeout` or
 `max_workspaces` alone is adopted without restarting anything, and a language
 turned on with `plumb enable-lsp` stays on across a reload. The restart-bound
-exceptions are `[cache]`, `log_format` and `[daemon]`;
+exceptions are `[cache]`, `log_format` and `[daemon] account_authority`;
 `plumb config show` and `daemon_info` flag those as restart-needed.
 
 ## File locations
@@ -168,6 +168,13 @@ ignored entirely and directories resolve from `XDG_*` as they always did.
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|
 | `account_authority` | bool | `true` | `PLUMB_ACCOUNT_AUTHORITY` | Resolve the daemon, its runtime, its state, its logs, its caches and a managed launch from the OS account (and the service profile) instead of this process's environment. **Restart the daemon to apply.** |
+| `tool_exec_timeout` | duration | `"10s"` | `PLUMB_TOOL_EXEC_TIMEOUT` | How long one `read_file` call may take, so a stalled network, iCloud or FUSE mount returns an error instead of hanging. `"0"` removes the limit. |
+| `write_timeout` | duration | `"30s"` | `PLUMB_WRITE_TIMEOUT` | How long one response write to a client may block before plumb closes that connection. `"0"` removes the limit. |
+
+The two time limits are read when a client connects. A change needs no restart, but
+a client that is already connected keeps its old limits until it reconnects;
+`plumb restart` makes every client reconnect, except one that runs `plumb serve`
+with `PLUMB_PROXY_RECONNECT=0`. The variables also accept `off`.
 
 **On (the default): one plumb service per account.** The runtime directory (the
 MCP and control sockets, the pid and version files, the daemon's lifetime lock),
@@ -211,9 +218,10 @@ what keeps a second daemon from starting), so it uses the compiled default and
 the environment at that instant. Start the daemon the usual way (`plumb serve`,
 `plumb restart`) for the configured mode to apply.
 
-`[daemon]` is account-wide, so a project `.plumb/config.toml` cannot set it: the
+`[daemon]` is account-wide, so a project `.plumb/config.toml` cannot set it: every
 key is forced back to the global value, like `[web]`, `[ui]` and
-`agent_config_writes`. A cloned repository must not be able to move your daemon.
+`agent_config_writes`. A cloned repository must not be able to move your daemon, or
+to lift the limits that protect it.
 
 ---
 
@@ -2191,8 +2199,9 @@ client, and `PLUMB_*` names are never recorded there. So exporting
 
 - a daemon started by hand (`plumb daemon`), and any daemon while
   `[daemon] account_authority = false`;
-- the `plumb` command you run, which is why `plumb config show` can report an
-  environment value the running daemon does not have;
+- the `plumb` command you run, so `plumb config show` can report an environment
+  value the running daemon does not have. It then names those variables under the
+  table;
 - the hooks, which run in the client's environment, and `plumb serve`, which reads
   its own `PLUMB_WORKSPACE`, `PLUMB_ALLOWED_DIRS`, `PLUMB_MULTIPLEXED`,
   `PLUMB_NAMESPACE`, `PLUMB_PROXY_RECONNECT` and `PLUMB_PROXY_HEARTBEAT`.
@@ -2234,16 +2243,15 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_WAKE_WINDOW` | `collab.wake_window_seconds` (read by the Stop hook) |
 | `PLUMB_WAKE_PEER_WINDOW` | `collab.wake_peer_window_seconds` (read by the Stop hook) |
 | `PLUMB_ACCOUNT_AUTHORITY` | `daemon.account_authority` |
+| `PLUMB_TOOL_EXEC_TIMEOUT` | `daemon.tool_exec_timeout` (`0` or `off` removes the limit) |
+| `PLUMB_WRITE_TIMEOUT` | `daemon.write_timeout` (`0` or `off` removes the limit) |
 | `PLUMB_XCODE_AUTO_BUILD_SERVER` | `xcode.auto_build_server` |
 
-Three time limits have no config key, only a variable. Each takes a Go duration such
-as `45s`. The first two are read by the daemon when it starts, so they reach only the
-daemons listed above; `0` or `off` removes the limit.
+One time limit has no config key, only a variable. It takes a Go duration such as
+`45s`.
 
 | Variable | Default | Limits |
 |---|---|---|
-| `PLUMB_TOOL_EXEC_TIMEOUT` | `10s` | One `read_file` call, so a stalled network, iCloud or FUSE mount returns an error instead of hanging |
-| `PLUMB_WRITE_TIMEOUT` | `30s` | One response write to a client's connection |
 | `PLUMB_DAEMON_START_TIMEOUT` | `30s` | How long `plumb serve` waits for a daemon it launched to accept connections (at most `5m`); read by `plumb serve`, so set it in the client's environment |
 
 ---
@@ -2255,8 +2263,8 @@ daemons listed above; `0` or `off` removes the limit.
 
 - `log_level` ∈ {`debug`, `info`, `warn`, `error`}; `log_format` ∈ {`text`, `json`}.
 - `cache.max_size`, all `edits.*_ms`, `edits.rate_limit_per_minute`,
-  `quality.timeout_ms`, `quality.max_findings_per_file`, and `lsp_query.timeout`
-  must be non-negative.
+  `quality.timeout_ms`, `quality.max_findings_per_file`, `lsp_query.timeout`,
+  `daemon.tool_exec_timeout`, and `daemon.write_timeout` must be non-negative.
 - `quality.mode` ∈ {`background`, `sync`} (empty allowed → default).
 - `context.holdout_percent` must be between 0 and 100.
 - An enabled `[lsp.<language>]` must set `command`.
@@ -2336,6 +2344,11 @@ idle_threshold_minutes    = 30              # TUI idle marker threshold (cosmeti
 eviction_ttl_minutes      = 60              # daemon force-closes a connection idle this long; 0 disables
 persist_state             = true            # persist read-tracking + pinned workspace + session identity across a daemon restart (env PLUMB_PERSIST_SESSION_STATE)
 persist_state_ttl_minutes = 1440            # how long a gone serve's EXPENDABLE state (reads, pins, routing) lingers after it was last seen; 0 disables pruning. The identity record is retained regardless of age.
+
+[daemon]                           # global only
+account_authority = true           # one daemon per account; restart to apply
+tool_exec_timeout = "10s"          # one read_file call; "0" removes the limit
+write_timeout     = "30s"          # one response write to a client; "0" removes the limit
 
 [lsp_query]
 timeout = "30s"          # per-operation cap; 0 disables; global only

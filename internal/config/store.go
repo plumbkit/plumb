@@ -126,7 +126,7 @@ func (s *Store) RestartNeeded() bool {
 func RestartSensitiveEqual(a, b Config) bool {
 	return a.LogFormat == b.LogFormat &&
 		a.Cache == b.Cache &&
-		a.Daemon == b.Daemon
+		a.Daemon.AccountAuthority == b.Daemon.AccountAuthority
 }
 
 // set publishes cfg: swap the pointer, bump the generation, record the time,
