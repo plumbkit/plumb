@@ -104,13 +104,13 @@ func TestGlobalConfigWatcher_DeleteKeepsLoadedConfig(t *testing.T) {
 	}
 }
 
-// stopGlobalWatcher cancels a globalConfigWatcher's Run and waits for it to
+// stopGlobalWatcher cancels a singleFileWatcher's Run and waits for it to
 // return. A cancelled Run returns nil, so any error is a shutdown fault the
 // test would otherwise discard.
 func stopGlobalWatcher(t *testing.T, cancel context.CancelFunc, done <-chan error) {
 	t.Helper()
 	cancel()
 	if err := <-done; err != nil {
-		t.Errorf("global config watcher returned %v after cancellation, want nil", err)
+		t.Errorf("watcher returned %v after cancellation, want nil", err)
 	}
 }

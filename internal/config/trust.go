@@ -82,8 +82,12 @@ type TaskCommandSpec struct {
 
 // NewTrustStore returns a store backed by <DataDir>/trust.json.
 func NewTrustStore() *TrustStore {
-	return newTrustStoreAt(filepath.Join(DataDir(), "trust.json"))
+	return newTrustStoreAt(TrustStorePath())
 }
+
+// TrustStorePath is the file every grant is recorded in. The daemon watches it,
+// so a grant or its revocation reaches the sessions already open.
+func TrustStorePath() string { return filepath.Join(DataDir(), "trust.json") }
 
 // newTrustStoreAt backs the store with an explicit file — the test seam.
 func newTrustStoreAt(path string) *TrustStore {

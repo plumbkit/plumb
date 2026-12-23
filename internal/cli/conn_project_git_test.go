@@ -20,7 +20,7 @@ import (
 // anything (it injects its own stub), nor that what it is handed describes the
 // same moment as the policy printed beside it. Both were real defects: the
 // decorator could be deleted with every gate still green, and the answer was
-// recomputed from a trust store nothing watches, so `plumb trust` silenced the
+// recomputed from the trust store on every call, so `plumb trust` silenced the
 // notice while the cached policy stayed exactly as restrictive.
 
 // requiredSessionStartWiring names the session_start decorators whose absence

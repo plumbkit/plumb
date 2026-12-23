@@ -47,7 +47,7 @@ func untrustedTierNote(st ProjectGitStatus, tier gitTier, p GitPolicy) string {
 	return fmt.Sprintf(". This workspace's .plumb/config.toml sets %s, but that project config is untrusted at %s, "+
 		"so the global [git] policy is in force here. Trust is recorded per path and bound to the config's exact content: "+
 		"a linked worktree shares its repository's grant only while its capability config is identical to the approved one. "+
-		"To honour it here, review it with `plumb config show --workspace %s`, then run `plumb trust %s`; the grant applies "+
-		"when the workspace is next attached (a new session, a re-pin, or `plumb restart`)",
+		"To honour it here, review it with `plumb config show --workspace %s`, then run `plumb trust %s`; the grant reaches "+
+		"this session within a second or two, with no restart",
 		strings.ToLower(key), st.Workspace, ws, ws)
 }

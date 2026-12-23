@@ -82,6 +82,7 @@ func TestReconcileTopologyStore_EnableDisable(t *testing.T) {
 		topologyPool: newTopologyPool(base.Topology),
 	}
 	defer s.topologyPool.StopAll()
+	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 
 	// Enabled globally, no project override -> the session acquires a store.
 	s.reconcileTopologyStore(ws)
@@ -120,6 +121,7 @@ func TestReconcileTopologyStore_ProjectTuningHonoured(t *testing.T) {
 		topologyPool: newTopologyPool(base.Topology),
 	}
 	defer s.topologyPool.StopAll()
+	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 
 	plumbDir := filepath.Join(ws, ".plumb")
 	if err := os.MkdirAll(plumbDir, 0o755); err != nil {

@@ -193,13 +193,27 @@ func (r *connRegistry) rekey(oldID, newID string) {
 // aliased spelling from the control socket or a watcher must still match.
 func (r *connRegistry) reloadProject(ws string) {
 	target := paths.Canonical(ws)
+	r.reloadWhere(func(root string) bool { return paths.Canonical(root) == target })
+}
+
+// reloadAll re-applies the project config to every live session: what a change
+// to the trust store calls for. One grant reaches further than the directory it
+// was given in — the repository's linked worktrees, and a workspace inside it
+// that inherits its [git] tiers — so which sessions it moves is only known by
+// each of them resolving its own config again.
+func (r *connRegistry) reloadAll() {
+	r.reloadWhere(func(string) bool { return true })
+}
+
+// reloadWhere runs the reload hook of every session whose workspace matches.
+func (r *connRegistry) reloadWhere(match func(workspace string) bool) {
 	r.mu.Lock()
 	var hits []func()
 	for _, h := range r.conns {
 		if h.workspace == nil || h.reloadProject == nil {
 			continue
 		}
-		if paths.Canonical(h.workspace()) == target {
+		if match(h.workspace()) {
 			hits = append(hits, h.reloadProject)
 		}
 	}

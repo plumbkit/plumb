@@ -113,21 +113,24 @@ func (s *connSession) topologyStoreForRoot(root string) *topology.Store {
 	return nil
 }
 
-// reconcileTopologyStore refreshes the session's topology store after a global
-// config reload. The daemon-level subscriber (notified first — see config.Store's
-// registration-order guarantee) runs topoPool.Reconcile, which may have closed or
-// re-opened the pooled store for this root, leaving s.topologyStore on a closed
-// handle; and a live enable/disable changes whether a store should exist at all.
-// Re-acquiring (or clearing) here keeps the session's topology tools on a live
-// store, so enabling/disabling topology takes effect on the current session, not
-// only the next one. The project-config read happens before the mutation lane is
-// entered.
+// reconcileTopologyStore puts the session's topology store back in step with its
+// project's settings after a reload. A changed [topology] block re-opens the
+// pooled store under the new settings. On a global reload the daemon-level
+// subscriber (notified first — see config.Store's registration-order guarantee)
+// has already run topoPool.Reconcile, which may have closed or re-opened the
+// store for this root, leaving s.topologyStore on a closed handle; and a live
+// enable/disable changes whether a store should exist at all. Re-acquiring (or
+// clearing) here keeps the session's topology tools on a live store, so the
+// change takes effect on the current session, not only the next one. The
+// project-config read happens before the mutation lane is entered, so the lane
+// re-checks that the session is still on workspace: a re-pin that settled in
+// between has opened its own project's index.
 func (s *connSession) reconcileTopologyStore(workspace string) {
 	if s.topologyPool == nil {
 		return
 	}
 	cfg := s.topologyConfigFor(workspace)
-	s.mutate(func(v *sessionView) {
+	s.mutateIf(func(v *sessionView) bool { return v.acquiredRoot == workspace }, func(v *sessionView) {
 		if !cfg.Enabled {
 			v.topologyStore = nil
 			return

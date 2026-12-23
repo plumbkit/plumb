@@ -45,6 +45,9 @@ everything else is inherited from the layer below.
    mtime poll reconciles that workspace and the daemon log says so. A project
    config is read only as a regular file of at most 1 MiB: a FIFO, a device or an
    oversized file is refused, and the workspace falls back to the global policy.
+   `plumb trust` and `plumb trust --revoke` do not touch this file, so the daemon
+   also watches the trust store and re-applies every live session when a grant is
+   recorded or removed.
 4. **Environment variables** — highest precedence, in the process that reads them.
    A daemon launched the usual way does not see the variables your client exports;
    see [Environment variables](#environment-variables).
@@ -475,10 +478,10 @@ inherited.
 `session_start` names the source (`Git: … (inherited from <dir>)`, and
 `INHERITED`/`NARROWED` lines in the full packet), and `plumb config show`
 labels an inherited tier with its source directory. The inherited set is read
-when the workspace's config is resolved: at attach, and when its own config or
-the global config is reloaded. A change to the ancestor's config alone,
-revoking its grant included, does not reach a live inheriting session until
-then. An ancestor's narrowing protects only the workspaces whose own config
+when the workspace's config is resolved: at attach, and when its own config,
+the global config or the trust store changes. Granting or revoking the
+ancestor's config therefore reaches a live inheriting session; an edit to the
+ancestor's config alone does not until then. An ancestor's narrowing protects only the workspaces whose own config
 loads: a workspace with an unparseable config falls back to the global config,
 so an ancestor cannot lock the workspaces below it down. Grant less globally
 for that.
@@ -1575,14 +1578,12 @@ above it:
   destructive or network tier, shorten the protected-branch list, nor change
   `env` or `commit_trailer`. All four `PLUMB_GIT_*` variables are named, because
   they outrank every layer.
-- **The remediation is stated per route, because the three land at different
-  moments.** `plumb trust` writes `DataDir/trust.json`, which nothing watches, so
-  the grant lands when the workspace is next attached — a new session, `plumb
-  restart`, or a re-pin — and until then both the policy and the notice keep
-  saying exactly what they said before (they are one snapshot, captured together
-  when the project config was applied). A **global config** edit, by contrast,
-  applies *mid-session*: the daemon watches that file and re-applies it to every
-  live session, and `plumb config reload` forces the same pass. A `PLUMB_GIT_*`
+- **The remediation is stated per route, because they land at different
+  moments.** `plumb trust` and a **global config** edit apply *mid-session*: the
+  daemon watches `DataDir/trust.json` and the global `config.toml`, and re-applies
+  either to every live session within a second or two; `plumb config reload`
+  forces the same pass. The policy and the notice change together, because they
+  are one snapshot captured when the project config is applied. A `PLUMB_GIT_*`
   variable needs *more* than a new session, not less — it is read from the daemon
   **process's** environment, so exporting it in your shell and re-running
   `session_start`, or re-pinning, changes nothing until the daemon itself is

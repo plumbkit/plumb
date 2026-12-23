@@ -148,9 +148,9 @@ type SessionStart struct {
 //
 // It takes no workspace argument on purpose. The answer must come from the SAME
 // config apply as the policy it annotates, not from a fresh lookup at report
-// time — a re-read consults a trust store nothing watches, so `plumb trust`
-// silences the notice while the cached policy stays exactly as it was, which is
-// the pre-notice bug reached by following the notice's own advice.
+// time — a re-read can see a grant the session has not applied yet, so
+// `plumb trust` would silence the notice beside a policy still exactly as it was,
+// which is the pre-notice bug reached by following the notice's own advice.
 //
 // Injected rather than read here so internal/tools keeps its config dependency
 // at the boundary (as with gitPolicyFn and collabFn) and tests never reach the

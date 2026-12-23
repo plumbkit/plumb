@@ -427,6 +427,14 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	projCfgWatches := newProjectConfigWatchManager(ctx, registry.reloadProject)
 	defer projCfgWatches.close()
 
+	// A grant recorded or revoked by `plumb trust` or the TUI leaves the project's
+	// own file untouched, so the watch above never sees it.
+	go func() {
+		if err := newTrustStoreWatcher(registry.reloadAll).Run(ctx); err != nil {
+			slog.Warn("daemon: trust store watcher unavailable; a grant lands on the next attach or `plumb config reload`", "err", err)
+		}
+	}()
+
 	// Close the topology, memory and collab databases of a workspace no
 	// connection holds once it has been idle for a while; before,
 	// they stayed open until the daemon stopped. Ends with ctx.
@@ -527,7 +535,7 @@ func newConnHandle(s *connSession) connHandle {
 		workspace:      s.workspace,
 		namespace:      func() string { return s.view().namespace },
 		proxySessionID: func() string { return s.view().proxySessionID },
-		reloadProject:  func() { s.applyProjectConfig(s.workspace()) },
+		reloadProject:  s.reapplyProjectConfig,
 		summarise:      s.generateEpisodicSummary,
 		mailboxInbox:   s.hookInbox,
 		hintRoot:       s.hookHintRoot,
