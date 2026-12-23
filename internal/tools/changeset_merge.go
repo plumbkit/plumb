@@ -28,7 +28,6 @@ import (
 // mergedDraft is a draft rebuilt on what its file holds now.
 type mergedDraft struct {
 	f      *stagedFile
-	seen   string // SHA-256 of the version the agent last saw
 	disk   string
 	draft  string
 	theirs []string // the functions and types that changed on disk
@@ -66,7 +65,7 @@ func (t *ChangeSetTool) catchUp(ctx context.Context, cs *changeSet) (merged []me
 	if now, _ := mutationRun.interferes(cs.Workspace); active || now != runs {
 		return nil, nil, errors.New("a mutation_test run is changing files here, and one of them is staged; try again when it has ended")
 	}
-	return merged, nil, cs.adopt(merged)
+	return merged, nil, cs.adopt(merged, t.deps.reads(ctx))
 }
 
 // mergeDraft puts f's change and the one on disk together, or says why they conflict.
@@ -99,22 +98,26 @@ func (d WriteDeps) mergeDraft(ctx context.Context, cs *changeSet, f *stagedFile,
 	if len(text) > maxStagedFileBytes {
 		return m, fmt.Sprintf("together the changes are over the %d MiB a change set can hold", maxStagedFileBytes>>20), nil
 	}
-	// Each side is what it adds to the other, so a change both made counts for neither.
-	mine := d.touched(ctx, f.Path, []byte(disk), []byte(text))
-	theirs := d.touched(ctx, f.Path, []byte(draft), []byte(text))
-	if filepath.Ext(f.Path) == ".go" && (mine.Degraded != "" || theirs.Degraded != "") {
-		return m, "no line changed twice, but plumb cannot tell which functions changed (" + string(max(mine.Degraded, theirs.Degraded)) + ")", nil
+	// Both are named by the version they started from: a function one side renamed has two
+	// names afterwards.
+	mine := d.touched(ctx, f.Path, []byte(base), []byte(draft))
+	theirs := d.touched(ctx, f.Path, []byte(base), []byte(disk))
+	if filepath.Ext(f.Path) == ".go" && mine.Degraded != "" {
+		return m, "no line changed twice, but plumb cannot tell which functions changed (" + string(mine.Degraded) + ")", nil
 	}
 	if coord.Overlap(mine, theirs) == coord.Same {
 		names := theirs.Symbols()
 		return m, "you both changed " + describeNames(slices.DeleteFunc(mine.Symbols(), func(n string) bool { return !slices.Contains(names, n) })), nil
 	}
-	return mergedDraft{f: f, seen: f.Base, disk: disk, draft: text, theirs: theirs.Symbols()}, "", nil
+	return mergedDraft{f: f, disk: disk, draft: text, theirs: theirs.Symbols()}, "", nil
 }
 
 // adopt makes the merged drafts the set's, all of them or none: the new copies are written
 // beside the old ones, and the manifest then switches to them in one write.
-func (cs *changeSet) adopt(merged []mergedDraft) error {
+//
+// The agent's read of the old draft is carried over as it is, so that the new one counts
+// as changed since then until the agent reads it.
+func (cs *changeSet) adopt(merged []mergedDraft, reads *ReadTracker) error {
 	before := make([]stagedFile, len(merged))
 	for i, m := range merged {
 		before[i] = *m.f
@@ -139,6 +142,11 @@ func (cs *changeSet) adopt(merged []mergedDraft) error {
 	}
 	if err != nil {
 		return ioFailure(fmt.Errorf("combining the drafts with the disk: %w", err))
+	}
+	for i, m := range merged {
+		if e, ok := reads.recorded(cs.draftPath(&before[i])); ok {
+			reads.Record(cs.draftPath(m.f), e.mtime, e.sha)
+		}
 	}
 	return nil
 }
@@ -165,17 +173,17 @@ func (cs *changeSet) removeCopies(f *stagedFile) error {
 	return err
 }
 
-// forgetMerged puts the read record of the merged files that landed back to the version
-// the agent saw. It would otherwise hold for lines the agent has never been shown, and a
-// blind write over them would pass every check. merged is in the order it happened.
-func (d WriteDeps) forgetMerged(ctx context.Context, merged []mergedDraft, written []txPrepared) {
-	reads := d.reads(ctx)
-	if reads == nil {
-		return
-	}
+// unread takes back the read record of every landed file whose combined draft the agent
+// has not read. The write itself recorded one, for lines the agent has never been shown,
+// and a blind write over them would then pass every check.
+func (cs *changeSet) unread(reads *ReadTracker, written []txPrepared) {
 	for _, p := range written {
-		if i := slices.IndexFunc(merged, func(m mergedDraft) bool { return m.f.Path == p.path }); i >= 0 {
-			reads.Record(p.path, p.preMtime, merged[i].seen)
+		f := cs.file(p.path)
+		if f == nil || f.Rev == 0 {
+			continue
+		}
+		if e, ok := reads.recorded(cs.draftPath(f)); !ok || e.sha != sha256OfString(p.after) {
+			reads.Record(p.path, p.preMtime, f.Base) // the version the write replaced
 		}
 	}
 }

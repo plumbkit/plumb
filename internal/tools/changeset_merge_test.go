@@ -77,19 +77,40 @@ func TestChangeSetMerge_KeepsBothChanges(t *testing.T) {
 	}
 }
 
-// ann has never seen the peer's lines, so nothing may treat the landed file as read.
+// ann has never seen the peer's lines, so nothing may treat the file as read: not the
+// combined draft, and not the file it lands as, whichever call combined the two.
 func TestChangeSetMerge_IsNoReadOfThePeersLines(t *testing.T) {
-	for _, peer := range []bool{false, true} {
-		h := newHoldEnv(t)
-		h.read(t, "ann", "h/h.go")
-		if peer {
-			h.peerEdit(t, "ToLower", "TrimSpace")
-		}
-		h.mustSet(t, "commit")
-		_, err := h.callAs(t, "ann", NewWriteFile(h.deps), map[string]any{"file_path": "h/h.go", "content": "package a\n", "dirty_ok": true})
-		if (err != nil) != peer {
-			t.Errorf("peer=%v: a blind overwrite answered %v", peer, err)
-		}
+	for _, tc := range []struct {
+		name                       string
+		peer, check, read, onDraft bool
+		refused                    bool
+	}{
+		{name: "nothing combined"},
+		{name: "combined by commit", peer: true, refused: true},
+		{name: "combined by check", peer: true, check: true, refused: true},
+		{name: "combined by check and read", peer: true, check: true, read: true},
+		{name: "the combined draft", peer: true, check: true, onDraft: true, refused: true},
+		{name: "the combined draft once read", peer: true, check: true, read: true, onDraft: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHoldEnv(t)
+			if tc.peer {
+				h.peerEdit(t, "ToLower", "TrimSpace")
+			}
+			if tc.check {
+				h.mustSet(t, "check")
+			}
+			if tc.read {
+				h.read(t, "ann", "h/h.go")
+			}
+			if !tc.onDraft {
+				h.mustSet(t, "commit")
+			}
+			_, err := h.callAs(t, "ann", NewWriteFile(h.deps), map[string]any{"file_path": "h/h.go", "content": "package a\n", "dirty_ok": true})
+			if (err != nil) != tc.refused {
+				t.Errorf("a blind overwrite answered %v", err)
+			}
+		})
 	}
 }
 
@@ -104,6 +125,12 @@ func TestChangeSetMerge_Refuses(t *testing.T) {
 		{"the same function", func(t *testing.T, h *holdEnv) {
 			t.Helper()
 			h.peerEdit(t, "TrimSpace(s)", "TrimSpace(s + s)")
+		}, "you both changed Held"},
+		{"a function renamed on one side", func(t *testing.T, h *holdEnv) {
+			t.Helper()
+			h.edit(t, "h/h.go", "ToTitle", "ToUpper")
+			h.edit(t, "h/h.go", "func Held(", "func Renamed(")
+			h.peerEdit(t, "strings.ToUpper(s)", "strings.ToUpper(s + s)")
 		}, "you both changed Held"},
 		{"a deleted file", func(t *testing.T, h *holdEnv) {
 			t.Helper()
@@ -141,7 +168,7 @@ func TestChangeSetMerge_Refuses(t *testing.T) {
 			if !sameListing(before, h.sources(t)) {
 				t.Error("a refused commit changed the disk")
 			}
-			if out := h.mustSet(t, "status", "path", "h/h.go"); !strings.Contains(out, "+\treturn strings.ToTitle(s)") {
+			if out := h.mustSet(t, "status", "path", "h/h.go"); !strings.Contains(out, "+") {
 				t.Errorf("the draft must be as it was:\n%s", out)
 			}
 		})

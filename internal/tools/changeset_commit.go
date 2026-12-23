@@ -58,7 +58,7 @@ func (t *ChangeSetTool) commit(ctx context.Context, cs *changeSet, a changeSetAr
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if out, done, err := t.landSet(ctx, cs, verdict, merged); done || err != nil {
+		if out, done, err := t.landSet(ctx, cs, verdict+cs.mergedNote(merged)); done || err != nil {
 			return out, err
 		}
 	}
@@ -68,7 +68,7 @@ func (t *ChangeSetTool) commit(ctx context.Context, cs *changeSet, a changeSetAr
 
 // landSet writes the set. done is false, and nothing is written, when a file changed on
 // disk since the drafts were last brought up to date.
-func (t *ChangeSetTool) landSet(ctx context.Context, cs *changeSet, report string, merged []mergedDraft) (out string, done bool, err error) {
+func (t *ChangeSetTool) landSet(ctx context.Context, cs *changeSet, report string) (out string, done bool, err error) {
 	targets := make([]string, len(cs.Files))
 	for i, f := range cs.Files {
 		targets[i] = f.Path
@@ -85,8 +85,7 @@ func (t *ChangeSetTool) landSet(ctx context.Context, cs *changeSet, report strin
 	if err != nil {
 		return "", false, err
 	}
-	t.deps.forgetMerged(ctx, merged, written)
-	report += cs.mergedNote(merged)
+	cs.unread(t.deps.reads(ctx), written)
 	waiting := cs.waitersOf(nil)
 	if err := cs.remove(); err != nil {
 		// The files are on disk and that is what was asked for. The leftover set matches
