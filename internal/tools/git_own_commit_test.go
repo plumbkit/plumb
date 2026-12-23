@@ -92,6 +92,25 @@ func (s *sharedTree) move(who, from, to string) {
 	s.rows[s.abs(from)][0].Seq = s.rows[s.abs(to)][0].Seq // one row, seen from both paths
 }
 
+func (s *sharedTree) copy(who, from, to string) {
+	s.t.Helper()
+	was, over := s.read(from), s.read(to)
+	s.native(to, was.content)
+	s.record(to, RecordedWrite{
+		Who: who, Created: !over.exists, CopiedFrom: s.abs(from), Diff: textdiff.Unified(over.content, was.content),
+		Writer: Writer{Name: who, BeforeSHA: over.sha(), AfterSHA: was.sha()},
+	})
+}
+
+// age makes everything recorded so far older than the commits that follow.
+func (s *sharedTree) age() {
+	for _, rows := range s.rows {
+		for i := range rows {
+			rows[i].AtUnix -= 5000
+		}
+	}
+}
+
 func (s *sharedTree) commit(who string, files ...string) (string, error) {
 	s.t.Helper()
 	return s.git(who, map[string]any{"subcommand": "commit", "message": "by " + who, "own_changes": true, "files": files}, GitPolicy{AllowWrites: true})
@@ -331,6 +350,125 @@ func TestOwnCommit_Moves(t *testing.T) {
 	if got := s.out("show", "--name-status", "--no-renames", "--format=", "HEAD"); got != "D\ta.txt\nA\tc.txt\n" {
 		t.Errorf("got %s", got)
 	}
+}
+
+// A rename or a copy carries lines along. Those another agent had not committed are not
+// the caller's for having moved them, whoever wrote to the file afterwards.
+func TestOwnCommit_CarriedLines(t *testing.T) {
+	t.Parallel()
+	peers := strings.Replace(tenLines, "9\n", "nine\n", 1)
+	for name, tc := range map[string]struct {
+		setup func(s *sharedTree)
+		files []string
+		want  string // what the refusal says, "" for a commit
+		head  map[string]string
+	}{
+		"moved, then the peer writes": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.move("me", "a.txt", "b.txt")
+			s.write("peer", "b.txt", peers+"11\n")
+		}, []string{"b.txt"}, "you moved it from a.txt", nil},
+		"moved over a deleted file, then the peer writes": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.remove("me", "old.txt")
+			s.move("me", "a.txt", "old.txt")
+			s.write("peer", "old.txt", peers+"11\n")
+		}, []string{"old.txt"}, "you moved it from a.txt", nil},
+		"copied": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.copy("me", "a.txt", "b.txt")
+		}, nil, "you copied it from a.txt", nil},
+		"copied over a file, then the peer writes": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.copy("me", "a.txt", "old.txt")
+			s.write("peer", "old.txt", peers+"11\n")
+		}, nil, "you copied it from a.txt", nil},
+		"copied from my copy of it": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.copy("me", "a.txt", "b.txt")
+			s.copy("me", "b.txt", "c.txt")
+		}, []string{"c.txt"}, "you copied it from b.txt", nil},
+		"copied after the peer committed": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.write("peer", "a.txt", peers+"11\n")
+			s.write("me", "a.txt", peers) // back to what is committed
+			s.copy("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "", map[string]string{"b.txt": peers}},
+		"copied before the peer wrote": {func(s *sharedTree) {
+			s.copy("me", "a.txt", "b.txt")
+			s.write("peer", "a.txt", peers)
+		}, nil, "", map[string]string{"b.txt": tenLines, "a.txt": tenLines}},
+		"copied from a file plumb knows nothing of": {func(s *sharedTree) {
+			s.native("template.txt", "x\n")
+			s.copy("me", "template.txt", "b.txt")
+		}, nil, "", map[string]string{"b.txt": "x\n"}},
+		"moved with my lines, then the peer writes": {func(s *sharedTree) {
+			s.write("me", "a.txt", peers)
+			s.move("me", "a.txt", "b.txt")
+			s.write("peer", "b.txt", peers+"11\n")
+		}, nil, "", map[string]string{"b.txt": peers}},
+		"moved and committed, then both write on": {func(s *sharedTree) {
+			s.write("me", "a.txt", peers)
+			s.move("me", "a.txt", "b.txt")
+			s.write("peer", "b.txt", peers+"11\n")
+			s.write("me", "b.txt", "0\n"+peers+"11\n")
+			s.age()
+			s.mustCommit("me") // HEAD now holds a version of b.txt that never was on disk
+			s.write("me", "b.txt", "00\n"+peers+"11\n")
+		}, nil, "", map[string]string{"b.txt": "00\n" + peers}},
+		"moved, then an older staged version committed": {func(s *sharedTree) {
+			s.write("me", "old.txt", "y\n")
+			gitExec(s.t, s.root, "add", "old.txt")
+			s.write("peer", "a.txt", peers)
+			s.remove("me", "old.txt")
+			s.move("me", "a.txt", "old.txt")
+			s.age()
+			gitExec(s.t, s.root, "commit", "-m", "the index as it was")
+			s.write("peer", "old.txt", peers+"11\n")
+		}, []string{"old.txt"}, "you moved it from a.txt", nil},
+		"copied, and the peer writes on at the source": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.copy("me", "a.txt", "b.txt")
+			s.write("peer", "a.txt", peers+"11\n")
+		}, []string{"b.txt"}, "you copied it from a.txt", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSharedTree(t, map[string]string{"a.txt": tenLines, "old.txt": "x\n"})
+			tc.setup(s)
+			before := s.out("rev-parse", "HEAD") + s.out("status", "--porcelain")
+			out, err := s.commit("me", tc.files...)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				for name, content := range tc.head {
+					s.wantHead(name, content)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("want a refusal saying %q, got %v\n%s", tc.want, err, out)
+			}
+			if after := s.out("rev-parse", "HEAD") + s.out("status", "--porcelain"); after != before {
+				t.Errorf("a refusal changed something:\n%s\nwas\n%s", after, before)
+			}
+		})
+	}
+}
+
+// The file went back to an older committed version in between. The record is followed past
+// that version when the way from it to HEAD is not on record.
+func TestOwnCommit_BackToAnOlderVersion(t *testing.T) {
+	t.Parallel()
+	s := newSharedTree(t, map[string]string{"f.txt": tenLines})
+	s.write("me", "f.txt", tenLines+"foo\n")
+	s.mustCommit("me")
+	s.write("peer", "f.txt", tenLines)
+	s.write("me", "f.txt", "bar\n"+tenLines)
+	s.mustCommit("me")
+	s.wantHead("f.txt", "bar\n"+tenLines+"foo\n")
 }
 
 // What was staged before the commit: my own file as it stood, a shared file with the

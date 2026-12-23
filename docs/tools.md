@@ -1989,7 +1989,8 @@ blind; `confirm: true` overrides it, and `expected_head` is the explicit form.
 
 `git(subcommand="commit", message=…, own_changes=true)` takes the changes the caller made
 with plumb's write tools since the last commit, limited to `files` when given. Everything
-else stays on disk, uncommitted, and the result lists it with its writer's name.
+else stays on disk, uncommitted. The result lists what stays behind in the paths it looked
+at (all of them, or those in `files`) with its writer's name.
 
 - **A file two agents changed** is divided by line. The commit holds the committed version
   plus the caller's lines, a version that never was on disk; the other agent's own commit
@@ -2000,7 +2001,8 @@ else stays on disk, uncommitted, and the result lists it with its writer's name.
 - **When it refuses.** Nothing is committed if a file with a change of the caller's cannot
   be divided: both agents changed the same lines, the caller inserted beside lines the other
   deleted, the file changed outside plumb, the other agent created it and has not committed
-  it, or its history is withheld (a sensitive or oversized file). The refusal names each
+  it, its history is withheld (a sensitive or oversized file), or the caller renamed or
+  copied it from a file that held another agent's uncommitted change. The refusal names each
   file and the reason. Commit those files whole with `files` once you have agreed who does,
   or name only the others.
 - **Go is compiled as committed**, without what stays behind. If the caller's part needs a
@@ -2011,7 +2013,10 @@ else stays on disk, uncommitted, and the result lists it with its writer's name.
   would put the other agent's lines in the commit; plumb then takes the commit back and
   says so.
 - **The index.** The commit is built in a private one. In the shared index only the
-  committed paths are updated; what a peer staged stays staged.
+  committed paths are updated. Other files a peer staged stay staged, and so does a file
+  you share when it is staged as it is on disk. An older staged version of a shared file is
+  unstaged, because it lacks your lines and committing it would take them out again; the
+  content on disk is not touched.
 - It cannot be combined with `amend` or used during a merge, rebase, cherry-pick or revert.
 
 ### `git_init`

@@ -110,6 +110,8 @@ func (r rowReader) recorded(w history.FileWrite) tools.RecordedWrite {
 		// The row's before side is the source's content; at this path there was nothing,
 		// or a file whose deletion has a row of its own.
 		out.Created, out.BeforeSHA, out.MovedFrom = true, "", w.SourcePath()
+	case w.Op == history.OpCopy:
+		out.CopiedFrom = w.SourcePath()
 	}
 	return out
 }

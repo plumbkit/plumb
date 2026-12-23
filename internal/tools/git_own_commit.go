@@ -191,7 +191,7 @@ func (t *Git) judgeOne(ctx context.Context, plan *ownCommit, problems *[]string,
 	return nil
 }
 
-// ownSource is the file a rename moved away, for judging where its content came from.
+// ownSource is the file a rename or a copy took its content from, for judging where its content came from.
 func (t *Git) ownSource(ctx context.Context, repo ownRepo, path string) (ownFile, error) {
 	rel, err := filepath.Rel(repo.root, path)
 	if err != nil || strings.HasPrefix(rel, "..") {

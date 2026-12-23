@@ -51,7 +51,7 @@ type cutSite struct {
 // scan. Each entry says which. A cap that does cut a result belongs in a row of
 // cutSites instead.
 var capAllowList = map[string]string{
-	"maxOwnMoves":                  "bounds how many renames in a row a commit of own changes follows back; past it the commit is refused",
+	"maxOwnMoves":                  "bounds how many renames and copies in a row a commit of own changes follows back; past it the commit is refused",
 	"maxAnnotatedSymbols":          "names on one annotation line; the rest are counted inline as (+N more), which is the whole notice and sits beside what it qualifies",
 	"maxCallerSites":               "call sites read as evidence for one finding; no list the reader sees is cut by it",
 	"compileGateBudget":            "time one compile check may take; when it runs out the answer says the check was not made, and no list is cut",

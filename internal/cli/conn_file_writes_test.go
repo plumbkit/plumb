@@ -156,7 +156,9 @@ func TestRowReader(t *testing.T) {
 		},
 		"copied over a file": {
 			main, row(func(w *history.FileWrite) { w.Op, w.From = history.OpCopy, "a" }),
-			func(w tools.RecordedWrite) bool { return !w.Created && w.BeforeSHA == "01" && w.MovedFrom == "" },
+			func(w tools.RecordedWrite) bool {
+				return !w.Created && w.BeforeSHA == "01" && w.MovedFrom == "" && w.CopiedFrom == "/w/a"
+			},
 		},
 	} {
 		if got := tc.as.recorded(tc.row); !tc.want(got) {

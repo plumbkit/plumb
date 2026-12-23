@@ -32,8 +32,9 @@ type RecordedWrite struct {
 	// Created and Removed report that the file did not exist before, or after. A rename
 	// or copy creates its destination, and a rename removes its source.
 	Created, Removed bool
-	// MovedFrom is the absolute path a rename took this content from.
-	MovedFrom string
+	// MovedFrom and CopiedFrom are the absolute path a rename or a copy took this
+	// content from.
+	MovedFrom, CopiedFrom string
 	// Diff is the change as history kept it, "" when the content was withheld.
 	Diff string
 	// Unclear marks a write that carries no agent's identity although the caller has
@@ -114,7 +115,7 @@ type verdict struct {
 
 var errNotAccounted = errors.New("not accounted for")
 
-func (f ownFile) judge(source func(path string) (ownFile, error)) verdict {
+func (f ownFile) judge(source sourceFn) verdict {
 	if len(f.writes) == 0 {
 		return verdict{others: "no recorded writer"}
 	}
@@ -130,7 +131,19 @@ func (f ownFile) judge(source func(path string) (ownFile, error)) verdict {
 			return v
 		}
 	}
-	return f.divide()
+	v := f.divide()
+	if v.take {
+		if !reached && f.head.exists {
+			// The committed version never was on disk, so which steps it holds is not known
+			// here. A commit of this path after the step holds what the step brought.
+			since := f.lastCommit()
+			steps = slices.DeleteFunc(slices.Clone(steps), func(w RecordedWrite) bool { return w.AtUnix/1000 < since })
+		}
+		if p := carriedProblem(steps, source); p != "" {
+			return verdict{problem: p}
+		}
+	}
+	return v
 }
 
 // wroteSinceCommit reports whether the caller wrote the file after it was last committed,
@@ -163,7 +176,7 @@ func continues(newer, older RecordedWrite) bool {
 
 // whole answers for a file whose every uncommitted write has one side: all of them the
 // caller's, or none. It needs no diff, so it holds for binary and withheld content too.
-func (f ownFile) whole(steps []RecordedWrite, source func(string) (ownFile, error)) (verdict, bool) {
+func (f ownFile) whole(steps []RecordedWrite, source sourceFn) (verdict, bool) {
 	own := 0
 	for _, w := range steps {
 		if w.Self {
@@ -176,63 +189,95 @@ func (f ownFile) whole(steps []RecordedWrite, source func(string) (ownFile, erro
 	case own < len(steps):
 		return verdict{}, false
 	}
-	for _, w := range steps {
-		if w.MovedFrom != "" && !movedOwn(w, source, maxOwnMoves) {
-			return verdict{problem: "you moved it from " + filepath.Base(w.MovedFrom) + ", which held uncommitted changes that are not on record as yours"}, true
-		}
+	if p := carriedProblem(steps, source); p != "" {
+		return verdict{problem: p}, true
 	}
 	return verdict{take: true, commit: f.disk}, true
 }
 
-// maxOwnMoves bounds how many renames in a row are followed back.
-const maxOwnMoves = 8
+// sourceFn returns what is known of a file that content was moved or copied from.
+type sourceFn func(path string) (ownFile, error)
 
-// movedOwn reports whether the content w moved held nobody else's uncommitted change.
-func movedOwn(w RecordedWrite, source func(string) (ownFile, error), left int) bool {
-	src, err := source(w.MovedFrom)
-	if err != nil || left == 0 {
-		return false
-	}
-	// The source's own record of the move, and what came before it.
-	at := slices.IndexFunc(src.writes, func(o RecordedWrite) bool { return o.Seq == w.Seq })
-	if at < 0 {
-		return false
-	}
-	src.writes = src.writes[at:]
-	steps, reached := src.sinceCommit()
-	if !reached {
-		return false
-	}
-	for _, s := range steps {
-		if !s.Self || (s.MovedFrom != "" && !movedOwn(s, source, left-1)) {
-			return false
+// carriedProblem says what is wrong with the first of the caller's steps that brought
+// somebody else's uncommitted lines along from another file, or "".
+func carriedProblem(steps []RecordedWrite, source sourceFn) string {
+	for _, w := range steps {
+		if w.Self && !carriedOwn(w, source, maxOwnMoves) {
+			how, from := "moved", w.MovedFrom
+			if from == "" {
+				how, from = "copied", w.CopiedFrom
+			}
+			return "you " + how + " it from " + filepath.Base(from) + ", which held uncommitted changes that are not on record as yours"
 		}
 	}
-	return true
+	return ""
+}
+
+// maxOwnMoves bounds how many renames and copies in a row are followed back.
+const maxOwnMoves = 8
+
+// carriedOwn reports whether the content w moved or copied, if it did, held nobody else's
+// uncommitted change.
+//
+// The two differ when the source's record does not account for its content. A rename takes
+// the file away from whoever that was, so it is refused. A copy leaves the original where
+// it was, and copying a file plumb never wrote is ordinary: only a write that is on record
+// as another agent's counts against it.
+func carriedOwn(w RecordedWrite, source sourceFn, left int) bool {
+	from, moved := w.MovedFrom, w.MovedFrom != ""
+	if !moved {
+		from = w.CopiedFrom
+	}
+	if from == "" {
+		return true
+	}
+	if left == 0 {
+		return false
+	}
+	src, err := source(from)
+	if err != nil {
+		return !moved
+	}
+	// What came before it at the source, where a rename has a row of its own.
+	at := slices.IndexFunc(src.writes, func(o RecordedWrite) bool { return o.Seq < w.Seq || (moved && o.Seq == w.Seq) })
+	if at < 0 {
+		return !moved
+	}
+	src.writes = src.writes[at:]
+	if !moved && (src.writes[0].AfterSHA != w.AfterSHA || slices.Contains(src.committed(), w.AfterSHA)) {
+		return true
+	}
+	steps, reached := src.sinceCommit()
+	if moved && !reached {
+		return false
+	}
+	return !slices.ContainsFunc(steps, func(s RecordedWrite) bool { return !s.Self || !carriedOwn(s, source, left-1) })
 }
 
 // divide separates the caller's lines from the others' in a file both changed.
 func (f ownFile) divide() verdict {
-	floor, steps, err := f.replay()
-	if err != nil {
-		if f.wroteSinceCommit() {
-			return verdict{problem: "plumb's record does not lead from the committed version to the one on disk"}
-		}
-		return verdict{others: labels(f.writes[:1])}
-	}
+	var share coord.Share
+	var creator RecordedWrite
 	names := map[string]string{}
-	traced := make([]coord.Step, 0, len(steps))
-	for _, s := range steps {
-		names[s.key()] = s.label()
-		traced = append(traced, coord.Step{By: s.key(), After: s.after})
-	}
-	share, err := coord.NewTrace(floor, traced).Of(ownKey, f.head.content)
+	err := errNotAccounted
+	f.replay(func(floor string, steps []replayed) bool {
+		traced := make([]coord.Step, 0, len(steps))
+		for _, s := range steps {
+			names[s.key()] = s.label()
+			traced = append(traced, coord.Step{By: s.key(), After: s.after})
+		}
+		creator = steps[0].RecordedWrite
+		share, err = coord.NewTrace(floor, traced).Of(ownKey, f.head.content)
+		return errors.Is(err, coord.ErrNotFromRecord)
+	})
 	var clash *coord.SharedLineError
 	switch {
 	case errors.As(err, &clash):
 		return verdict{problem: fmt.Sprintf("around line %d your change and one by %s are the same lines", clash.Line, names[clash.By])}
 	case err != nil && !f.wroteSinceCommit():
 		return verdict{others: labels(f.writes[:1])}
+	case errors.Is(err, errNotAccounted):
+		return verdict{problem: "plumb's record does not lead from the committed version to the one on disk"}
 	case err != nil:
 		return verdict{problem: err.Error()}
 	}
@@ -244,7 +289,7 @@ func (f ownFile) divide() verdict {
 	if !share.Mine {
 		return v
 	}
-	switch creator := steps[0]; {
+	switch {
 	case !f.disk.exists && share.Content != "":
 		return verdict{problem: "it was deleted while it held uncommitted changes by " + v.others}
 	case !f.head.exists && creator.key() != ownKey:
@@ -260,23 +305,37 @@ type replayed struct {
 	after string
 }
 
+// ownFloors bounds how many versions replay offers.
+const ownFloors = 4
+
 // replay rebuilds the versions of the file by undoing the recorded diffs from the
-// content on disk, and returns the steps oldest first. Each version must have the hash
-// history recorded for it, so a redacted diff, a withheld one or a lost write ends the
-// replay. It ends well at a version some commit holds, or before the file existed.
-func (f ownFile) replay() (floor string, steps []replayed, err error) {
+// content on disk. Each version must have the hash history recorded for it, so a redacted
+// diff, a withheld one or a lost write ends the replay.
+//
+// It calls try at every version some commit holds, or before which the file did not
+// exist, with the steps from there to the disk, oldest first, for as long as try returns
+// true. Usually the first is the one: it is HEAD's, or the last one all agents committed.
+func (f ownFile) replay(try func(floor string, steps []replayed) bool) {
 	now := f.disk
 	head := f.head.sha()
+	var newest []replayed
 	var committed []string
+	offered := 0
+	offer := func(floor string) bool {
+		steps := slices.Clone(newest)
+		slices.Reverse(steps)
+		offered++
+		return try(floor, steps) && offered < ownFloors
+	}
 	for i, w := range f.writes {
 		if i > 0 && !continues(f.writes[i-1], w) {
 			break
 		}
 		before, ok := w.undo(now)
 		if !ok {
-			return "", nil, errNotAccounted
+			return
 		}
-		steps, now = append(steps, replayed{w, now.content}), before
+		newest, now = append(newest, replayed{w, now.content}), before
 		if !now.exists {
 			continue // created here, or once more after a deletion
 		}
@@ -284,16 +343,13 @@ func (f ownFile) replay() (floor string, steps []replayed, err error) {
 		if sha != head && committed == nil {
 			committed = append(f.committed(), "")
 		}
-		if sha == head || slices.Contains(committed, sha) {
-			slices.Reverse(steps)
-			return now.content, steps, nil
+		if (sha == head || slices.Contains(committed, sha)) && !offer(now.content) {
+			return
 		}
 	}
-	if len(steps) == 0 || now.exists {
-		return "", nil, errNotAccounted
+	if len(newest) > 0 && !now.exists {
+		offer("")
 	}
-	slices.Reverse(steps)
-	return "", steps, nil
 }
 
 // undo is the version w found, given the one it left.
