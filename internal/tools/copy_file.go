@@ -112,6 +112,9 @@ func (t *CopyFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	// diff as well as the history row, so the read must happen when EITHER wants
 	// them (see wantContent).
 	destBefore := t.deps.contentSide(ctx, to)
+	if err := t.deps.refuseHeldFile(ctx, "copy_file", to, data); err != nil {
+		return "", err
+	}
 	res, err := safeWrite(to, data, perm)
 	if err != nil {
 		return "", fmt.Errorf("copy_file: writing destination: %w", err)

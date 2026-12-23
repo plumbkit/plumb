@@ -87,6 +87,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		SettingsFor:      s.writeSettingsFor,
 		LandingGuardsFor: s.landingGuardsFor,
 		WorkspaceFn:      s.workspaceFor,
+		ChangeSetFor:     s.changeSetCaller,
 		// The rule a per-call run_task env change must pass, wired here because
 		// the taxonomy (a name that steers execution) is config's and
 		// internal/tools does not import config. A session that did not wire it
@@ -105,6 +106,9 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		HistoryFn:         s.recordHistory,
 		WritersSinceFn:    s.writersSince,
 		CoverageFn:        s.historyCoverage,
+		StaleSymbols:      tools.StaleSymbolHooks{Index: s.topologyStoreFor, Diffs: s.historyDiffs},
+		Holds:             s.holdHooks(),
+		FileWrites:        s.fileWrites,
 	}
 }
 
@@ -177,9 +181,9 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	// than rebuilt, so a routed call and a call by name share their wiring.
 	srv.Register(tools.NewLSPQuery(lspQueryTarget(srv, "get_definition"), lspQueryTarget(srv, "explain_symbol"), lspQueryTarget(srv, "call_hierarchy"), lspQueryTarget(srv, "type_hierarchy")))
 	srv.Register(tools.NewDiagnosticsWithOpener(s.sessionInv, s.sessionProxy).WithBoundary(readBoundaryFor).WithLSPWarmup(warmupFn).WithRoutedLanguage(s.sessionProxy.RoutedLanguage).WithLSPCheck(s.sessionProxy.CheckInFlight).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
-	srv.Register(tools.NewReadFile(s.readTracker).WithReadsFor(s.readTrackerFor).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabelFor).WithWrites(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithOutlineHint(hasStructuralEngine).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
+	srv.Register(tools.NewReadFile(s.readTracker).WithChangeSets(s.changeSetCaller).WithReadsFor(s.readTrackerFor).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabelFor).WithWrites(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithOutlineHint(hasStructuralEngine).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	srv.Register(tools.NewReadSymbol(s.sessionProxy, s.sessionCache, s.ttl, lspTimeout, s.readTracker).WithReadsFor(s.readTrackerFor).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabelFor).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
-	srv.Register(tools.NewReadMultipleFiles(s.readTracker).WithReadsFor(s.readTrackerFor).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabelFor).WithWrites(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithOutlineHint(hasStructuralEngine).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
+	srv.Register(tools.NewReadMultipleFiles(s.readTracker).WithChangeSets(s.changeSetCaller).WithReadsFor(s.readTrackerFor).WithBoundary(readBoundaryFor).WithClient(s.clientNameStr).WithOutsideLabel(s.outsideWorkspaceLabelFor).WithWrites(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithOutlineHint(hasStructuralEngine).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	srv.Register(tools.NewFileStatus(s.writeTracker).WithWritesFor(s.writeTrackerFor).WithBoundary(readBoundaryFor).WithWorkspace(s.workspaceFor).WithContested(s.pinContested))
 	wd := s.buildWriteDeps()
 	srv.Register(tools.NewWriteFile(wd))
@@ -188,6 +192,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	srv.Register(tools.NewRenameFile(wd))
 	srv.Register(tools.NewCopyFile(wd))
 	srv.Register(tools.NewTransactionApply(wd))
+	srv.Register(tools.NewChangeSet(wd))
 	srv.Register(tools.NewUndoEdit(wd))
 	srv.Register(tools.NewSearchInFiles(s.workspaceFor, s.sessionProxy, s.sessionCache, s.ttl).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
 	srv.Register(tools.NewFindFiles(s.workspaceFor).WithBoundary(readBoundaryFor).WithContested(s.pinContested))
@@ -431,6 +436,7 @@ func (s *connSession) registerHooks(srv *mcp.Server) {
 		s.onBeforeTool(toolCtx, name, args)
 	}
 	srv.OnToolRefusal = s.refuseSharedStateChange
+	srv.OnToolGate = s.gateTool
 	srv.EnrichToolOutput = s.enrichToolOutput
 	// Echo the canonical pinned root back on a session_start(workspace=…) result,
 	// so the serve proxy commits the resolved spelling as its replay pin.

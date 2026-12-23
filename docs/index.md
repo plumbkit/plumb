@@ -22,7 +22,7 @@ New here? Start with the [README](../README.md), then
 
 - [**CLI Reference**](cli-reference.md) — every command, subcommand, and flag.
 - [**Configuration**](configuration.md) — all config sections, environment variables, and a sample `config.toml`.
-- [**Tools (MCP API)**](tools.md) — the 62 tools, with inputs and conventions.
+- [**Tools (MCP API)**](tools.md) — the 63 tools, with inputs and conventions.
 - [**Web UI**](web.md) — `plumb web`, the opt-in loopback dashboard: sections, security model, configuration.
 
 ## Concepts

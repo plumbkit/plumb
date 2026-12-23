@@ -71,6 +71,7 @@ func (s *mutationSlot) enqueue(h mutationHolder) (w *mutationWaiter, immediate b
 	defer s.mu.Unlock()
 	if !s.held {
 		s.held, s.holder = true, h
+		s.runs++
 		return nil, true, nil
 	}
 	if len(s.queue) >= mutationQueueMax {
@@ -132,6 +133,7 @@ func (s *mutationSlot) passOnLocked() {
 	s.queue = s.queue[1:]
 	next.holder.started = time.Now()
 	s.holder = next.holder
+	s.runs++
 	close(next.ready)
 }
 

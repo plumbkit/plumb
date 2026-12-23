@@ -56,9 +56,11 @@ type contextAffected struct {
 	Neighbour map[string]bool       // directories implicated only through a neighbour of a seed
 	Named     map[string]namedTests // per package directory: the tests a call edge reaches
 	Excluded  int                   // tests left out by within, corpora or plumb's own state
-	Cut       bool                  // more packages than the cap
-	GraphCut  bool                  // the dependent walk hit its traversal budget
-	Deadline  bool                  // the graph deadline passed, so the estimate is partial
+	// Moduleless counts the importing Go files left out because no module holds them.
+	Moduleless int
+	Cut        bool // more packages than the cap
+	GraphCut   bool // the dependent walk hit its traversal budget
+	Deadline   bool // the graph deadline passed, so the estimate is partial
 }
 
 // affectedTests gathers the estimate. ctx carries the call's graph deadline.
@@ -80,6 +82,7 @@ func (c *ContextCollector) affectedTests(ctx context.Context, pack *contextPack,
 	pack.Affected = contextAffected{
 		Ran: true, Packages: seedPackagesFirst(aggregateTestsByPackage(kept), nearDirs), Excluded: excluded, Neighbour: nearDirs,
 		Cut: res.Truncated, GraphCut: res.GraphTruncated, Deadline: ctx.Err() != nil,
+		Moduleless: res.Moduleless,
 	}
 	pack.Affected.Named = edgeReachedTests(pack.Affected.Packages, indexFreshness(index.store.Health()))
 	for i := range pack.Affected.Packages {
@@ -409,6 +412,9 @@ func (p *contextPack) affectedGaps(building bool) []string {
 		gaps = append(gaps, "affected tests: the index lists none for these seeds so far, but it is still being built, so their tests may not be indexed yet")
 	default:
 		gaps = append(gaps, "affected tests: the index lists none for these seeds; that is not proof that nothing exercises them")
+	}
+	if a.Moduleless > 0 {
+		gaps = append(gaps, fmt.Sprintf("affected tests: %d Go file(s) that import the change sit in no Go module, so go test cannot run them; left out of the estimate", a.Moduleless))
 	}
 	if a.Excluded > 0 {
 		gaps = append(gaps, fmt.Sprintf("affected tests: %d test(s) outside within/corpora were left out of the estimate", a.Excluded))

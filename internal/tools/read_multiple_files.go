@@ -83,6 +83,7 @@ type ReadMultipleFiles struct {
 	outlineFn    func(string) bool                             // may be nil; reports whether a path has a structural engine
 	ws           WorkspaceFn                                   // may be nil; anchors workspace-relative entries in paths
 	contested    ContestedFn                                   // may be nil; refuses a relative entry once the connection's pin is contested
+	changeSetFor ChangeSetCallerFn                             // may be nil; see ReadFile
 }
 
 // NewReadMultipleFiles mirrors NewReadFile's constructor shape: tracker may be
@@ -301,6 +302,7 @@ func (t *ReadMultipleFiles) Execute(ctx context.Context, raw json.RawMessage) (s
 		WithBoundary(t.guard).
 		WithWorkspace(t.ws).
 		WithContested(t.contested).
+		WithChangeSets(t.changeSetFor).
 		WithWrites(t.writes).
 		WithWritesFor(t.writesFor).
 		WithOutsideLabel(t.outsideFn).

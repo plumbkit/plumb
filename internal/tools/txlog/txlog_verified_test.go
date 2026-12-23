@@ -142,6 +142,13 @@ func publishJournalFixture(t *testing.T, journal *Log, path, before, after strin
 	if err := journal.RecordWrite(path, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	publishStaged(t, journal, path, after)
+}
+
+// publishStaged journals the version about to be published for the last operation, then
+// publishes it.
+func publishStaged(t *testing.T, journal *Log, path, after string) {
+	t.Helper()
 	staged := path + ".staged"
 	writeJournalFixture(t, staged, after)
 	info, err := os.Lstat(staged)

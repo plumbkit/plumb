@@ -231,6 +231,11 @@ func renameFilePreconditions(ctx context.Context, deps WriteDeps, from, to strin
 			return fmt.Errorf("rename_file: destination %q exists (pass overwrite=true to replace)", to)
 		}
 	}
+	for _, path := range []string{from, to} {
+		if err := deps.refuseHeldFile(ctx, "rename_file", path, nil); err != nil {
+			return err
+		}
+	}
 	// Synced: a newly created destination tree must be as durable as the move
 	// itself, or a crash can lose both despite the acknowledgement.
 	if err := mkdirAllSynced("rename_file", filepath.Dir(to)); err != nil {

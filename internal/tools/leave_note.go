@@ -86,21 +86,37 @@ func (t *LeaveNote) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	if err != nil {
 		return "", err
 	}
+	out, err := t.send(ctx, args)
+	if refusal, ok := errors.AsType[*refusalError](err); ok {
+		return refusal.msg, nil
+	}
+	return out, err
+}
+
+// SendNote sends a message from the calling agent on plumb's own initiative, under every
+// rule leave_note applies. An error means it was not sent.
+func SendNote(ctx context.Context, deps CollabDeps, to, body string) error {
+	_, err := (&LeaveNote{deps: deps}).send(ctx, leaveNoteArgs{To: to, Body: body})
+	return err
+}
+
+// send stores the message. A policy refusal is a *refusalError.
+func (t *LeaveNote) send(ctx context.Context, args leaveNoteArgs) (string, error) {
 	ws := t.deps.workspace(ctx) // first, as share_intent: no workspace, no policy to ask
 	if ws == "" {
-		return noWorkspaceRefusal, nil
+		return "", &refusalError{noWorkspaceRefusal}
 	}
 	policy := t.deps.policy(ctx)
 	if !policy.Mailbox {
-		return "leave_note is disabled — set [collab] mailbox = true (globally or in this " +
-			"workspace's .plumb/config.toml) to leave notes for peers.", nil
+		return "", &refusalError{"leave_note is disabled — set [collab] mailbox = true (globally or in this " +
+			"workspace's .plumb/config.toml) to leave notes for peers."}
 	}
 	var threadPeerID string
 	switch {
 	case args.To == "":
 		to, peerID, refusal := t.resolveThreadAddressee(ctx, args.ConversationID)
 		if refusal != "" {
-			return refusal, nil
+			return "", &refusalError{refusal}
 		}
 		args.To, threadPeerID = to, peerID
 	case args.ConversationID != "":
@@ -110,9 +126,6 @@ func (t *LeaveNote) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	}
 	target, err := t.resolveTarget(ctx, args.To, ws, args.ConversationID, threadPeerID)
 	if err != nil {
-		if refusal, ok := errors.AsType[*refusalError](err); ok {
-			return refusal.msg, nil
-		}
 		return "", err
 	}
 	return t.run(ctx, target, policy, args)
@@ -128,6 +141,10 @@ func (t *LeaveNote) Execute(ctx context.Context, raw json.RawMessage) (string, e
 type refusalError struct{ msg string }
 
 func (e *refusalError) Error() string { return e.msg }
+
+func refusef(format string, args ...any) error {
+	return &refusalError{msg: fmt.Sprintf(format, args...)}
+}
 
 // noteTarget is where a message will be stored and why. A same-project message
 // goes to the workspace's own collab.db; one addressed to a session pinned
@@ -435,24 +452,24 @@ func (t *LeaveNote) run(ctx context.Context, target noteTarget, policy CollabPol
 	// always allowed — a fresh thread holds nothing.
 	conv, err := target.store.PutNote(ctx, in, now)
 	if errors.Is(err, collab.ErrNotAParticipant) {
-		return fmt.Sprintf(
+		return "", refusef(
 			"Not sent: conversation %s is not one of yours, so the note was NOT written to "+
 				"it.\n\nA conversation id addresses a thread, and only its participants may "+
 				"write into one — otherwise anyone holding an id could insert text into two "+
 				"other agents' exchange, or spend its budget and sever it. Check the id you "+
 				"quoted, or omit conversation_id to start a thread of your own.",
-			args.ConversationID), nil
+			args.ConversationID)
 	}
 	if errors.Is(err, collab.ErrNotAdmitted) {
-		return notConsentedRefusal, nil
+		return "", &refusalError{notConsentedRefusal}
 	}
 	if errors.Is(err, collab.ErrConversationFull) {
-		return fmt.Sprintf(
+		return "", refusef(
 			"This conversation has reached its %d-message limit ([collab] max_exchanges), so the "+
 				"reply was NOT sent.\n\nThat limit exists to stop two agents talking to each other "+
 				"indefinitely without a human in the loop. Summarise the exchange and what you "+
 				"still need for your human rather than opening a fresh thread to continue it.",
-			limit), nil
+			limit)
 	}
 	if err != nil {
 		return "", fmt.Errorf("leave_note: %w", err)

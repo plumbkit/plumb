@@ -202,6 +202,9 @@ CREATE TABLE IF NOT EXISTS topology_embeddings (
 //	    no classes or methods. An unchanged file is never re-extracted, so
 //	    without the bump its rows would keep language 'c' and the misread
 //	    symbols. Same reasoning as 2.
+//
+// The next one is 12: development builds stamped 11 for a while, and the gate passes an
+// index whose version is not older.
 const SchemaVersion = 10
 
 // topologyTables are the topology tables/virtual tables, listed so the version

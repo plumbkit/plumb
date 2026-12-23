@@ -332,6 +332,7 @@ config. `plumb web --port` overrides it for a single launch.
 | `rate_limit_per_minute` | int | `120` | `PLUMB_WRITE_RATE_LIMIT` | Sliding-window cap on writes per session. `0` disables. A shared parent budget (keyed by (client, workspace)) caps the combined rate across connections from the same client to one project. |
 | `post_write_diagnostics_ms` | int | `300` | `PLUMB_POST_WRITE_DIAG_MS` | Ceiling on how long to wait for the LSP server to re-publish diagnostics after a write; the effective wait adapts down to the server's observed latency. `0` disables. |
 | `post_write_cross_file` | bool | `true` | `PLUMB_POST_WRITE_CROSS_FILE` | After a write, compare workspace diagnostics against a pre-write baseline and flag NEW errors the edit introduced in OTHER files (the "edit A silently breaks B" case). The edited file's own diagnostics block keeps priority. |
+| `compile_gate` | bool | `true` | `PLUMB_COMPILE_GATE` | With `fail_on_new_errors`, compile a change to `.go` files **before** writing it, and refuse one that does not compile: nothing reaches the disk. A change that compiles then lands without waiting for the language server to confirm it. Set false to check after the write and roll back, as for every other language. See [Compile check before the write](tools.md#compile-check-before-the-write). |
 | `post_write_cross_file_settle_ms` | int | `200` | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | Bounded grace the cross-file sweep waits, after the edited file's own diagnostics land, for dependent-file re-publishes before comparing. `0` compares immediately. |
 | `concurrent_write_skew_ms` | int | `100` | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | Clock-skew allowance for `edit_file`'s concurrent-write detector. Raise on slow/network filesystems. |
 | `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. A diff over the response cap is cut at a hunk boundary where it can be and ends with how many hunks are not shown (`… (diff truncated: 11 more hunks not shown; the full diff is in write_history, mode=show)`). |
@@ -1013,6 +1014,7 @@ When `peer_awareness` is on it adds three signals:
 | `max_wait_seconds` | int | `55` | Ceiling on how long `check_messages` will block waiting for a message. Kept below the client's own MCP call timeout so a wait expires cleanly rather than surfacing as a tool timeout. `0` uses the default. |
 | `knowledge_handoff` | bool | `false` | **Gated on `plumb trust`.** Tier 3, opt-in: the `share_findings` tool — hand findings to peers now as a generated memory, instead of waiting for the idle episodic summary. |
 | `intent_ttl_minutes` | int | `120` | Expiry applied to a new intent — and the fallback expiry for notes (see `note_ttl_minutes`). Rows past expiry are pruned on the reaper tick and filtered from every read. `0` uses the default. |
+| `hold_minutes` | int | `0` | How long after its last change an open [`change_set`](tools.md#change_set) keeps other agents from writing the functions it is changing. The refused agent is told who holds the function and until when, the holder is told who waits, and `change_set override` lifts it. `0` holds nothing; `10` is a reasonable start. |
 | `note_ttl_minutes` | int | `0` | Expiry applied to a new note **while it is unread**. `0` follows `intent_ttl_minutes` — the expiry notes always had before this key existed — so setting the key changes nothing until you set it. With `keep_delivered_notes` on, this is the unread window, not the row's lifetime. |
 | `wake_window_seconds` | int | `300` | Base window the Claude Code Stop-hook watcher polls for mail after a turn ends: what a session with no live peer costs. `0` uses the default; at most `21600` (6 h). Env `PLUMB_WAKE_WINDOW` wins over config. A project may narrow it but not raise it past the global value. Read by the hook, not the daemon, and the installed hook's timeout is written from it, so re-run `plumb hooks install claude-code` after changing it. |
 | `wake_peer_window_seconds` | int | `3600` | Ceiling the watch may slide out to while another live session shares the workspace. `0` turns the extension off, leaving the single fixed base window; at most `21600`. Env `PLUMB_WAKE_PEER_WINDOW`; narrowing and re-install rules as for `wake_window_seconds`. See [`plumb hooks`](cli-reference.md#plumb-hooks). |
@@ -2212,6 +2214,7 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_WRITE_RATE_LIMIT` | `edits.rate_limit_per_minute` |
 | `PLUMB_POST_WRITE_DIAG_MS` | `edits.post_write_diagnostics_ms` |
 | `PLUMB_POST_WRITE_CROSS_FILE` | `edits.post_write_cross_file` |
+| `PLUMB_COMPILE_GATE` | `edits.compile_gate` |
 | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | `edits.post_write_cross_file_settle_ms` |
 | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | `edits.concurrent_write_skew_ms` |
 | `PLUMB_SHOW_WRITE_DIFF` | `edits.show_write_diff` |
@@ -2285,6 +2288,7 @@ strict                    = false   # require read_file before edit_file / symbo
 rate_limit_per_minute     = 120     # 0 disables
 post_write_diagnostics_ms = 300     # ceiling; effective wait adapts down to observed latency; 0 disables
 post_write_cross_file          = true  # flag NEW errors the edit introduced in OTHER files (edit A breaks B)
+compile_gate                   = true  # with fail_on_new_errors, compile a Go change before writing it
 post_write_cross_file_settle_ms = 200  # bounded grace for dependent-file re-publishes; 0 compares immediately
 concurrent_write_skew_ms  = 100     # clock-skew allowance for concurrent-write detection
 show_write_diff           = true    # append a diff to every content-changing write response

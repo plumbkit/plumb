@@ -46,6 +46,7 @@ var knownToolGuarding = map[string]string{
 	"NewRenameFile":       "writedeps",
 	"NewCopyFile":         "writedeps",
 	"NewTransactionApply": "writedeps",
+	"NewChangeSet":        "writedeps",
 	"NewUndoEdit":         "writedeps",
 	"NewGit":              "writedeps",
 	"NewGitInit":          "writedeps",

@@ -122,6 +122,9 @@ const (
 	// branch moved since this session last observed it, or expected_head did not
 	// match.
 	KindConcurrentRefMove Kind = "concurrent_ref_move"
+	// KindHeldByPeer is a write to a function another agent is changing in an open change
+	// set. It lifts by itself, and change_set override lifts it at once.
+	KindHeldByPeer Kind = "held_by_peer"
 	// KindLSPUnavailable is a language server that cannot answer yet — still
 	// warming, or not running.
 	KindLSPUnavailable Kind = "lsp_unavailable"
@@ -161,6 +164,7 @@ var allKinds = []Kind{
 	KindDirtyFile,
 	KindGitCommandFailed,
 	KindGitPolicy,
+	KindHeldByPeer,
 	KindInternal,
 	KindInvalidArguments,
 	KindLSPTimeout,

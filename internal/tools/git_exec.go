@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,7 +47,9 @@ func buildGitArgv(a gitToolArgs, trailer string) ([]string, error) {
 		// Path-limited commit: `git commit -m <msg> -- <files>` commits ONLY the
 		// named paths, ignoring unrelated staged changes in the index — the
 		// multi-agent / shared-worktree workflow agents asked for repeatedly.
-		if len(a.Files) > 0 {
+		// Not with own_changes: git would take the files whole from disk, and with them
+		// what other agents changed there. The prepared index is the limit then.
+		if len(a.Files) > 0 && !a.OwnChanges {
 			argv = append(argv, "--")
 			argv = append(argv, a.Files...)
 		}
@@ -217,6 +220,16 @@ func runGitIn(ctx context.Context, repoRoot, sub string, argv []string, tier git
 	}()
 	if intentWarn != nil {
 		r.warning = intentWarn(r.execCtx, repoRoot)
+	}
+	if child.prepare != nil {
+		p, err := child.prepare(r.execCtx, repoRoot)
+		if err != nil {
+			return "", err
+		}
+		if r.settle = p.settle; r.child.Env == nil {
+			r.child.Env = gitChildEnv(nil)
+		}
+		r.child.Env = append(slices.Clone(r.child.Env), p.env...)
 	}
 	argv = gitArgvForTier(argv, tier)
 	out, op, err := r.exec(argv)

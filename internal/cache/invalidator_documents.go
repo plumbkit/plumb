@@ -27,11 +27,6 @@ const closeReplyWindow = 2 * time.Second
 // The stages follow one another within milliseconds, so this is generous.
 const settleQuiet = 200 * time.Millisecond
 
-// maxPendingCloses bounds how many unanswered closes are remembered for one
-// document, so a server that never answers them cannot build up a debt that
-// swallows its later analyses.
-const maxPendingCloses = 4
-
 // closeGuardTTL is how long a close is remembered. A server that never answers a
 // close would otherwise leave an entry behind for every document ever closed.
 const closeGuardTTL = 10 * time.Minute
@@ -39,7 +34,15 @@ const closeGuardTTL = 10 * time.Minute
 // closeGuard is what the Invalidator knows of the closes the adapter has sent for one
 // document that the server has not yet been heard to answer.
 type closeGuard struct {
-	pending int       // closes sent, answers not yet seen
+	// pending is the closes sent whose answers have not been seen. It is exact, never
+	// capped: an answer beyond a cap finds no guard and is recorded as an analysis,
+	// so a server that fell behind a burst of opens and closes had its last answers
+	// read as "analysed and clean". A server that never answers builds the count up
+	// until closeGuardTTL after its last close. What that can swallow is an empty,
+	// unversioned report: on a closed document it stays untracked, so the
+	// diagnostics tool verifies the file rather than trusting it, and on a reopened
+	// one the guard goes stale (staleLocked).
+	pending int
 	at      time.Time // when the latest was sent
 	open    bool      // the document has been opened again since that close
 }
@@ -136,7 +139,7 @@ func (inv *Invalidator) DocumentClosed(uri string) {
 	delete(inv.diagTimes, uri)
 	delete(inv.ambiguousSince, uri)
 	g := inv.closes[uri]
-	inv.closes[uri] = closeGuard{pending: min(g.pending+1, maxPendingCloses), at: inv.now()}
+	inv.closes[uri] = closeGuard{pending: g.pending + 1, at: inv.now()}
 }
 
 // ResetDocuments forgets what is known of the documents the server has open and the

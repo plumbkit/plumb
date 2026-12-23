@@ -221,6 +221,9 @@ func applyEditsEnv(cfg *Config) {
 	if v, ok := envBoolNeg("PLUMB_POST_WRITE_CROSS_FILE"); ok {
 		cfg.Edits.PostWriteCrossFile = v
 	}
+	if v, ok := envBoolNeg("PLUMB_COMPILE_GATE"); ok {
+		cfg.Edits.CompileGate = v
+	}
 	if n, ok := envNonNegInt("PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS"); ok {
 		cfg.Edits.PostWriteCrossFileSettleMs = n
 	}

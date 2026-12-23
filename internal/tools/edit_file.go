@@ -257,6 +257,9 @@ func (a editFileArgs) validateMode() error {
 }
 
 func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+	if out, staged, err := t.deps.stageInstead(ctx, "edit_file", raw, func(d WriteDeps) toolExecutor { return NewEditFile(d) }); staged {
+		return out, err
+	}
 	if !t.deps.limiter(ctx).Allow() {
 		return "", rateLimitError("edit_file", t.deps.limiter(ctx))
 	}
@@ -265,11 +268,8 @@ func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		return "", badArgument(err)
 	}
 
-	path, err := t.deps.resolvePath(ctx, a.Path)
+	path, err := t.deps.writeTarget(ctx, a.Path)
 	if err != nil {
-		return "", fmt.Errorf("edit_file: %w", err)
-	}
-	if err := t.deps.checkBoundary(ctx, path); err != nil {
 		return "", fmt.Errorf("edit_file: %w", err)
 	}
 
@@ -407,7 +407,7 @@ func (t *EditFile) editFilePreconditions(ctx context.Context, path string, a edi
 	if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "edit_file", "proceed"); err != nil && !conflictEditOfUnmergedPath(ctx, a, path) {
 		return dirtyWrite(&editLogicErr{err})
 	}
-	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx)); err != nil {
+	if err := checkExpectedVersion(path, a, t.isStrict(ctx, path), t.deps.reads(ctx), t.deps.staleAttrib(ctx).forEdit(t.editPreview(path, a))); err != nil {
 		return err
 	}
 	return t.checkStrictRead(ctx, path)

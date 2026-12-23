@@ -110,6 +110,14 @@ func (a writeFileArgs) diagOpts(lspNotifyFailed bool) postWriteDiagOpts {
 }
 
 func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+	if out, staged, err := t.deps.stageInstead(ctx, "write_file", raw, func(d WriteDeps) toolExecutor { return NewWriteFile(d) }); staged {
+		return out, err
+	}
+	return t.writeNow(ctx, raw)
+}
+
+// writeNow is write_file without a change set: the content goes to disk.
+func (t *WriteFile) writeNow(ctx context.Context, raw json.RawMessage) (string, error) {
 	if !t.deps.limiter(ctx).Allow() {
 		return "", rateLimitError("write_file", t.deps.limiter(ctx))
 	}
@@ -118,11 +126,8 @@ func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		return "", err
 	}
 
-	path, err := t.deps.resolvePath(ctx, a.Path)
+	path, err := t.deps.writeTarget(ctx, a.Path)
 	if err != nil {
-		return "", fmt.Errorf("write_file: %w", err)
-	}
-	if err := t.deps.checkBoundary(ctx, path); err != nil {
 		return "", fmt.Errorf("write_file: %w", err)
 	}
 
@@ -149,6 +154,10 @@ func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		// which is worse than the breakage it is meant to prevent.
 		return "", badArgument(fmt.Errorf(
 			"write_file: fail_on_new_errors needs a readable snapshot of %q to restore, and it could not be captured — retry without the flag", path))
+	}
+	compiledNote, err := t.compileGate(ctx, path, &a, isNew, undoBefore)
+	if err != nil {
+		return "", err
 	}
 	// Baseline must be captured before the bytes change so the cross-file sweep
 	// can tell errors this write introduced from ones already present.
@@ -185,7 +194,31 @@ func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	}
 	result := t.formatWriteFileResult(ctx, path, a.Content, oldContent, isNew, diag)
 	t.deps.notifyTopology(path)
-	return result + t.deps.reportQuality(ctx, path), nil
+	return result + compiledNote + t.deps.reportQuality(ctx, path), nil
+}
+
+// compileGate asks the compiler about the content before it is written, for a call that
+// passed fail_on_new_errors. A pass clears the flag, because the compiler has then
+// answered what the post-write gate waits to ask. It returns the line for the response.
+//
+// Compiling takes a second or so, long enough for an outside writer to change path after
+// the version guards passed, and a full overwrite would discard that change: so path must
+// still hold before (or still be absent) when the answer is in.
+func (t *WriteFile) compileGate(ctx context.Context, path string, a *writeFileArgs, isNew bool, before string) (string, error) {
+	if !a.FailOnNewErrors {
+		return "", nil
+	}
+	res, err := t.deps.compileGate(ctx, "write_file", []overlayFile{{path: path, content: []byte(a.Content)}})
+	if err != nil || res.note == "" {
+		return "", err
+	}
+	cur, readErr := os.ReadFile(path)
+	if isNew && os.IsNotExist(readErr) || !isNew && readErr == nil && string(cur) == before {
+		a.FailOnNewErrors = !res.passed
+		return "\n" + res.note, nil
+	}
+	return "", staleRead(fmt.Errorf(
+		"write_file: %q changed on disk while its new content was being compiled, so nothing was written — re-read it and retry", path))
 }
 
 func (t *WriteFile) recordHistory(ctx context.Context, path string, before history.Side, content []byte, isNew bool) {
@@ -246,7 +279,7 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 			return fmt.Errorf("write_file: parent directory does not exist (set create_dirs=true to create it): %w", err)
 		}
 	}
-	return nil
+	return t.deps.refuseHeldFile(ctx, "write_file", path, []byte(a.Content))
 }
 
 // writeFileCapture reads the pre-write content once and derives both the diff

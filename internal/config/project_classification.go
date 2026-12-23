@@ -115,6 +115,7 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"edits.concurrent_write_skew_ms":        ClassPreference,
 	"edits.post_write_cross_file":           ClassPreference,
 	"edits.post_write_cross_file_settle_ms": ClassPreference,
+	"edits.compile_gate":                    ClassPreference,
 	// fsync is deliberately global-only at its consumer (daemon.go): honouring a
 	// per-project value would let the last workspace to attach set the
 	// durability contract for every other session.
@@ -325,6 +326,8 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"collab.wake_peer_window_seconds": ClassPreference,
 	"collab.intent_ttl_minutes":       ClassPreference,
 	"collab.note_ttl_minutes":         ClassPreference,
+	// A refusal the refused agent can lift itself, between agents of one project.
+	"collab.hold_minutes": ClassPreference,
 
 	// Retention, not a channel: how long mail is kept decides nothing about who
 	// can send or read it. keep_delivered_notes is the recipient's choice at

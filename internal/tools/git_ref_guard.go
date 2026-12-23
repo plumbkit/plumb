@@ -178,10 +178,13 @@ type gitRefGuard struct {
 	sessName     string
 	expectedHead string
 	confirm      bool
-	check        bool // write/destructive/network tier: compare baseline + enforce expected_head
-	pre          gitRefObservation
-	preSet       bool
-	warning      string
+	// forward lets a peer's move pass when it only added commits to the same branch, for
+	// a call that works out what to do from HEAD as it finds it (own_changes).
+	forward bool
+	check   bool // write/destructive/network tier: compare baseline + enforce expected_head
+	pre     gitRefObservation
+	preSet  bool
+	warning string
 }
 
 // preExec enforces expected_head and the peer-moved-HEAD escalation against
@@ -201,7 +204,7 @@ func (g *gitRefGuard) preExec(ctx context.Context, sub string) error {
 		return nil
 	}
 	prev, mover, moved := gitRefStateFor(g.repoRoot).peerMove(g.sessID, cur)
-	if !moved {
+	if !moved || (g.forward && prev.branch == cur.branch && isAncestor(ctx, g.repoRoot, prev.head, cur.head)) {
 		return nil
 	}
 	detail := fmt.Sprintf("HEAD/branch moved since this session last observed it (was %s, now %s — moved by plumb session %q)",
@@ -266,4 +269,14 @@ func (g *gitRefGuard) postExec(ctx context.Context) {
 	obs, _ := observeGitRef(ctx, g.repoRoot)
 	mutating := g.check && g.preSet && g.pre != obs
 	gitRefStateFor(g.repoRoot).record(g.sessID, g.sessName, obs, mutating)
+}
+
+// isAncestor reports whether old is head or one of the commits behind it.
+func isAncestor(ctx context.Context, repoRoot, old, head string) bool {
+	if old == "" || head == "" {
+		return false
+	}
+	cmd := gitCommand(ctx, gitNoOptionalLocks, "merge-base", "--is-ancestor", old, head)
+	cmd.Dir = repoRoot
+	return cmd.Run() == nil
 }

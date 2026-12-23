@@ -2,6 +2,44 @@
 
 ## 0.41.2 (unreleased)
 
+### Added
+
+- **A Go change that does not compile no longer reaches the disk.** With
+  `fail_on_new_errors`, `edit_file`, `write_file` and `transaction_apply` compile the
+  change before writing it and refuse one that adds an error to a file it writes. A
+  change that compiles lands without the wait of up to 5 s for the language server.
+  Other languages are still checked after the write. The gate is on by default for
+  every edit that asks for `fail_on_new_errors`; `[edits] compile_gate = false` turns it
+  off.
+- **`change_set`: private drafts that land all at once.** After `change_set begin`,
+  `edit_file`, `write_file` and `transaction_apply` stage their changes outside the
+  workspace, and only the agent that made them sees them. `commit` compiles the result,
+  importing packages included, and writes every file or none; it refuses if a staged file
+  changed on disk meanwhile. Go workspaces only.
+- **Short holds on the functions a peer is drafting.** With `[collab] hold_minutes` set
+  (default `0`, off), a write to a function that another agent's open change set is
+  changing is refused (`held_by_peer`): the refusal names the holder and says when the
+  hold ends. The holder gets one message saying who waits, and the waiting agent gets one
+  when the set lands or is dropped. Other functions of the file stay free, imports are
+  never held, and a hold ends when its set has been idle for that many minutes or its
+  agent disconnects. `change_set override` goes ahead anyway and tells the holder.
+- **`git commit` with `own_changes`: one agent's changes, out of a shared working tree.**
+  Agents on one checkout and one branch can each commit what they wrote through plumb, also
+  when two of them changed the same file: the commit takes the caller's lines and leaves the
+  others' on disk, uncommitted. The write history says whose a line is. Where it cannot (two
+  agents changed one line, or a formatter or native edit changed the file afterwards),
+  nothing is committed and the refusal names the file and why. For Go the commit is compiled
+  without what stays behind, and refused if it needs it. A peer's commit on the same branch
+  in the meantime no longer calls for `confirm: true`. Change sets, holds and
+  `own_changes` have so far been tried only with scripted agents, not with real ones from
+  different providers.
+- **A stale-write refusal names the functions a peer changed.** Under
+  `cause: peer`, plumb lists the functions and types the other agent changed, and
+  for `edit_file` whether the refused edit touches any of them or is disjoint.
+  The names come from the topology index and only while it matches the file;
+  otherwise the refusal gives line numbers and says why, and it adds nothing when
+  write history cannot prove what the peer changed.
+
 ### Removed
 
 - **The WASM Swift path, and `wazero` with it.** Swift now indexes through the
@@ -46,6 +84,20 @@
 
 ### Fixed
 
+- **A file with an error is no longer reported clean when its language server
+  falls behind.** Servers answer a close with an empty report, which plumb must
+  not take for an analysis. It remembered at most four unanswered closes per
+  file, so after a burst of five or more the last answers were recorded as
+  "tracked and clean". Every close is now counted.
+- **The `git` tool refuses a repeated subcommand for every verb, not only push,
+  fetch and pull.** `subcommand: "status"` with `args: ["status", "--porcelain"]`
+  asked git about a path called `status`, and answered `(no output)` for a dirty
+  tree.
+- **`topology_affected` answers for a file in a linked worktree.** The index
+  leaves worktrees out, so the answer was "none found". It now comes from the
+  same file in the main checkout, and says so.
+- **`topology_affected` leaves out importers that sit in no Go module** (saved
+  probes, frozen fixtures), which `go test` cannot run, and counts them.
 - **A changed extractor re-reads the files it reads.** The topology index went by
   a file's mtime and content alone, so unchanged files kept an old extractor's
   symbols until someone remembered to rebuild every index. Each row now records

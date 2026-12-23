@@ -32,14 +32,16 @@ import (
 // off-by-some for files containing wide characters in code positions. Most
 // refactoring happens on ASCII identifiers, so this is acceptable for now.
 func applyWorkspaceEdit(we *protocol.WorkspaceEdit, sink historySink, tool string) ([]string, error) {
-	modified, _, err := applyWorkspaceEditDetailed(we, nil, sink, tool)
+	modified, _, err := applyWorkspaceEditDetailed(we, nil, nil, sink, tool)
 	return modified, err
 }
 
 // applyWorkspaceEditDetailed applies every edit in we, holding all target path
 // locks (acquired in canonical sorted order) across prepare and write. Every
 // file is prepared in memory before any byte lands; a mid-sequence write
-// failure rolls already-written files back to their pre-edit bytes. onApplied,
+// failure rolls already-written files back to their pre-edit bytes. refuse, when
+// non-nil, sees each prepared file before any is written and can stop the whole
+// edit. onApplied,
 // when non-nil, runs after all writes succeed but before the locks release —
 // the place for bookkeeping (write tracker, undo snapshots) whose contract
 // requires the per-path lock to still be held.
@@ -50,7 +52,7 @@ func applyWorkspaceEdit(we *protocol.WorkspaceEdit, sink historySink, tool strin
 // deterministic order means a broken "validate as you write" refactor fails the
 // same way on every run instead of one time in N, and a failure names the same
 // file every time.
-func applyWorkspaceEditDetailed(we *protocol.WorkspaceEdit, onApplied func([]workspaceEditPlan), sink historySink, tool string) ([]string, []workspaceEditPlan, error) {
+func applyWorkspaceEditDetailed(we *protocol.WorkspaceEdit, refuse func(workspaceEditPlan) error, onApplied func([]workspaceEditPlan), sink historySink, tool string) ([]string, []workspaceEditPlan, error) {
 	if we == nil {
 		return nil, nil, nil
 	}
@@ -79,6 +81,14 @@ func applyWorkspaceEditDetailed(we *protocol.WorkspaceEdit, onApplied func([]wor
 			after:  after,
 			mode:   mode,
 		})
+	}
+
+	if refuse != nil {
+		for _, p := range plans {
+			if err := refuse(p); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	var modified []string

@@ -97,6 +97,11 @@ type CollabConfig struct {
 	// whoever claims a row decides its retention, including in the shared
 	// daemon-level cross-project store.
 	KeepDeliveredNotes bool `toml:"keep_delivered_notes"`
+	// HoldMinutes is how long after its last change an open change set keeps its
+	// functions: a peer's write to one of them is refused, naming the holder, until
+	// the set lands, is dropped, or has been idle this long. The peer can override.
+	// Default 0, which holds nothing.
+	HoldMinutes int `toml:"hold_minutes"`
 	// KnowledgeHandoff gates the phase-3 tier: the share_findings tool, which
 	// flushes an agent's findings through the episodic-memory pipeline on demand
 	// (redact → provenance → markdown under .plumb/memories/ → FTS index →

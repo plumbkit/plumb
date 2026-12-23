@@ -86,7 +86,7 @@ type wiringAllowance struct {
 // contestedPinTools are the tools a relative path can reach a project through, each handed the
 // contested-pin refusal.
 var contestedPinTools = []string{
-	"call_hierarchy", "context_for_task", "copy_file", "delete_file", "delete_memory", "diagnostics",
+	"call_hierarchy", "change_set", "context_for_task", "copy_file", "delete_file", "delete_memory", "diagnostics",
 	"edit_file", "explain_symbol", "file_diff", "file_outline", "file_status", "find_files", "find_references",
 	"find_replace", "get_definition", "git", "git_init", "insert_after_symbol", "insert_before_symbol",
 	"lsp_query", "minimal_diff_review", "move_symbol", "mutation_test", "read_file", "read_multiple_files",
@@ -98,7 +98,7 @@ var contestedPinTools = []string{
 // readTrackingTools are the tools that record or check a read against the connection read tracker,
 // whose sink persists reads.
 var readTrackingTools = []string{
-	"context_for_task", "copy_file", "delete_file", "delete_memory", "edit_file", "find_replace", "git",
+	"change_set", "context_for_task", "copy_file", "delete_file", "delete_memory", "edit_file", "find_replace", "git",
 	"git_init", "insert_after_symbol", "insert_before_symbol", "move_symbol", "mutation_test", "read_file",
 	"read_multiple_files", "read_symbol", "rename_file", "rename_symbol", "replace_symbol_body", "run_task",
 	"safe_delete_symbol", "transaction_apply", "undo_edit", "write_file", "write_memory",
@@ -107,7 +107,7 @@ var readTrackingTools = []string{
 // diagnosticsOpenerTools are the tools handed the connection's diagnostics routing proxy, to open a
 // file in the server that holds it.
 var diagnosticsOpenerTools = []string{
-	"copy_file", "delete_file", "delete_memory", "diagnostics", "edit_file", "find_replace", "git", "git_init",
+	"change_set", "copy_file", "delete_file", "delete_memory", "diagnostics", "edit_file", "find_replace", "git", "git_init",
 	"insert_after_symbol", "insert_before_symbol", "move_symbol", "mutation_test", "rename_file",
 	"rename_symbol", "replace_symbol_body", "run_task", "safe_delete_symbol", "session_start",
 	"transaction_apply", "undo_edit", "write_file", "write_memory",

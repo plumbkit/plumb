@@ -211,14 +211,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		{"account_authority", strconv.FormatBool(projectCfg.Daemon.AccountAuthority), sourceFor("account_authority", defaultsCfg.Daemon.AccountAuthority, globalCfg.Daemon.AccountAuthority, projectCfg.Daemon.AccountAuthority)},
 	})
 
-	addConfigSection(cfgTable, "edits", [][]string{
-		{"strict", strconv.FormatBool(projectCfg.Edits.Strict), sourceFor("strict", defaultsCfg.Edits.Strict, globalCfg.Edits.Strict, projectCfg.Edits.Strict)},
-		{"block_dirty_writes", strconv.FormatBool(projectCfg.Edits.BlockDirtyWrites), sourceFor("block_dirty_writes", defaultsCfg.Edits.BlockDirtyWrites, globalCfg.Edits.BlockDirtyWrites, projectCfg.Edits.BlockDirtyWrites)},
-		{"rate_limit_per_minute", strconv.Itoa(projectCfg.Edits.RateLimitPerMinute), sourceFor("rate_limit_per_minute", defaultsCfg.Edits.RateLimitPerMinute, globalCfg.Edits.RateLimitPerMinute, projectCfg.Edits.RateLimitPerMinute)},
-		{"post_write_diagnostics_ms", strconv.Itoa(projectCfg.Edits.PostWriteDiagnosticsMs), sourceFor("post_write_diagnostics_ms", defaultsCfg.Edits.PostWriteDiagnosticsMs, globalCfg.Edits.PostWriteDiagnosticsMs, projectCfg.Edits.PostWriteDiagnosticsMs)},
-		{"post_write_cross_file", strconv.FormatBool(projectCfg.Edits.PostWriteCrossFile), sourceFor("post_write_cross_file", defaultsCfg.Edits.PostWriteCrossFile, globalCfg.Edits.PostWriteCrossFile, projectCfg.Edits.PostWriteCrossFile)},
-		{"post_write_cross_file_settle_ms", strconv.Itoa(projectCfg.Edits.PostWriteCrossFileSettleMs), sourceFor("post_write_cross_file_settle_ms", defaultsCfg.Edits.PostWriteCrossFileSettleMs, globalCfg.Edits.PostWriteCrossFileSettleMs, projectCfg.Edits.PostWriteCrossFileSettleMs)},
-	})
+	addConfigSection(cfgTable, "edits", editsConfigRows(defaultsCfg, globalCfg, projectCfg))
 
 	addConfigSection(cfgTable, "walk", [][]string{
 		{"refuse_home_roots", strconv.FormatBool(projectCfg.Walk.RefuseHomeRoots), sourceFor("refuse_home_roots", defaultsCfg.Walk.RefuseHomeRoots, globalCfg.Walk.RefuseHomeRoots, projectCfg.Walk.RefuseHomeRoots)},
@@ -285,6 +278,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		{"knowledge_handoff", strconv.FormatBool(col.KnowledgeHandoff), sourceFor("knowledge_handoff", dcol.KnowledgeHandoff, gcol.KnowledgeHandoff, col.KnowledgeHandoff)},
 		{"intent_ttl_minutes", strconv.Itoa(col.IntentTTLMinutes), sourceFor("intent_ttl_minutes", dcol.IntentTTLMinutes, gcol.IntentTTLMinutes, col.IntentTTLMinutes)},
 		{"note_ttl_minutes", strconv.Itoa(col.NoteTTLMinutes), sourceFor("note_ttl_minutes", dcol.NoteTTLMinutes, gcol.NoteTTLMinutes, col.NoteTTLMinutes)},
+		{"hold_minutes", strconv.Itoa(col.HoldMinutes), sourceFor("hold_minutes", dcol.HoldMinutes, gcol.HoldMinutes, col.HoldMinutes)},
 		{"keep_delivered_notes", strconv.FormatBool(col.KeepDeliveredNotes), sourceFor("keep_delivered_notes", dcol.KeepDeliveredNotes, gcol.KeepDeliveredNotes, col.KeepDeliveredNotes)},
 	})
 	for _, lang := range sortedLSPKeys(projectCfg.LSP) {
@@ -399,7 +393,7 @@ func printDirectoriesSection() {
 	rows := []struct{ name, path, holds string }{
 		{"config", paths.ConfigDir(), "config.toml"},
 		{"data", paths.DataDir(), "sessions, stats.db"},
-		{"state", paths.StateDir(), "regenerable state"},
+		{"state", paths.StateDir(), "drafts of open change sets, credentials, caches"},
 		{"logs", paths.LogDir(), "daemon.log"},
 		// RuntimeDir, not CacheDir: those diverge on Linux now that the socket
 		// lives under $XDG_RUNTIME_DIR, and this row names where the socket
@@ -584,6 +578,7 @@ var fieldEnvVars = map[string]string{
 	"account_authority":         "PLUMB_ACCOUNT_AUTHORITY",
 	"post_write_diagnostics_ms": "PLUMB_POST_WRITE_DIAG_MS",
 	"block_dirty_writes":        "PLUMB_BLOCK_DIRTY_WRITES",
+	"compile_gate":              "PLUMB_COMPILE_GATE",
 	"auto_attach":               "PLUMB_AUTO_ATTACH",
 	"auto_attach_persist":       "PLUMB_AUTO_ATTACH_PERSIST",
 	"allow_writes":              "PLUMB_GIT_ALLOW_WRITES",

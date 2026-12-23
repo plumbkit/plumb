@@ -18,6 +18,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/history"
@@ -155,7 +156,11 @@ func (t *TransactionApply) txNotifyRestored(ctx context.Context, written []txPre
 		if !ok {
 			continue
 		}
-		t.deps.notifyReverted(ctx, p.path, "file://"+p.path, protocol.FileChanged, v)
+		change := protocol.FileChanged
+		if !p.existed {
+			change = protocol.FileDeleted
+		}
+		t.deps.notifyReverted(ctx, p.path, "file://"+p.path, change, v)
 	}
 }
 
@@ -168,7 +173,7 @@ type txRollbackReport struct {
 
 func (t *TransactionApply) txAbort(ctx context.Context, written []txPrepared, txl *txlog.Log, cause error) error {
 	rollback := t.txRollback(ctx, written, txl)
-	return withRevertNote(fmt.Errorf("transaction_apply: %w; %s.\n%s", cause, rollback.headline(len(written)), rollback.text()),
+	return withRevertNote(fmt.Errorf("%s: %w; %s.\n%s", t.tool, cause, rollback.headline(len(written)), rollback.text()),
 		txRestoredReverted(written, rollback.restored))
 }
 
@@ -229,21 +234,30 @@ func (t *TransactionApply) rollbackVerified(ctx context.Context, written []txPre
 			rep.skipped = append(rep.skipped, p.path)
 			continue
 		}
-		res, err := t.write(p.target, []byte(p.before), p.perm, nil)
+		res, err := t.undoOne(p)
 		if err != nil {
 			rep.failed = append(rep.failed, fmt.Sprintf("%s: %v", p.path, err))
 			continue
 		}
 		t.deps.recordHistory(ctx, history.Change{
 			Op:             history.OpRevert,
-			Tool:           "transaction_apply",
+			Tool:           t.tool,
 			Path:           p.path,
 			Before:         history.SideFromBytes([]byte(p.after)),
-			After:          history.SideFromBytes([]byte(p.before)),
+			After:          txBeforeSide(p),
 			RevertsOwnCall: true,
 			Reason:         "tx_rollback",
 		})
 		rep.restored[p.path] = res.written
 	}
 	return rep
+}
+
+// undoOne puts one written file back: its old content, or nothing for a file this
+// transaction created.
+func (t *TransactionApply) undoOne(p txPrepared) (writeResult, error) {
+	if !p.existed {
+		return writeResult{}, os.Remove(p.target)
+	}
+	return t.write(p.target, []byte(p.before), p.perm, nil)
 }

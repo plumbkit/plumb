@@ -384,7 +384,9 @@ func (t *RenameSymbol) applyOrPreview(ctx context.Context, a renameSymbolArgs, w
 		if deps := writeDepsPtr(t.hasDeps, &t.deps); deps != nil {
 			sink = deps.historySink(ctx)
 		}
-		modified, plans, applyErr := applyWorkspaceEditDetailed(we, func(plans []workspaceEditPlan) {
+		modified, plans, applyErr := applyWorkspaceEditDetailed(we, func(p workspaceEditPlan) error {
+			return writeDepsOrZero(writeDepsPtr(t.hasDeps, &t.deps)).refuseHeld(ctx, "rename_symbol", p.path, p.before, p.after)
+		}, func(plans []workspaceEditPlan) {
 			t.recordRenameWrites(ctx, plans)
 		}, sink, "rename_symbol")
 		if applyErr != nil {

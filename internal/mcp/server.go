@@ -160,6 +160,12 @@ type Server struct {
 	// tool name and logical-agent identity; a non-nil error refuses the call.
 	OnToolRefusal func(ctx context.Context, name, logicalAgent string) error
 
+	// OnToolGate is called last before a tool runs; a non-nil error is the call's
+	// failure. Unlike OnToolRefusal it runs after OnBeforeTool, so it may look at the
+	// caller's own state: before that hook has settled whose call this is, looking
+	// would create that state for the wrong conversation.
+	OnToolGate func(ctx context.Context, name string) error
+
 	// OnAfterTool is called synchronously after each tools/call execution.
 	// output is the tool's text result, or a bounded report explicitly attached
 	// to a classified error. errMsg is the error string, empty on success. The

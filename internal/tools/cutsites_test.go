@@ -51,8 +51,10 @@ type cutSite struct {
 // scan. Each entry says which. A cap that does cut a result belongs in a row of
 // cutSites instead.
 var capAllowList = map[string]string{
+	"maxOwnMoves":                  "bounds how many renames and copies in a row a commit of own changes follows back; past it the commit is refused",
 	"maxAnnotatedSymbols":          "names on one annotation line; the rest are counted inline as (+N more), which is the whole notice and sits beside what it qualifies",
 	"maxCallerSites":               "call sites read as evidence for one finding; no list the reader sees is cut by it",
+	"compileGateBudget":            "time one compile check may take; when it runs out the answer says the check was not made, and no list is cut",
 	"maxConflictScanBytes":         "bounds which conflicted files a failure report reads for hunk counts; a larger file is still listed by name, so no entry is cut",
 	"maxDeletePaths":               "a batch over it is refused with an error naming the maximum, not cut",
 	"maxFileStatusPaths":           "a batch over it is refused with an error naming the maximum, not cut",
@@ -104,7 +106,12 @@ var capAllowList = map[string]string{
 	"maxSubmoduleDepth":        "bounds the climb through nested superprojects; past it the probe's reason reads \"submodules nested more than 16 deep\"",
 	"maxSymbolSuggestions":     "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
 	"maxTaskTargets":           "a run_task target with more words is refused with an error naming the maximum; nothing is cut",
+	"maxPeerSets":              "peers' open change sets, and the files named for each: the first five, then the count of the rest",
+	"maxStagedFileBytes":       "a file over it is refused with an error naming the limit, not cut",
+	"maxStagedFiles":           "a file beyond it is refused with an error naming the limit, not cut",
 	"maxWithheldNamed":         "the advisory for symlinks withheld at the boundary names the first five and states the count",
+	"maxStaleNames":            "the functions and line ranges a stale-read cause names for one change, three of each; the rest are counted inline as \"and N more\"",
+	"maxSymbolName":            "one quoted symbol name in a stale-read cause, ellipsised where it was cut (textfmt.Ellipsis)",
 	"maxWriterName":            "a peer's own display name, scrubbed and ellipsised before a model reads it; no list is cut",
 	"peerDigestWriteLimit":     "how many recent writes session_start scans to build its Active peers digest: an observation window over recent activity, not a listing of all of it",
 	"reachabilityLayerLimit":   "the layers shape ends its list \"[+N more SCC(s)]\" on a line of its own, and the 4,800 B cap (row 38) leads when it cuts",

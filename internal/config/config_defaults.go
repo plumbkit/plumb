@@ -62,6 +62,7 @@ var defaults = Config{
 		BlockDirtyWrites:           true,
 		Fsync:                      true,
 		PostWriteCrossFile:         true,
+		CompileGate:                true,
 		PostWriteCrossFileSettleMs: 200,
 	},
 	Walk: WalkConfig{
