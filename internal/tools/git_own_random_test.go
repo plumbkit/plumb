@@ -42,18 +42,21 @@ func (r *ownRun) files() []string {
 
 // edited is content with one random line added, replaced or removed for who.
 func (r *ownRun) edited(who, content string) string {
-	lines := strings.SplitAfter(content, "\n")
-	lines = lines[:len(lines)-1]
+	lines := slices.Collect(strings.Lines(content))
 	r.n++
 	line := fmt.Sprintf("%s-%d\n", who, r.n)
 	if len(lines) == 0 {
 		return line
 	}
-	switch at := r.rnd.IntN(len(lines)); r.rnd.IntN(5) {
+	last := &lines[len(lines)-1]
+	switch at := r.rnd.IntN(len(lines)); r.rnd.IntN(6) {
 	case 0:
 		lines[at] = line
 	case 1:
 		lines = slices.Delete(lines, at, at+1)
+	case 2: // below the last line, which may have to be ended first
+		*last = strings.TrimSuffix(*last, "\n") + "\n"
+		lines = append(lines, line)
 	default:
 		lines = slices.Insert(lines, at, line)
 	}
@@ -102,12 +105,19 @@ func (r *ownRun) step() {
 	}
 }
 
+// joined is a line that holds two: every line written has one tag or none.
+var joined = regexp.MustCompile(`(?m)^.*\S(me|peer|native)-\d+.*$|^.*-\d+[^\d\n].*$`)
+
 // held notes the tags HEAD holds and returns those that no commit held before.
 func (r *ownRun) held() []string {
 	r.t.Helper()
 	var fresh []string
 	for _, f := range strings.Fields(r.out("ls-tree", "-r", "--name-only", "HEAD")) {
-		for _, tag := range ownTag.FindAllString(r.out("show", "HEAD:"+f), -1) {
+		content := r.out("show", "HEAD:"+f)
+		if two := joined.FindString(content); two != "" {
+			r.t.Fatalf("%s holds a line nobody wrote: %q\n%s", f, two, strings.Join(r.log, "\n"))
+		}
+		for _, tag := range ownTag.FindAllString(content, -1) {
 			if !r.committed[tag] {
 				fresh, r.committed[tag] = append(fresh, tag), true
 			}
@@ -167,7 +177,7 @@ func TestOwnCommit_RandomHistories(t *testing.T) {
 	for seed := range uint64(ownRandomRuns) {
 		t.Run(strconv.FormatUint(seed, 10), func(t *testing.T) {
 			t.Parallel()
-			s := newSharedTree(t, map[string]string{"a.txt": tenLines, "b.txt": "x\ny\nz\n"})
+			s := newSharedTree(t, map[string]string{"a.txt": tenLines, "b.txt": "x\ny\nz"})
 			r := &ownRun{sharedTree: s, rnd: rand.New(rand.NewPCG(seed, 1)), committed: map[string]bool{}, natives: seed%2 == 0} //nolint:gosec // G404: a repeatable test
 			for range 40 {
 				r.step()

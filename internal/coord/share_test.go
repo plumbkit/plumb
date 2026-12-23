@@ -103,6 +103,22 @@ func TestTrace_Share(t *testing.T) {
 			head: "a\nb", floor: "a\nb",
 			steps: []Step{{"me", "A\nb"}, {"p", "A\nx\nb"}}, want: "A\nb", others: []string{"p"},
 		},
+		"no final newline, the peer added one and I went on": {
+			head: "a\nb", floor: "a\nb",
+			steps: []Step{{"p", "a\nb\n"}, {"me", "a\nb\nm\n"}}, clash: true, wantBy: "p",
+		},
+		"no final newline, mine below the peer's line": {
+			head: "a\nb", floor: "a\nb",
+			steps: []Step{{"p", "a\nb\np\n"}, {"me", "a\nb\np\nm\n"}}, clash: true, wantBy: "p",
+		},
+		"no final newline, and the peer committed first": {
+			head: "a\nb\np\n", floor: "a\nb",
+			steps: []Step{{"p", "a\nb\np\n"}, {"me", "a\nb\np\nm\n"}}, want: "a\nb\np\nm\n",
+		},
+		"I took the final newline away above a line the peer deleted": {
+			head: "a\nb\nc\n", floor: "a\nb\nc\n",
+			steps: []Step{{"p", "a\nb\n"}, {"me", "a\nb"}}, clash: true, wantBy: "p",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := NewTrace(tc.floor, tc.steps).Of("me", tc.head)
@@ -133,12 +149,15 @@ func TestTrace_SharesOfRandomEdits(t *testing.T) {
 		text, ins, del string
 		inHead         bool
 	}
-	divided, later := 0, 0
+	divided, later, open := 0, 0, 0
 	for seed := range uint64(cases) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		var truth []line
 		for i := range 12 {
 			truth = append(truth, line{text: fmt.Sprintf("base %d\n", i), inHead: true})
+		}
+		if seed%2 == 0 {
+			truth[11].text = "base 11" // as a file without a final newline
 		}
 		render := func(keep func(line) bool) string {
 			var sb strings.Builder
@@ -156,7 +175,11 @@ func TestTrace_SharesOfRandomEdits(t *testing.T) {
 			by := []string{"me", "p"}[r.IntN(2)]
 			if r.IntN(4) > 0 || len(steps) == 0 {
 				i := r.IntN(len(truth))
-				if r.IntN(3) > 0 && truth[i].del == "" {
+				if truth[i].text == "base 11" && truth[i].del == "" { // whoever writes below it ends it first
+					truth[i].del = by
+					truth = slices.Insert(truth, i+1, line{text: "base 11\n", ins: by})
+					i++
+				} else if r.IntN(3) > 0 && truth[i].del == "" {
 					truth[i].del = by
 				}
 				if r.IntN(3) > 0 {
@@ -171,6 +194,13 @@ func TestTrace_SharesOfRandomEdits(t *testing.T) {
 			if err != nil {
 				continue
 			}
+			if i := strings.Index(got.Content, "base 11"); i >= 0 {
+				if rest := got.Content[i+len("base 11"):]; rest == "" {
+					open++
+				} else if rest[0] != '\n' {
+					t.Fatalf("seed %d: the share of %s joins two lines\n%s\nsteps %+v", seed, by, got.Content, steps)
+				}
+			}
 			if want := render(mine); got.Content != want {
 				t.Fatalf("seed %d: the share of %s\n%s\nwant\n%s\nsteps %+v", seed, by, got.Content, want, steps)
 			}
@@ -183,8 +213,8 @@ func TestTrace_SharesOfRandomEdits(t *testing.T) {
 			}
 		}
 	}
-	if divided < cases/2 || later < cases/20 {
-		t.Errorf("%d shares taken, %d of them after another commit: the test proves little", divided, later)
+	if divided < cases/2 || later < cases/20 || open < cases/20 {
+		t.Errorf("%d shares taken, %d of them after another commit, %d without a final newline: the test proves little", divided, later, open)
 	}
 }
 

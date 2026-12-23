@@ -1997,14 +1997,16 @@ at (all of them, or those in `files`) with its writer's name.
   later adds the rest.
 - **What decides whose a line is** is the write history (`[history]`, on by default),
   followed hash by hash from the file on disk back to a committed version. Changes made by
-  a shell command, a formatter or a native edit are not in it.
+  a shell command, a formatter or a native edit are not in it. Lines the caller moved, within
+  a file or to another, are the caller's from then on, whoever wrote them first.
 - **When it refuses.** Nothing is committed if a file with a change of the caller's cannot
-  be divided: both agents changed the same lines, the caller inserted beside lines the other
-  deleted, the file changed outside plumb, the other agent created it and has not committed
-  it, its history is withheld (a sensitive or oversized file), or the caller renamed or
-  copied it from a file that held another agent's uncommitted change. The refusal names each
-  file and the reason. Commit those files whole with `files` once you have agreed who does,
-  or name only the others.
+  be divided: both agents changed the same lines, the caller inserted beside lines the
+  other deleted or below a line break the other added to the end of the file, the file
+  changed outside plumb, the other agent created it and has not committed it, its history
+  is withheld (a sensitive or oversized file), or the caller renamed or copied it from a
+  file that held another agent's uncommitted change. The refusal names each file and the
+  reason. Commit those files whole with `files` once you have agreed who does, or name
+  only the others.
 - **Go is compiled as committed**, without what stays behind. If the caller's part needs a
   function a peer has not committed, the commit is refused. `[edits] compile_gate = false`
   turns the check off.

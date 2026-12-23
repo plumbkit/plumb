@@ -239,19 +239,29 @@ func carriedOwn(w RecordedWrite, source sourceFn, left int) bool {
 	if err != nil {
 		return !moved && errors.Is(err, errOutside)
 	}
-	versions := src.committed()
+	versions := src.committed() // newest first
 	if src.head.exists {
-		versions = append(versions, src.head.sha())
-	}
-	if slices.Contains(versions, w.AfterSHA) {
-		return true
+		versions = append([]string{src.head.sha()}, versions...)
 	}
 	// What was written there before, back to a version some commit holds.
 	earlier := slices.DeleteFunc(slices.Clone(src.writes), func(o RecordedWrite) bool { return o.Seq >= w.Seq })
+	if isCommitted(w.AfterSHA, earlier, versions) {
+		return true
+	}
 	if moved && (len(earlier) == 0 || earlier[0].AfterSHA != w.AfterSHA) {
 		return false
 	}
 	return allOwn(earlier, versions, moved, func(o RecordedWrite) bool { return o.Self && carriedOwn(o, source, left-1) })
+}
+
+// isCommitted reports whether the content sha is one of versions, the committed ones, newest
+// first, and not there because a write went back to it from a newer one: going back is an
+// uncommitted change like any other. writes are those that led to it, newest first.
+func isCommitted(sha string, writes []RecordedWrite, versions []string) bool {
+	at := slices.Index(versions, sha)
+	return at >= 0 && !slices.ContainsFunc(writes, func(o RecordedWrite) bool {
+		return slices.Contains(versions[:at], o.BeforeSHA)
+	})
 }
 
 // allOwn follows writes, newest first, back to a version some commit holds and reports
@@ -259,11 +269,11 @@ func carriedOwn(w RecordedWrite, source sourceFn, left int) bool {
 func allOwn(writes []RecordedWrite, versions []string, unbroken bool, own func(RecordedWrite) bool) bool {
 	for i, o := range writes {
 		switch {
-		case slices.Contains(versions, o.AfterSHA):
+		case isCommitted(o.AfterSHA, writes[i:], versions):
 			return true
 		case !own(o):
 			return false
-		case o.Created || slices.Contains(versions, o.BeforeSHA):
+		case o.Created || isCommitted(o.BeforeSHA, writes[i+1:], versions):
 			return true
 		case unbroken && i+1 < len(writes) && !continues(o, writes[i+1]):
 			return false

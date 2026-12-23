@@ -341,13 +341,23 @@ func (d *divider) share(head string) (Share, error) {
 		return Share{Content: head, Others: d.others, Held: d.upTo[d.me]}, nil
 	}
 	var sb strings.Builder
+	above, line := tracedLine{text: "\n"}, 1
 	for _, l := range d.t.lines {
 		keep := !l.gone() || (!d.holds(l.del) && d.t.by[l.del] != d.me)
 		if !d.holds(l.ins) {
 			keep = !l.gone() && d.t.by[l.ins] == d.me
 		}
+		if keep && !strings.HasSuffix(above.text, "\n") {
+			// One of them ended the file without a line break, and the other's writer left
+			// it out of the newest version: together they would read as one line.
+			return Share{}, &SharedLineError{Line: line, By: d.t.by[max(above.del, l.del)]}
+		}
 		if keep {
 			sb.WriteString(l.text)
+			above = l
+		}
+		if !l.gone() {
+			line++
 		}
 	}
 	return Share{Content: sb.String(), Mine: true, Others: d.others, Held: d.upTo[d.me]}, nil

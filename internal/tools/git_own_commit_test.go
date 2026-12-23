@@ -480,6 +480,32 @@ func TestOwnCommit_CarriedLines(t *testing.T) {
 			s.native("a.txt", "one\n"+peers)
 			s.copy("me", "a.txt", "b.txt")
 		}, []string{"b.txt"}, "", map[string]string{"b.txt": "one\n" + peers}},
+		"copied after the peer went back to an older version": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.write("peer", "a.txt", tenLines)
+			s.copy("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "you copied it from a.txt", nil},
+		"moved after the peer went back and I wrote on": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.write("peer", "a.txt", tenLines)
+			s.write("me", "a.txt", "0\n"+tenLines)
+			s.move("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "you moved it from a.txt", nil},
+		"copied after I went back to an older version": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.write("me", "a.txt", tenLines)
+			s.copy("me", "a.txt", "b.txt")
+		}, []string{"b.txt"}, "", map[string]string{"b.txt": tenLines}},
+		"copied from a version the peer committed and then replaced": {func(s *sharedTree) {
+			s.write("peer", "a.txt", peers)
+			s.mustCommit("peer")
+			s.copy("me", "a.txt", "b.txt")
+			s.write("peer", "a.txt", peers+"11\n")
+			s.mustCommit("peer")
+		}, nil, "", map[string]string{"b.txt": peers}},
 		"copied, and the peer writes on at the source": {func(s *sharedTree) {
 			s.write("peer", "a.txt", peers)
 			s.copy("me", "a.txt", "b.txt")
@@ -572,6 +598,21 @@ func TestOwnCommit_BackToAnOlderVersion(t *testing.T) {
 	s.write("me", "f.txt", "bar\n"+tenLines)
 	s.mustCommit("me")
 	s.wantHead("f.txt", "bar\n"+tenLines+"foo\n")
+}
+
+// A committed file that ends without a line break, and the peer's line below: my line
+// would stand on the last committed one. Once the peer has committed, it does not.
+func TestOwnCommit_NoFinalNewline(t *testing.T) {
+	t.Parallel()
+	s := newSharedTree(t, map[string]string{"notes.md": "# Notes\n- one"})
+	s.write("peer", "notes.md", "# Notes\n- one\n- peer\n")
+	s.write("me", "notes.md", "# Notes\n- one\n- peer\n- mine\n")
+	if out, err := s.commit("me"); err == nil || !strings.Contains(err.Error(), "one by peer") {
+		t.Fatalf("want a refusal naming peer, got %v\n%s", err, out)
+	}
+	s.mustCommit("peer")
+	s.mustCommit("me")
+	s.wantHead("notes.md", "# Notes\n- one\n- peer\n- mine\n")
 }
 
 // What was staged before the commit: my own file as it stood, a shared file with the
