@@ -37,6 +37,11 @@ type ExecTimeoutBounded interface {
 // propagates a bare "context deadline exceeded", and surfacing that instead of
 // the actionable text would defeat the purpose (and races the timer under load).
 func (s *Server) execTool(ctx context.Context, t Tool, name string, args json.RawMessage) (string, error) {
+	if s.OnToolGate != nil {
+		if err := s.OnToolGate(ctx, name); err != nil {
+			return "", err
+		}
+	}
 	if _, ok := t.(ExecTimeoutBounded); !ok || s.ToolExecTimeout <= 0 {
 		return t.Execute(ctx, args)
 	}

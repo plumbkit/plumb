@@ -59,6 +59,9 @@ type opMeta struct {
 	Verified    bool          `json:"verified,omitempty"`
 	BeforeSHA   string        `json:"before_sha,omitempty"`
 	After       *WriteVersion `json:"after,omitempty"`
+	// Created marks a file that did not exist before the transaction: undoing it means
+	// removing it, on the same proof (After) that restoring a rewrite needs.
+	Created bool `json:"created,omitempty"`
 }
 
 type txManifest struct {
@@ -73,11 +76,13 @@ type txManifest struct {
 // back by crash recovery, along with the call ID of the manifest that owned it.
 // Before is the file as recovery found it: absent, carried, or — when it is
 // too large to carry — hashed by streaming, never mistaken for an empty file.
+// Removed means the rolled-back transaction had created the file, so After is nothing.
 type Restored struct {
-	Path   string
-	Before history.Side
-	After  []byte
-	CallID string
+	Path    string
+	Before  history.Side
+	After   []byte
+	Removed bool
+	CallID  string
 }
 
 // RestoreSink receives crash recovery restores as they happen.
@@ -178,6 +183,17 @@ func (l *Log) RecordWrite(path string, content []byte, perm os.FileMode) error {
 		Path: path, Perm: perm, Verified: true,
 		BeforeSHA: hex.EncodeToString(history.SideFromBytes(content).SHA()),
 	}, content)
+}
+
+// RecordCreate records that path does not exist yet, so that undoing the transaction
+// removes it. Like RecordWrite it authorises nothing until RecordPublication.
+func (l *Log) RecordCreate(path string) error {
+	if !l.Durable() {
+		return nil
+	}
+	l.manifest.Ops = append(l.manifest.Ops, opMeta{N: l.n, Path: path, Verified: true, Created: true})
+	l.n++
+	return l.writeManifest()
 }
 
 // RecordPublication durably binds the recorded preimage to the staged file.
@@ -293,6 +309,9 @@ func restoreOp(dir string, op opMeta, perm os.FileMode, target string, sink Rest
 	if !matches {
 		return true
 	}
+	if op.Created {
+		return removeCreated(target, before, sink, callID)
+	}
 	if !op.Snapshotted {
 		slog.Warn("txlog: rollback skipped a file without a snapshot", "path", op.Path)
 		return !op.Verified
@@ -309,6 +328,18 @@ func restoreOp(dir string, op opMeta, perm os.FileMode, target string, sink Rest
 	}
 	sink.recordHistory(Restored{Path: target, Before: before, After: content, CallID: callID})
 	slog.Info("txlog: rollback: restored", "path", target)
+	return true
+}
+
+// removeCreated undoes a creation. The caller has matched target against the version the
+// transaction published, so a file somebody else has written there since is not touched.
+func removeCreated(target string, before history.Side, sink RestoreSink, callID string) bool {
+	if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+		slog.Error("txlog: rollback: cannot remove created file", "path", target, "err", err)
+		return false
+	}
+	sink.recordHistory(Restored{Path: target, Before: before, Removed: true, CallID: callID})
+	slog.Info("txlog: rollback: removed", "path", target)
 	return true
 }
 

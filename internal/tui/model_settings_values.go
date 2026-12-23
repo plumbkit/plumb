@@ -160,6 +160,7 @@ var numberMetaTable = map[settingKey]struct {
 	skCollabHintBudgetBytes:      {128, "collab hint budget (B)"},
 	skCollabIntentTTLMin:         {30, "collab intent ttl (min)"},
 	skCollabNoteTTLMin:           {30, "collab note ttl (min)"},
+	skCollabHoldMin:              {5, "collab function hold (min)"},
 	skCollabMaxExchanges:         {1, "collab max exchanges"},
 	skCollabChatBudgetBytes:      {256, "collab chat budget (B)"},
 	skCollabMaxWaitSec:           {5, "collab max wait (s)"},
@@ -307,6 +308,8 @@ func boolField(c *config.Config, key settingKey) *bool {
 
 func boolFieldMore(c *config.Config, key settingKey) *bool {
 	switch key {
+	case skCompileGate:
+		return &c.Edits.CompileGate
 	case skAutoAttachPersist:
 		return &c.Workspace.AutoAttachPersist
 	case skAllowDependencyReads:
@@ -572,6 +575,8 @@ func toggleLabelMore(key settingKey) string {
 // carries no meaning.
 func toggleLabelRest(key settingKey) string {
 	switch key {
+	case skCompileGate:
+		return "compile check"
 	case skXcodeAutoBuildServer:
 		return "xcode auto build server"
 	case skDaemonAccountAuthority:

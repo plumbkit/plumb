@@ -85,6 +85,7 @@ var fieldEnvVars = map[string]string{
 	"account_authority":               "PLUMB_ACCOUNT_AUTHORITY",
 	"post_write_diagnostics_ms":       "PLUMB_POST_WRITE_DIAG_MS",
 	"block_dirty_writes":              "PLUMB_BLOCK_DIRTY_WRITES",
+	"compile_gate":                    "PLUMB_COMPILE_GATE",
 	"auto_attach":                     "PLUMB_AUTO_ATTACH",
 	"auto_attach_persist":             "PLUMB_AUTO_ATTACH_PERSIST",
 	"allow_writes":                    "PLUMB_GIT_ALLOW_WRITES",

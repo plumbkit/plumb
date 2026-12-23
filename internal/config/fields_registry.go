@@ -99,6 +99,10 @@ var registryData = []Field{
 		Description: "After a write, flag NEW errors the edit introduced in OTHER files (vs a pre-write baseline).",
 	},
 	{
+		Key: "edits.compile_gate", Type: FieldBool, ReloadTier: ReloadLive,
+		Description: "With fail_on_new_errors, compile a Go change before writing it and refuse one that does not compile.",
+	},
+	{
 		Key: "edits.post_write_cross_file_settle_ms", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
 		Description: "Bounded grace the cross-file sweep waits for dependent-file diagnostics to land. 0 compares immediately.",
 	},
@@ -337,6 +341,10 @@ var registryData = []Field{
 	{
 		Key: "collab.note_ttl_minutes", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
 		Description: "Expiry, in minutes, for an UNREAD note; 0 follows collab.intent_ttl_minutes. Delivery supersedes it when keep_delivered_notes is on.",
+	},
+	{
+		Key: "collab.hold_minutes", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
+		Description: "Minutes after its last change that an open change set keeps peers from writing the functions it is changing; 0 holds nothing.",
 	},
 	{
 		Key: "collab.keep_delivered_notes", Type: FieldBool, ReloadTier: ReloadLive,

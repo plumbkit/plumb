@@ -99,6 +99,23 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 	return writersFromEntries(entries, sinceSHA, sid, agent, writersLookback)
 }
 
+// historyDiffs is StaleSymbolHooks.Diffs: the recorded diff of each row, read
+// for a refusal that writersSince has just flushed the queue for.
+func (s *connSession) historyDiffs(_ context.Context, seqs []int64) ([]string, bool) {
+	r, err := history.OpenReadOnly()
+	if err != nil || r == nil {
+		return nil, false
+	}
+	defer r.Close()
+	out := make([]string, len(seqs))
+	for i, seq := range seqs {
+		if _, out[i], err = r.Get(seq); err != nil {
+			return nil, false
+		}
+	}
+	return out, true
+}
+
 // historyCoverage is WriteDeps.CoverageFn: how far history.db can vouch for the
 // project path lies in. LastDrop is the later of this process's own record of a
 // dropped write and the one history.db holds (a drop in an earlier run, or a batch
@@ -169,27 +186,32 @@ func writersFromEntries(entries []history.Entry, sinceSHA, sessionID, agent stri
 		if agent != "" && e.LogicalAgent == "" && e.SessionID == sessionID {
 			return nil, false
 		}
-		self := isOwnRow(e, sessionID, agent)
-		w := tools.Writer{
-			Seq:            e.Seq,
-			AtUnix:         e.At.UnixMilli(),
-			Name:           e.SessionName,
-			SessionID:      e.SessionID,
-			Tool:           e.Tool,
-			BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
-			AfterSHA:       hex.EncodeToString(e.AfterSHA),
-			Self:           self,
-			SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
-			GapBefore:      e.GapBefore,
-			GapDropped:     e.GapDropped,
-			Replaces:       e.From != "",
-		}
+		w := writerOf(e, sessionID, agent)
 		out = append(out, w)
 		if sinceSHA == "" || w.BeforeSHA == sinceSHA {
 			return out, true
 		}
 	}
 	return out, len(entries) < limit
+}
+
+// writerOf is one history row as the caller sees it.
+func writerOf(e history.Entry, sessionID, agent string) tools.Writer {
+	self := isOwnRow(e, sessionID, agent)
+	return tools.Writer{
+		Seq:            e.Seq,
+		AtUnix:         e.At.UnixMilli(),
+		Name:           e.SessionName,
+		SessionID:      e.SessionID,
+		Tool:           e.Tool,
+		BeforeSHA:      hex.EncodeToString(e.BeforeSHA),
+		AfterSHA:       hex.EncodeToString(e.AfterSHA),
+		Self:           self,
+		SameConnection: !self && sessionID != "" && e.SessionID == sessionID,
+		GapBefore:      e.GapBefore,
+		GapDropped:     e.GapDropped,
+		Replaces:       e.From != "",
+	}
 }
 
 // isOwnRow reports a row written by the caller's own logical agent.
@@ -275,6 +297,10 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 		if callID == "" {
 			callID = "recovery-" + mcp.NewCallID()
 		}
+		var after history.Side
+		if !r.Removed {
+			after = history.SideFromBytes(r.After)
+		}
 		ctx := mcp.WithCallID(context.Background(), callID)
 		s.recordHistory(ctx, history.Change{
 			At:             time.Now(),
@@ -283,7 +309,7 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 			Tool:           "txlog_recovery",
 			Path:           r.Path,
 			Before:         r.Before,
-			After:          history.SideFromBytes(r.After),
+			After:          after,
 			RevertsOwnCall: r.CallID != "",
 			Reason:         "crash_recovery",
 		})

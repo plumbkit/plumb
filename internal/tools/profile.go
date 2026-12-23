@@ -40,6 +40,7 @@ var LeanTools = map[string]bool{
 	"rename_file":       true,
 	"delete_file":       true,
 	"transaction_apply": true,
+	"change_set":        true,
 	"undo_edit":         true,
 	"git":               true,
 	"diagnostics":       true,

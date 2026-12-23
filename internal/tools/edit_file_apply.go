@@ -22,7 +22,7 @@ func (t *EditFile) editFileApply(ctx context.Context, path string, a editFileArg
 	baseline := t.deps.capturePreWriteBaseline(ctx, uri)
 	var lastErr error
 	for attempt := 1; attempt <= maxEditRetries; attempt++ {
-		result, before, content, notes, err := t.tryEdit(ctx, path, a.Edits)
+		result, before, content, notes, checked, err := t.tryEdit(ctx, path, a.Edits, a.FailOnNewErrors)
 		if err != nil {
 			if isEditLogicError(err) {
 				return "", err
@@ -60,6 +60,10 @@ func (t *EditFile) editFileApply(ctx context.Context, path string, a editFileArg
 		t.deps.recordWritten(ctx, path, result.written)
 		t.deps.recordUndo(ctx, path, before, content, true, "edit_file")
 
+		if checked {
+			// The compiler has already answered what the post-write gate waits to ask.
+			a.FailOnNewErrors = false
+		}
 		// Still inside the per-path lock taken in Execute: the write, the
 		// analysis and the rollback decision are one critical section, so no
 		// other plumb writer can land between them.
@@ -179,42 +183,59 @@ func (t *EditFile) applyEdits(ctx context.Context, content string, edits []strEd
 }
 
 // tryEdit reads the file, applies all edits in memory, and writes the result.
-// Returns (writeResult, originalContent, newContent, notes, error); notes
+// Returns (writeResult, originalContent, newContent, notes, checked, error); notes
 // carry per-edit advisories (e.g. gutter forgiveness fired) for the success
-// response. Errors from edit logic (old_string not found, ambiguous) are
+// response, and checked reports that gate was set and the compiler passed the
+// result before it was written (overlay_gate.go). Errors from edit logic (old_string not found, ambiguous) are
 // marked with editLogicErr so the caller knows not to retry them.
 //
 // Pre-rename mtime check: between reading the file and writing the result,
 // we re-stat and confirm the mtime hasn't changed. If it has, another
 // process wrote during our edit and we surface a retryable error.
-func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit) (writeResult, string, string, []string, error) {
+func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit, gate bool) (writeResult, string, string, []string, bool, error) {
 	_ = ctx
 
 	info, statErr := os.Stat(path)
 	if statErr != nil {
 		if os.IsNotExist(statErr) {
-			return writeResult{}, "", "", nil, &editLogicErr{
+			return writeResult{}, "", "", nil, false, &editLogicErr{
 				fmt.Errorf("edit_file: file not found: %q — use write_file to create new files", path),
 			}
 		}
-		return writeResult{}, "", "", nil, fmt.Errorf("edit_file: stat %q: %w", path, statErr)
+		return writeResult{}, "", "", nil, false, fmt.Errorf("edit_file: stat %q: %w", path, statErr)
 	}
 	preReadMtime := info.ModTime()
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return writeResult{}, "", "", nil, fmt.Errorf("edit_file: reading %q: %w", path, err)
+		return writeResult{}, "", "", nil, false, fmt.Errorf("edit_file: reading %q: %w", path, err)
 	}
 	original := string(data)
 	content, notes, err := t.applyEdits(ctx, original, edits, path, preReadMtime)
 	if err != nil {
-		return writeResult{}, "", "", nil, err
+		return writeResult{}, "", "", nil, false, err
+	}
+
+	if err := t.deps.refuseHeld(ctx, "edit_file", path, data, []byte(content)); err != nil {
+		return writeResult{}, "", "", nil, false, err
+	}
+
+	// Before the mtime check below, not after: compiling takes a second or so, and a
+	// write that lands meanwhile must still be seen.
+	var compiled compileGateResult
+	if gate {
+		if compiled, err = t.deps.compileGate(ctx, "edit_file", []overlayFile{{path: path, content: []byte(content)}}); err != nil {
+			return writeResult{}, "", "", nil, false, err
+		}
+		if compiled.note != "" {
+			notes = append(notes, compiled.note)
+		}
 	}
 
 	// Pre-rename mtime check: did anything change between our read and now?
 	if info2, err := os.Stat(path); err == nil {
 		if !info2.ModTime().Equal(preReadMtime) {
-			return writeResult{}, "", "", nil, fmt.Errorf(
+			return writeResult{}, "", "", nil, false, fmt.Errorf(
 				"edit_file: file %q changed between read and write (mtime moved from %s to %s) — retry will re-read",
 				path, preReadMtime.Format(time.RFC3339Nano), info2.ModTime().Format(time.RFC3339Nano),
 			)
@@ -228,7 +249,7 @@ func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit) (w
 
 	res, err := safeWrite(path, []byte(content), perm)
 	if err != nil {
-		return writeResult{}, "", "", nil, fmt.Errorf("edit_file: write failed: %w", err)
+		return writeResult{}, "", "", nil, false, fmt.Errorf("edit_file: write failed: %w", err)
 	}
 
 	t.deps.recordHistory(ctx, history.Change{
@@ -239,5 +260,5 @@ func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit) (w
 		After:  history.SideFromBytes([]byte(content)),
 	})
 
-	return res, original, content, notes, nil
+	return res, original, content, notes, compiled.passed, nil
 }

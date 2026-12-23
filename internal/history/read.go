@@ -150,13 +150,16 @@ func (r *Reader) Meta() (map[string]string, error) {
 	return m, rows.Err()
 }
 
-func buildListQuery(f Filter) (string, []any) {
-	query := `SELECT c.seq, c.ts_ms, c.call_id, w.root, p.path, COALESCE(fp.path,''), c.kind, c.op, c.tool,
+// listSelect is the row scanListEntry reads.
+const listSelect = `SELECT c.seq, c.ts_ms, c.call_id, w.root, p.path, COALESCE(fp.path,''), c.kind, c.op, c.tool,
 		session_id, c.session_name, c.logical_agent, c.client_name, c.before_sha, c.after_sha,
 		before_size, c.after_size, c.added, c.removed, c.redactions, c.content,
 		COALESCE(c.reverts_seq,0), c.reason, c.path_id
 	FROM changes c JOIN workspaces w ON w.id=c.workspace_id JOIN paths p ON p.id=c.path_id
 	LEFT JOIN paths fp ON fp.id=c.from_path_id`
+
+func buildListQuery(f Filter) (string, []any) {
+	query := listSelect
 
 	var conds []string
 	var args []any
@@ -415,15 +418,23 @@ func (r *Reader) Get(seq int64) (Entry, string, error) {
 	}
 	populateEntry(&e, tsMs, kindStr, opStr, contentStr, bSize, aSize)
 
-	diffText := ""
-	if e.Content == ContentDiff && len(rawDiff) > 0 {
-		plain, err := r.dec.DecodeAll(rawDiff, nil)
-		if err != nil {
-			return Entry{}, "", fmt.Errorf("history: decompress diff: %w", err)
-		}
-		diffText = string(plain)
+	diffText, err := r.diffText(e.Content, rawDiff)
+	if err != nil {
+		return Entry{}, "", err
 	}
 	return e, diffText, nil
+}
+
+// diffText is a diff column as text, "" for a row whose content was withheld.
+func (r *Reader) diffText(content Content, raw []byte) (string, error) {
+	if content != ContentDiff || len(raw) == 0 {
+		return "", nil
+	}
+	plain, err := r.dec.DecodeAll(raw, nil)
+	if err != nil {
+		return "", fmt.Errorf("history: decompress diff: %w", err)
+	}
+	return string(plain), nil
 }
 
 // ByCall returns all entries and decompressed diffs for a given call ID in seq order.

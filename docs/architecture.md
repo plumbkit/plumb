@@ -96,7 +96,8 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
-| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
+| `internal/coord` | Maps a write to the functions and types it touches, from topology spans, and says whether two changes share one; behind the symbol lines of a stale-read refusal. Also divides a file several agents changed into each one's lines (`share.go`), behind `git commit` with `own_changes` |
+| `internal/tools` | MCP tool implementations (63 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
 
 **Presentation**
 
@@ -520,6 +521,8 @@ Rung 1 outranks client roots because it is the workspace the caller chose, not w
 | `<runtime>/plumb.ctrl.sock` | daemon | Admin socket; line-based commands such as `set-level <level>` from `plumb log-level` and `web-start` from `plumb web` |
 | `~/.local/state/plumb/serve/resume-credentials/<hash>.json` | serve | The resume credential the daemon disclosed, one file per conversation (0600, written atomically, bound to the daemon whose `session_state.db` issued it, capped at 256 with the oldest evicted); presented by a replacement serve, never in a workspace (OS state dir; `~/Library/Application Support/plumb/` on macOS) |
 | `~/.local/state/plumb/serve/hook-proof.key` | hook, serve | The per-user 32-byte key the identity hook proves a `session_start`'s conversation with and `plumb serve` verifies it against (0600; made by `plumb hooks install` or the hook's first run; never in a workspace) |
+| `~/.local/state/plumb/changesets/<workspace>/<agent>/` | daemon | One agent's open `change_set`: its drafts, the content each started from, and a manifest (in 0700 directories, names hashed). **The only copy of the drafts**: deleting it discards unsaved work. Removed on commit or discard, after 14 days without use, or when the workspace is gone |
+| `~/.local/state/plumb/overlay/<id>/` | daemon | The files of one Go compile check, removed when it ends; one a killed daemon left behind is removed by the daily clean-up once it is a day old |
 | `<runtime>/plumb.spawn.lock` | serve | Advisory `flock` serialising daemon spawn decisions across racing `plumb serve` processes |
 | `~/.local/share/plumb/daemon.authority.lock` | serve, restart, daemon | The **account authority**: the advisory `flock` held by the one daemon for its lifetime and taken by every launcher before it starts a child (handed over on fd 3, with the runtime lifetime lock on fd 4); on macOS the data dir is `~/Library/Application Support/plumb/`. It sits outside the runtime dir on purpose: that dir is derived from `$HOME`, so this is the lock a client whose environment resolves elsewhere still contends for. The holder writes its pid, version, executable and MCP socket through the held fd, and a launcher that finds it held dials that socket |
 | `<runtime>/plumb.daemon.lock` | serve, restart, daemon | Advisory `flock` held for the daemon's lifetime and taken by the launcher before it starts one (handed to the daemon on fd 4); rejects duplicate daemons and launches beside a starting one |

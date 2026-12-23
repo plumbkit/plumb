@@ -29,6 +29,8 @@ func intFieldCollab(c *config.Config, key settingKey) *int {
 		return &c.Collab.IntentTTLMinutes
 	case skCollabNoteTTLMin:
 		return &c.Collab.NoteTTLMinutes
+	case skCollabHoldMin:
+		return &c.Collab.HoldMinutes
 	case skCollabMaxExchanges:
 		return &c.Collab.MaxExchanges
 	case skCollabChatBudgetBytes:

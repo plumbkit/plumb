@@ -75,7 +75,7 @@
     </div>
     <ul class="facts rv" aria-label="Plumb in numbers">
       <li><span class="facts__n"><em>1</em></span><span class="facts__l">shared daemon</span></li>
-      <li><span class="facts__n" data-count="62">62</span><span class="facts__l">structured tools</span></li>
+      <li><span class="facts__n" data-count="63">63</span><span class="facts__l">structured tools</span></li>
       <li><span class="facts__n" data-count="31">31</span><span class="facts__l">languages &amp; formats</span></li>
       <li><span class="facts__n" data-count="19">19</span><span class="facts__l">AI clients</span></li>
     </ul>
@@ -312,20 +312,20 @@
   <!-- Tools -->
   <section class="section wrap center" id="tools" aria-labelledby="tools-title">
     <p class="kicker rv">The toolset</p>
-    <h2 class="section__title rv" id="tools-title">62 tools, grouped by what they do.</h2>
+    <h2 class="section__title rv" id="tools-title">63 tools, grouped by what they do.</h2>
     <p class="lead rv">Structured tools instead of shell commands and guesswork. The agent rarely has to name one: the right tool surfaces when it is needed.</p>
     <div class="card-grid card-grid--3 tools rv">
       <article class="tool" style="--dot:#a4522a"><h3>Orient <span class="n">×5</span></h3><p>Drop into any repository and get the picture in one call: branch, diagnostics, recent commits and project memory. See who else is working.</p><ul><li>session_start</li><li>workspace_sessions</li><li>daemon_info</li></ul></article>
       <article class="tool" style="--dot:#2f6e4f"><h3>Understand <span class="n">×9</span></h3><p>Every reference, workspace symbol and live diagnostic, from the language server. Four rarely used lookups sit behind one tool, <code>lsp_query</code>.</p><ul><li>find_references</li><li>workspace_symbols</li><li>file_outline</li><li>diagnostics</li><li>lsp_query</li></ul></article>
       <article class="tool" style="--dot:#46606c"><h3>Map <span class="n">×9</span></h3><p>Search the repository, trace what a change touches and get the tests to run, even while the code will not compile.</p><ul><li>topology_search</li><li>topology_impact</li><li>topology_affected</li><li>context_for_task</li></ul></article>
       <article class="tool" style="--dot:#6b6535"><h3>Read <span class="n">×6</span></h3><p>Pull exactly what you need: one symbol, a line range, several files or a search. Every read hands back the mtime an edit can check.</p><ul><li>read_file</li><li>read_symbol</li><li>read_multiple_files</li><li>search_in_files</li></ul></article>
-      <article class="tool" style="--dot:#8a3d1e"><h3>Edit <span class="n">×14</span></h3><p>Rename across a codebase, replace one symbol, apply many files in one journalled step, undo. A failed step rolls the rest back; semantic edits preview by default.</p><ul><li>edit_file</li><li>transaction_apply</li><li>rename_symbol</li><li>find_replace</li><li>undo_edit</li></ul></article>
+      <article class="tool" style="--dot:#8a3d1e"><h3>Edit <span class="n">×15</span></h3><p>Rename across a codebase, replace one symbol, apply many files in one journalled step, undo. A failed step rolls the rest back; semantic edits preview by default.</p><ul><li>edit_file</li><li>transaction_apply</li><li>change_set</li><li>rename_symbol</li><li>find_replace</li><li>undo_edit</li></ul></article>
       <article class="tool" style="--dot:#8a5e2c"><h3>Remember <span class="n">×6</span></h3><p>Durable per-project memory the agent can write, search and tie to file paths, kept as plain markdown beside the code. <code>plumb memory audit</code> flags the ones most likely out of date.</p><ul><li>write_memory</li><li>search_memories</li><li>relevant_memories</li></ul></article>
       <article class="tool" style="--dot:#3d5a80"><h3>Git &amp; review <span class="n">×5</span></h3><p>A typed, shell-free git with tiered gating, a record of every write plumb made, and an advisory check for over-building in a diff.</p><ul><li>git</li><li>write_history</li><li>minimal_diff_review</li><li>file_diff</li></ul></article>
       <article class="tool" style="--dot:#6e5a7a"><h3>Coordinate <span class="n">×4</span></h3><p>An agent-to-agent mailbox, peer awareness, advisory intents and durable findings, so a fleet hands off work instead of duplicating it.</p><ul><li>leave_note</li><li>check_messages</li><li>share_intent</li><li>share_findings</li></ul></article>
       <article class="tool" style="--dot:#5c6b3a"><h3>Run &amp; configure <span class="n">×4</span></h3><p>Run the project's configured build, test, lint and mutation-test commands without a shell, bounded and trust-gated; edit a small allowlist of config keys.</p><ul><li>run_task</li><li>run_command</li><li>mutation_test</li><li>agent_config</li></ul></article>
     </div>
-    <p class="tools-note rv">Not all 62 are listed at once. A client that loads tools on demand gets a lean list of 21; the rest stay callable by name, and <code>lsp_query</code> reaches the four rarely used navigation tools (definition, hover, calls, types). Every tool is documented in the <a href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md">tool reference</a>.</p>
+    <p class="tools-note rv">Not all 63 are listed at once. A client that loads tools on demand gets a lean list of 22; the rest stay callable by name, and <code>lsp_query</code> reaches the four rarely used navigation tools (definition, hover, calls, types). Every tool is documented in the <a href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md">tool reference</a>.</p>
 
     <h3 class="subhead rv">Three things an IDE does not give you</h3>
     <div class="features">
@@ -440,6 +440,7 @@
         <li class="tl tl--r tl--ok"><div class="tl__side"><div class="tl__time">14:13:44</div><div class="tl__text"><b>agent A</b> · the measurement proves the fix changes real behaviour · it lands with evidence, not hope<span class="tl__tag tl__tag--ok">landed with proof</span></div></div></li>
       </ol>
       <p class="scenario__note scenario__note--sm rv">The daemon keeps everyone honest. <b><code>workspace_sessions</code> reports the writes peers made</b>, as the daemon recorded them rather than as self-reported: a failed or refused write is shown marked, never as a landed change. An agent's own declared intent is <b>labelled an unverified claim</b>, and a write touching a path a peer claimed draws an advisory hint at that moment. Peer awareness and the same-project mailbox are on by default; intent broadcasts and durable knowledge handoff are one <code>[collab]</code> config key each.</p>
+      <p class="scenario__note scenario__note--sm rv"><b>They can share one branch, too.</b> With <code>change_set</code>, an agent's Go edits stay private until it commits them; plumb compiles them first, then lands every file or none. <code>git commit</code> with <code>own_changes</code> takes only the lines that agent wrote, even in a file two agents changed, and refuses where the record cannot tell whose a line is.</p>
     </article>
 
     <article class="scenario" aria-labelledby="sc3">
@@ -532,7 +533,7 @@
     <h2 class="section__title rv" id="docs-title">Docs, measurements and the blog.</h2>
     <div class="card-grid card-grid--3 rv">
       <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/getting-started.md"><h3>Getting started</h3><p>Install, connect an assistant, initialise a project and run your first session.</p></a>
-      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md"><h3>Tool reference</h3><p>All 62 tools, with inputs and the conventions they share.</p></a>
+      <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/tools.md"><h3>Tool reference</h3><p>All 63 tools, with inputs and the conventions they share.</p></a>
       <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/architecture.md"><h3>Architecture</h3><p>Layers, the daemon and proxy model, data flow and persistence.</p></a>
       <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/configuration.md"><h3>Configuration</h3><p>Global, project and environment settings, with provenance for every value.</p></a>
       <a class="card" href="https://github.com/plumbkit/plumb/blob/main/docs/use-cases.md"><h3>Measured use cases</h3><p>Reproducible comparisons against grep, whole-file reads and find-replace, losses included.</p></a>

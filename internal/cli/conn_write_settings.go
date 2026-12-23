@@ -143,6 +143,7 @@ func writeSettingsFrom(e config.EditsConfig, h config.HistoryConfig) tools.Write
 		ShowWriteDiff:       e.ShowWriteDiff,
 		RelayDiff:           e.RelayWriteDiff,
 		HistoryEnabled:      h.Enabled,
+		CompileGate:         e.CompileGate,
 	}
 }
 

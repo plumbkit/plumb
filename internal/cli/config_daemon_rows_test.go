@@ -89,10 +89,12 @@ func TestConfigShow_SaysEnvValuesAreThisCommands(t *testing.T) {
 // Fields whose variable was missing from the lookup, or borrowed another
 // section's, attributed the value to the wrong layer.
 func TestSourceFor_NamesTheRightVariable(t *testing.T) {
+	t.Setenv("PLUMB_COMPILE_GATE", "0")
 	t.Setenv("PLUMB_POST_WRITE_CROSS_FILE", "0")
 	t.Setenv("PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS", "5")
 	t.Setenv("PLUMB_LSP_QUERY_TIMEOUT", "77s")
 	for field, want := range map[string]string{
+		"compile_gate":                    "env (PLUMB_COMPILE_GATE=0)",
 		"post_write_cross_file":           "env (PLUMB_POST_WRITE_CROSS_FILE=0)",
 		"post_write_cross_file_settle_ms": "env (PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS=5)",
 	} {

@@ -24,6 +24,7 @@ type WriteSettings struct {
 	ShowWriteDiff       bool
 	RelayDiff           bool
 	HistoryEnabled      bool
+	CompileGate         bool
 }
 
 // WriteSettingsFn resolves the write settings for the caller in ctx.
@@ -124,6 +125,13 @@ func (d WriteDeps) concurrentWriteSkew(ctx context.Context) time.Duration {
 		return d.ConcurrentWriteSkewFn()
 	}
 	return d.ConcurrentWriteSkew
+}
+
+// compileGateOn reports whether fail_on_new_errors asks the Go compiler before the
+// write. It is off for a bare WriteDeps{}, where no workspace says what to compile.
+func (d WriteDeps) compileGateOn(ctx context.Context) bool {
+	s, ok := d.settings(ctx)
+	return ok && s.CompileGate
 }
 
 func (d WriteDeps) showWriteDiff(ctx context.Context) bool {

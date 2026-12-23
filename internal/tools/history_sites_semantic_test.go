@@ -36,7 +36,7 @@ func TestApplyWorkspaceEditRecordsEachFile(t *testing.T) {
 
 	var f fakeHistory
 	sink := historySink(func(c history.Change) { f.record(context.Background(), c) })
-	_, _, err := applyWorkspaceEditDetailed(we, nil, sink, "rename_symbol")
+	_, _, err := applyWorkspaceEditDetailed(we, nil, nil, sink, "rename_symbol")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestWorkspaceEditRollbackRecordsReverts(t *testing.T) {
 
 	var f fakeHistory
 	sink := historySink(func(c history.Change) { f.record(context.Background(), c) })
-	_, _, err := applyWorkspaceEditDetailed(we, nil, sink, "rename_symbol")
+	_, _, err := applyWorkspaceEditDetailed(we, nil, nil, sink, "rename_symbol")
 	if err == nil {
 		t.Fatal("expected applyWorkspaceEditDetailed to fail")
 	}

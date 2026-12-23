@@ -18,7 +18,8 @@ package tools
 //   - It never changes the refusal. The kind and class (KindUnreadOrStale,
 //     ClassReRead) and every existing sentence stay as they were; the cause is one
 //     added line, `  cause: <kind> ...`, a stable form `plumb stats collisions`
-//     reads back out of stats.db's error_msg.
+//     reads back out of stats.db's error_msg. A peer verdict may be followed by
+//     the functions the peer changed (stale_symbols.go).
 
 import (
 	"context"
@@ -76,6 +77,8 @@ type staleEvidence struct {
 	// curSHA is the current content's sha when the guard already hashed it; ""
 	// makes the attributor hash the file.
 	curSHA string
+	// preview is the refused call's edit, when the tool has one to offer.
+	preview editPreview
 }
 
 // staleAttrib renders the cause line for a refusal; nil renders nothing, which
@@ -102,7 +105,8 @@ func causeTail(att staleAttrib, path string, ev staleEvidence) string {
 // staleAttrib binds one call's context and trackers to the attribution logic.
 func (d WriteDeps) staleAttrib(ctx context.Context) staleAttrib {
 	return func(path string, ev staleEvidence) string {
-		return causeLine(d.classifyStale(ctx, path, ev), time.Now())
+		v := d.classifyStale(ctx, path, ev)
+		return causeLine(v, time.Now()) + d.peerSymbols(ctx, path, v, ev.preview)
 	}
 }
 
