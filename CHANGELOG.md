@@ -136,6 +136,15 @@
   where the global setting is off.
 - **`topology_status` no longer says per-project topology tuning is ignored.** It
   has been honoured for some time; `exclude_patterns` needs `plumb trust`.
+- **Four groups of tests no longer fail on a loaded machine.** Each was a test that
+  raced a fixed time, not a fault in plumb. The diagnostics-settling tests slept
+  for real against a quiet period; they now run on `testing/synctest`'s clock and
+  compare the waits exactly. The prune race's writer could own the write lock until
+  the prune's busy timeout ran out; it now rests in proportion to its commits. The
+  stale-read attribution tests let history commit before they ask who wrote, and
+  the store-pool tests allow a slow open more than two seconds. New tests show that
+  a prune refused the lock part-way is marked as far as it deleted, and that an
+  attribution lookup flushes the queue itself.
 
 ## 0.41.1 (2026-12-14)
 

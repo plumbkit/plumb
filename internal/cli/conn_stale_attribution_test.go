@@ -147,8 +147,33 @@ func (r *attribRig) nativeWrite(path, content string) {
 	}
 }
 
-// refuse runs an edit that must be refused and returns the refusal's text.
+// settle opens the shared store, if nothing has yet, and waits until the writer has
+// dealt with every write recorded so far, so that a lookup finds neither to be done.
+func (r *attribRig) settle() {
+	r.t.Helper()
+	store := r.hs.store()
+	if store == nil {
+		r.t.Fatal("setup: the shared history store did not open")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := store.Sync(ctx); err != nil {
+		r.t.Fatalf("setup: the recorded writes were not committed: %v", err)
+	}
+}
+
+// refuse is refuseUnsettled once history has settled. A refusal looks its cause up
+// within a few hundred milliseconds, its flush of the queue included, and gives a
+// vaguer answer when that runs out, as a commit on a loaded machine makes it.
+// TestStaleAttribution_ALookupFlushesTheQueue covers the flush.
 func (r *attribRig) refuse(s *connSession, path, old, repl string, extra map[string]any) string {
+	r.t.Helper()
+	r.settle()
+	return r.refuseUnsettled(s, path, old, repl, extra)
+}
+
+// refuseUnsettled runs an edit that must be refused and returns the refusal's text.
+func (r *attribRig) refuseUnsettled(s *connSession, path, old, repl string, extra map[string]any) string {
 	r.t.Helper()
 	out, err := r.edit(s, path, old, repl, extra)
 	if err == nil {
@@ -558,6 +583,7 @@ func TestWritersSince_NoIdentityIsUnknown(t *testing.T) {
 	if _, err := rig.edit(a, path, "alpha", "alpha 2", nil); err != nil {
 		t.Fatal(err)
 	}
+	rig.settle()
 	if rows, ok := a.writersSince(mcp.WithLogicalAgent(context.Background(), ""), path, ""); !ok || len(rows) == 0 {
 		t.Fatalf("control: an identified session reads its own row: %v %v", rows, ok)
 	}

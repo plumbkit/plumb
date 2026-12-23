@@ -3,6 +3,7 @@ package cache_test
 import (
 	"encoding/json"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/cache"
@@ -101,22 +102,24 @@ func TestInvalidator_Reopened_AServerThatDoesNotVersionAnswersAheadOfTheAnalysis
 	// once. The first empty publish is the answer and the second the analysis, but
 	// nothing in either says which is which: both are recorded, and neither is
 	// believed clean while the server may still be about to say more.
-	inv := reopenedBeforeTheAnswer(t).WithSettling(time.Millisecond, 150*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		inv := reopenedBeforeTheAnswer(t).WithSettling(time.Millisecond, 150*time.Millisecond)
 
-	pushDiagnostics(inv, docURI, nil) // the close's answer, or the analysis of a clean file
-	if !inv.Tracked(docURI) {
-		t.Fatal("an empty publish for a reopened document was dropped: a clean file on a server " +
-			"that never answers a close (sourcekit-lsp) would be left waiting for ever")
-	}
-	if got := waitFor(t, inv, 40*time.Millisecond); got != waitTimedOut {
-		t.Fatalf("WaitDiagnostics = %s straight after an empty publish that may be a close's answer, "+
-			"want it held back", got)
-	}
+		pushDiagnostics(inv, docURI, nil) // the close's answer, or the analysis of a clean file
+		if !inv.Tracked(docURI) {
+			t.Fatal("an empty publish for a reopened document was dropped: a clean file on a server " +
+				"that never answers a close (sourcekit-lsp) would be left waiting for ever")
+		}
+		if got := waitFor(t, inv, 40*time.Millisecond); got != waitTimedOut {
+			t.Fatalf("WaitDiagnostics = %s straight after an empty publish that may be a close's answer, "+
+				"want it held back", got)
+		}
 
-	pushDiagnostics(inv, docURI, docError) // the analysis, when the first was the answer
-	if got := inv.Diagnostics(docURI); len(got) != 1 {
-		t.Fatalf("Diagnostics = %v, want the analysis that followed the answer", got)
-	}
+		pushDiagnostics(inv, docURI, docError) // the analysis, when the first was the answer
+		if got := inv.Diagnostics(docURI); len(got) != 1 {
+			t.Fatalf("Diagnostics = %v, want the analysis that followed the answer", got)
+		}
+	})
 }
 
 func TestInvalidator_Reopened_EachUnansweredCloseSwallowsOneAnswerOnAServerThatVersions(t *testing.T) {

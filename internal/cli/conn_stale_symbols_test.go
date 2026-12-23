@@ -40,6 +40,7 @@ func TestStaleSymbols_FromRecordedHistory(t *testing.T) {
 		}
 	}
 
+	r.settle()
 	wd := a.buildWriteDeps()
 	if wd.StaleSymbols.Index == nil || wd.StaleSymbols.Diffs == nil {
 		t.Fatal("buildWriteDeps left the symbol hooks unwired")

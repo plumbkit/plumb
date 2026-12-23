@@ -43,14 +43,23 @@ func (lp *lockProbe) probe(mu *sync.Mutex) {
 	}
 }
 
-func within(t *testing.T, d time.Duration, what string, fn func()) {
+// hangGuard bounds a call that a regression would block for good: the work it would
+// be stuck behind is released only after the call returns, or never. So it only has
+// to be finite, and is long because an honest open of a real store took over two
+// seconds on a loaded machine.
+const hangGuard = 30 * time.Second
+
+// within fails the test if fn does not return within hangGuard. fn must not use t: a
+// blocked fn can outlive the test, and reporting to a finished test panics the whole
+// package.
+func within(t *testing.T, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() { fn(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(d):
-		t.Fatalf("%s did not return within %s: blocked behind another root's slow work", what, d)
+	case <-time.After(hangGuard):
+		t.Fatalf("%s did not return within %s: blocked", what, hangGuard)
 	}
 }
 
@@ -81,11 +90,11 @@ func TestPool_SlowWatcherDoesNotBlockAnotherRoot(t *testing.T) {
 
 	go func() { _, _ = pool.acquireLang(ctx, rootA, "go", true) }()
 	<-entered
-	within(t, 2*time.Second, "acquire of root B", func() {
-		if _, err := pool.acquireLang(ctx, rootB, "go", true); err != nil {
-			t.Errorf("acquire B: %v", err)
-		}
-	})
+	var errB error
+	within(t, "acquire of root B", func() { _, errB = pool.acquireLang(ctx, rootB, "go", true) })
+	if errB != nil {
+		t.Errorf("acquire B: %v", errB)
+	}
 	close(release)
 	if probe.heldOnce.Load() {
 		t.Fatal("the watcher was built under the pool mutex")
@@ -165,7 +174,7 @@ func TestTopologyPool_OpenIsUnlockedAndCoalesced(t *testing.T) {
 	<-entered
 	wg.Add(1)
 	go func() { defer wg.Done(); second = p.Acquire(rootA, cfg) }()
-	within(t, 2*time.Second, "Acquire of root B", func() { p.Acquire(rootB, cfg) })
+	within(t, "Acquire of root B", func() { p.Acquire(rootB, cfg) })
 	close(release)
 	wg.Wait()
 	if probe.heldOnce.Load() {
@@ -222,7 +231,7 @@ func TestMemoryPool_OpenIsUnlockedAndClosedAfterShutdown(t *testing.T) {
 	result := make(chan *memory.Index, 1)
 	go func() { result <- p.Acquire(wsA) }()
 	<-entered
-	within(t, 2*time.Second, "Acquire of workspace B", func() { p.Acquire(wsB) })
+	within(t, "Acquire of workspace B", func() { p.Acquire(wsB) })
 	p.CloseAll()
 	close(release)
 	if ix := <-result; ix != nil {
@@ -263,12 +272,12 @@ func TestCollabPool_OpenIsUnlocked(t *testing.T) {
 	got := make(chan *collab.Store, 1)
 	go func() { got <- p.acquire(wsA) }()
 	<-entered
-	within(t, 2*time.Second, "acquire of workspace B", func() {
-		if p.acquire(wsB) == nil {
-			t.Error("acquire B failed")
-		}
-	})
-	within(t, 2*time.Second, "acquire of the global store", func() { p.acquireGlobal() })
+	var storeB *collab.Store
+	within(t, "acquire of workspace B", func() { storeB = p.acquire(wsB) })
+	if storeB == nil {
+		t.Error("acquire B failed")
+	}
+	within(t, "acquire of the global store", func() { p.acquireGlobal() })
 	close(release)
 	if <-got == nil {
 		t.Fatal("acquire A failed")

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -186,13 +187,15 @@ func TestPruneChunkHoldsTheWriteLockFromMarkToDelete(t *testing.T) {
 
 // A writer that commits rows continuously while a prune runs is what the daemon
 // does. It gets some of its rows deleted by the prune, in chunks after the ones the
-// prune began with, and every one of them must be at or under the watermark. Whether
-// the two interleave is down to the scheduler (the race detector's slowdown makes it
-// reliable), so the two tests above pin the same property deterministically.
+// prune began with, and every one of them must be at or under the watermark. The first
+// chunk is followed by a wait for the writer's next row, so at least one is raced; how
+// the rest interleave is down to the scheduler, and the two tests above pin the same
+// property at exact points.
 func TestPruneMarksTheRowsAWriterLandsWhileItRuns(t *testing.T) {
 	rig := newPruneRig(t, 5000)
 	var (
 		wg      sync.WaitGroup
+		commits atomic.Int64 // rows the writer has landed, readable while it runs
 		stop    = make(chan struct{})
 		started = make(chan struct{})
 		once    sync.Once
@@ -206,17 +209,33 @@ func TestPruneMarksTheRowsAWriterLandsWhileItRuns(t *testing.T) {
 				return
 			default:
 			}
+			begin := time.Now()
 			if _, err := rig.tryLand(); err == nil {
+				commits.Add(1)
 				once.Do(func() { close(started) })
 			} // a busy timeout under load: that row was simply not landed
-			// The daemon's writer commits in batches, not back to back; a writer that
-			// never let go of the lock would starve the prune instead of racing it.
-			time.Sleep(200 * time.Microsecond)
+			// The daemon's writer commits in batches, not back to back. This one rests
+			// nine times as long as its commit took, up to a second, so the prune finds
+			// the lock free most of the time however slow the machine is. A fixed rest is
+			// nothing beside a commit that load has stretched to milliseconds: the writer
+			// then all but owns the lock, and the prune's busy timeout runs out.
+			select {
+			case <-stop:
+			case <-time.After(min(max(200*time.Microsecond, 9*time.Since(begin)), time.Second)):
+			}
 		}
 	}()
 	<-started // the writer is landing rows before the prune begins
 
-	res, err := prune(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50)
+	atStart := commits.Load()
+	waited := false
+	hooks := pruneHooks{after: func() {
+		for n := commits.Load(); !waited && commits.Load() == n; {
+			time.Sleep(time.Millisecond) // no lock is held here, so the writer gets its turn
+		}
+		waited = true
+	}}
+	res, err := pruneWith(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks)
 	close(stop)
 	wg.Wait()
 	if err != nil {
@@ -226,11 +245,54 @@ func TestPruneMarksTheRowsAWriterLandsWhileItRuns(t *testing.T) {
 		t.Fatalf("prune removed %d rows, want at least the 5000 seeded", res.Changes)
 	}
 	newest := rig.newestDeletedLate()
-	if newest == 0 {
-		t.Fatal("setup: the prune deleted none of the rows the writer landed, so nothing was raced")
+	if newest < lateTS0+atStart {
+		t.Fatalf("setup: the prune deleted none of the rows landed after it began (newest gone: %d), so nothing was raced", newest)
 	}
 	if got := rig.watermark(); got != newest {
 		t.Errorf("PrunedThrough = %d, want %d, the newest row the prune deleted (the seed ends at 5000): "+
 			"a row deleted but never marked reads as an outside change", got, newest)
+	}
+}
+
+// Another writer can hold the lock for longer than the prune's busy timeout, and the
+// prune then fails part-way. What it had deleted by then was marked in the same
+// transactions, so nothing is gone unmarked, and the next prune takes up the rest.
+func TestPruneRefusedTheLockPartWayIsMarkedAsFarAsItDeleted(t *testing.T) {
+	rig := newPruneRig(t, 120) // chunks of 50
+	if _, err := rig.prune.Exec(`PRAGMA busy_timeout = 20`); err != nil {
+		t.Fatal(err)
+	}
+	hog, err := rig.writer.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := pruneHooks{after: func() { // the first chunk has committed
+		if _, err := hog.ExecContext(t.Context(), `BEGIN IMMEDIATE`); err != nil {
+			t.Errorf("setup: the other writer could not take the lock: %v", err)
+		}
+	}}
+	res, err := pruneWith(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50, hooks)
+	if err == nil || !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("err = %v, want the held lock reported", err)
+	}
+	if _, err := hog.ExecContext(t.Context(), `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	if err := hog.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if res.Changes != 50 || rig.rows() != 70 {
+		t.Errorf("removed %d with %d left, want the first chunk only: 50 removed, 70 left", res.Changes, rig.rows())
+	}
+	if got := rig.watermark(); got != 50 {
+		t.Errorf("PrunedThrough = %d, want 50, the newest row the first chunk deleted", got)
+	}
+
+	res, err = prune(t.Context(), rig.prune, time.UnixMilli(pruneCutoff), "", 50)
+	if err != nil {
+		t.Fatalf("the prune after the lock was let go: %v", err)
+	}
+	if got := rig.watermark(); res.Changes != 70 || rig.rows() != 0 || got != 120 {
+		t.Errorf("the next prune removed %d, left %d and marked %d; want 70, 0 and 120", res.Changes, rig.rows(), got)
 	}
 }
