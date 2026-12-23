@@ -96,6 +96,51 @@ func TestTopologyPool_ReconcileReopensOnTuningChange(t *testing.T) {
 	}
 }
 
+// A global reload must re-tune each root under its own project's settings. Re-opening
+// it with the bare global config indexed every tree the project excludes, until a
+// session next asked for the store and pruned them again.
+func TestTopologyPool_ReconcileKeepsProjectSettings(t *testing.T) {
+	project, plain := t.TempDir(), t.TempDir()
+	excluding := func(root string, cfg config.TopologyConfig) config.TopologyConfig {
+		if root == project {
+			cfg.ExcludePatterns = []string{"fixtures/**"}
+		}
+		return cfg
+	}
+	global := enabledTopologyConfig()
+	p := newTopologyPool(global)
+	p.cfgFor = excluding
+	var opened []config.TopologyConfig
+	p.openStore = func(root string, cfg config.TopologyConfig) (*topology.Store, error) {
+		if root == project {
+			opened = append(opened, cfg)
+		}
+		return topology.Open(root, cfg, nil)
+	}
+	t.Cleanup(p.StopAll)
+	p.Acquire(project, excluding(project, global))
+	p.Acquire(plain, global)
+
+	changed := global
+	changed.ResyncBatch = 999
+	p.Reconcile(changed)
+
+	if got, want := p.openedConfig(project), excluding(project, changed); !reflect.DeepEqual(got, want) {
+		t.Errorf("project root runs %+v, want %+v", got, want)
+	}
+	if got := p.openedConfig(plain); !reflect.DeepEqual(got, changed) {
+		t.Errorf("plain root runs %+v, want the new global config %+v", got, changed)
+	}
+	for i, cfg := range opened {
+		if len(cfg.ExcludePatterns) == 0 {
+			t.Errorf("open %d of the project root dropped its excludes", i)
+		}
+	}
+	if len(opened) != 2 {
+		t.Errorf("the project root was opened %d times, want 2 (attach and reload)", len(opened))
+	}
+}
+
 // TestTopologyPool_AcquireReopensOnConfigChange is the per-project-config
 // regression: Acquire opens the store with the caller's merged config, and a
 // later Acquire carrying a different config (the per-project tuning case) closes

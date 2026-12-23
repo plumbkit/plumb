@@ -95,6 +95,11 @@ type Indexer struct {
 	retryBase time.Duration
 	retryMax  time.Duration
 
+	// compactMinFree is the least free space, in bytes, that makes the worker
+	// compact the index after a full resync (compact.go). A struct field so tests
+	// can lower it.
+	compactMinFree int64
+
 	mu            sync.RWMutex
 	state         string
 	lastSync      time.Time
@@ -147,11 +152,13 @@ func newIndexer(workspace string, db *sql.DB, exts []Extractor, maxSize int64, r
 		reclaimFn:   drainArenas,
 		retryBase:   defaultRetryBase,
 		retryMax:    defaultRetryMax,
-		queue:       make(chan indexOp, 256),
-		done:        make(chan struct{}),
-		state:       "idle",
-		passCtx:     ctx,
-		passCancel:  cancel,
+
+		compactMinFree: compactMinFreeBytes,
+		queue:          make(chan indexOp, 256),
+		done:           make(chan struct{}),
+		state:          "idle",
+		passCtx:        ctx,
+		passCancel:     cancel,
 	}
 }
 
@@ -411,6 +418,7 @@ func (idx *Indexer) runQueueCycle(initial indexOp) bool {
 		// process's own pass.
 		if resynced && !idx.stopping() {
 			idx.markBuilt(context.Background())
+			compactIfSparse(idx.passCtx, idx.db, slog.With("workspace", idx.workspace), idx.compactMinFree)
 		}
 		idx.setState("idle", "")
 	}

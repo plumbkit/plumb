@@ -910,6 +910,13 @@ and recreates every table rather than migrating — the working tree is the sour
 of truth, so the resync that runs at each attach repopulates it. `topology.db`
 (and its `-wal`/`-shm` siblings) is auto-added to `<workspace>/.plumb/.gitignore`.
 
+**Disk space.** SQLite reuses the pages of deleted rows but never shortens the
+file. The indexer therefore compacts the database (`compactIfSparse`,
+`internal/topology/compact.go`) at the two moments that free pages in bulk: a
+schema rebuild, and a full resync whose prune removed a large tree. It rewrites
+only when at least 64 MiB and a quarter of the file are free. Readers carry on
+meanwhile; a failure is logged and retried after the next full resync.
+
 ### Memory index database (`memory.db`)
 
 Per-workspace FTS5 index over the markdown memory files in

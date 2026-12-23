@@ -16,6 +16,25 @@
   and content hash, so an existing repository keeps its wasm-era Swift rows until
   those files change or the index is rebuilt.
 
+### Fixed
+
+- **Re-indexing a file no longer scans every call site in the workspace.**
+  Deleting a symbol cascades to its call sites, and that foreign key had no
+  index. On an index of 187,000 call sites, replacing one 33-symbol file drops
+  from 0.58 s to 0.02 s of CPU time, and removing a 1,322-file tree from over three
+  minutes to ten seconds. An existing index gains it on first open.
+- **The topology index gives disk space back.** SQLite never shortens a file, so
+  an index stayed at the largest size it ever had: one workspace held 473 MB of
+  free pages in a 754 MB `topology.db`. It is now compacted after a schema
+  upgrade, and after a full resync that leaves at least 64 MiB and a quarter of
+  the file free.
+- **A global config reload keeps each project's `[topology]` settings.** It
+  re-opened every index with the global settings alone, so a project's
+  `exclude_patterns` were dropped and the excluded files indexed again until a
+  session next used the index.
+- **`topology_status` no longer says per-project topology tuning is ignored.** It
+  has been honoured for some time; `exclude_patterns` needs `plumb trust`.
+
 ## 0.41.1 (2026-12-14)
 
 Fixes and ergonomics found while dogfooding 0.41.0. Diagnostics no longer answer

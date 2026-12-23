@@ -50,6 +50,11 @@ type topologyPool struct {
 	// openStore opens a store; nil means topology.Open with every extractor. A
 	// test seam for a slow or probing open.
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
+	// cfgFor returns the effective config for root given a global one: the global
+	// config with the root's own project settings merged over it. Reconcile re-tunes
+	// each store with it. nil means the global config for every root. Set by the
+	// daemon before use.
+	cfgFor func(root string, global config.TopologyConfig) config.TopologyConfig
 	// watchHub shares the root's OS file watcher with its language servers;
 	// nil gives each store its own. Set by the daemon before use.
 	watchHub *fswatch.Hub
@@ -114,8 +119,7 @@ const maxOpenTopologyStores = 4
 // acquireForCaller returns the store for a root a caller is pinned to, opening it
 // on demand the first time and nil once the pool holds maxOpenTopologyStores. An
 // already-open root is always answered, even at the bound; one opened under a
-// different config (a global reload re-tunes stores to the global config) is
-// re-opened with cfg, so the caller's project's [topology] settings win for its
+// different config (the project's settings changed since) is re-opened with cfg, so the caller's project's [topology] settings win for its
 // own root. A concurrent pair of first calls can briefly pass the bound; the
 // invariant is that no single caller walk makes the pool grow without one.
 func (p *topologyPool) acquireForCaller(root string, cfg config.TopologyConfig) *topology.Store {
@@ -129,9 +133,8 @@ func (p *topologyPool) acquireForCaller(root string, cfg config.TopologyConfig) 
 			p.mu.Unlock()
 			return s
 		}
-		// Opened under another config: a global reload re-tunes every store to the
-		// global one, and the caller's project must win for its own root. The store
-		// is already counted, so re-opening it does not grow the pool.
+		// Opened under another config, and the caller's project must win for its own
+		// root. The store is already counted, so re-opening it does not grow the pool.
 		p.mu.Unlock()
 		return p.Acquire(root, cfg)
 	}
@@ -282,7 +285,11 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 // stays cheap across unrelated config edits). When topology is disabled it
 // closes every open store; when it stays enabled but the tuning changed it
 // re-opens each open store so the new settings (resync interval, excludes, size
-// caps) take effect. Stores opened afterwards use the new config.
+// caps) take effect, each under its own project's settings merged over the new
+// global ones: re-opening a root with the bare global config would index whatever
+// the project excludes, and prune it again when a session next re-acquired. A store
+// whose effective config did not change is left open. Stores opened afterwards use
+// the new config.
 //
 // Closing a store under a session is safe: tool calls do query it synchronously
 // (Store.Search, for one), but a call racing the close gets a clean
@@ -327,13 +334,12 @@ func (p *topologyPool) Reconcile(cfg config.TopologyConfig) {
 		return
 	}
 
-	// Still enabled, tuning changed: re-open each store with the new global
-	// config. A root with a per-project override is re-tuned afterwards by its
-	// session's reconcileTopologyStore (which re-acquires with the merged
-	// config); a root with no live session stays on the global config until its
-	// next attach.
 	for _, root := range roots {
-		p.Acquire(root, cfg)
+		rootCfg := cfg
+		if p.cfgFor != nil {
+			rootCfg = p.cfgFor(root, cfg)
+		}
+		p.Acquire(root, rootCfg)
 	}
 	slog.Info("topology: reconfigured via config reload", "roots", len(roots))
 }
