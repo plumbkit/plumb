@@ -106,11 +106,11 @@ func TestPools_APanickingOpenDoesNotWedgeTheKey(t *testing.T) {
 		}
 		root, cfg := t.TempDir(), config.TopologyConfig{Enabled: true}
 		panicsOnce(func() { p.Acquire(root, cfg) })
-		within(t, 2*time.Second, "the Acquire after a panicking open", func() {
-			if p.Acquire(root, cfg) == nil {
-				t.Error("the re-open failed")
-			}
-		})
+		var got *topology.Store
+		within(t, "the Acquire after a panicking open", func() { got = p.Acquire(root, cfg) })
+		if got == nil {
+			t.Error("the re-open failed")
+		}
 	})
 	t.Run("memory", func(t *testing.T) {
 		p := newMemoryIndexPool()
@@ -124,11 +124,11 @@ func TestPools_APanickingOpenDoesNotWedgeTheKey(t *testing.T) {
 		}
 		ws := t.TempDir()
 		panicsOnce(func() { p.Acquire(ws) })
-		within(t, 2*time.Second, "the Acquire after a panicking open", func() {
-			if p.Acquire(ws) == nil {
-				t.Error("the re-open failed")
-			}
-		})
+		var got *memory.Index
+		within(t, "the Acquire after a panicking open", func() { got = p.Acquire(ws) })
+		if got == nil {
+			t.Error("the re-open failed")
+		}
 	})
 	t.Run("collab", func(t *testing.T) {
 		t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -143,11 +143,11 @@ func TestPools_APanickingOpenDoesNotWedgeTheKey(t *testing.T) {
 		}
 		ws := t.TempDir()
 		panicsOnce(func() { p.acquire(ws) })
-		within(t, 2*time.Second, "the acquire after a panicking open", func() {
-			if p.acquire(ws) == nil {
-				t.Error("the re-open failed")
-			}
-		})
+		var got *collab.Store
+		within(t, "the acquire after a panicking open", func() { got = p.acquire(ws) })
+		if got == nil {
+			t.Error("the re-open failed")
+		}
 	})
 }
 
