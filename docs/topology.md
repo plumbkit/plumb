@@ -130,13 +130,12 @@ pipeline has four parts:
 1. **Extractors read your source.** Per language, a lightweight extractor turns
    a file into a list of *entities* (functions, types, methods, imports, tests)
    and *edges* (calls, imports, containment). Go uses the standard library's
-   `go/parser` + `go/ast` (precise, no cgo); every other indexed language except
-   Swift (Python, JavaScript (`.js`/`.mjs`/`.cjs`), TypeScript (`.ts`), TSX/JSX
-   (`.tsx`/`.jsx`), Java, Kotlin, Rust, Zig, Ruby, PHP, C, C++, Objective-C, C#,
+   `go/parser` + `go/ast` (precise, no cgo); every other indexed language
+   (Python, JavaScript (`.js`/`.mjs`/`.cjs`), TypeScript (`.ts`), TSX/JSX
+   (`.tsx`/`.jsx`), Java, Kotlin, Rust, Zig, Swift, Ruby, PHP, C, C++, Objective-C, C#,
    Dart, Elixir, Scala, Lua, Bash, HCL, SQL, Dockerfile, JSON, TOML, YAML, XML, CSS,
-   SCSS, HTML and Markdown) uses the pure-Go gotreesitter runtime, Swift
-   included since the canonical-grammar WASM bundle was retired; a handful of
-   `swift-collections` files still differ from the canonical grammar and are
+   SCSS, HTML and Markdown) uses the pure-Go gotreesitter runtime. A handful of
+   `swift-collections` files parse differently from the canonical grammar and are
    tracked upstream. None of this requires the code to compile.
 2. **A SQLite + FTS5 database stores the graph.** Entities and edges live in
    tables in `<workspace>/.plumb/topology.db`; an FTS5 (full-text search) virtual
@@ -344,7 +343,8 @@ The index records **call sites** — every call expression, resolved or not — 
 `topology_call_sites`, and a resolver turns five shapes of them into cross-file `calls`
 edges tagged `source = "call-resolver"`. Extractors run per file and emit edges as
 indices into that file's own node slice, so nothing they produce can name a symbol in
-another file; every cross-file call edge comes from this resolver.
+another file; every cross-file Go call edge comes from this resolver. Python,
+TypeScript and JavaScript have [their own](#import-resolved-call-edges-python-typescript-javascript).
 
 **Read the reach number before you read the graph.** Measured on plumb's own tree
 (1,849 indexed files, Go only):
@@ -588,6 +588,7 @@ All `[topology]` fields (see the
 | Field | Default | Effect |
 |---|---|---|
 | `enabled` | `true` | Turn the index on or off (on by default). |
+| `index_worktrees` | `false` | Also index, and watch, the workspace's linked git worktrees. |
 | `resync_on_attach` | `false` | Full resync each time the workspace attaches. |
 | `exclude_patterns` | `[]` | Extra path globs the indexer and watcher skip, on top of the hardcoded skip list and the tree's own `.gitignore` / `.ignore`. For a vendored or generated tree the repository tracks on purpose — the one exclusion the other two cannot express. `third_party/**` matches a path, `*.pb.go` a base name at any depth. A pattern matching every path is refused — probed through the matcher itself, so respellings (`**/**`, `?*`) are caught too; use `enabled = false` instead. Gated on `plumb trust`, because a pattern hides named files from every topology query while the index still looks healthy. |
 | `max_file_size_bytes` | `524288` | Largest file considered (512 KiB). |
@@ -596,6 +597,11 @@ All `[topology]` fields (see the
 | `resync_pause_ms` | `25` | Pause after each `resync_batch` files, in milliseconds. `0` disables pacing. |
 | `resync_interval_minutes` | `60` | Periodic full-resync **fallback** (used only when `watch = false` or the watcher can't start); suppressed while the watcher is live; `0` disables. |
 | `watch` | `true` | OS-level file watching: re-index a file the moment it changes on disk, regardless of who changed it (agent, another agent, your editor). Replaces polling; falls back to `resync_interval_minutes` when disabled or unavailable. |
+
+An agent pinned to a different project from its connection gets that project's index,
+opened on its first topology call under that project's `[topology]` settings. Such an
+open is refused while the daemon already holds four indexes; the call then answers
+without an index and names the possible causes.
 
 The index is enabled per project or globally. It writes only to
 `<workspace>/.plumb/topology.db` (and its SQLite `-wal`/`-shm` sidecars), which

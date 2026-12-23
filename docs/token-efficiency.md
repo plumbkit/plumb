@@ -72,7 +72,7 @@ When an `edit_file` fails with a concurrent-write error, the agent's instinct is
 *   Instead of pasting code into the chat, give the agent the path: *"Look at internal/cli/daemon.go and tell me..."*. The agent can then surgically read just the lines it needs.
 
 ### 3. Use Edit Over Write
-*   `edit_file` is generally more token-efficient than `write_file` for existing files because the agent only needs to send the specific changes (`old_str` -> `new_str`) rather than the entire file content.
+*   `edit_file` is generally more token-efficient than `write_file` for existing files because the agent only needs to send the specific changes (`old_string` -> `new_string`) rather than the entire file content.
 
 ## Per-tool Token Guidance
 
@@ -87,9 +87,9 @@ Quick reference for the highest-traffic tools. Pick the parameter or pattern tha
 | `find_replace` | Doubles in dry-run + commit cycle | Run dry-run *only when* you don't trust your pattern. For deterministic patterns, go straight to commit. |
 | `workspace_symbols` | Compact (one line per symbol) | Almost always cheaper than the grep+read alternative. Use this first when navigating by name. |
 | `file_outline` | Compact signature skeleton per file | Use to plan a surgical `read_file` slice. |
-| `get_definition` | Small (location only) | Don't chain into `read_file` unless you actually need the body. |
+| `get_definition` (via `lsp_query`, `op: definition`) | Small (location only) | Don't chain into `read_file` unless you actually need the body. |
 | `diagnostics` | Linear in error count | Pass a `uri` to scope to one file. Workspace-wide is for "give me the picture", not for routine verification. |
-| `edit_file` | Cost of `old_str + new_str` | Far cheaper than `write_file` for any change under ~80% of file size. |
+| `edit_file` | Cost of `old_string + new_string` | Far cheaper than `write_file` for any change under ~80% of file size. |
 | `write_file` | Full new content | Use only for new files or whole-file replacements. |
 | `transaction_apply` | Sum of operation costs | Cheaper than N separate `edit_file` calls when the changes are related — one tool result, not N. |
 | `git diff` | Bounded; very efficient | The verification tool of choice for multi-file refactors. |
@@ -99,7 +99,7 @@ Quick reference for the highest-traffic tools. Pick the parameter or pattern tha
 
 Anthropic's prompt cache has a 5-minute TTL on the conversation prefix. Plumb's design intersects with this in three ways:
 
-1.  **Tool schemas are stable across turns.** Plumb registers the same 62 tools at session start; their schemas don't mutate during a conversation. This means the bulk of the system prompt (tool definitions) caches reliably across the whole session, and the per-turn marginal cost is dominated by *new* content (your messages + tool outputs).
+1.  **Tool schemas are stable across turns.** Plumb lists the same tools throughout a session (58 of its 62 by default); their schemas don't mutate during a conversation. This means the bulk of the system prompt (tool definitions) caches reliably across the whole session, and the per-turn marginal cost is dominated by *new* content (your messages + tool outputs).
 2.  **Tool outputs do not cache.** Anything plumb returns is part of the conversation, not the cached prefix. Returning shorter outputs is *always* a direct win — there's no "cached call" rebate.
 3.  **`session_start` output is not cached.** It runs once at session start, but its output sits in the conversation thereafter. Keep it lean by default and lazy-load (a roadmap item) for the heavy bits.
 
@@ -145,7 +145,7 @@ Features that would shift token efficiency from "the agent has to remember to be
 ### High impact
 
 *   **Automatic diff returns from write tools (shipped — `[edits] show_write_diff`, default on).** `edit_file`/`write_file` return a unified diff (or "no diff: nothing changed") instead of just a "wrote N bytes" line. Closes the largest single token sink (the post-write re-read). For very large diffs, return the diff stat + first hunk + "use `file_diff` for the rest".
-*   **Error payloads designed for one-round recovery.** Today, `edit_file` failures like "old_str matched twice" send back the error and force the agent to re-read the file to figure out where. Instead: include the surrounding 5 lines of *each* match in the error, plus the file's current mtime. The agent gets enough to retry with a more specific `old_str` without burning a `read_file` call.
+*   **Error payloads designed for one-round recovery.** Today, `edit_file` failures like "old_string matched twice" send back the error and force the agent to re-read the file to figure out where. Instead: include the surrounding 5 lines of *each* match in the error, plus the file's current mtime. The agent gets enough to retry with a more specific `old_string` without burning a `read_file` call.
 *   **`stat` tool (shipped — `file_status`).** A lightweight, content-free probe returning per-path `git_dirty`/`changed_since_plumb_wrote`/`last_writer`/mtime/size. Used by agents recovering from concurrent-write errors so they don't have to re-read the body just to grab a fresh mtime.
 *   **Mtime auto-propagation within a session.** Plumb already tracks per-session `ReadTracker` state including mtime. `edit_file` could default to the last-read mtime for that path automatically; the agent only needs to override it explicitly. Removes the verbose `expected_mtime` copy step from every edit.
 *   **Smart output truncation with continuation handles.** Large `search_in_files`, `find_files`, or `find_references` results return the first N hits + a `next_page_token`. The token is short and lets the agent decide whether to spend more context on the rest. No need to truncate silently or dump everything.
@@ -160,9 +160,9 @@ Features that would shift token efficiency from "the agent has to remember to be
 
 ### Lower impact / longer term
 
-*   **Tool-subset registration.** A Go-only project doesn't need pyright-shaped tools in the schema. Conditional tool registration based on the resolved workspace language would cut the cached prompt prefix by ~5% (small per-call but compounds across all sessions). Note: a related but distinct mechanism has since shipped — the `[tools]` client-aware profile (`auto`/`lean`/`full`) trims the non-lean remainder for clients that have declared verified deferred-tool discovery (an explicit opt-in — see [tools] in docs/configuration.md). This item is specifically about language-conditional trimming, which is still unshipped.
+*   **Tool-subset registration.** A Go-only project doesn't need pyright-shaped tools in the schema. Conditional tool registration based on the resolved workspace language would cut the cached prompt prefix by ~5% (small per-call but compounds across all sessions). Note: a related but distinct mechanism has since shipped — the `[tools]` client-aware profile (`auto`/`lean`/`full`/`all`) trims the non-lean remainder for clients that have declared verified deferred-tool discovery (an explicit opt-in — see [tools] in docs/configuration.md). This item is specifically about language-conditional trimming, which is still unshipped.
 *   **Result-handle returns.** A `find_replace` dry-run returns a short handle (e.g. `"fr-94a3e"`); committing references the handle rather than re-sending the pattern + paths. Saves a full duplication of the dry-run input on the commit call.
-*   **`recent_edits()` tool.** A per-session record of writes the agent has made, returned as a compact list. Cheaper than scrolling back in the conversation to remember "what did I just do."
+*   **Recent edits (shipped — `write_history`).** `write_history` with `session: "self"` lists the writes this agent has made, which is cheaper than scrolling back in the conversation to remember "what did I just do."
 *   **Bundled symbol-explainer mega-tool.** `explain_full(symbol)` runs `workspace_symbols → get_definition → find_references → explain_symbol` in one tool call and returns a unified report. One tool-call round trip instead of four, with deduplicated output.
 *   **Streaming / partial outputs.** For tools that can produce results incrementally (search, list), supporting incremental delivery would let the agent abort early if it has what it needs. Requires MCP protocol-level support — listed here as a watch-this-space item.
 

@@ -53,7 +53,8 @@ deliberate act, not an accident nobody notices.
   `[tasks.<lang>]`.
 
 There are therefore **two** enforcement chokepoints, not one: `LoadProject` for
-`[git]` and the `[lsp.<lang>]` exec fields, and the resolvers for the
+`[git]`, the `[lsp.<lang>]` exec fields, the four `[collab]` channel switches,
+`[history] enabled` and `[topology] exclude_patterns`, and the resolvers for the
 command/task surface. Both are correct; the split is deliberate, because a
 resolver can consult the trust store at call time.
 

@@ -34,8 +34,8 @@ order.
 
 ## What changed: 0.19 was not the last 0.x
 
-The plan called 0.19.x the last 0.x release. It was not: 0.20 through 0.30 shipped
-between September and December 2026. The themes, in rough order:
+The plan called 0.19.x the last 0.x release. It was not: releases from 0.20 into the
+0.40s have shipped since September 2026. The themes, in rough order:
 
 - **Write-diff history** (0.21–0.23): every file change recorded as a redacted diff,
   reviewed with [`plumb history`](cli-reference.md#plumb-history), the `write_history`
@@ -52,9 +52,18 @@ between September and December 2026. The themes, in rough order:
   skills and hooks.
 - **Security hardening** (0.30): the `.git` write refusal and `safe.bareRepository` for
   git children; inherited and narrowed git tiers for worktrees.
+- **Isolation on a shared serve** (0.40–0.41): conversations that share one
+  `plumb serve` each work only in the project they chose, and every tool answers from
+  it. The [isolation model](isolation.md) names the test behind each guarantee and the
+  gaps that remain.
 - **Measuring the agent's own use** (0.40): `plumb trace`, call-phase
   timings, subsystem counts in `plumb stats`, the opt-in lane guard, and trimming the
   default tool list.
+- **Diagnostics that do not overstate** (0.40–0.41): a file is not called clean while
+  its server is still checking it, and an error that arrives late reaches the agent on
+  its next call.
+- **Repository upkeep** (0.41): conflict-hunk edits, an evidence-checked rebase of your
+  own branch, and `plumb memory audit`.
 
 ## Toward 1.0
 
@@ -66,9 +75,9 @@ There is no date. Open items on the way:
   ([#4](https://github.com/plumbkit/plumb/issues/4)).
 - **Community Linux testing** across distributions and desktops
   ([#9](https://github.com/plumbkit/plumb/issues/9)).
-- Keep the experimental language adapters honest: an adapter is promoted to validated
-  only when its real-binary integration tests pass (see
-  [Adding an LSP adapter](adding-an-lsp.md)).
+- **Keep adapter tiers honest.** All nine shipped adapters are validated. A new one
+  starts as experimental and is promoted only when its real-binary integration tests
+  pass (see [Adding an LSP adapter](adding-an-lsp.md)).
 
 ## Shipped outside any themed row
 
@@ -80,9 +89,10 @@ Two capabilities landed as standalone surfaces rather than under a themed minor:
 - **`[collab]` cross-agent sharing** (0.10): config-gated, advisory tiers for agents that
   share one daemon on a machine: peer awareness (daemon-observed writes), intents and a
   mailbox (`share_intent`, `leave_note`, `check_messages`), and on-demand knowledge
-  handoff (`share_findings`). Everything beyond peer awareness is opt-in, all of it is
-  advisory (never blocks a write) and per workspace, apart from mail bound to a live
-  session. See [Tools](tools.md#cross-agent-sharing-collab) and the `[collab]`
+  handoff (`share_findings`). Peer awareness and the mailbox are on by default;
+  intents and knowledge handoff are opt-in. All of it is advisory (never blocks a write)
+  and per workspace, apart from mail bound to a live session. See
+  [Tools](tools.md#cross-agent-sharing-collab) and the `[collab]`
   [config section](configuration.md#collab--cross-agent-sharing).
 
 ## After 1.0
