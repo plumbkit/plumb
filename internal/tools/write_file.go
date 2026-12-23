@@ -35,7 +35,7 @@ var writeFileSchema = json.RawMessage(`{
     },
     "overwrite_changed": {
       "type": "boolean",
-      "description": "Overwrite a file someone changed since this session read it (default false: refused, so a stale overwrite cannot discard their change; re-read and merge instead). Ignored when expected_mtime/sha is given."
+      "description": "Overwrite a file someone changed since this session read it (default false: refused; re-read and merge instead). Ignored when expected_mtime/sha is given."
     },
     "expected_mtime": {
       "type": "string",
@@ -51,7 +51,7 @@ var writeFileSchema = json.RawMessage(`{
     },
     "fail_on_new_errors": {
       "type": "boolean",
-      "description": "Roll the write back (file unchanged) if the language server CONFIRMS new errors in this file; unconfirmed checks, warnings and errors elsewhere never roll back. Implies await_diagnostics; not over 1 MiB."
+      "description": "Roll the write back if the language server CONFIRMS new errors in this file; unconfirmed checks, warnings and errors elsewhere never roll back. Implies await_diagnostics; not over 1 MiB."
     }
   },
   "required": ["file_path", "content"],

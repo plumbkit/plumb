@@ -53,6 +53,15 @@
 
 ### Changed
 
+- **Tool input schemas repeat less.** Parameter descriptions that restated the
+  tool description, another field or a shipped skill were cut from eleven of the
+  heaviest tools. No parameter, enum value, default, limit or behaviour changed.
+  Measured for a worst-case client: the pinned list, which deferring clients load
+  up front, goes from 31,294 to 30,483 bytes (cap 31,500), `full` from 79,364 to
+  78,274 and `all` from 82,818 to 81,728. The `topology_impact` schema now also
+  says that `granularity` needs `mode="reachability"`, and `use_regex` on
+  `read_file` and `search_in_files` that only an obvious regex is retried after
+  a literal search finds nothing, not every pattern.
 - **CI: the nightly client conformance run is rerun when GitHub never gave it a
   runner.** Its macOS job was cancelled that way on 2026-12-17 and 2026-12-21,
   and the workflow that reruns starved jobs watched only `CI`.

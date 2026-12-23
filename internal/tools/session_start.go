@@ -22,7 +22,7 @@ var sessionStartSchema = json.RawMessage(`{
   "properties": {
     "workspace": {
       "type": "string",
-      "description": "Absolute path to pin when the client reports no folder (e.g. Claude Desktop). Re-pins; see force and scope."
+      "description": "Absolute path to pin. Re-pins; see force and scope."
     },
     "session_id": {
       "type": "string",
@@ -35,11 +35,11 @@ var sessionStartSchema = json.RawMessage(`{
     "scope": {
       "type": "string",
       "enum": ["agent", "connection"],
-      "description": "What a re-pin moves: 'agent' (default, your own shard) or 'connection' (peers that never chose a root follow, and their reads and undo reset; needs an identity, and force when an explicit pin holds it)."
+      "description": "What a re-pin moves: 'agent' (default, your own shard) or 'connection' (peers that never chose a root follow, and their reads and undo reset; needs an identity)."
     },
     "force": {
       "type": "boolean",
-      "description": "Required to re-pin away from a pin an explicit session_start already holds; refused otherwise."
+      "description": "Required to re-pin away from a pin an explicit session_start already holds."
     },
     "purpose": {
       "type": "string",
@@ -48,7 +48,7 @@ var sessionStartSchema = json.RawMessage(`{
     "detail": {
       "type": "string",
       "enum": ["brief", "full"],
-      "description": "'brief' (≤1.5 KB: counts, memory names, the edit-lane rule) or 'full'. Defaults to full, or to brief when this session_id was seen in the last 24 h."
+      "description": "'brief' (counts, memory names, the edit-lane rule) or 'full'. Default full, or brief when this session_id was seen in the last 24 h."
     },
     "mail": {
       "type": "string",

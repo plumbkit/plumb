@@ -24,11 +24,11 @@ var editFileSchema = json.RawMessage(`{
     },
     "start_anchor": {
       "type": "string",
-      "description": "Anchor mode (instead of edits): unique substring, exactly once, starting the span. Tolerates CRLF and a pasted \"<n>\\t\" gutter."
+      "description": "Anchor mode (instead of edits): unique substring starting the span. Tolerates CRLF and a pasted \"<n>\\t\" gutter."
     },
     "end_anchor": {
       "type": "string",
-      "description": "Anchor mode: unique substring, exactly once, after start_anchor, ending the span."
+      "description": "Anchor mode: unique substring ending the span, after start_anchor."
     },
     "new_string": {
       "type": "string",
@@ -36,17 +36,17 @@ var editFileSchema = json.RawMessage(`{
     },
     "include_anchors": {
       "type": "boolean",
-      "description": "Anchor mode: false (default) KEEPS both anchors and replaces only the text between them; true replaces the anchors too."
+      "description": "Anchor mode: true replaces the anchors too (default false keeps them)."
     },
     "edits": {
       "type": "array",
-      "description": "Edits applied in order, all or nothing unless apply_partial (instead of anchor mode).",
+      "description": "Edits applied in order, all or nothing unless apply_partial.",
       "items": {
         "type": "object",
         "properties": {
           "old_string": {
             "type": "string",
-            "description": "Exact text, matched EXACTLY ONCE or the edit is refused (CRLF/LF tolerated). Not used with start_line."
+            "description": "Exact text, matched EXACTLY ONCE (CRLF/LF tolerated). Not used with start_line."
           },
           "new_string": {
             "type": "string",
@@ -54,7 +54,7 @@ var editFileSchema = json.RawMessage(`{
           },
           "start_line": {
             "type": "integer",
-            "description": "Range mode: first line, 1-based; -1 appends at EOF. Prefer range for big multi-line replacements."
+            "description": "Range mode: first line, 1-based; -1 appends at EOF."
           },
           "end_line": {
             "type": "integer",
@@ -62,7 +62,7 @@ var editFileSchema = json.RawMessage(`{
           },
           "replace_all": {
             "type": "boolean",
-            "description": "Replace every occurrence instead of requiring exactly one (default false)."
+            "description": "Replace every occurrence (default false)."
           },
           "conflict": {
             "type": "integer",
@@ -92,7 +92,7 @@ var editFileSchema = json.RawMessage(`{
     },
     "apply_partial": {
       "type": "boolean",
-      "description": "Apply each edit independently and report per-edit results instead of rolling back the batch. Not with strict mode; unsafe when agents share the file."
+      "description": "Apply each edit on its own and report per edit. Not with strict mode; unsafe when agents share the file."
     },
     "await_diagnostics": {
       "type": "boolean",
@@ -100,7 +100,7 @@ var editFileSchema = json.RawMessage(`{
     },
     "fail_on_new_errors": {
       "type": "boolean",
-      "description": "Roll the edit back (file unchanged) if the language server CONFIRMS new errors in this file; unconfirmed checks, warnings and errors elsewhere never roll back. Implies await_diagnostics; not with apply_partial or over 1 MiB."
+      "description": "Roll the edit back if the language server CONFIRMS new errors in this file; unconfirmed checks, warnings and errors elsewhere never roll back. Implies await_diagnostics; not with apply_partial or over 1 MiB."
     },
     "reconcile": {
       "type": "boolean",

@@ -39,7 +39,7 @@ var transactionApplySchema = json.RawMessage(`{
     },
     "operations": {
       "type": "array",
-      "description": "Per-file edit groups; all are validated before any write.",
+      "description": "Per-file edit groups.",
       "items": {
         "type": "object",
         "properties": {

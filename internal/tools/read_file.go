@@ -46,11 +46,11 @@ var readFileSchema = json.RawMessage(`{
     },
     "pattern": {
       "type": "string",
-      "description": "Search the whole file instead of windowing: returns matching lines with line numbers. Literal unless use_regex. Narrow with start_line/end_line; not with limit."
+      "description": "Search the whole file instead of windowing, returning numbered matches. Narrow with start_line/end_line."
     },
     "use_regex": {
       "type": "boolean",
-      "description": "Treat pattern as Go RE2. Omitted: literal, retried as RE2 if that finds nothing; false: literal only."
+      "description": "Treat pattern as Go RE2. Omitted: literal; an obvious regex is retried if that finds nothing; false: literal only."
     },
     "case_sensitive": {
       "type": "boolean",
