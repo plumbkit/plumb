@@ -38,6 +38,7 @@ var stateChangingToolNames = []string{
 	"rename_file",
 	"copy_file",
 	"transaction_apply",
+	"change_set",
 	"find_replace",
 	"undo_edit",
 	// Semantic (symbol) writes.
@@ -84,7 +85,7 @@ func StateChangingToolNames() []string {
 // §6.3 layer 1; the same discipline as the write gate above).
 var historyRecorded = map[string]string{
 	"write_file": "", "edit_file": "", "delete_file": "", "rename_file": "", "copy_file": "",
-	"transaction_apply": "", "find_replace": "", "undo_edit": "",
+	"transaction_apply": "", "change_set": "", "find_replace": "", "undo_edit": "",
 	"rename_symbol": "", "replace_symbol_body": "", "insert_before_symbol": "",
 	"insert_after_symbol": "", "safe_delete_symbol": "", "move_symbol": "",
 	"git_init": "", "write_memory": "", "delete_memory": "", "agent_config": "",

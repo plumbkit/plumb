@@ -73,6 +73,9 @@ type WriteDeps struct {
 	// WritesFor, when set, resolves the WriteTracker for the logical agent in
 	// the call ctx. Takes precedence over Writes when non-nil.
 	WritesFor func(ctx context.Context) *WriteTracker
+	// FileWrites reads the recorded writes to files, for a commit of the caller's own
+	// changes (git_own_plan.go). nil makes own_changes refuse.
+	FileWrites FileWritesFn
 	// Boundary rejects paths outside the workspace pinned to this MCP
 	// connection. nil disables boundary checks (tests / unattached sessions).
 	Boundary BoundaryGuard
@@ -178,6 +181,9 @@ type WriteDeps struct {
 	// enqueue the written path for topology re-indexing. path is the absolute
 	// path to the written file. nil is a no-op.
 	TopologyNotify TopologyNotifyFn
+	// ChangeSetFor says whose change set a write belongs to (changeset_route.go). nil means
+	// there are none, and every write goes to disk.
+	ChangeSetFor ChangeSetCallerFn
 	// Undo, when non-nil, records the single most recent revertible write per
 	// path so undo_edit can safely revert it. nil disables undo capture.
 	Undo *UndoStore
@@ -201,6 +207,13 @@ type WriteDeps struct {
 	// does not call a change "outside plumb" while a plumb write of that age may have
 	// left no row. nil cannot vouch: such a refusal is unknown.
 	CoverageFn CoverageFn
+	// StaleSymbols lets a peer cause line name the functions the peer changed.
+	StaleSymbols StaleSymbolHooks
+	// Holds refuses a write to a function a peer is drafting (changeset_hold.go).
+	Holds HoldHooks
+	// stageHeld replaces the hold check for a write redirected to a draft, whose path is
+	// not the file's own.
+	stageHeld func(ctx context.Context, tool, path string, before, after []byte) error
 	// SettingsFor, when set, resolves every per-project write setting above
 	// (strict, the dirty guard, the diagnostics windows, the diff relay and
 	// history) for the CALLER in ctx, and takes precedence over each Fn and
@@ -355,6 +368,15 @@ func (d WriteDeps) recordUndo(ctx context.Context, path, before, after string, e
 
 func (d WriteDeps) checkBoundary(ctx context.Context, path string) error {
 	return d.Boundary.check(ctx, path)
+}
+
+// writeTarget resolves a path argument and checks that this call may write there.
+func (d WriteDeps) writeTarget(ctx context.Context, arg string) (string, error) {
+	path, err := d.resolvePath(ctx, arg)
+	if err != nil {
+		return "", err
+	}
+	return path, d.checkBoundary(ctx, path)
 }
 
 // resolvePath resolves a path argument against the connection's pinned

@@ -207,6 +207,8 @@ type affectedResult struct {
 	Tests          []affectedTest
 	Truncated      bool
 	GraphTruncated bool
+	// Moduleless counts the Go files left out because no go.mod encloses them.
+	Moduleless int
 }
 
 func (t *TopologyAffected) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -221,11 +223,13 @@ func (t *TopologyAffected) Execute(ctx context.Context, raw json.RawMessage) (st
 	if store == nil {
 		return topologyNoIndexMessage(), nil
 	}
+	files, worktreeNote := indexedCheckoutFiles(store.Root(), a.Files)
+	a.Files = files
 	result, runErr := t.run(ctx, store, a)
 	if runErr != nil {
 		return "", withIndexHealthErr(store, runErr)
 	}
-	out := formatAffectedResult(result, a, t.testScope(ctx))
+	out := worktreeNote + formatAffectedResult(result, a, t.testScope(ctx))
 	if t.ws != nil {
 		out += relatedMemoriesSection(t.ws(ctx), affectedRefs(a, result))
 	}
@@ -365,7 +369,7 @@ func collectAffected(ctx context.Context, store *topology.Store, roots []topolog
 // from the change than the walk from that neighbour says, and a test reached only
 // through a neighbour in aside is marked Aside.
 func collectAffectedNear(ctx context.Context, store *topology.Store, roots, near []topology.Node, aside map[int64]bool, seedDirs []string, maxResults int) (*affectedResult, error) {
-	g := &affectedGather{store: store, maxResults: maxResults, seen: map[int64]bool{}, dirs: map[string]string{}, testAt: map[int64]int{}}
+	g := &affectedGather{store: store, maxResults: maxResults, seen: map[int64]bool{}, dirs: map[string]string{}, testAt: map[int64]int{}, modules: newGoModuleScope(store.Root())}
 	for _, d := range seedDirs {
 		g.dirs[d] = reasonChanged
 	}
@@ -392,6 +396,7 @@ func collectAffectedNear(ctx context.Context, store *topology.Store, roots, near
 		Tests:          g.tests,
 		Truncated:      g.truncated,
 		GraphTruncated: g.graphTruncated,
+		Moduleless:     g.modules.leftOut(),
 	}, nil
 }
 
@@ -410,6 +415,7 @@ type affectedGather struct {
 	// set is short by an unknown amount. Distinct from truncated, the max_results
 	// cut on the package list.
 	graphTruncated bool
+	modules        *goModuleScope // leaves out Go files no module holds
 }
 
 // graphTraversalOpts sizes the dependent-discovery walk in one place, so the
@@ -467,6 +473,9 @@ func (g *affectedGather) fromGraph(ctx context.Context, root topology.Node, away
 		hops[id] = h + away
 	}
 	for _, n := range nb.DependedOnBy.Nodes {
+		if g.modules.excludes(root, n) {
+			continue
+		}
 		if g.seen[n.ID] {
 			// Another root reached this test first; keep the shorter path of the same
 			// kind (betterPath).

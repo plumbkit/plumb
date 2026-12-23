@@ -25,6 +25,7 @@ var settingDottedKeys = map[settingKey]string{
 	skRateLimit:                  "edits.rate_limit_per_minute",
 	skPostWriteDiagMs:            "edits.post_write_diagnostics_ms",
 	skPostWriteCrossFile:         "edits.post_write_cross_file",
+	skCompileGate:                "edits.compile_gate",
 	skPostWriteCrossFileSettleMs: "edits.post_write_cross_file_settle_ms",
 	skConcurrentSkewMs:           "edits.concurrent_write_skew_ms",
 	skRefuseHomeRoots:            "walk.refuse_home_roots",
@@ -76,6 +77,7 @@ var settingDottedKeys = map[settingKey]string{
 	skCollabKnowledgeHandoff:     "collab.knowledge_handoff",
 	skCollabIntentTTLMin:         "collab.intent_ttl_minutes",
 	skCollabNoteTTLMin:           "collab.note_ttl_minutes",
+	skCollabHoldMin:              "collab.hold_minutes",
 	skCollabKeepDelivered:        "collab.keep_delivered_notes",
 	skRastroEnabled:              "rastro.enabled",
 	skRastroPath:                 "rastro.path",
@@ -102,4 +104,6 @@ var settingDottedKeys = map[settingKey]string{
 	skSemTimeout:                 "semantics.timeout",
 	skAgentConfigWrites:          "agent_config_writes",
 	skDaemonAccountAuthority:     "daemon.account_authority",
+	skDaemonToolExecTimeout:      "daemon.tool_exec_timeout",
+	skDaemonWriteTimeout:         "daemon.write_timeout",
 }

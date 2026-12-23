@@ -251,6 +251,7 @@ var leanConstructors = map[string]string{
 	"NewRenameFile":            "rename_file",
 	"NewDeleteFile":            "delete_file",
 	"NewTransactionApply":      "transaction_apply",
+	"NewChangeSet":             "change_set",
 	"NewUndoEdit":              "undo_edit",
 	"NewGit":                   "git",
 	"NewDiagnosticsWithOpener": "diagnostics",

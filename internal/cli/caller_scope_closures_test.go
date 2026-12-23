@@ -280,6 +280,9 @@ var connectionClosureAllowed = map[string]string{
 	"WithLinkageState.recovery":   "how the connection's identity was recovered at initialize, a fact of the connection",
 	// write_history's session:"self" narrows by the connection's session and the caller's agent.
 	"WithSelfAgent.attributedAgent": "handed the CALLER's logical agent (LogicalAgentFromCtx); it only maps it to the name the recorder attributed",
+	// Holds that open change sets put on functions.
+	"Live.resolvePeer": "asks whether a named peer is connected; of the connection it reads only the namespace, which every agent on it shares",
+	"Note.collabDeps":  "the bundle leave_note itself is built with, whose accessors resolve the caller from the closure's ctx",
 	// agent_config_writes is ClassForcedGlobal.
 	"Enabled.view": "agent_config_writes is ClassForcedGlobal: no project can set it, so every project's resolved value is the global one",
 }

@@ -52,7 +52,8 @@ func (m Model) adjustCycle(it settingItem, dir int) (Model, tea.Cmd) {
 		return m.setLogFormat(cycleOption(logFormatOptions, m.settingsCfg.LogFormat, dir)), nil
 	case skPathStyle:
 		return m.setPathStyle(cycleOption(pathStyleOptions, m.settingsCfg.UI.PathStyle, dir)), nil
-	case skCacheTTL, skLSPTimeout, skSemTimeout, skXcodeTimeout, skGitWriteTimeout, skGitDetachAfter:
+	case skCacheTTL, skLSPTimeout, skSemTimeout, skXcodeTimeout, skGitWriteTimeout, skGitDetachAfter,
+		skDaemonToolExecTimeout, skDaemonWriteTimeout:
 		return m.setDuration(it.key, dir), nil
 	default:
 		return m.setCycle(it, dir), nil
@@ -159,6 +160,7 @@ var numberMetaTable = map[settingKey]struct {
 	skCollabHintBudgetBytes:      {128, "collab hint budget (B)"},
 	skCollabIntentTTLMin:         {30, "collab intent ttl (min)"},
 	skCollabNoteTTLMin:           {30, "collab note ttl (min)"},
+	skCollabHoldMin:              {5, "collab function hold (min)"},
 	skCollabMaxExchanges:         {1, "collab max exchanges"},
 	skCollabChatBudgetBytes:      {256, "collab chat budget (B)"},
 	skCollabMaxWaitSec:           {5, "collab max wait (s)"},
@@ -306,6 +308,8 @@ func boolField(c *config.Config, key settingKey) *bool {
 
 func boolFieldMore(c *config.Config, key settingKey) *bool {
 	switch key {
+	case skCompileGate:
+		return &c.Edits.CompileGate
 	case skAutoAttachPersist:
 		return &c.Workspace.AutoAttachPersist
 	case skAllowDependencyReads:
@@ -392,6 +396,10 @@ func durField(c *config.Config, key settingKey) (*config.Duration, []string) {
 		return &c.Git.WriteTimeout, gitWriteTimeoutOptions
 	case skGitDetachAfter:
 		return &c.Git.DetachAfter, gitDetachAfterOptions
+	case skDaemonToolExecTimeout:
+		return &c.Daemon.ToolExecTimeout, lspTimeoutOptions
+	case skDaemonWriteTimeout:
+		return &c.Daemon.WriteTimeout, lspTimeoutOptions
 	default:
 		return nil, nil
 	}
@@ -429,6 +437,10 @@ func durLabel(key settingKey) string {
 		return "git write timeout"
 	case skGitDetachAfter:
 		return "git detach after"
+	case skDaemonToolExecTimeout:
+		return "file read timeout"
+	case skDaemonWriteTimeout:
+		return "response write timeout"
 	default:
 		return ""
 	}
@@ -563,6 +575,8 @@ func toggleLabelMore(key settingKey) string {
 // carries no meaning.
 func toggleLabelRest(key settingKey) string {
 	switch key {
+	case skCompileGate:
+		return "compile check"
 	case skXcodeAutoBuildServer:
 		return "xcode auto build server"
 	case skDaemonAccountAuthority:

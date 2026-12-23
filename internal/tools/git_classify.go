@@ -52,38 +52,30 @@ func checkGitGlobalFlags(args []string) error {
 	return nil
 }
 
-// gitRemoteLeadingSubcommands are the network verbs whose first positional
-// argument is a remote name or URL. They are exactly the calls where a caller
-// that repeats the verb inside args — the most common arg-shape slip this tool
-// sees — silently hands git a remote named after the verb and gets back the
-// cryptic "fatal: '<verb>' does not appear to be a git repository". The guard
-// is limited to this set because elsewhere the first argument can legitimately
-// repeat the verb (`git stash push`). Accepted trade: a remote deliberately
-// named after the verb (`git remote add push ...`) becomes unreachable through
-// the tool — perverse naming, and the caller who does it gets a refusal whose
-// remedy does not fit; judged not worth complicating the ordinary-slip path for.
-var gitRemoteLeadingSubcommands = map[string]bool{
-	"push":  true,
-	"fetch": true,
-	"pull":  true,
-}
-
-// rejectDuplicatedLeadingSubcommand refuses a call whose args repeat the
-// subcommand as their first element, for the remote-leading verbs where the
-// duplicate is unambiguous caller error. It refuses rather than silently
+// rejectDuplicatedLeadingSubcommand refuses a call whose args open with the verb
+// again: subcommand "status" with args ["status", "--porcelain"], or ["git",
+// "status"]. Git reads the extra word as a remote, a path or a name. For push that is
+// a cryptic failure, but for status and ls-files it is a path matching nothing, which
+// prints nothing and succeeds, so a caller asking whether the tree is clean was told
+// yes; `branch` would create a branch of that name. It refuses rather than silently
 // stripping the duplicate: a caller that passed the token twice may have meant
-// something else, and quietly dropping an argument is how a command succeeds
-// at the wrong thing.
+// a remote, path or name of that spelling. That stays reachable, because only the
+// first argument is looked at. The two ways to spell it are named apart, because
+// `checkout -- checkout` discards a file's changes where a branch was meant.
 func rejectDuplicatedLeadingSubcommand(sub string, args []string) error {
-	if len(args) == 0 || args[0] != sub || !gitRemoteLeadingSubcommands[sub] {
+	var repeated int
+	switch {
+	case len(args) > 0 && args[0] == sub:
+		repeated = 1
+	case len(args) > 1 && args[0] == "git" && args[1] == sub:
+		repeated = 2
+	default:
 		return nil
 	}
-	return fmt.Errorf(
-		"git %s: args must not repeat the subcommand — the verb goes only in the subcommand field, "+
-			"and args carries its arguments (e.g. subcommand %q, args [\"origin\", \"main\"]). "+
-			"As passed, git treats %q as the remote name and fails with %q",
-		sub, sub, sub, "'"+sub+"' does not appear to be a git repository",
-	)
+	return fmt.Errorf("git %s: args must not repeat the subcommand: they start with %q, which git would read as a "+
+		"remote, a path or a name; pass args %q. If you do mean something spelled %q, put \"--\" before a path, "+
+		"or \"--end-of-options\" before a branch, revision or remote",
+		sub, args[:repeated], args[repeated:], sub)
 }
 
 // normaliseSwitchCreate rewrites `git switch -c/-C` to its long form

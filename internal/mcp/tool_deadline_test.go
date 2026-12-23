@@ -71,6 +71,14 @@ func TestExecTool_BoundedSlowToolTimesOut(t *testing.T) {
 	if !strings.Contains(err.Error(), "execution deadline") {
 		t.Fatalf("error = %q, want it to mention the execution deadline", err)
 	}
+	// A daemon that `plumb serve` launched never sees a PLUMB_* variable, so the
+	// config key is the advice a user can act on; the variable is named because it
+	// overrides the key in a daemon started by hand.
+	for _, want := range []string{"[daemon] tool_exec_timeout", "global config.toml", "PLUMB_TOOL_EXEC_TIMEOUT"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to name %q", err, want)
+		}
+	}
 	// The dispatcher must return at ~the deadline, not wait out the 2s tool.
 	if elapsed > 500*time.Millisecond {
 		t.Fatalf("execTool took %v — it should return at the deadline, not block on the tool", elapsed)

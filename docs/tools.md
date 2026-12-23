@@ -1,6 +1,6 @@
 # Tools — MCP API Reference
 
-Plumb exposes **62** structured tools to AI assistants. Every write tool is
+Plumb exposes **63** structured tools to AI assistants. Every write tool is
 concurrency-safe, atomic, and notifies the language server via
 `workspace/didChangeWatchedFiles`.
 
@@ -119,7 +119,9 @@ These apply across many tools:
   back, leaving the file unchanged, when the language server **confirms** a new
   error in the written file; an unconfirmed check, a warning, or an error in
   another file never rolls anything back. It is refused with `edit_file`'s
-  `apply_partial`, and is not available for content over 1 MiB.
+  `apply_partial`, and is not available for content over 1 MiB. For Go the
+  compiler is asked **before** the write: see
+  [Compile check before the write](#compile-check-before-the-write).
 - **`expected_mtime` / `expected_sha`.** `read_file` and `read_symbol` emit a
   header line — `# plumb-read mtime=<RFC3339Nano> sha256=<hash> indent=<…>` —
   whose `mtime`/`sha256` you can pass back to **`edit_file` *or* `write_file`**
@@ -184,6 +186,19 @@ These apply across many tools:
   own writes survives a re-pin of the session to another workspace for the files
   under the new root, so your own files are not later refused as someone else's
   uncommitted changes.
+  After `cause: peer`, plumb also names what the peer changed, when it can prove
+  it: `their change: (*Limiter).Allow (lines 41-43 of the current file)`, and for
+  `edit_file` with a version guard, `your edit: (*Limiter).Reset — disjoint from
+  their change`, or that it touches the same function or type. The peer's writes
+  are undone from the current content with the diffs in write history, each
+  checked against its recorded hash, so nothing is added when a diff was withheld
+  or redacted, or when your own writes are among them. Names come from the
+  topology index, and only while it holds exactly the current content; otherwise
+  the lines are given, the reason is stated (`index behind` or `no symbol
+  index`) and the comparison is by line. Doc comments, imports and other lines
+  outside every declaration belong to no symbol, and lines the peer deleted are
+  reported that way too. "Disjoint" means no function or type in common, not that
+  the two changes cannot affect each other.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.
@@ -198,6 +213,28 @@ These apply across many tools:
   informational — never part of file content.
 
 ---
+
+### Compile check before the write
+
+With `fail_on_new_errors: true`, a call that writes only `.go` files of a Go module
+in the workspace compiles them first, from copies outside the workspace. A change
+that does not compile is refused and **nothing reaches the disk**, so no build,
+editor or peer agent ever sees it.
+
+- **What refuses.** A new error in a file the call writes. An error that was already
+  there, or one in another file of the package, does not; the latter is listed as
+  not blocking, because the first half of a two-step refactor breaks its callers on
+  purpose. `transaction_apply` is checked as a whole. Packages that import the changed
+  one are not compiled.
+- **What a pass means.** The package compiles, with its tests when a `_test.go` file
+  is written. The result says `compile check: pass`, and the call does not wait for the
+  language server to confirm it. Pass `await_diagnostics: true` as well to wait anyway.
+- **When there is no verdict.** `compile check: not made (<reason>)`: `go` is missing or
+  took over 30 s, build tags leave the file out on this host, a package it imports does
+  not compile, or a `mutation_test` run is changing files there. The write then goes
+  ahead and is checked afterwards, as for other languages.
+
+Turn it off with `[edits] compile_gate = false` (or `PLUMB_COMPILE_GATE=0`).
 
 ## Session
 
@@ -1230,6 +1267,44 @@ changes. **Inputs:** `operations` (array of `{file_path, edits,
 expected_mtime?, expected_sha?}`), `dirty_ok`, `allow_nondurable`,
 `await_diagnostics`, `fail_on_new_errors`.
 
+### `change_set`
+A private draft of a change to several files. While your set is open, `edit_file`,
+`write_file` and `transaction_apply` **stage** their result instead of writing it, so
+no peer agent, editor or build sees a half-finished refactor. `commit` lands every file
+at once, or none. For Go workspaces with a `.plumb` directory; other files can be in the
+set, but only Go is checked.
+
+| `action` | What it does |
+|---|---|
+| `begin` | Opens your set. One per agent and workspace; a second `begin` reports the first. |
+| `status` (default) | Lists the staged files, marks any that changed on disk since, and names the files peers are drafting. `path` shows one file's diff. |
+| `check` | Compiles the tree with your drafts laid over it: the changed packages with their tests, and every package of the module that imports them. Runs no test. |
+| `commit` | Checks again, then writes all files as one crash-safe transaction. |
+| `discard` | Drops the set, or with `path` one file of it, whose diff it prints. |
+| `override` | Lifts, for you, the hold on `path` that refused your write. Needs no set of your own. |
+
+- **While a set is open.** `read_file` and `read_multiple_files` answer with your draft
+  and say so. Tools that read the disk (`run_task`, `git`, `diagnostics`, searches, …)
+  start with a line saying your drafts are not in the result. Other tools that change
+  files (`delete_file`, `rename_symbol`, `find_replace`, …) are refused, and so are the
+  `git` subcommands that rewrite working files.
+- **What refuses a commit.** An error the tree does not already have, wherever it is; a
+  check that could not be made (`verdict UNKNOWN`, with the reason); or a **conflict**: a
+  staged file changed on disk since you staged it. `force: true` skips the check, never
+  the conflict. For a conflict, `discard` that `path`, read the file and re-apply.
+- **Where drafts live.** In plumb's state directory, outside the workspace, so they
+  survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
+  agent that opened it; no other agent can read or commit it through plumb.
+- **Holds.** With [`[collab] hold_minutes`](configuration.md) set, a peer's write to a
+  function your set changes is refused (`held_by_peer`) and says who holds it and until
+  when; you get one message saying who waits, and they get one when you commit or
+  discard. The other functions of the file stay free, and imports are never held. In a
+  file plumb cannot parse, the changed lines are held instead. The hold ends when the set
+  has been idle for `hold_minutes` or you disconnect. After an `override`, whichever
+  change lands second has to be re-applied. Writes made outside plumb are not held.
+
+**Inputs:** `action`, `path`, `timeout_seconds` (default 300), `force`.
+
 ### `undo_edit`
 Revert plumb's most recent write to a file — the safe alternative to a whole-file
 `git checkout`/`git restore`, which discards every uncommitted change in the file.
@@ -1417,6 +1492,13 @@ are not listed, the banner and a trailing note say so, and raising `max_results`
 does not recover them; narrow the change set instead. On an index still on its
 first build the answer leads with `⚠ INCOMPLETE INDEX`, so an empty result is
 not read as "nothing affected".
+
+A changed file inside a linked git worktree, which the index leaves out, is
+answered from the same file in its main checkout; a leading note says so and gives
+the `run_task` `path` that runs the targets in the worktree. When the main checkout
+is not above the worktree in the workspace, the note says `NOT INDEXED` instead.
+A Go importer with no `go.mod` in or above its directory cannot be run by
+`go test`, so it is left out and counted, unless the change is in no module either.
 
 ### `topology_routes`
 Recovers entry points from registration sites in the topology index: route →
@@ -1718,6 +1800,9 @@ them.
   `-f`/`--force` when the tag already exists (on a new one it is a write); list
   mode is **read**.
 - `--end-of-options` ends option parsing exactly as `--` does.
+- `commit` with `own_changes: true` commits what the calling agent wrote through plumb and
+  nothing else, for agents that share one working tree. See
+  [below](#committing-your-own-changes).
 - A `subcommand` that carries more than the verb (`worktree add`, `status -s`,
   `git diff --stat`) is read as the verb plus leading `args`, with a note naming
   the canonical form; every tier above is decided on the result. Text with
@@ -1905,6 +1990,42 @@ lines) or `pattern` (matching output lines instead of a range; literal unless
 **Cross-session guard.** A write is refused when a *different* session moved `HEAD`
 since this one last looked, so a peer's commit or checkout is never built on
 blind; `confirm: true` overrides it, and `expected_head` is the explicit form.
+
+#### Committing your own changes
+
+`git(subcommand="commit", message=…, own_changes=true)` takes the changes the caller made
+with plumb's write tools since the last commit, limited to `files` when given. Everything
+else stays on disk, uncommitted. The result lists what stays behind in the paths it looked
+at (all of them, or those in `files`) with its writer's name.
+
+- **A file two agents changed** is divided by line. The commit holds the committed version
+  plus the caller's lines, a version that never was on disk; the other agent's own commit
+  later adds the rest.
+- **What decides whose a line is** is the write history (`[history]`, on by default),
+  followed hash by hash from the file on disk back to a committed version. Changes made by
+  a shell command, a formatter or a native edit are not in it. Lines the caller moved, within
+  a file or to another, are the caller's from then on, whoever wrote them first.
+- **When it refuses.** Nothing is committed if a file with a change of the caller's cannot
+  be divided: both agents changed the same lines, the caller inserted beside lines the
+  other deleted or below a line break the other added to the end of the file, the file
+  changed outside plumb, the other agent created it and has not committed it, its history
+  is withheld (a sensitive or oversized file), or the caller renamed or copied it from a
+  file that held another agent's uncommitted change. The refusal names each file and the
+  reason. Commit those files whole with `files` once you have agreed who does, or name
+  only the others.
+- **Go is compiled as committed**, without what stays behind. If the caller's part needs a
+  function a peer has not committed, the commit is refused. `[edits] compile_gate = false`
+  turns the check off.
+- **Hooks run in the working tree**, as for every commit, so they see the peers'
+  uncommitted changes as well. A hook that stages files itself (a formatter with `git add`)
+  would put the other agent's lines in the commit; plumb then takes the commit back and
+  says so.
+- **The index.** The commit is built in a private one. In the shared index only the
+  committed paths are updated. Other files a peer staged stay staged, and so does a file
+  you share when it is staged as it is on disk. An older staged version of a shared file is
+  unstaged, because it lacks your lines and committing it would take them out again; the
+  content on disk is not touched.
+- It cannot be combined with `amend` or used during a merge, rebase, cherry-pick or revert.
 
 ### `git_init`
 Initialise a git repository at a path. **Inputs:** path, `init_plumb` (bool —

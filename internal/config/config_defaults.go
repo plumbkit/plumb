@@ -37,7 +37,14 @@ var defaults = Config{
 	// The account authority is the default: one daemon per account, resolved
 	// from the OS account rather than from whichever environment a client
 	// happened to have (the default flip).
-	Daemon: DaemonConfig{AccountAuthority: true},
+	//
+	// The two limits equal mcp.DefaultToolExecTimeout and mcp.DefaultWriteTimeout;
+	// internal/cli's tests hold the copies together.
+	Daemon: DaemonConfig{
+		AccountAuthority: true,
+		ToolExecTimeout:  Duration{10 * time.Second},
+		WriteTimeout:     Duration{30 * time.Second},
+	},
 	History: HistoryConfig{
 		Enabled:         true,
 		SensitiveGlobs:  DefaultHistorySensitiveGlobs(),
@@ -62,6 +69,7 @@ var defaults = Config{
 		BlockDirtyWrites:           true,
 		Fsync:                      true,
 		PostWriteCrossFile:         true,
+		CompileGate:                true,
 		PostWriteCrossFileSettleMs: 200,
 	},
 	Walk: WalkConfig{

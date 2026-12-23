@@ -48,6 +48,7 @@ const (
 	skRateLimit
 	skPostWriteDiagMs
 	skPostWriteCrossFile
+	skCompileGate
 	skPostWriteCrossFileSettleMs
 	skConcurrentSkewMs
 	skRefuseHomeRoots
@@ -97,8 +98,10 @@ const (
 	skPathStyle
 	skWebPort
 	skAgentConfigWrites
-	// [daemon] row (the General tab, "Others" group): the account-wide service.
+	// [daemon] rows (the General tab, "Others" group): the account-wide service.
 	skDaemonAccountAuthority
+	skDaemonToolExecTimeout
+	skDaemonWriteTimeout
 	// Per-language [lsp.<lang>] rows carry the language in settingItem.lspLang.
 	skLSPEnabled
 	skLSPCommand
@@ -133,6 +136,7 @@ const (
 	skCollabKnowledgeHandoff
 	skCollabIntentTTLMin
 	skCollabNoteTTLMin
+	skCollabHoldMin
 	skCollabKeepDelivered
 	// [rastro] rows
 	skRastroEnabled
@@ -298,6 +302,7 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Editing", label: "Rate limit / min", kind: settingNumber, key: skRateLimit, value: rateLimitValue(cfg.Edits.RateLimitPerMinute)},
 		{group: "Editing", label: "Post-write diag (ms)", kind: settingNumber, key: skPostWriteDiagMs, value: itoa(cfg.Edits.PostWriteDiagnosticsMs)},
 		{group: "Editing", label: "Cross-file diag", kind: settingToggle, key: skPostWriteCrossFile, value: onOff(cfg.Edits.PostWriteCrossFile)},
+		{group: "Editing", label: "Compile check", kind: settingToggle, key: skCompileGate, value: onOff(cfg.Edits.CompileGate)},
 		{group: "Editing", label: "Cross-file settle (ms)", kind: settingNumber, key: skPostWriteCrossFileSettleMs, value: itoa(cfg.Edits.PostWriteCrossFileSettleMs)},
 		{group: "Editing", label: "Concurrent skew (ms)", kind: settingNumber, key: skConcurrentSkewMs, value: itoa(cfg.Edits.ConcurrentWriteSkewMs)},
 		{group: "Editing", label: "Refuse home roots", kind: settingToggle, key: skRefuseHomeRoots, value: onOff(cfg.Walk.RefuseHomeRoots)},
@@ -359,6 +364,7 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Collab", label: "Knowledge handoff", kind: settingToggle, key: skCollabKnowledgeHandoff, value: onOff(cfg.Collab.KnowledgeHandoff)},
 		{group: "Collab", label: "Intent TTL (min)", kind: settingNumber, key: skCollabIntentTTLMin, value: itoa(cfg.Collab.IntentTTLMinutes)},
 		{group: "Collab", label: "Note TTL (min)", kind: settingNumber, key: skCollabNoteTTLMin, value: itoa(cfg.Collab.NoteTTLMinutes)},
+		{group: "Collab", label: "Function hold (min)", kind: settingNumber, key: skCollabHoldMin, value: itoa(cfg.Collab.HoldMinutes)},
 		{group: "Collab", label: "Keep delivered", kind: settingToggle, key: skCollabKeepDelivered, value: onOff(cfg.Collab.KeepDeliveredNotes)},
 
 		{group: "Rastro", label: "Enabled", kind: settingToggle, key: skRastroEnabled, value: onOff(cfg.Rastro.Enabled)},
@@ -381,6 +387,8 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Others", label: "LSP query timeout", kind: settingCycle, key: skLSPTimeout, value: durValue(cfg.LSPQuery.Timeout, lspTimeoutOptions), options: lspTimeoutOptions},
 		{group: "Others", label: "Agent config writes", kind: settingToggle, key: skAgentConfigWrites, value: onOff(cfg.AgentConfigWrites)},
 		{group: "Others", label: "Account authority", kind: settingToggle, key: skDaemonAccountAuthority, value: onOff(cfg.Daemon.AccountAuthority)},
+		{group: "Others", label: "File read timeout", kind: settingCycle, key: skDaemonToolExecTimeout, value: durValue(cfg.Daemon.ToolExecTimeout, lspTimeoutOptions), options: lspTimeoutOptions},
+		{group: "Others", label: "Response write timeout", kind: settingCycle, key: skDaemonWriteTimeout, value: durValue(cfg.Daemon.WriteTimeout, lspTimeoutOptions), options: lspTimeoutOptions},
 	}, lspSettingItems(cfg)...), semanticsSettingItems(cfg)...))
 }
 

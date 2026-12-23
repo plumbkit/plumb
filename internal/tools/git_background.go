@@ -291,13 +291,17 @@ func (r *gitChildRun) finishInBackground(op *gitBackgroundOp, done <-chan error)
 	defer r.cleanup()
 	err := <-done
 	r.afterExit()
-	if err != nil {
+	note, serr := r.settled(err)
+	if serr == nil && err != nil {
+		serr = withGitNote(r.failure(err), note)
+	}
+	if serr != nil {
 		r.recordFailedRun()
-		op.finish(true, backgroundFailureText(r.failure(err)))
+		op.finish(true, backgroundFailureText(serr))
 		return
 	}
 	r.guard.postExec(r.execCtx)
-	op.finish(false, gitBackgroundOutcome(r.execCtx, r.repoRoot, r.sub, r.output()))
+	op.finish(false, gitBackgroundOutcome(r.execCtx, r.repoRoot, r.sub, r.output())+note)
 }
 
 // backgroundFailureText is a detached child's failure as the next call will

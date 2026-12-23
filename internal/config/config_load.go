@@ -178,15 +178,7 @@ func applyEnv(cfg *Config) {
 	if v, ok := envBool("PLUMB_PERSIST_SESSION_STATE"); ok {
 		cfg.Session.PersistState = v
 	}
-	// Parsed by internal/account rather than by envBoolNeg here, because the
-	// account package reads the SAME variable for the decisions that run before
-	// any config file is opened (which config file to open, and the daemon's
-	// runtime lock). One variable, one parser: two readings of one string is how
-	// a gate and its configuration come to disagree about whether a value means
-	// on.
-	if v, ok := account.ParseAuthorityEnv(); ok {
-		cfg.Daemon.AccountAuthority = v
-	}
+	applyDaemonEnv(cfg)
 	normaliseConfig(cfg)
 }
 
@@ -220,6 +212,9 @@ func applyEditsEnv(cfg *Config) {
 	}
 	if v, ok := envBoolNeg("PLUMB_POST_WRITE_CROSS_FILE"); ok {
 		cfg.Edits.PostWriteCrossFile = v
+	}
+	if v, ok := envBoolNeg("PLUMB_COMPILE_GATE"); ok {
+		cfg.Edits.CompileGate = v
 	}
 	if n, ok := envNonNegInt("PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS"); ok {
 		cfg.Edits.PostWriteCrossFileSettleMs = n
@@ -529,7 +524,8 @@ func forceGlobalOnlyToBase(base Config, merged *Config) {
 	// logs and the executable a launch starts. Nothing about that is a property
 	// of one workspace, and a cloned repository shipping account_authority = false
 	// would otherwise be able to move every later session's daemon back into an
-	// environment-derived directory. Force the global value to win.
+	// environment-derived directory. Its time limits protect the one process every
+	// client shares. Force the global values to win.
 	merged.Daemon = base.Daemon
 	// [web] and [ui] are daemon-global presentation settings, not per-project
 	// concerns — the web server is one process-wide listener and the theme is a

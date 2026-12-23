@@ -129,8 +129,8 @@ func DataDir() string {
 	return envDir(service.RoleData)
 }
 
-// StateDir returns plumb's state directory (regenerable state). For logs use
-// LogDir, which diverges from this on macOS.
+// StateDir returns plumb's state directory. Not all of it can be regenerated: it holds
+// the drafts of open change sets and resume credentials. For logs use LogDir, which diverges from this on macOS.
 func StateDir() string {
 	if dir, ok := accountDir(service.RoleState); ok {
 		return dir

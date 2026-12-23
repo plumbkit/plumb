@@ -200,6 +200,9 @@ func (t *DeleteFile) classifyDeleteTargets(ctx context.Context, a deleteFileArgs
 			if err := checkDirtyWrite(ctx, t.deps, path, a.DirtyOk, "delete_file", "proceed"); err != nil {
 				return nil, dirtyWrite(err)
 			}
+			if err := t.deps.refuseHeldFile(ctx, "delete_file", path, nil); err != nil {
+				return nil, err
+			}
 		}
 		targets = append(targets, deleteTarget{path: path, isDir: info.IsDir(), size: info.Size()})
 	}

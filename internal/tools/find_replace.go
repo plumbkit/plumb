@@ -337,14 +337,15 @@ func (t *findReplaceTool) findReplaceProcessFile(ctx context.Context, path strin
 		unlock()
 		return 0, nil, nil, nil
 	}
+	if err := t.deps.refuseHeld(context.WithoutCancel(ctx), "find_replace", path, oldData, newData); err != nil {
+		unlock()
+		return 0, nil, nil, err
+	}
 	res, writeErr := safeWrite(path, newData, 0o644)
 	if writeErr == nil {
 		t.deps.recordHistory(ctx, history.Change{
-			Op:     history.OpUpdate,
-			Tool:   "find_replace",
-			Path:   path,
-			Before: history.SideFromBytes(oldData),
-			After:  history.SideFromBytes(newData),
+			Op: history.OpUpdate, Tool: "find_replace", Path: path,
+			Before: history.SideFromBytes(oldData), After: history.SideFromBytes(newData),
 		})
 	}
 	unlock()

@@ -175,8 +175,6 @@ func (t *EditFile) applyPartialEdit(ctx context.Context, content string, edit st
 // Returns per-edit results, writeResult, original content, final content, and any write error.
 // If no edits succeeded the file is not written and writeResult is zero.
 func (t *EditFile) tryEditPartial(ctx context.Context, path string, edits []strEdit) ([]partialEditResult, writeResult, string, string, error) {
-	_ = ctx
-
 	info, statErr := os.Stat(path)
 	if statErr != nil {
 		if os.IsNotExist(statErr) {
@@ -206,6 +204,9 @@ func (t *EditFile) tryEditPartial(ctx context.Context, path string, edits []strE
 
 	if content == original {
 		return results, writeResult{}, original, original, nil
+	}
+	if err := t.deps.refuseHeld(ctx, "edit_file", path, data, []byte(content)); err != nil {
+		return results, writeResult{}, original, original, err
 	}
 
 	if info2, err := os.Stat(path); err == nil {

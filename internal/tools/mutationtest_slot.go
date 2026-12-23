@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -63,6 +64,23 @@ type mutationSlot struct {
 	held   bool
 	holder mutationHolder
 	queue  []*mutationWaiter // first in, first out; empty whenever the slot is free
+	runs   uint64            // how many runs were ever granted the slot, this one included
+}
+
+// interferes reports the run count, and whether a run holding the slot now can have
+// a mutant on disk under root. A check that compiles the tree reads it before and
+// after: with a mutant in a real file the compiler's answer is about the mutant, and
+// a run that came and went in between leaves only the moved count behind.
+func (s *mutationSlot) interferes(root string) (runs uint64, active bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs, s.held && (s.holder.workspace == "" || dirsNest(s.holder.workspace, root))
+}
+
+// dirsNest reports whether a and b are one directory, or one holds the other.
+func dirsNest(a, b string) bool {
+	a, b = paths.Canonical(a), paths.Canonical(b)
+	return withinRoot(a, b) || withinRoot(b, a)
 }
 
 // atMutant records that the holder has moved on to mutant k (1-based).

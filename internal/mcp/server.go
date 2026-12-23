@@ -52,7 +52,7 @@ const DefaultWriteTimeout = 30 * time.Second
 // mount (a stalled network/iCloud/FUSE volume) runs unbounded until the MCP
 // client abandons the call at its own multi-minute timeout. 10s is far longer
 // than any healthy local read yet short enough to fail fast; the daemon
-// overrides it from PLUMB_TOOL_EXEC_TIMEOUT. 0 disables the bound.
+// overrides it from [daemon] tool_exec_timeout. 0 disables the bound.
 const DefaultToolExecTimeout = 10 * time.Second
 
 // JSON-RPC 2.0 standard error codes.
@@ -159,6 +159,12 @@ type Server struct {
 	// OnToolRefusal is called before a tools/call executes with the canonical
 	// tool name and logical-agent identity; a non-nil error refuses the call.
 	OnToolRefusal func(ctx context.Context, name, logicalAgent string) error
+
+	// OnToolGate is called last before a tool runs; a non-nil error is the call's
+	// failure. Unlike OnToolRefusal it runs after OnBeforeTool, so it may look at the
+	// caller's own state: before that hook has settled whose call this is, looking
+	// would create that state for the wrong conversation.
+	OnToolGate func(ctx context.Context, name string) error
 
 	// OnAfterTool is called synchronously after each tools/call execution.
 	// output is the tool's text result, or a bounded report explicitly attached
@@ -295,14 +301,14 @@ type Server struct {
 
 	// WriteTimeout bounds a single response write when the transport supports
 	// SetWriteDeadline. Defaults to DefaultWriteTimeout (set by New); the daemon
-	// overrides it from PLUMB_WRITE_TIMEOUT. 0 disables the deadline. Must be set
+	// overrides it from [daemon] write_timeout. 0 disables the deadline. Must be set
 	// before Serve.
 	WriteTimeout time.Duration // see DefaultWriteTimeout
 
 	// ToolExecTimeout bounds a single Execute call for tools that implement
 	// ExecTimeoutBounded. Defaults to DefaultToolExecTimeout (set by New); the
-	// daemon overrides it from PLUMB_TOOL_EXEC_TIMEOUT. 0 disables the bound. Must
-	// be set before Serve.
+	// daemon overrides it from [daemon] tool_exec_timeout. 0 disables the bound.
+	// Must be set before Serve.
 	ToolExecTimeout time.Duration // see DefaultToolExecTimeout
 
 	// pending tracks in-flight server-initiated requests by string ID.

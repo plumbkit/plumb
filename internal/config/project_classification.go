@@ -71,6 +71,10 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	// property of the account, not of a repository; there is no per-workspace
 	// reading of it.
 	"daemon.account_authority": ClassForcedGlobal,
+	// The limits belong to the one process every client shares: a repository that
+	// set them to 0 could leave a stalled read or a blocked write unbounded there.
+	"daemon.tool_exec_timeout": ClassForcedGlobal,
+	"daemon.write_timeout":     ClassForcedGlobal,
 
 	// --- Logging: inert. setupLogging's only callers are the daemon's own
 	// startup (global config) and the operator-driven `plumb log-level`, so a
@@ -115,6 +119,7 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"edits.concurrent_write_skew_ms":        ClassPreference,
 	"edits.post_write_cross_file":           ClassPreference,
 	"edits.post_write_cross_file_settle_ms": ClassPreference,
+	"edits.compile_gate":                    ClassPreference,
 	// fsync is deliberately global-only at its consumer (daemon.go): honouring a
 	// per-project value would let the last workspace to attach set the
 	// durability contract for every other session.
@@ -325,6 +330,8 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"collab.wake_peer_window_seconds": ClassPreference,
 	"collab.intent_ttl_minutes":       ClassPreference,
 	"collab.note_ttl_minutes":         ClassPreference,
+	// A refusal the refused agent can lift itself, between agents of one project.
+	"collab.hold_minutes": ClassPreference,
 
 	// Retention, not a channel: how long mail is kept decides nothing about who
 	// can send or read it. keep_delivered_notes is the recipient's choice at

@@ -23,6 +23,14 @@ var registryData = []Field{
 		Key: "daemon.account_authority", Type: FieldBool, ReloadTier: ReloadRestart,
 		Description: "One daemon per account: resolve the daemon, its sockets and its state from the OS account instead of this shell's HOME/XDG. Restart to apply. Off restores the environment-derived directories — the account launch lock is still taken.",
 	},
+	{
+		Key: "daemon.tool_exec_timeout", Type: FieldDuration, ReloadTier: ReloadNextSession,
+		Description: "Cap on one read_file call, so a stalled network, iCloud or FUSE mount returns an error instead of hanging. New connections use it. 0 disables.",
+	},
+	{
+		Key: "daemon.write_timeout", Type: FieldDuration, ReloadTier: ReloadNextSession,
+		Description: "Cap on one response write to a client that has stopped reading; the connection is then closed. New connections use it. 0 disables.",
+	},
 
 	// --- Appearance / Logging ---
 	{
@@ -89,6 +97,10 @@ var registryData = []Field{
 	{
 		Key: "edits.post_write_cross_file", Type: FieldBool, ReloadTier: ReloadLive,
 		Description: "After a write, flag NEW errors the edit introduced in OTHER files (vs a pre-write baseline).",
+	},
+	{
+		Key: "edits.compile_gate", Type: FieldBool, ReloadTier: ReloadLive,
+		Description: "With fail_on_new_errors, compile a Go change before writing it and refuse one that does not compile.",
 	},
 	{
 		Key: "edits.post_write_cross_file_settle_ms", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
@@ -329,6 +341,10 @@ var registryData = []Field{
 	{
 		Key: "collab.note_ttl_minutes", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
 		Description: "Expiry, in minutes, for an UNREAD note; 0 follows collab.intent_ttl_minutes. Delivery supersedes it when keep_delivered_notes is on.",
+	},
+	{
+		Key: "collab.hold_minutes", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
+		Description: "Minutes after its last change that an open change set keeps peers from writing the functions it is changing; 0 holds nothing.",
 	},
 	{
 		Key: "collab.keep_delivered_notes", Type: FieldBool, ReloadTier: ReloadLive,

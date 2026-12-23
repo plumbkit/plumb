@@ -23,7 +23,7 @@ import (
 var stateChanging = map[string]string{
 	// Changes state a peer could observe or lose.
 	"write_file": mutates, "edit_file": mutates, "delete_file": mutates,
-	"rename_file": mutates, "copy_file": mutates, "transaction_apply": mutates,
+	"rename_file": mutates, "copy_file": mutates, "transaction_apply": mutates, "change_set": mutates,
 	"find_replace": mutates, "undo_edit": mutates,
 	"rename_symbol": mutates, "replace_symbol_body": mutates,
 	"insert_before_symbol": mutates, "insert_after_symbol": mutates,

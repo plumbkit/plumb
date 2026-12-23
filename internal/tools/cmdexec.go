@@ -114,6 +114,20 @@ func RunTaskArgv(ctx context.Context, workdir string, argv, env, unset []string,
 var DaemonInternalEnv = []string{"PLUMB_DAEMON_AUTHORITY_FD", "PLUMB_DAEMON_LOCK_FD", "PLUMB_DAEMON_LEGACY_LOCKS", "PLUMB_ACCOUNT_AUTHORITY"}
 
 func runArgv(ctx context.Context, workdir string, argv, env, unset []string, timeout time.Duration, autoGoWork bool) (ExecResult, error) {
+	res, err := runArgvUncapped(ctx, workdir, argv, env, unset, timeout, autoGoWork)
+	stdout, stderr := res.Stdout, res.Stderr
+	keptOut, lostOut := capTaskOutputCounted(stdout)
+	keptErr, lostErr := capTaskOutputCounted(stderr)
+	res.Stdout, res.Stderr = keptOut, keptErr
+	res.Cut = outputCut(stdout, stderr, keptOut, keptErr, lostOut+lostErr)
+	res.NoGoTests = autoGoWork && isGoTest(argv) && goTestNoMatches(stdout)
+	return res, err
+}
+
+// runArgvUncapped is runArgv with the child's streams whole. It is for a caller
+// that parses the output itself (the compile check reads go list's JSON, which the
+// line cap would cut mid-object) and never shows it as it is.
+func runArgvUncapped(ctx context.Context, workdir string, argv, env, unset []string, timeout time.Duration, autoGoWork bool) (ExecResult, error) {
 	if len(argv) == 0 {
 		return ExecResult{}, errors.New("run task: empty command")
 	}
@@ -163,15 +177,11 @@ func runArgv(ctx context.Context, workdir string, argv, env, unset []string, tim
 
 	runErr := cmd.Run()
 	ctxErr := cctx.Err()
-	keptOut, lostOut := capTaskOutputCounted(stdout.String())
-	keptErr, lostErr := capTaskOutputCounted(stderr.String())
 	res := ExecResult{
-		Stdout:    keptOut,
-		Stderr:    keptErr,
-		Cut:       outputCut(stdout.String(), stderr.String(), keptOut, keptErr, lostOut+lostErr),
+		Stdout:    stdout.String(),
+		Stderr:    stderr.String(),
 		TimedOut:  errors.Is(ctxErr, context.DeadlineExceeded),
 		Cancelled: errors.Is(ctxErr, context.Canceled),
-		NoGoTests: autoGoWork && isGoTest(argv) && goTestNoMatches(stdout.String()),
 		GoWorkOff: goWorkOff,
 	}
 	if res.TimedOut || res.Cancelled {

@@ -1,8 +1,18 @@
 package config
 
+import (
+	"errors"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/plumbkit/plumb/internal/account"
+)
+
 // config_daemon.go holds the [daemon] section: the account-wide service itself,
-// and the one switch that decides where it lives. Split out of config.go, which
-// is at the 600-line cap, the same way [collab] and [git] are.
+// the switch that decides where it lives, and the time limits every connection
+// to it gets. Split out of config.go, which is at the 600-line cap, the same way
+// [collab] and [git] are.
 
 // DaemonConfig is the [daemon] section: the account-wide service itself.
 //
@@ -37,4 +47,64 @@ type DaemonConfig struct {
 	// state live, so it is read once, at config load, and a later change is
 	// reported by `plumb config show` and the daemon as needing a restart.
 	AccountAuthority bool `toml:"account_authority"`
+
+	// ToolExecTimeout bounds one call of a tool that touches the filesystem with
+	// no deadline of its own (read_file), so a stalled mount returns an error
+	// instead of hanging until the client gives up. 0 disables the bound.
+	//
+	// It and WriteTimeout are keys, not only variables, because a daemon that
+	// `plumb serve` launched under the account authority receives neither variable.
+	// Both are read when a connection opens, so a running daemon applies a change
+	// to the next one.
+	//
+	// Env: PLUMB_TOOL_EXEC_TIMEOUT.
+	ToolExecTimeout Duration `toml:"tool_exec_timeout"`
+
+	// WriteTimeout bounds one response write to a client. A blocked socket write
+	// would otherwise hold the connection's write mutex for ever and wedge every
+	// later reply. 0 disables the bound.
+	//
+	// Env: PLUMB_WRITE_TIMEOUT.
+	WriteTimeout Duration `toml:"write_timeout"`
+}
+
+// applyDaemonEnv overlays the [daemon] environment variables onto cfg.
+func applyDaemonEnv(cfg *Config) {
+	// Parsed by internal/account rather than by envBoolNeg here, because the
+	// account package reads the SAME variable for the decisions that run before
+	// any config file is opened (which config file to open, and the daemon's
+	// runtime lock). One variable, one parser: two readings of one string is how
+	// a gate and its configuration come to disagree about whether a value means
+	// on.
+	if v, ok := account.ParseAuthorityEnv(); ok {
+		cfg.Daemon.AccountAuthority = v
+	}
+	if d, ok := envLimit("PLUMB_TOOL_EXEC_TIMEOUT"); ok {
+		cfg.Daemon.ToolExecTimeout = Duration{d}
+	}
+	if d, ok := envLimit("PLUMB_WRITE_TIMEOUT"); ok {
+		cfg.Daemon.WriteTimeout = Duration{d}
+	}
+}
+
+// envLimit is envDuration for the two limits that also accept a word for "no
+// limit". ok is false when key is unset, unparseable or negative.
+func envLimit(key string) (d time.Duration, ok bool) {
+	s := strings.TrimSpace(os.Getenv(key))
+	switch strings.ToLower(s) {
+	case "off", "disable", "disabled", "none":
+		return 0, true
+	}
+	d, err := time.ParseDuration(s)
+	return d, err == nil && d >= 0
+}
+
+func validateDaemon(d DaemonConfig) error {
+	if d.ToolExecTimeout.Duration < 0 {
+		return errors.New("daemon.tool_exec_timeout must be non-negative (0 disables)")
+	}
+	if d.WriteTimeout.Duration < 0 {
+		return errors.New("daemon.write_timeout must be non-negative (0 disables)")
+	}
+	return nil
 }

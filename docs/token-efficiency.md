@@ -99,7 +99,7 @@ Quick reference for the highest-traffic tools. Pick the parameter or pattern tha
 
 Anthropic's prompt cache has a 5-minute TTL on the conversation prefix. Plumb's design intersects with this in three ways:
 
-1.  **Tool schemas are stable across turns.** Plumb registers the same 62 tools at session start and lists the same 58 of them by default; their schemas don't mutate during a conversation. This means the bulk of the system prompt (tool definitions) caches reliably across the whole session, and the per-turn marginal cost is dominated by *new* content (your messages + tool outputs).
+1.  **Tool schemas are stable across turns.** Plumb registers the same 63 tools at session start and lists the same 59 of them by default; their schemas don't mutate during a conversation. This means the bulk of the system prompt (tool definitions) caches reliably across the whole session, and the per-turn marginal cost is dominated by *new* content (your messages + tool outputs).
 2.  **Tool outputs do not cache.** Anything plumb returns is part of the conversation, not the cached prefix. Returning shorter outputs is *always* a direct win — there's no "cached call" rebate.
 3.  **`session_start` output is not cached.** It runs once at session start, but its output sits in the conversation thereafter. Keep it lean by default and lazy-load (a roadmap item) for the heavy bits.
 
@@ -133,7 +133,7 @@ after the description compaction of plumb#612:
 
 So on today's clients the catalogue is paid on (nearly) every step, minus
 whatever prompt caching recovers. Shrinking the catalogue itself is the lever
-plumb controls: the lean profile cuts it to the 21 lean tools, and the
+plumb controls: the lean profile cuts it to the 22 lean tools, and the
 descriptions are kept terse. `TestKimiWireCapture` is a tripwire: it fails on
 purpose when a Kimi release makes `tool-select` work, so this table gets
 re-measured.

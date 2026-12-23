@@ -29,7 +29,7 @@ everything else is inherited from the layer below.
    hot-reloaded: an fsnotify watch on the file, the `reload-config`
    control-socket command, and `plumb config reload` each trigger a re-read
    that propagates to every live session. Settings the daemon cannot apply
-   live (cache, log format, `[daemon]`) are flagged as
+   live (cache, log format, `[daemon] account_authority`) are flagged as
    restart-needed by `plumb config show` and the `daemon_info` tool. An
    `[lsp.<lang>]` change restarts only the servers it affects (see below).
 3. **Project config** — `<workspace>/.plumb/config.toml`. Loaded when a
@@ -64,7 +64,7 @@ language's, under the roots it governs), each once no call holds it; every other
 server and its warm state is left alone. A change to `idle_timeout` or
 `max_workspaces` alone is adopted without restarting anything, and a language
 turned on with `plumb enable-lsp` stays on across a reload. The restart-bound
-exceptions are `[cache]`, `log_format` and `[daemon]`;
+exceptions are `[cache]`, `log_format` and `[daemon] account_authority`;
 `plumb config show` and `daemon_info` flag those as restart-needed.
 
 ## File locations
@@ -168,6 +168,13 @@ ignored entirely and directories resolve from `XDG_*` as they always did.
 | Field | Type | Default | Env | Effect |
 |---|---|---|---|---|
 | `account_authority` | bool | `true` | `PLUMB_ACCOUNT_AUTHORITY` | Resolve the daemon, its runtime, its state, its logs, its caches and a managed launch from the OS account (and the service profile) instead of this process's environment. **Restart the daemon to apply.** |
+| `tool_exec_timeout` | duration | `"10s"` | `PLUMB_TOOL_EXEC_TIMEOUT` | How long one `read_file` call may take, so a stalled network, iCloud or FUSE mount returns an error instead of hanging. `"0"` removes the limit. |
+| `write_timeout` | duration | `"30s"` | `PLUMB_WRITE_TIMEOUT` | How long one response write to a client may block before plumb closes that connection. `"0"` removes the limit. |
+
+The two time limits are read when a client connects. A change needs no restart, but
+a client that is already connected keeps its old limits until it reconnects;
+`plumb restart` makes every client reconnect, except one that runs `plumb serve`
+with `PLUMB_PROXY_RECONNECT=0`. The variables also accept `off`.
 
 **On (the default): one plumb service per account.** The runtime directory (the
 MCP and control sockets, the pid and version files, the daemon's lifetime lock),
@@ -211,9 +218,10 @@ what keeps a second daemon from starting), so it uses the compiled default and
 the environment at that instant. Start the daemon the usual way (`plumb serve`,
 `plumb restart`) for the configured mode to apply.
 
-`[daemon]` is account-wide, so a project `.plumb/config.toml` cannot set it: the
+`[daemon]` is account-wide, so a project `.plumb/config.toml` cannot set it: every
 key is forced back to the global value, like `[web]`, `[ui]` and
-`agent_config_writes`. A cloned repository must not be able to move your daemon.
+`agent_config_writes`. A cloned repository must not be able to move your daemon, or
+to lift the limits that protect it.
 
 ---
 
@@ -332,6 +340,7 @@ config. `plumb web --port` overrides it for a single launch.
 | `rate_limit_per_minute` | int | `120` | `PLUMB_WRITE_RATE_LIMIT` | Sliding-window cap on writes per session. `0` disables. A shared parent budget (keyed by (client, workspace)) caps the combined rate across connections from the same client to one project. |
 | `post_write_diagnostics_ms` | int | `300` | `PLUMB_POST_WRITE_DIAG_MS` | Ceiling on how long to wait for the LSP server to re-publish diagnostics after a write; the effective wait adapts down to the server's observed latency. `0` disables. |
 | `post_write_cross_file` | bool | `true` | `PLUMB_POST_WRITE_CROSS_FILE` | After a write, compare workspace diagnostics against a pre-write baseline and flag NEW errors the edit introduced in OTHER files (the "edit A silently breaks B" case). The edited file's own diagnostics block keeps priority. |
+| `compile_gate` | bool | `true` | `PLUMB_COMPILE_GATE` | With `fail_on_new_errors`, compile a change to `.go` files **before** writing it, and refuse one that does not compile: nothing reaches the disk. A change that compiles then lands without waiting for the language server to confirm it. Set false to check after the write and roll back, as for every other language. See [Compile check before the write](tools.md#compile-check-before-the-write). |
 | `post_write_cross_file_settle_ms` | int | `200` | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | Bounded grace the cross-file sweep waits, after the edited file's own diagnostics land, for dependent-file re-publishes before comparing. `0` compares immediately. |
 | `concurrent_write_skew_ms` | int | `100` | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | Clock-skew allowance for `edit_file`'s concurrent-write detector. Raise on slow/network filesystems. |
 | `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. A diff over the response cap is cut at a hunk boundary where it can be and ends with how many hunks are not shown (`… (diff truncated: 11 more hunks not shown; the full diff is in write_history, mode=show)`). |
@@ -1013,6 +1022,7 @@ When `peer_awareness` is on it adds three signals:
 | `max_wait_seconds` | int | `55` | Ceiling on how long `check_messages` will block waiting for a message. Kept below the client's own MCP call timeout so a wait expires cleanly rather than surfacing as a tool timeout. `0` uses the default. |
 | `knowledge_handoff` | bool | `false` | **Gated on `plumb trust`.** Tier 3, opt-in: the `share_findings` tool — hand findings to peers now as a generated memory, instead of waiting for the idle episodic summary. |
 | `intent_ttl_minutes` | int | `120` | Expiry applied to a new intent — and the fallback expiry for notes (see `note_ttl_minutes`). Rows past expiry are pruned on the reaper tick and filtered from every read. `0` uses the default. |
+| `hold_minutes` | int | `0` | How long after its last change an open [`change_set`](tools.md#change_set) keeps other agents from writing the functions it is changing. The refused agent is told who holds the function and until when, the holder is told who waits, and `change_set override` lifts it. `0` holds nothing; `10` is a reasonable start. |
 | `note_ttl_minutes` | int | `0` | Expiry applied to a new note **while it is unread**. `0` follows `intent_ttl_minutes` — the expiry notes always had before this key existed — so setting the key changes nothing until you set it. With `keep_delivered_notes` on, this is the unread window, not the row's lifetime. |
 | `wake_window_seconds` | int | `300` | Base window the Claude Code Stop-hook watcher polls for mail after a turn ends: what a session with no live peer costs. `0` uses the default; at most `21600` (6 h). Env `PLUMB_WAKE_WINDOW` wins over config. A project may narrow it but not raise it past the global value. Read by the hook, not the daemon, and the installed hook's timeout is written from it, so re-run `plumb hooks install claude-code` after changing it. |
 | `wake_peer_window_seconds` | int | `3600` | Ceiling the watch may slide out to while another live session shares the workspace. `0` turns the extension off, leaving the single fixed base window; at most `21600`. Env `PLUMB_WAKE_PEER_WINDOW`; narrowing and re-install rules as for `wake_window_seconds`. See [`plumb hooks`](cli-reference.md#plumb-hooks). |
@@ -2191,8 +2201,9 @@ client, and `PLUMB_*` names are never recorded there. So exporting
 
 - a daemon started by hand (`plumb daemon`), and any daemon while
   `[daemon] account_authority = false`;
-- the `plumb` command you run, which is why `plumb config show` can report an
-  environment value the running daemon does not have;
+- the `plumb` command you run, so `plumb config show` can report an environment
+  value the running daemon does not have. It then names those variables under the
+  table;
 - the hooks, which run in the client's environment, and `plumb serve`, which reads
   its own `PLUMB_WORKSPACE`, `PLUMB_ALLOWED_DIRS`, `PLUMB_MULTIPLEXED`,
   `PLUMB_NAMESPACE`, `PLUMB_PROXY_RECONNECT` and `PLUMB_PROXY_HEARTBEAT`.
@@ -2212,6 +2223,7 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_WRITE_RATE_LIMIT` | `edits.rate_limit_per_minute` |
 | `PLUMB_POST_WRITE_DIAG_MS` | `edits.post_write_diagnostics_ms` |
 | `PLUMB_POST_WRITE_CROSS_FILE` | `edits.post_write_cross_file` |
+| `PLUMB_COMPILE_GATE` | `edits.compile_gate` |
 | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | `edits.post_write_cross_file_settle_ms` |
 | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | `edits.concurrent_write_skew_ms` |
 | `PLUMB_SHOW_WRITE_DIFF` | `edits.show_write_diff` |
@@ -2234,16 +2246,15 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_WAKE_WINDOW` | `collab.wake_window_seconds` (read by the Stop hook) |
 | `PLUMB_WAKE_PEER_WINDOW` | `collab.wake_peer_window_seconds` (read by the Stop hook) |
 | `PLUMB_ACCOUNT_AUTHORITY` | `daemon.account_authority` |
+| `PLUMB_TOOL_EXEC_TIMEOUT` | `daemon.tool_exec_timeout` (`0` or `off` removes the limit) |
+| `PLUMB_WRITE_TIMEOUT` | `daemon.write_timeout` (`0` or `off` removes the limit) |
 | `PLUMB_XCODE_AUTO_BUILD_SERVER` | `xcode.auto_build_server` |
 
-Three time limits have no config key, only a variable. Each takes a Go duration such
-as `45s`. The first two are read by the daemon when it starts, so they reach only the
-daemons listed above; `0` or `off` removes the limit.
+One time limit has no config key, only a variable. It takes a Go duration such as
+`45s`.
 
 | Variable | Default | Limits |
 |---|---|---|
-| `PLUMB_TOOL_EXEC_TIMEOUT` | `10s` | One `read_file` call, so a stalled network, iCloud or FUSE mount returns an error instead of hanging |
-| `PLUMB_WRITE_TIMEOUT` | `30s` | One response write to a client's connection |
 | `PLUMB_DAEMON_START_TIMEOUT` | `30s` | How long `plumb serve` waits for a daemon it launched to accept connections (at most `5m`); read by `plumb serve`, so set it in the client's environment |
 
 ---
@@ -2255,8 +2266,8 @@ daemons listed above; `0` or `off` removes the limit.
 
 - `log_level` ∈ {`debug`, `info`, `warn`, `error`}; `log_format` ∈ {`text`, `json`}.
 - `cache.max_size`, all `edits.*_ms`, `edits.rate_limit_per_minute`,
-  `quality.timeout_ms`, `quality.max_findings_per_file`, and `lsp_query.timeout`
-  must be non-negative.
+  `quality.timeout_ms`, `quality.max_findings_per_file`, `lsp_query.timeout`,
+  `daemon.tool_exec_timeout`, and `daemon.write_timeout` must be non-negative.
 - `quality.mode` ∈ {`background`, `sync`} (empty allowed → default).
 - `context.holdout_percent` must be between 0 and 100.
 - An enabled `[lsp.<language>]` must set `command`.
@@ -2285,6 +2296,7 @@ strict                    = false   # require read_file before edit_file / symbo
 rate_limit_per_minute     = 120     # 0 disables
 post_write_diagnostics_ms = 300     # ceiling; effective wait adapts down to observed latency; 0 disables
 post_write_cross_file          = true  # flag NEW errors the edit introduced in OTHER files (edit A breaks B)
+compile_gate                   = true  # with fail_on_new_errors, compile a Go change before writing it
 post_write_cross_file_settle_ms = 200  # bounded grace for dependent-file re-publishes; 0 compares immediately
 concurrent_write_skew_ms  = 100     # clock-skew allowance for concurrent-write detection
 show_write_diff           = true    # append a diff to every content-changing write response
@@ -2336,6 +2348,11 @@ idle_threshold_minutes    = 30              # TUI idle marker threshold (cosmeti
 eviction_ttl_minutes      = 60              # daemon force-closes a connection idle this long; 0 disables
 persist_state             = true            # persist read-tracking + pinned workspace + session identity across a daemon restart (env PLUMB_PERSIST_SESSION_STATE)
 persist_state_ttl_minutes = 1440            # how long a gone serve's EXPENDABLE state (reads, pins, routing) lingers after it was last seen; 0 disables pruning. The identity record is retained regardless of age.
+
+[daemon]                           # global only
+account_authority = true           # one daemon per account; restart to apply
+tool_exec_timeout = "10s"          # one read_file call; "0" removes the limit
+write_timeout     = "30s"          # one response write to a client; "0" removes the limit
 
 [lsp_query]
 timeout = "30s"          # per-operation cap; 0 disables; global only

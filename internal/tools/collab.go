@@ -34,6 +34,8 @@ type CollabPolicy struct {
 	// key existed, so an existing deployment's effective note retention does not
 	// silently drop to the compiled default the day it upgrades.
 	IntentTTLMinutes int
+	// HoldMinutes is how long an idle change set keeps holding functions; 0 is off.
+	HoldMinutes int
 	// NoteTTLMinutes is the TTL for a new note while it is UNREAD — the unread
 	// window, not the row's lifetime, because delivery under KeepDeliveredNotes
 	// supersedes it. Non-positive means "follow IntentTTLMinutes".

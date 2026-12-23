@@ -8,6 +8,10 @@ package tools
 // one thing a patch-application tool cannot do — but only if it is true, so the
 // rules below are deliberately narrow.
 //
+// FOR GO THIS IS THE SECOND HALF. overlay_gate.go asks the compiler before the write,
+// and when it answers, the tools clear the flag and nothing below runs. What is left
+// for this file is every other language, and Go when the compiler could not say.
+//
 // WHEN A ROLLBACK HAPPENS. Exactly one condition: the post-write pass was
 // CONFIRMED fresh for the edited file (diagDelta.Fresh) AND it reports at least
 // one new ERROR in that file (diagDelta.NewErrors). Everything else lands:

@@ -256,6 +256,15 @@ func (t *MoveSymbol) applyMove(ctx, lspCtx context.Context, waited time.Duration
 	if err != nil {
 		return nil, "", "", nil, err
 	}
+	for _, p := range plans {
+		before := p.before
+		if !p.existedBefore {
+			before = nil
+		}
+		if err := writeDepsOrZero(deps).refuseHeld(ctx, "move_symbol", p.path, before, p.after); err != nil {
+			return nil, "", "", nil, err
+		}
+	}
 	baselines := make(map[string]*diagBaseline, len(plans))
 	if deps != nil {
 		for _, p := range plans {
