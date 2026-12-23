@@ -112,6 +112,16 @@ func TestExtractorVersions_MoveWithWhatTheExtractorUses(t *testing.T) {
 			[]string{"go"},
 		},
 		{
+			"an init function next to the extractors", "internal/topology/extractors/treesitter/json.go",
+			"const jsonMaxArrayElements = 20", "const jsonMaxArrayElements = 20\n\nfunc init() { println() }",
+			treeSitter,
+		},
+		{
+			"a blank variable run for its value", "internal/topology/extractors/treesitter/json.go",
+			"const jsonMaxArrayElements = 20", "const jsonMaxArrayElements = 20\n\nvar _ = len(\"x\")",
+			treeSitter,
+		},
+		{
 			"the Go extractor", "internal/topology/extractors/golang/extractor.go",
 			`return "go"`, `return ("go")`,
 			[]string{"go"},
@@ -139,6 +149,44 @@ func TestExtractorVersions_MoveWithWhatTheExtractorUses(t *testing.T) {
 				t.Errorf("moved %v, want %v", moved, tc.want)
 			}
 		})
+	}
+}
+
+// An entry may go through a helper in another file of the package, declared once per
+// platform.
+func TestExtractorVersions_FollowAnEntryIntoAnotherFile(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(moduleRoot(t), "internal", "cli")
+	read := func(name string) string {
+		src, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	pool := read("topology_pool.go")
+	const direct = "return treesitter.NewJSON() }"
+	if strings.Count(pool, direct) != 1 {
+		t.Fatalf("topology_pool.go does not contain %q once", direct)
+	}
+	versions := func(unix, windows string) map[string]string {
+		helper := "\nfunc jsonHere() topology.Extractor { panic("
+		return newExtractorHasher(t, map[string]string{
+			filepath.Join(dir, "topology_pool.go"):   strings.Replace(pool, direct, "return jsonHere() }", 1),
+			filepath.Join(dir, "conn.go"):            read("conn.go") + helper + unix + ") }\n",
+			filepath.Join(dir, "conn_subsystems.go"): read("conn_subsystems.go") + helper + windows + ") }\n",
+		}).versions()
+	}
+	base := versions("1", "1")
+	for name, got := range map[string]map[string]string{
+		"the first declaration":  versions("2", "1"),
+		"the second declaration": versions("1", "2"),
+	} {
+		for lang := range base {
+			if moved := got[lang] != base[lang]; moved != (lang == "json") {
+				t.Errorf("changing %s: %s moved = %v", name, lang, moved)
+			}
+		}
 	}
 }
 

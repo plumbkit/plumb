@@ -42,8 +42,8 @@ func SpaceOf(ctx context.Context, db *sql.DB) (Space, error) {
 // The rewrite goes through the WAL, so the file only shrinks at a checkpoint. Compact
 // runs one, and shrunk reports whether it went through: a reader still on the old
 // snapshot holds it back. That is not an error. The compacted pages are committed, the
-// checkpoint SQLite runs after a later write shortens the file, and walSizeLimit then
-// shortens the WAL.
+// next checkpoint SQLite runs by itself (once the WAL is long enough) shortens the file,
+// and walSizeLimit then shortens the WAL.
 func Compact(ctx context.Context, db *sql.DB) (shrunk bool, err error) {
 	if _, err := db.ExecContext(ctx, `VACUUM`); err != nil {
 		return false, fmt.Errorf("sqlitex: vacuum: %w", err)
