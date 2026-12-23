@@ -2,22 +2,6 @@
 
 ## 0.41.2 (unreleased)
 
-### Changed
-
-- **The documentation and website are checked against the code again.** Every
-  reference page was compared with what 0.40.0 to 0.41.1 shipped. The correction
-  most likely to matter: a daemon that `plumb serve` launches does not see the
-  `PLUMB_*` variables a client exports, so the configuration page now says to set
-  the key in `config.toml`, and lists where the variables do apply. The threat
-  model and the trust pages name every setting that needs `plumb trust`
-  (`[collab]` switches, `[history] enabled`, `[topology] exclude_patterns`,
-  `[xcode]`), and say that a project cannot turn on zls build-on-save without it.
-  Upgrading now says to restart every MCP client as well as the daemon. Also
-  corrected: how an idle agent is woken, when a pin moves without `force`, the
-  `git` tier lists, the pre-commit hook's scope, the database schemas, Kotlin and
-  Java root detection, Kotlin's pull diagnostics, and three time limits the
-  configuration page did not list.
-
 ### Removed
 
 - **The WASM Swift path, and `wazero` with it.** Swift now indexes through the
@@ -34,6 +18,19 @@
 
 ### Changed
 
+- **The documentation and website are checked against the code again.** Every
+  reference page was compared with what 0.40.0 to 0.41.1 shipped. The correction
+  most likely to matter: a daemon that `plumb serve` launches does not see the
+  `PLUMB_*` variables a client exports, so the configuration page now says to set
+  the key in `config.toml`, and lists where the variables do apply. The threat
+  model and the trust pages name every setting that needs `plumb trust`
+  (`[collab]` switches, `[history] enabled`, `[topology] exclude_patterns`,
+  `[xcode]`), and say that a project cannot turn on zls build-on-save without it.
+  Upgrading now says to restart every MCP client as well as the daemon. Also
+  corrected: how an idle agent is woken, when a pin moves without `force`, the
+  `git` tier lists, the pre-commit hook's scope, the database schemas, Kotlin and
+  Java root detection, Kotlin's pull diagnostics, and three time limits the
+  configuration page did not list.
 - **Tool input schemas repeat less.** Parameter descriptions that restated the
   tool description, another field or a shipped skill were cut from eleven of the
   heaviest tools. No parameter, enum value, default, limit or behaviour changed.
