@@ -12,9 +12,9 @@ Where this page and the code disagree, the code is right and this page has a
 bug.
 
 Every guarantee below names the test that enforces it. Where no test exists, the
-line says so. The page describes **0.40.0**. The guarantees on a shared
+line says so. The page describes **0.41**. The guarantees on a shared
 `plumb serve` (G7 to G15, and the caller-scoped tools, writes and restarts after
-them) were added or completed in that release, so an earlier release does not
+them) were added or completed in 0.40.0, so an earlier release does not
 meet them, and an upgrade takes effect only after every client and `plumb serve`
 has been restarted (see [Upgrading](#upgrading-to-0400)).
 
@@ -49,7 +49,7 @@ describe the attack, not the result; each asserts the fixed behaviour.
 
 | Unit | What it is | What it owns |
 |---|---|---|
-| **Daemon** | One background process per user (per namespace, see below). | Every language server, index and database. It is shared by all projects. |
+| **Daemon** | One background process per user; namespaces (below) are separate worlds inside it. | Every language server, index and database. It is shared by all projects. |
 | **Serve process / connection** | One `plumb serve`, started by an MCP client, holding one connection to the daemon. Identified to the daemon by a random 122-bit proxy session ID that the serve generates for itself and sends only in its own handshake. [`configuration.md`](configuration.md#session--idle-detection--eviction) states that plumb writes it to no session file, log line or tool result; no test pins that. It is kept in `session_state.db`. | A workspace pin, a boundary policy, read and write tracking, an undo store, a write rate budget, a session name and a mailbox. |
 | **Conversation (logical agent)** | One chat or coding session inside a client. plumb cannot see conversations directly; it learns of one only from an identity carried on the call: the identity hook's stamp, a per-call `_meta` key, or `session_start`'s `session_id`. | On a shared connection (two or more identities seen, or a client recognised or declared as multiplexing), its own copy of everything the connection owns (a "shard"). On a connection with one conversation or none, nothing: the conversation *is* the connection. |
 | **Subagent** | An agent spawned by a conversation, stamped `<conversation>/<agent>`. | Its own read/write tracking, undo store and rate budget. It works in its conversation's workspace unless it names another. |
@@ -102,7 +102,9 @@ between conversations should pass `--multiplexed` (below).
 
 All of the [guarantees](#guarantees) hold. The serve is pinned from the client's
 reported folder or from the first `session_start`; a later `session_start`
-naming a different project is refused unless it passes `force: true` (G5). With
+naming a different project is refused unless it passes `force: true`, except that the
+identity that chose the pin may move it while it is the only identity on the
+connection (G5). With
 the identity hook installed, each subagent has its own tracking and may pin its
 own worktree without moving its parent (G7, G8).
 

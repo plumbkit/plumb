@@ -14,9 +14,11 @@ make install-hooks    # REQUIRED after every fresh clone
 make build
 ```
 
-`make install-hooks` installs a pre-commit hook that runs
-`golangci-lint run --allow-parallel-runners ./...`, so formatting and lint issues
-are caught before they reach the tree. The hook only CHECKS: an unformatted file
+`make install-hooks` installs a pre-commit hook that builds the tree and runs
+`golangci-lint run --allow-parallel-runners` on the packages holding staged Go files
+(the whole tree when module files, lint configuration or the hook itself change, or
+no Go file is staged), so formatting and lint issues are caught before they reach the
+tree. The hook only CHECKS: an unformatted file
 fails the commit, the hook lists it, and you run `golangci-lint run --fix ./...`,
 review, re-stage and commit again. It never rewrites files itself, because a
 rewrite after the commit's content was chosen left a dirty tree behind a passing
@@ -131,7 +133,7 @@ These are the detailed rules behind the compact contract in `AGENTS.md`:
 - State the concurrency contract in every type's doc comment.
 - Do no real work in `init()`; wire dependencies through constructors.
 - Add no globals except the documented TUI style variables and the intentional
-  `pathLocks` / `mutationRunLock` process-wide tool locks.
+  `pathLocks` / `mutationRun` process-wide tool locks.
 - Comments explain *why*, not *what*. No what-comments.
 - Max ~600 lines per production file and ~900 per `_test.go`; additions to
   `scripts/.filesize-baseline` need a justification. Cyclomatic complexity is

@@ -45,8 +45,9 @@ everything else is inherited from the layer below.
    mtime poll reconciles that workspace and the daemon log says so. A project
    config is read only as a regular file of at most 1 MiB: a FIFO, a device or an
    oversized file is refused, and the workspace falls back to the global policy.
-4. **Environment variables** — highest precedence; useful for one-off overrides
-   without editing files.
+4. **Environment variables** — highest precedence, in the process that reads them.
+   A daemon launched the usual way does not see the variables your client exports;
+   see [Environment variables](#environment-variables).
 
 Most sections are **hot-reloaded** without a reconnect: an `fsnotify` watch on
 the global `config.toml` (plus the `reload-config` control command and
@@ -335,7 +336,7 @@ config. `plumb web --port` overrides it for a single launch.
 | `concurrent_write_skew_ms` | int | `100` | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | Clock-skew allowance for `edit_file`'s concurrent-write detector. Raise on slow/network filesystems. |
 | `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. A diff over the response cap is cut at a hunk boundary where it can be and ends with how many hunks are not shown (`… (diff truncated: 11 more hunks not shown; the full diff is in write_history, mode=show)`). |
 | `relay_write_diff` | bool | `false` | `PLUMB_RELAY_WRITE_DIFF` | When a write response shows a diff, append one line asking the agent to include that diff in its reply to the user. Emitted once per response, only when content was actually shown (never for a withheld or empty diff). Off by default: the diff is already in the tool result, where the transcript shows it, and asking the agent to repeat it costs output tokens the diff itself does not. Turn it on globally, or for one project, to have the agent surface changes in its own words. An ordinary setting rather than a one-way safety knob. |
-| `block_dirty_writes` | bool | `true` | `PLUMB_BLOCK_DIRTY_WRITES` | Refuse a destructive write (`write_file`, `edit_file`, `delete_file`, `find_replace`, `rename_file`, `copy_file`, `transaction_apply`) to a file with uncommitted git changes that plumb did not write this session, unless `dirty_ok: true`. Set false to disable the guard — for a workflow that iterates on uncommitted WIP. Re-editing a file plumb wrote this session is never blocked either way. Inside a git work tree the guard fails closed: when git cannot be asked (missing, or unable to read the repository) the write is refused, with a message saying so, unless `dirty_ok: true`. |
+| `block_dirty_writes` | bool | `true` | `PLUMB_BLOCK_DIRTY_WRITES` | Refuse a destructive write (`write_file`, `edit_file`, `delete_file`, `find_replace`, `rename_file`, `copy_file`, `transaction_apply`) to a file with uncommitted git changes that plumb did not write this session, unless `dirty_ok: true`. Set false to disable the guard — for a workflow that iterates on uncommitted WIP. Re-editing a file plumb wrote this session is never blocked either way. Inside a git work tree the guard fails closed: when git cannot be asked (missing, or unable to read the repository) the write is refused, with a message saying so, unless `dirty_ok: true`. A conflict-resolution `edit_file` batch on a path git lists as unmerged needs no `dirty_ok`. |
 | `fsync` | bool | `true` | `PLUMB_FSYNC` | Fsync-before-ack: fsync the staged temp file before the atomic rename and the parent directory after it, so an acknowledged write (and plumb's own state files) survive a hard crash or power cut. Set false to skip both fsyncs — restores the old behaviour for benchmarks and exotic filesystems that refuse fsync. **Daemon-global** (the only `[edits]` key that is): it gates write primitives shared by every session, so it is resolved from global config (or `PLUMB_FSYNC`) once at daemon start and re-read live on a global reload; a per-project `.plumb/config.toml` override is ignored, because honouring it would let the last workspace to attach set the durability contract for every other live session. |
 
 ### Cross-file diagnostics honesty
@@ -1463,7 +1464,9 @@ attached to that workspace.
 A project config is an untrusted surface: cloning a repository ships one, and it
 takes effect on attach with no prompt. Everything in it that grants a
 **capability** rather than expressing a preference therefore needs your explicit
-approval — the `[git]` tiers, and the `[lsp.<lang>]` fields above.
+approval — the `[git]` tiers, the `[lsp.<lang>]` fields above, the `[collab]` channel
+switches, `[history] enabled`, `[topology] exclude_patterns`, commands and tasks, and
+`[xcode]`.
 
 `plumb trust` (run from the workspace, or `plumb trust <dir>`) is that approval.
 It prints every capability-granting key as `key = value`, then a block naming the
@@ -1473,8 +1476,9 @@ rather than granting, so nothing acquires the grant as a side effect of running
 in a script.
 
 One `plumb trust` records **one grant per workspace**, covering the project's
-task commands, its `[[command]]` allow-list, its `[commands]` execution policy, its
-LSP config, and its git policy. The record lives in `DataDir/trust.json`, never
+task commands (with their `env` and `working_dir`), its `[[command]]` allow-list, its
+`[commands]` execution policy, its LSP config, its git policy, its `[collab]` switches,
+`[history] enabled`, `[topology] exclude_patterns` and `[xcode]`. The record lives in `DataDir/trust.json`, never
 in the project, so a repository cannot mark itself trusted.
 
 A grant belongs to a directory, not to one way of writing its path. One recorded
@@ -1539,7 +1543,8 @@ reported to the **agent**, in `session_start`'s git-policy section, beneath the
 resolved policy it annotates: it names the ignored keys, explains that until the
 request is approved the policy is the inherited or global one, narrowed by the
 request but never widened, and gives both fixes (`plumb trust` here — `--yes` to skip the prompt —
-or the global config / `PLUMB_GIT_*` everywhere). Without it an agent sees only
+or the global config everywhere; it also names `PLUMB_GIT_*`, which reaches only a
+daemon that [reads your environment](#environment-variables)). Without it an agent sees only
 `Push/fetch/pull: off.`, cannot reconcile that with the `allow_push = true` in
 the repository it is looking at, and concludes the tier is unimplemented — which
 is an argument for shelling out to raw git, bypassing the policy the drop exists
@@ -1571,7 +1576,10 @@ above it:
   variable needs *more* than a new session, not less — it is read from the daemon
   **process's** environment, so exporting it in your shell and re-running
   `session_start`, or re-pinning, changes nothing until the daemon itself is
-  restarted with the variable set.
+  restarted with the variable set. That works only for a daemon started by hand or
+  with `[daemon] account_authority = false`: one that `plumb serve` or
+  `plumb restart` launches [never sees the variable](#environment-variables), so set
+  the key in `config.toml` instead.
 
 The notice is silent when the project sets no `[git]` key and when every
 requested value already matches — which is the ordinary trusted session, since
@@ -1610,7 +1618,7 @@ resolves the policy from scratch.
 | `enabled` | bool | Whether plumb starts this server and detects this language. |
 | `idle_timeout` | duration | Hibernate the server (stop its process, keep the warm cache) after this long without a tool call; the next call restarts it. `0` disables. Default `30m` for every language, except `java` = `20m`. A server hibernated for 4 h is trimmed: removed when no session holds it, otherwise its warm cache is dropped. Live (no restart). |
 | `max_workspaces` | int | Cap on concurrently-running servers of this language, applied when a server starts or wakes: an idle one is hibernated to make room — one no session holds first, then the least recently used. A server a call is using is never stopped: when every one is busy, the newcomer is admitted over the cap, logged, and `daemon_info` reports the language over `max_workspaces` until it is back under. `0` = unlimited. Default `0`, except `java` = `2`. Live (no restart). |
-| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **push for every adapter today**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
+| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **pull for Kotlin, whose server never pushes, and push for every other adapter**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
 | `initialization_options` | table | Free-form table sent verbatim as the LSP `initializationOptions` at `initialize`. Absent/empty sends nothing (the default). Advanced escape hatch — keys are server-specific and unvalidated by plumb. See *Server initialization options* below. Live: restarts that language's affected servers. |
 
 Built-in defaults (all `enabled = true`; the *effective* set is whichever of
@@ -1640,8 +1648,7 @@ If your `jdtls` launcher is not named `jdtls` on `PATH` (e.g. `jdtls.sh`,
 
 ### Diagnostics mode: push vs pull (LSP 3.17)
 
-By default plumb consumes diagnostics the way it always has: the language
-server pushes `publishDiagnostics` notifications as it re-analyses files, and
+By default, for every language but Kotlin, the language server pushes `publishDiagnostics` notifications as it re-analyses files, and
 plumb's cache holds the latest snapshot per file. Setting
 `[lsp.<lang>] diagnostics = "pull"` additionally advertises the LSP 3.17
 `textDocument/diagnostic` client capability, so a server that implements the
@@ -1659,8 +1666,8 @@ requested and what the server advertised:
 
 | Resolved mode | Meaning |
 |---|---|
-| `push` | Requested `push` (or `auto`, which resolves to `push` for every adapter today), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
-| `pull` | Requested `pull`, and the server advertised `diagnosticProvider`. |
+| `push` | Requested `push` (or `auto`, for every adapter but Kotlin), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
+| `pull` | Requested `pull` (or `auto`, for Kotlin), and the server advertised `diagnosticProvider`. |
 | `hybrid` | Requested `pull`, negotiated pull, and the server also kept sending `publishDiagnostics` — e.g. gopls v0.23 forced into pull answers `textDocument/diagnostic` correctly and keeps pushing, so it resolves to hybrid. |
 | `pull-requested-but-unavailable` | Requested `pull`, but the server never advertised `diagnosticProvider` (e.g. typescript-language-server, zls) — plumb logs one warning and the connection behaves as push. |
 
@@ -1668,16 +1675,14 @@ See [Troubleshooting → diagnostics mode](troubleshooting.md#how-do-i-read-the-
 for where the resolved mode is surfaced (`plumb doctor`, `lsp-status`,
 `daemon_info`, `session_start`) and what the `-32601` downgrade looks like.
 
-**Evidence-gated `auto` policy.** `auto` resolves to `push` for every adapter
-today. Real-binary testing (gopls v0.23.0, macOS arm64) found that forcing
-pull negotiates cleanly — gopls answers pulls correctly and keeps pushing
-(hybrid) — with a large single-document latency win (median ~3ms per pull vs a
-~1s push-arrival, gopls's own diagnostics debounce). It does not, however,
-implement `workspace/diagnostic`, so a whole-workspace query under pull
+**Evidence-gated `auto` policy.** `auto` resolves to `pull` for Kotlin, because
+kotlin-lsp never pushes, and to `push` for every other adapter. Real-binary testing
+(gopls v0.23.0, macOS arm64) found that forcing pull negotiates cleanly: gopls
+answers pulls correctly and keeps pushing (hybrid). It does not, however, implement `workspace/diagnostic`, so a whole-workspace query under pull
 covers only files already analysed or explicitly pulled, whereas push delivers
 workspace-wide diagnostics as gopls analyses the module — so `auto` stays
-`push`. `pull` remains available as an explicit per-language opt-in for the
-low-latency single-file behaviour, with push continuing underneath on a
+`push`. `pull` remains available as an explicit per-language opt-in for
+on-demand single-file answers, with push continuing underneath on a
 hybrid-capable server. typescript-language-server and zls do not currently
 advertise `diagnosticProvider` under pull, so requesting `pull` for either
 degrades to `pull-requested-but-unavailable` and behaves as push.
@@ -1713,10 +1718,11 @@ build_on_save_step   = "check"   # a step defined in your build.zig
 
 > **⚠ Cost & security — opt-in only.** `enable_build_on_save` makes zls run
 > `zig build` on **every save**, which has a real CPU cost and **executes your
-> project's own `build.zig` logic**. Because `[lsp.<lang>]` (like `command`/`args`)
-> can be set in a workspace's `.plumb/config.toml`, enabling this for a repository
-> you do not trust means opening it can run that repository's build script. plumb
-> never turns build-on-save on for you; leave it unset for untrusted code.
+> project's own `build.zig` logic**. A project's `.plumb/config.toml` can set this
+> only once you have run `plumb trust` on it, so do not trust a repository whose
+> `build.zig` you would not run. Set globally, it applies to every Zig repository
+> you open, whose build script then runs on save. plumb never turns build-on-save
+> on for you.
 
 ### The Go language server and `GOWORK`
 
@@ -2175,7 +2181,23 @@ The knob is editable only by the user (e.g. the TUI Settings screen).
 
 ## Environment variables
 
-Environment variables are the highest-precedence layer. Booleans accept
+Environment variables are the highest-precedence layer **of the process that reads
+them**, and for most of the table below that process is the daemon. A daemon that
+`plumb serve` or `plumb restart` launches gets an environment built from the
+[service profile](#the-service-environment-serviceenv), not from your shell or your
+client, and `PLUMB_*` names are never recorded there. So exporting
+`PLUMB_STRICT_EDITS=1` in a client's MCP configuration does not change that daemon:
+**set the key in `config.toml` instead.** The variables do apply to:
+
+- a daemon started by hand (`plumb daemon`), and any daemon while
+  `[daemon] account_authority = false`;
+- the `plumb` command you run, which is why `plumb config show` can report an
+  environment value the running daemon does not have;
+- the hooks, which run in the client's environment, and `plumb serve`, which reads
+  its own `PLUMB_WORKSPACE`, `PLUMB_ALLOWED_DIRS`, `PLUMB_MULTIPLEXED`,
+  `PLUMB_NAMESPACE`, `PLUMB_PROXY_RECONNECT` and `PLUMB_PROXY_HEARTBEAT`.
+
+Booleans accept
 `1`/`true`/`yes`, and any other value means off. `PLUMB_SHOW_WRITE_DIFF` and
 `PLUMB_GIT_ALLOW_WRITES` instead treat only `0`/`false`/`no` as off; all three
 keep their configured default when unset (on for those two, off for
@@ -2211,6 +2233,18 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_CONTEXT_HINTS` | `context.hints` (`on`/`off`, read by the hook too) |
 | `PLUMB_WAKE_WINDOW` | `collab.wake_window_seconds` (read by the Stop hook) |
 | `PLUMB_WAKE_PEER_WINDOW` | `collab.wake_peer_window_seconds` (read by the Stop hook) |
+| `PLUMB_ACCOUNT_AUTHORITY` | `daemon.account_authority` |
+| `PLUMB_XCODE_AUTO_BUILD_SERVER` | `xcode.auto_build_server` |
+
+Three time limits have no config key, only a variable. Each takes a Go duration such
+as `45s`. The first two are read by the daemon when it starts, so they reach only the
+daemons listed above; `0` or `off` removes the limit.
+
+| Variable | Default | Limits |
+|---|---|---|
+| `PLUMB_TOOL_EXEC_TIMEOUT` | `10s` | One `read_file` call, so a stalled network, iCloud or FUSE mount returns an error instead of hanging |
+| `PLUMB_WRITE_TIMEOUT` | `30s` | One response write to a client's connection |
+| `PLUMB_DAEMON_START_TIMEOUT` | `30s` | How long `plumb serve` waits for a daemon it launched to accept connections (at most `5m`); read by `plumb serve`, so set it in the client's environment |
 
 ---
 
@@ -2267,7 +2301,7 @@ extra_roots            = []         # additional read-WRITE directories, additiv
 read_roots             = []         # additional read-ONLY directories (vendored deps, shared libs), additive ($VAR-expanded)
 
 [git]
-allow_writes       = true                   # add, commit, switch, branch/tag create, stash
+allow_writes       = true                   # add, commit, switch, merge, branch/tag create, stash, rebase of your own branch
 allow_destructive  = false                  # reset, clean, checkout… (also needs confirm:true)
 allow_push         = false                  # push, fetch, pull (also needs confirm:true)
 protected_branches = ["main", "master"]     # never force-pushable

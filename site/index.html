@@ -124,7 +124,7 @@
     <div class="card-grid steps rv">
       <div class="card"><code>plumb doctor</code><p>Checks the install, the daemon and each client's config, and says what to fix.</p></div>
       <div class="card"><code>plumb skills sync</code><p>Installs plumb's eight skills (explore, refactor, testing, minimal-change, memory, diagnose, git, chat) for clients that read <code>SKILL.md</code>.</p></div>
-      <div class="card"><code>plumb hooks install</code><p>Opt-in lifecycle hooks: per-agent identity and advisory context hints.</p></div>
+      <div class="card"><code>plumb hooks install</code><p>Opt-in lifecycle hooks: per-agent identity, advisory context hints and, with <code>--lane</code>, a guard that keeps Claude Code on plumb's tools.</p></div>
       <div class="card"><code>plumb</code> · <code>plumb web</code><p>A live dashboard of every session, in the terminal or in your browser.</p></div>
     </div>
   </section>
@@ -133,7 +133,7 @@
   <section class="section wrap center" id="how" aria-labelledby="how-title">
     <p class="kicker rv">How it works</p>
     <h2 class="section__title rv" id="how-title">One <span class="grad">warm</span> daemon behind every conversation.</h2>
-    <p class="lead rv">Each conversation runs its own thin <code>plumb serve</code> proxy. They all reach one shared daemon that keeps the language servers, locks, topology index and memory warm across every chat, and across crashes.</p>
+    <p class="lead rv">Each agent reaches plumb through a thin <code>plumb serve</code> proxy, usually one per conversation. They all reach one shared daemon that keeps the language servers, locks, topology index and memory warm across every chat, and across crashes.</p>
     <figure class="figure figure--arch rv">
       <svg class="diagram fig-wide" viewBox="0 0 1040 400" role="img" aria-labelledby="arch-t arch-d">
         <title id="arch-t">Plumb architecture</title>
@@ -254,11 +254,11 @@
         <text class="t-soft t-sm" x="286" y="646" text-anchor="middle">atomic writes</text>
         <text class="t-soft t-sm" x="286" y="664" text-anchor="middle">git</text>
       </svg>
-      <figcaption>Every conversation gets its own <code>plumb serve</code>; every proxy reaches the same daemon through one Unix socket. Sessions stay isolated inside it, while locks, the topology index, memory and warm language servers are shared. If the daemon dies, <code>serve</code> respawns it and replays the MCP handshake; the agent keeps its stdio open.</figcaption>
+      <figcaption>Each agent connects through a <code>plumb serve</code>, usually one per conversation; every proxy reaches the same daemon through one Unix socket. Sessions stay isolated inside it, while locks, the topology index, memory and warm language servers are shared. If the daemon dies, <code>serve</code> respawns it and replays the MCP handshake; the agent keeps its stdio open.</figcaption>
     </figure>
 
     <div class="card-grid points rv">
-      <article class="card"><h3>Isolated per session</h3><p>The daemon is shared; sessions are not. Read tracking, rate limits and caches belong to the connection, never to the process.</p></article>
+      <article class="card"><h3>Isolated per session</h3><p>The daemon is shared; sessions are not. Read tracking, rate limits and caches belong to the connection or the agent, never to the process. Where conversations share one <code>plumb serve</code>, each identified one works only in the project it chose. The <a href="https://github.com/plumbkit/plumb/blob/main/docs/isolation.md">isolation model</a> lists every guarantee and known gap.</p></article>
       <article class="card"><h3>Survives its own crashes</h3><p>If the daemon dies or hangs, <code>plumb serve</code> respawns it and replays the handshake. An in-flight write gets a retryable error and is never silently re-run.</p></article>
       <article class="card"><h3>Warm, then reclaimed</h3><p>One language server per project root and language, shared by every connection, and released once nothing is using it.</p></article>
     </div>
@@ -320,7 +320,7 @@
       <article class="tool" style="--dot:#46606c"><h3>Map <span class="n">×9</span></h3><p>Search the repository, trace what a change touches and get the tests to run, even while the code will not compile.</p><ul><li>topology_search</li><li>topology_impact</li><li>topology_affected</li><li>context_for_task</li></ul></article>
       <article class="tool" style="--dot:#6b6535"><h3>Read <span class="n">×6</span></h3><p>Pull exactly what you need: one symbol, a line range, several files or a search. Every read hands back the mtime an edit can check.</p><ul><li>read_file</li><li>read_symbol</li><li>read_multiple_files</li><li>search_in_files</li></ul></article>
       <article class="tool" style="--dot:#8a3d1e"><h3>Edit <span class="n">×14</span></h3><p>Rename across a codebase, replace one symbol, apply many files in one journalled step, undo. A failed step rolls the rest back; semantic edits preview by default.</p><ul><li>edit_file</li><li>transaction_apply</li><li>rename_symbol</li><li>find_replace</li><li>undo_edit</li></ul></article>
-      <article class="tool" style="--dot:#8a5e2c"><h3>Remember <span class="n">×6</span></h3><p>Durable per-project memory the agent can write, search and tie to file paths, kept as plain markdown beside the code.</p><ul><li>write_memory</li><li>search_memories</li><li>relevant_memories</li></ul></article>
+      <article class="tool" style="--dot:#8a5e2c"><h3>Remember <span class="n">×6</span></h3><p>Durable per-project memory the agent can write, search and tie to file paths, kept as plain markdown beside the code. <code>plumb memory audit</code> flags the ones most likely out of date.</p><ul><li>write_memory</li><li>search_memories</li><li>relevant_memories</li></ul></article>
       <article class="tool" style="--dot:#3d5a80"><h3>Git &amp; review <span class="n">×5</span></h3><p>A typed, shell-free git with tiered gating, a record of every write plumb made, and an advisory check for over-building in a diff.</p><ul><li>git</li><li>write_history</li><li>minimal_diff_review</li><li>file_diff</li></ul></article>
       <article class="tool" style="--dot:#6e5a7a"><h3>Coordinate <span class="n">×4</span></h3><p>An agent-to-agent mailbox, peer awareness, advisory intents and durable findings, so a fleet hands off work instead of duplicating it.</p><ul><li>leave_note</li><li>check_messages</li><li>share_intent</li><li>share_findings</li></ul></article>
       <article class="tool" style="--dot:#5c6b3a"><h3>Run &amp; configure <span class="n">×4</span></h3><p>Run the project's configured build, test, lint and mutation-test commands without a shell, bounded and trust-gated; edit a small allowlist of config keys.</p><ul><li>run_task</li><li>run_command</li><li>mutation_test</li><li>agent_config</li></ul></article>

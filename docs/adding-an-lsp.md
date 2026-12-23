@@ -806,7 +806,8 @@ forced a shadowed method.
   (default 2) caps concurrent Java JVMs, hibernating the least-recently-used one
   before starting another. Inspect live servers with `plumb debug lsp` (state,
   PID, RSS, idle time); stale `jdtls-data` dirs are pruned after 30 days unused.
-  Both knobs are read at pool construction — change them and restart the daemon.
+  Both are applied live: a change to either is adopted without restarting a server
+  or the daemon.
 
 ### rust-analyzer (Rust)
 
@@ -910,9 +911,8 @@ forced a shadowed method.
   `base.LazyAdapter`, with the `languageId` worked out from each file's
   extension (`typescript`, `typescriptreact`, `javascript`, `javascriptreact`).
 - **Notifications**: emits `textDocument/publishDiagnostics`.
-- **Package-name note**: the adapter package is `typescript`, which collides by
-  name (not import path) with the topology `typescript` *extractor* package; the
-  daemon imports the adapter aliased as `tsls` in `internal/cli/pool_adapters.go`.
+- **Package-name note**: the adapter package is `typescript`; the daemon imports it
+  aliased as `tsls` in `internal/cli/pool_adapters.go`.
 
 ### kotlin-lsp (Kotlin)
 
@@ -945,16 +945,13 @@ forced a shadowed method.
   to a TCP socket on `127.0.0.1:9999` and **ignores unknown flags silently**, so
   a wrong invocation presents as a hang, not an error.
 - **Root markers**: `settings.gradle.kts`, `build.gradle.kts`. ⚠️ `build.gradle.kts`
-  is **also one of Java's**, and marker matching resolves a contested directory
-  by language order — alphabetical — so **`java` wins, and a Kotlin Gradle
-  project's workspace primary is jdtls**. Per-file routing is unaffected (a
-  `.kt` file reaches this adapter by extension whatever owns the root), but
-  URI-less queries (`workspace_symbols`, the hierarchies) go to the primary.
-  Force Kotlin with `session_start({"language": "kotlin"})` or
-  `[lsp.java] enabled = false`. Deciding a contested root by what the project
-  actually contains is tracked separately: a first attempt was withdrawn after
-  review showed it misrouted the commonest Kotlin layout
-  (`src/main/kotlin/com/example/demo/`) and regressed polyglot Go repos.
+  is **also one of Java's**, so a directory both claim goes to whichever owns more
+  source files beneath it. When the scan cannot separate them, or is cut off by its
+  file cap, language order decides (Go first, then alphabetical), so `java` wins.
+  Per-file routing is unaffected (a `.kt` file reaches this adapter by extension
+  whatever owns the root), but URI-less queries (`workspace_symbols`, the
+  hierarchies) go to the primary. Force Kotlin with
+  `session_start({"language": "kotlin"})` or `[lsp.java] enabled = false`.
   Deliberately NOT widened to `pom.xml` / `build.gradle`: that would contest
   every Java project's root for the sake of the rarer Kotlin-Maven one.
 - **Workspace model**: requires `rootUri` at the project root and derives the

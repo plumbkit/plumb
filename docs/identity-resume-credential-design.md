@@ -689,8 +689,7 @@ The card's five, with what this design answers and what it leaves open.
    never carries it, rotation bounds each disclosure's life, and refusing to
    disclose is the status quo this design exists to fix. What remains open is
    empirical: whether any widely-deployed client surfaces initialize `_meta`
-   to the model, which is worth confirming per-client before the
-   implementation ships, and which would tighten but not change the
+   to the model, which is worth confirming per client, and which would tighten but not change the
    conclusion (the ceiling of a leaked credential is one conversation's
    identity, and rotation plus revocation apply regardless).
 2. **Rotation on every resume, or only on suspected theft?** Answered:
@@ -784,5 +783,5 @@ Stated plainly, because an unclaimed property is not a guarantee.
 - **This document has had no independent security review.** It is an
   author's threat model of a new credential, which is the weakest kind — the
   posture threat-model gap 6 takes toward itself applies here with interest,
-  because the asset is new. The implementation card must not ship ahead of
-  the adversarial pass the board has already scheduled for this design.
+  because the asset is new. The mechanism has since shipped; an
+  independent adversarial review of it is still worth having.

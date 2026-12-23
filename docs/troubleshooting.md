@@ -19,8 +19,11 @@ plumb restart           # stop it and start a fresh one; prompts if sessions are
 plumb restart --force   # skip the prompt (useful in scripts/Makefiles)
 ```
 
-Active assistants reconnect on their own. `plumb serve` warns on stderr when the
-running daemon's version differs from your binary.
+Active assistants reconnect on their own, but a running `plumb serve` keeps the
+binary it started with. After upgrading plumb, also quit and restart every MCP
+client that runs it; `daemon_info`'s `proxy version:` row shows when a client is
+behind. `plumb serve` warns on stderr when the running daemon's version differs
+from your binary.
 
 ## A daemon is running but its socket path is gone or replaced
 
@@ -55,17 +58,27 @@ answers on it, and refuses — logged, retried on the next tick — if something
 So the file you must move aside by hand is the one that is alive; a dead one goes
 by itself.
 
+## "… it has not chosen a workspace" or "several conversations share this plumb serve"
+
+On a `plumb serve` shared by several conversations (Claude desktop's Code tab, for
+one), a new identified conversation starts with no workspace and never inherits
+another's. Conversations that carry no identity cannot be told apart from each other.
+Call `session_start` with `workspace` set to your project's absolute root and a
+stable `session_id`. A state-changing or path-bearing call that carries no identity
+on such a connection is refused; on Claude Code, `plumb hooks install claude-code`
+stamps every call. See the [isolation model](isolation.md).
+
 ## "… has not been read in this session"
 
 Strict mode is on (`[edits] strict = true`). `edit_file` requires the target to
 have been read via `read_file` first, with a matching mtime. Read the file, then
-pass its `mtime` header back as `expected_mtime`. To disable strict mode, unset
-`[edits] strict` or `PLUMB_STRICT_EDITS`.
+pass its `mtime` header back as `expected_mtime`. To disable strict mode, set
+`[edits] strict = false`.
 
 ## Writes are being throttled / rate-limited
 
 You hit the per-session write cap (default 120/min). Wait, raise
-`[edits] rate_limit_per_minute`, or set `PLUMB_WRITE_RATE_LIMIT=0` to disable it.
+`[edits] rate_limit_per_minute`, or set it to `0` to disable the cap.
 
 ## "… is inside a git administrative directory" on a write
 
@@ -96,7 +109,7 @@ and commit the changes, or pass `dirty_ok: true` to the write call to proceed
 anyway. This guards only pre-existing uncommitted work plumb did not create —
 re-editing a file plumb wrote this session is never blocked. If it fires too
 often for your workflow (you iterate on uncommitted WIP), disable the guard
-with `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
+with `[edits] block_dirty_writes = false`.
 
 ## "… the uncommitted-changes check could not run" on a write
 
@@ -146,7 +159,9 @@ conversations — so a fresh Desktop session has no workspace until it gets one.
 Pre-pin the project at launch — `plumb serve --workspace
 /Users/you/projects/myapp` (or `PLUMB_WORKSPACE`) — and the workspace resolves
 before the client says anything (the pre-pin is validated against project
-markers and never overrides an explicit pin). Otherwise, pin the project by
+markers and never overrides an explicit pin). Where one `serve` carries several
+conversations (Claude desktop's Code tab), the pre-pin belongs to none of them, and
+each names its own project with `session_start`. Otherwise, pin the project by
 passing an absolute path to `session_start`:
 `session_start({"workspace": "/Users/you/projects/myapp"})` (passing `workspace`
 or an absolute `path` to any tool also pins it). plumb never guesses the
@@ -179,7 +194,8 @@ gopls may emit "not in your go.mod file" — run `go mod tidy`.
 
 ## How do I read the resolved diagnostics mode?
 
-`[lsp.<lang>] diagnostics` defaults to `auto` (push for every adapter today);
+`[lsp.<lang>] diagnostics` defaults to `auto` (pull for Kotlin, push for
+every other adapter);
 setting it to `pull` negotiates the LSP 3.17 `textDocument/diagnostic` model
 when the server supports it (see
 [Configuration → Diagnostics mode](configuration.md#lsplanguage--language-servers)).

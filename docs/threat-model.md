@@ -206,7 +206,12 @@ tier is separately enabled; destructive and network additionally require
 `confirm: true`. Force-pushing a protected branch and using an ad-hoc URL or
 remote are refused outright. Argument construction for `add` and `commit` is
 typed rather than free-form, so `-F`, `--no-verify`, `--amend` and editor
-invocation are unreachable by construction rather than by filtering.
+invocation are unreachable by construction rather than by filtering. A plain
+`rebase <upstream>` or `rebase --onto`, on a branch that is not protected and whose
+replayed commits no other remote branch holds, runs at the write tier without
+`confirm`, as do its `--continue` and `--abort`; every other form is destructive. The
+rebase check ignores case in protected names where the repository sets
+`core.ignoreCase`; the force-push check always does.
 
 **B5 — daemon → configured commands.** The sharpest boundary, because it is the
 one that executes. `run_command` runs a **fixed argv** from an allow-list with at
@@ -502,6 +507,10 @@ These are real per-project needs, so they are delegable — see below.
 |---|---|
 | `[git]` | the whole tiered safety policy, including `protected_branches`. Taken key by key, unrecognised keys included |
 | `[lsp.<lang>]` | every key except `enabled`, `diagnostics`, `idle_timeout`, `max_workspaces` — the rest decide **which process the daemon spawns and with what** |
+| `[collab]` `intents`, `mailbox`, `cross_project`, `knowledge_handoff` | each opens a cross-agent channel |
+| `[history] enabled` | off leaves no record of agent writes; on overrides the user |
+| `[topology] exclude_patterns` | can hide files from every index query |
+| `[[command]]`, `[commands]`, `[tasks.<lang>]`, `[xcode]` | decide what plumb executes |
 
 The `[lsp.*]` rule is an **inclusion** list, not an exemption list, and the
 comparison is case-insensitive. That is deliberate: go-toml matches keys to
@@ -868,9 +877,8 @@ Tracked, not hidden. Each is real today.
    own call — the pin, read tracker, write
    tracker, undo history, write budget, **LSP routing, and the workspace-wide
    diagnostics/symbol aggregates** are per agent. Still per connection: the
-   primary language selection, the mailbox name and session record, and the
-   ctx-less pull-recording guard (a union over every pinned root, defence in
-   depth behind the ctx-aware entry guard).
+   primary language selection and the ctx-less pull-recording guard (a union over
+   every pinned root, defence in depth behind the ctx-aware entry guard).
 
    Three limits stay. The daemon cannot tell a runtime-injected stamp from one
    the model typed, so a model can misattribute its own call or claim a peer's
@@ -881,8 +889,10 @@ Tracked, not hidden. Each is real today.
    seen; for it the honest ceiling is still one `plumb serve` per logical
    agent. And identity can be LOST for individual calls: an MCP reconnect
    generation that issues a call before it re-stamps is anonymous for that
-   call, which then resolves against the connection's pin. Measured
-   2026-09-16 — a call attributed to its agent before a daemon restart arrived
+   call. On a connection with one conversation it then resolves against the
+   connection's pin; on a shared connection it resolves against no workspace, and
+   a path-bearing or state-changing call is refused. Before that rule, measured
+   2026-09-16, a call attributed to its agent before a daemon restart arrived
    unattributed after it and resolved into another workspace.
 
    Two guards stop a refused declaration from becoming a silent wrong-repo
@@ -899,15 +909,18 @@ Tracked, not hidden. Each is real today.
    When it does, it aggregates config, logs, session state and failure data into
    one shareable object — the single artefact most likely to leak, and the one
    needing the strictest redaction tests.
-3. **Fuzzing has started and covers three parsers of six.** `FuzzResolveArgs`
+3. **Fuzzing covers several parsers, not all.** `FuzzResolveArgs`
    (#258) fuzzes the argument-correction and alias engine; `FuzzScanReplay`
    fuzzes the transaction-journal replay path — the one part of `txlog` that
    parses input plumb did not write — asserting confinement as its invariant;
    and `FuzzProxyFrameRewrite` with `FuzzIDKeyRoutesResponsesToRequests` (#286)
    fuzz the serve proxy's MCP framing. All keep retained corpora that run under
    plain `make test`, so every payload found stays a regression test, and
-   `make fuzz` discovers targets rather than listing them. **Path
-   canonicalisation, symlink traversal and workspace roots still have none.**
+   `make fuzz` discovers targets rather than listing them. Path
+   canonicalisation is fuzzed against the kernel (`FuzzCanonicalAgreesWithKernel`), as
+   are the path policy (`FuzzPathPolicyCheckAgainstKernel`) and root synthesis
+   (`FuzzSynthesiseRootAgainstKernel`); git argument classification has its own
+   targets.
 
    An earlier revision of this section counted one of six and listed transaction
    journals among the uncovered. That was wrong: `FuzzScanReplay` landed inside

@@ -436,7 +436,7 @@ spawned per client connection and lives as long as that connection. Upgrading
 plumb therefore does **not** upgrade the proxies of sessions already running:
 each client keeps the binary it started with, and gains this from its *next*
 session onward. So the first daemon rebuild after an upgrade still leaves a new
-tool invisible to any client connected across it. `plumb daemon_info` reports the
+tool invisible to any client connected across it. The `daemon_info` tool reports the
 proxy's own version alongside the daemon's when the two differ.
 
 ### Per-connection write deadline
@@ -614,9 +614,9 @@ indexes live inside that project's `.plumb/` directory.
 
 | Database | Scope | Location (Linux / macOS) | Tables | Lifecycle |
 |---|---|---|---|---|
-| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 26) |
+| `stats.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `tool_calls`, `episodic_memories`, `health_daily`, `subsystem_uses` | Durable primary data; forward-migrated (`PRAGMA user_version`, currently 26) |
 | `history.db` | **Global** — every project, one per daemon | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | `changes`, `workspaces`, `paths`, `meta`, `marks` | Durable write diff history; forward-migrated (`PRAGMA user_version`, currently 1). `marks` (per project root: when recording began, and the newest change a prune removed) is additive: created on every read-write open without moving the version, so an older plumb still opens the file |
-| `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
+| `topology.db` | **Per project** | `<workspace>/.plumb/` | `topology_files`, `topology_nodes`, `topology_edges`, `topology_call_sites`, `topology_fts`, `topology_embeddings` | Rebuildable index; dropped & recreated on a version bump |
 | `memory.db` | **Per project** | `<workspace>/.plumb/` | `memory_files`, `memory_records`, `memory_fts` | Rebuildable index over the markdown memories |
 | `collab.db` | **Per project** | `<workspace>/.plumb/` | intents and mail | Created lazily on the first *send*, never by a read; rows expire and are pruned on the session-reaper tick |
 | `session_state.db` | **Global** | `~/.local/share/plumb/` · `~/Library/Application Support/plumb/` | per-proxy-session pins, reads, routing state, identity records, namespaces | State that must outlive a daemon restart; a gone serve's expendable state pruned whole after the TTL |
@@ -712,7 +712,8 @@ CREATE TABLE episodic_memories (
     summary       TEXT    NOT NULL DEFAULT '',
     touched_files TEXT    NOT NULL DEFAULT '',
     read_count    INTEGER NOT NULL DEFAULT 0,
-    write_count   INTEGER NOT NULL DEFAULT 0
+    write_count   INTEGER NOT NULL DEFAULT 0,
+    namespace     TEXT    NOT NULL DEFAULT ''    -- "" = the default namespace
 );
 CREATE INDEX idx_em_ws ON episodic_memories(workspace, generated_at);
 CREATE INDEX idx_em_producer ON episodic_memories(workspace, session_id, generated_at); -- v26
@@ -853,10 +854,35 @@ CREATE TABLE topology_edges (           -- directed relationship between two nod
     to_id      INTEGER NOT NULL REFERENCES topology_nodes(id) ON DELETE CASCADE,
     kind       TEXT    NOT NULL,                 -- call, reference, contains, …
     confidence REAL    NOT NULL DEFAULT 1.0,
-    source     TEXT    NOT NULL DEFAULT 'extractor'  -- 'extractor' | 'inferred'
+    source     TEXT    NOT NULL DEFAULT 'extractor', -- who derived the edge
+    to_identity TEXT   NOT NULL DEFAULT ''       -- derived edges: target path + NUL + name
 );
 CREATE INDEX idx_te_from ON topology_edges(from_id);
 CREATE INDEX idx_te_to   ON topology_edges(to_id);
+CREATE INDEX idx_te_identity ON topology_edges(source, to_identity);
+CREATE INDEX idx_te_source_from ON topology_edges(source, from_id);
+
+CREATE TABLE topology_call_sites (      -- raw calls and import bindings, before resolution
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id          INTEGER NOT NULL REFERENCES topology_files(id) ON DELETE CASCADE,
+    enclosing_id     INTEGER          REFERENCES topology_nodes(id) ON DELETE CASCADE,
+    language         TEXT    NOT NULL DEFAULT '',
+    site_kind        TEXT    NOT NULL DEFAULT 'call',
+    callee           TEXT    NOT NULL DEFAULT '',
+    qualifier        TEXT,                       -- NULL ⇒ the call has no qualifier
+    start_byte       INTEGER NOT NULL DEFAULT 0,
+    start_line       INTEGER NOT NULL DEFAULT 0,
+    first_string_arg TEXT,                       -- NULL ⇒ no string-literal argument
+    arg_idents       TEXT    NOT NULL DEFAULT '',
+    arg_count        INTEGER NOT NULL DEFAULT 0,
+    arg_spread       INTEGER NOT NULL DEFAULT 0,
+    receiver_type    TEXT    NOT NULL DEFAULT '', -- Go only
+    outcome          INTEGER NOT NULL DEFAULT -1 -- the call resolver's result; -1 until it runs
+);
+CREATE INDEX idx_tcs_file ON topology_call_sites(file_id);
+CREATE INDEX idx_tcs_enclosing ON topology_call_sites(enclosing_id); -- for the cascade from topology_nodes
+CREATE INDEX idx_tcs_lookup ON topology_call_sites(language, site_kind, qualifier);
+CREATE INDEX idx_tcs_callee ON topology_call_sites(language, callee);
 
 -- FTS5 search index; rowid mirrors topology_nodes.id
 CREATE VIRTUAL TABLE topology_fts USING fts5(

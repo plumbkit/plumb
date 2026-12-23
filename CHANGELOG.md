@@ -12,12 +12,25 @@
   clean-input failures. Removed with it: `swift.wasm` (4.1 MB), `ts.wasm`
   (2.9 MB), the dead `extractors/typescript` regex fallback, the parity-sweep
   harness and the `ts-wasm`/`swift-wasm` make targets; `wazero` leaves `go.mod`.
-  The binary drops from 77.0 MB to 69.0 MB. The indexer is incremental on mtime
-  and content hash, so an existing repository keeps its wasm-era Swift rows until
-  those files change or the index is rebuilt.
+  The binary drops from 77.0 MB to 69.0 MB. An existing index replaces its
+  wasm-era Swift rows on the first start after upgrading, when every file is read
+  once (see *A changed extractor re-reads the files it reads* below).
 
 ### Changed
 
+- **The documentation and website are checked against the code again.** Every
+  reference page was compared with what 0.40.0 to 0.41.1 shipped. The correction
+  most likely to matter: a daemon that `plumb serve` launches does not see the
+  `PLUMB_*` variables a client exports, so the configuration page now says to set
+  the key in `config.toml`, and lists where the variables do apply. The threat
+  model and the trust pages name every setting that needs `plumb trust`
+  (`[collab]` switches, `[history] enabled`, `[topology] exclude_patterns`,
+  `[xcode]`), and say that a project cannot turn on zls build-on-save without it.
+  Upgrading now says to restart every MCP client as well as the daemon. Also
+  corrected: how an idle agent is woken, when a pin moves without `force`, the
+  `git` tier lists, the pre-commit hook's scope, the database schemas, Kotlin and
+  Java root detection, Kotlin's pull diagnostics, and three time limits the
+  configuration page did not list.
 - **Tool input schemas repeat less.** Parameter descriptions that restated the
   tool description, another field or a shipped skill were cut from eleven of the
   heaviest tools. No parameter, enum value, default, limit or behaviour changed.
