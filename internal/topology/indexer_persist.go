@@ -16,14 +16,14 @@ import (
 // extraction concerns — see indexer.go for the worker loop, indexer_extract.go
 // for extraction, and indexer_resync.go for the full-tree walk.
 
-func (idx *Indexer) persistFile(fileID int64, relPath string, info os.FileInfo, hash, lang string, out extractOutput) error {
+func (idx *Indexer) persistFile(fileID int64, relPath string, info os.FileInfo, stamp fileStamp, out extractOutput) error {
 	tx, err := idx.db.Begin()
 	if err != nil {
 		return fmt.Errorf("topology: begin tx: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op once Commit succeeded
 
-	newFileID, err := upsertFileRecord(tx, fileID, relPath, info, hash, lang)
+	newFileID, err := upsertFileRecord(tx, fileID, relPath, info, stamp)
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (idx *Indexer) persistFile(fileID int64, relPath string, info os.FileInfo, 
 	if err := insertEdges(tx, nodeIDs, out.edges); err != nil {
 		return err
 	}
-	if err := insertCallSites(tx, newFileID, lang, nodeIDs, out.sites); err != nil {
+	if err := insertCallSites(tx, newFileID, stamp.lang, nodeIDs, out.sites); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -115,12 +115,12 @@ func (idx *Indexer) recordFileError(relPath string, info os.FileInfo, extractErr
 	return err
 }
 
-func upsertFileRecord(tx *sql.Tx, fileID int64, relPath string, info os.FileInfo, hash, lang string) (int64, error) {
+func upsertFileRecord(tx *sql.Tx, fileID int64, relPath string, info os.FileInfo, stamp fileStamp) (int64, error) {
 	if fileID == 0 {
 		res, err := tx.Exec(
-			`INSERT INTO topology_files(path, language, mtime_ns, content_hash, indexed_at, error_msg)
-             VALUES (?, ?, ?, ?, ?, '')`,
-			relPath, lang, info.ModTime().UnixNano(), hash, time.Now().UnixNano())
+			`INSERT INTO topology_files(path, language, mtime_ns, content_hash, extractor_ver, indexed_at, error_msg)
+             VALUES (?, ?, ?, ?, ?, ?, '')`,
+			relPath, stamp.lang, info.ModTime().UnixNano(), stamp.hash, stamp.ver, time.Now().UnixNano())
 		if err != nil {
 			return 0, fmt.Errorf("topology: insert file: %w", err)
 		}
@@ -128,8 +128,8 @@ func upsertFileRecord(tx *sql.Tx, fileID int64, relPath string, info os.FileInfo
 		return id, nil
 	}
 	_, err := tx.Exec(
-		`UPDATE topology_files SET language=?, mtime_ns=?, content_hash=?, indexed_at=?, error_msg='' WHERE id=?`,
-		lang, info.ModTime().UnixNano(), hash, time.Now().UnixNano(), fileID)
+		`UPDATE topology_files SET language=?, mtime_ns=?, content_hash=?, extractor_ver=?, indexed_at=?, error_msg='' WHERE id=?`,
+		stamp.lang, info.ModTime().UnixNano(), stamp.hash, stamp.ver, time.Now().UnixNano(), fileID)
 	if err != nil {
 		return 0, fmt.Errorf("topology: update file: %w", err)
 	}

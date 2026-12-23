@@ -23,6 +23,7 @@ type Indexer struct {
 	workspace   string
 	db          *sql.DB
 	extractors  []Extractor
+	versionOf   func(language string) string // ExtractorVersion; a test changes an extractor's version
 	maxSize     int64
 	resyncMins  int           // 0 disables periodic resync
 	resyncBatch int           // files per pause during a full resync; 0 disables pacing
@@ -146,6 +147,7 @@ func newIndexer(workspace string, db *sql.DB, exts []Extractor, maxSize int64, r
 		workspace:   workspace,
 		db:          db,
 		extractors:  exts,
+		versionOf:   ExtractorVersion,
 		maxSize:     maxSize,
 		resyncMins:  resyncMins,
 		idleReclaim: defaultIdleReclaim,

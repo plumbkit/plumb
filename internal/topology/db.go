@@ -146,6 +146,11 @@ CREATE TABLE IF NOT EXISTS topology_embeddings (
 // topology tables are DROPped and recreated, and the indexer repopulates them
 // on the resync that runs at every attach.
 //
+// Bump it when the TABLES change, or what this package writes to them. An extractor
+// that changes needs no bump: every file row carries the version of the extractor that
+// read it, and only that language's files are read again (extractor_version.go). The
+// entries below that say an unchanged file is never re-extracted predate that.
+//
 // Version 2 exists because uncovered-language stamping cannot backfill itself.
 // An uncovered file is stored with an EMPTY content hash — that is what makes it
 // re-index for free once an extractor lands — but isStale compares the stored

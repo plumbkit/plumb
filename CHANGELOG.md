@@ -18,6 +18,11 @@
 
 ### Fixed
 
+- **A changed extractor re-reads the files it reads.** The topology index went by
+  a file's mtime and content alone, so unchanged files kept an old extractor's
+  symbols until someone remembered to rebuild every index. Each row now records
+  the version of the extractor that read it. The version is computed from the
+  extractor's code and its parser's version, and only that language is read again.
 - **Re-indexing a file no longer scans every call site in the workspace.**
   Deleting a symbol cascades to its call sites, and that foreign key had no
   index. On an index of 187,000 call sites, replacing one 33-symbol file drops
