@@ -212,6 +212,17 @@ func TestCallMemo_EvictsTheOldestPastTheCap(t *testing.T) {
 			t.Errorf("entry %q was evicted, want only the oldest gone", key)
 		}
 	}
+
+	// Past the first eviction too: a queue that kept the evicted key at its head
+	// would evict nothing from here on.
+	for i := range writeConfigMemoCap {
+		memo.put("later "+strconv.Itoa(i), memoWriteConfig{})
+	}
+	for _, key := range []string{"1", strconv.Itoa(writeConfigMemoCap - 1), "one more"} {
+		if _, ok := memo.get(key); ok {
+			t.Errorf("entry %q outlived a full cap of newer ones", key)
+		}
+	}
 	if len(memo.m) != writeConfigMemoCap || len(memo.order) != writeConfigMemoCap {
 		t.Errorf("past its cap the memo holds %d entries in %d slots, want %d of each", len(memo.m), len(memo.order), writeConfigMemoCap)
 	}
