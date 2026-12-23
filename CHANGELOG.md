@@ -27,6 +27,36 @@
   says that `granularity` needs `mode="reachability"`, and `use_regex` on
   `read_file` and `search_in_files` that only an obvious regex is retried after
   a literal search finds nothing, not every pattern.
+- **CI: the nightly client conformance run is rerun when GitHub never gave it a
+  runner.** Its macOS job was cancelled that way on 2026-12-17 and 2026-12-21,
+  and the workflow that reruns starved jobs watched only `CI`.
+
+### Fixed
+
+- **A changed extractor re-reads the files it reads.** The topology index went by
+  a file's mtime and content alone, so unchanged files kept an old extractor's
+  symbols until someone remembered to rebuild every index. Each row now records
+  the version of the extractor that read it. The version is computed from the
+  extractor's code and its parser's version, and only that language is read again.
+  Existing rows have no version, so the first start reads every file once.
+- **Re-indexing a file no longer scans every call site in the workspace.**
+  Deleting a symbol cascades to its call sites, and that foreign key had no
+  index. On an index of 187,000 call sites, replacing one 33-symbol file drops
+  from 0.58 s to 0.02 s of CPU time, and removing a 1,322-file tree from over three
+  minutes to ten seconds. An existing index gains it on first open.
+- **The topology index gives disk space back.** SQLite never shortens a file, so
+  an index stayed at the largest size it ever had: one workspace held 473 MB of
+  free pages in a 754 MB `topology.db`. It is now compacted after a schema
+  upgrade, and after a full resync that leaves at least 64 MiB and a quarter of
+  the file free.
+- **A global config reload keeps each project's `[topology]` settings.** It
+  re-opened every index with the global settings alone, so a project's
+  `exclude_patterns` were dropped and the excluded files indexed again until a
+  session next used the index. A reload now also closes the index of a
+  project that turned topology off, and keeps that of a project that turns it on
+  where the global setting is off.
+- **`topology_status` no longer says per-project topology tuning is ignored.** It
+  has been honoured for some time; `exclude_patterns` needs `plumb trust`.
 
 ## 0.41.1 (2026-12-14)
 

@@ -57,7 +57,7 @@ func TestIndexedLanguages(t *testing.T) {
 	}
 	defer db.Close()
 
-	// A parsed row always carries a content hash; readAndHash computes one only
+	// A parsed row always carries a content hash; readAndStamp computes one only
 	// when an extractor matched. The uncovered row below is the counter-case: a
 	// named language with no hash, which must NOT read as an indexed language.
 	insertLangFixture(t, db, "a.go", "go", "h1", "")
