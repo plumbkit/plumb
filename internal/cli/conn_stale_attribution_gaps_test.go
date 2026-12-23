@@ -93,6 +93,11 @@ func TestStaleAttribution_LaggingHistoryIsUnknown(t *testing.T) {
 	})
 }
 
+// leastFlushWait is the least a lookup may wait for its flush before it says history is
+// not there yet: a little under writersFlushBudget, spelt out so a budget too short for a
+// commit shows.
+const leastFlushWait = 200 * time.Millisecond
+
 // A lookup flushes the queue before it reads history.db. The store here commits
 // nothing by itself for an hour, so only that flush can land B's write and let the
 // refusal name B. On a loaded machine one lookup may run out of time before the
@@ -111,7 +116,6 @@ func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 		t.Fatalf("setup: B's write must still be queued, Pending = %d", got)
 	}
 
-	const leastFlushWait = 200 * time.Millisecond // a little under writersFlushBudget, spelt out so a budget too short for a commit shows
 	var msg string
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
 		asked := time.Now()

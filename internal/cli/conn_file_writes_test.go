@@ -11,6 +11,40 @@ import (
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
+// idleHistory is a history store that commits nothing by itself for an hour, so a write
+// is in history.db only once something has flushed the queue.
+func idleHistory(t *testing.T) *historyStore {
+	t.Helper()
+	s, err := history.Open(history.DBPath(), history.Options{BatchWait: time.Hour})
+	if err != nil {
+		t.Fatalf("open the history store: %v", err)
+	}
+	h := newHistoryStore(nil)
+	h.s = s
+	t.Cleanup(h.Close)
+	return h
+}
+
+// commitOwn commits agent's own changes. The commit flushes the history queue for a
+// moment and says to retry when that was not enough, which on a loaded machine it need
+// not be, so this does. A commit that says so without having waited for the flush fails.
+func commitOwn(t *testing.T, c *identityConn, agent string) (out string, isErr bool) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		asked := time.Now()
+		out, isErr = c.call(agent, "git", map[string]any{"subcommand": "commit", "message": "own", "own_changes": true})
+		if !isErr || !strings.Contains(out, "a write is still being recorded; retry in a moment") {
+			return out, isErr
+		}
+		if took := time.Since(asked); took < leastFlushWait {
+			t.Fatalf("%s's commit gave up on the flush after %v, want it to wait at least %v:\n%s", agent, took, leastFlushWait, out)
+		}
+		time.Sleep(100 * time.Millisecond) // a refused commit counts against the write rate limit
+	}
+	t.Fatalf("the writes %s wants to commit were never recorded:\n%s", agent, out)
+	return "", false
+}
+
 // Two connections, one of them shared by an agent and its subagent, write through the
 // real tools and commit their own changes from the real history.
 func TestOwnChanges_BetweenConnections(t *testing.T) {
@@ -33,8 +67,7 @@ func TestOwnChanges_BetweenConnections(t *testing.T) {
 	git("add", "-A")
 	git("commit", "-qm", "base")
 
-	store := newHistoryStore(nil)
-	t.Cleanup(store.Close)
+	store := idleHistory(t)
 	ann, bob := w.conn(""), w.conn("")
 	ann.s.historyStore, bob.s.historyStore = store, store
 	ann.start("conv-a", ws, "conv-a", nil)
@@ -55,7 +88,6 @@ func TestOwnChanges_BetweenConnections(t *testing.T) {
 			"edits": []map[string]any{{"old_string": old, "new_string": repl}},
 		})
 	}
-	commit := map[string]any{"subcommand": "commit", "message": "own", "own_changes": true}
 
 	edit(ann, "conv-a", "1\n", "one\n")
 	edit(bob, "conv-b", "5\n", "five\n")
@@ -73,7 +105,10 @@ func TestOwnChanges_BetweenConnections(t *testing.T) {
 		{ann, "conv-a", "1\n", "one\n", "both.txt\n", "part of both.txt"},
 		{bob, "conv-b", "5\n", "five\n", "both.txt\nnew.txt\nold.txt\n", ""},
 	} {
-		out := do(step.c, step.agent, "git", commit)
+		out, isErr := commitOwn(t, step.c, step.agent)
+		if isErr {
+			t.Fatalf("%s's commit: %s", step.agent, out)
+		}
 		want = strings.Replace(want, step.old, step.repl, 1)
 		if got := git("show", "HEAD:both.txt"); got != want {
 			t.Errorf("%s committed\n%s\nwant\n%s", step.agent, got, want)
@@ -91,7 +126,7 @@ func TestOwnChanges_BetweenConnections(t *testing.T) {
 
 	ann.s.historyStore = nil
 	edit(ann, "conv-a", "2\n", "two\n")
-	if out, isErr := ann.call("conv-a", "git", commit); !isErr || !strings.Contains(out, "history is off") {
+	if out, isErr := commitOwn(t, ann, "conv-a"); !isErr || !strings.Contains(out, "history is off") {
 		t.Errorf("without history: %v %s", isErr, out)
 	}
 }
@@ -228,8 +263,7 @@ func TestOwnChanges_SubagentWritesFirst(t *testing.T) {
 	if out, err := exec.Command("git", "-C", ws, "commit", "-q", "--allow-empty", "-m", "base").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	store := newHistoryStore(nil)
-	t.Cleanup(store.Close)
+	store := idleHistory(t)
 	c := w.conn("")
 	c.s.historyStore = store
 	const sub = "conv-a/agent-1"
@@ -238,11 +272,10 @@ func TestOwnChanges_SubagentWritesFirst(t *testing.T) {
 		t.Fatal(out)
 	}
 	c.start("conv-a", ws, "conv-a", nil)
-	commit := map[string]any{"subcommand": "commit", "message": "own", "own_changes": true}
-	if out, isErr := c.call("conv-a", "git", commit); !isErr || !strings.Contains(out, "no uncommitted change of yours") {
+	if out, isErr := commitOwn(t, c, "conv-a"); !isErr || !strings.Contains(out, "no uncommitted change of yours") {
 		t.Errorf("the main agent was given its subagent's file: %s", out)
 	}
-	if out, isErr := c.call(sub, "git", commit); isErr {
+	if out, isErr := commitOwn(t, c, sub); isErr {
 		t.Errorf("the subagent could not commit its own file: %s", out)
 	}
 }
