@@ -15,7 +15,8 @@
   Upgrading now says to restart every MCP client as well as the daemon. Also
   corrected: how an idle agent is woken, when a pin moves without `force`, the
   `git` tier lists, the pre-commit hook's scope, the database schemas, Kotlin and
-  Java root detection, and three time limits that were not documented.
+  Java root detection, Kotlin's pull diagnostics, and three time limits the
+  configuration page did not list.
 
 ### Removed
 

@@ -61,7 +61,8 @@ by itself.
 ## "… it has not chosen a workspace" or "several conversations share this plumb serve"
 
 On a `plumb serve` shared by several conversations (Claude desktop's Code tab, for
-one), a new conversation starts with no workspace and never inherits another's.
+one), a new identified conversation starts with no workspace and never inherits
+another's. Conversations that carry no identity cannot be told apart from each other.
 Call `session_start` with `workspace` set to your project's absolute root and a
 stable `session_id`. A state-changing or path-bearing call that carries no identity
 on such a connection is refused; on Claude Code, `plumb hooks install claude-code`
@@ -193,7 +194,8 @@ gopls may emit "not in your go.mod file" — run `go mod tidy`.
 
 ## How do I read the resolved diagnostics mode?
 
-`[lsp.<lang>] diagnostics` defaults to `auto` (push for every adapter today);
+`[lsp.<lang>] diagnostics` defaults to `auto` (pull for Kotlin, push for
+every other adapter);
 setting it to `pull` negotiates the LSP 3.17 `textDocument/diagnostic` model
 when the server supports it (see
 [Configuration → Diagnostics mode](configuration.md#lsplanguage--language-servers)).

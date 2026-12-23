@@ -206,10 +206,12 @@ tier is separately enabled; destructive and network additionally require
 `confirm: true`. Force-pushing a protected branch and using an ad-hoc URL or
 remote are refused outright. Argument construction for `add` and `commit` is
 typed rather than free-form, so `-F`, `--no-verify`, `--amend` and editor
-invocation are unreachable by construction rather than by filtering. Rebasing a
-branch that is not protected, and whose replayed commits no other remote branch
-holds, runs at the write tier without `confirm`; protected names are compared
-without regard to case where the repository sets `core.ignoreCase`.
+invocation are unreachable by construction rather than by filtering. A plain
+`rebase <upstream>` or `rebase --onto`, on a branch that is not protected and whose
+replayed commits no other remote branch holds, runs at the write tier without
+`confirm`, as do its `--continue` and `--abort`; every other form is destructive. The
+rebase check ignores case in protected names where the repository sets
+`core.ignoreCase`; the force-push check always does.
 
 **B5 — daemon → configured commands.** The sharpest boundary, because it is the
 one that executes. `run_command` runs a **fixed argv** from an allow-list with at

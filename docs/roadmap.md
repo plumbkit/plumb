@@ -52,9 +52,9 @@ The plan called 0.19.x the last 0.x release. It was not: releases from 0.20 into
   skills and hooks.
 - **Security hardening** (0.30): the `.git` write refusal and `safe.bareRepository` for
   git children; inherited and narrowed git tiers for worktrees.
-- **Isolation on a shared serve** (0.40–0.41): conversations that share one
-  `plumb serve` each work only in the project they chose, and every tool answers from
-  it. The [isolation model](isolation.md) names the test behind each guarantee and the
+- **Isolation on a shared serve** (0.40–0.41): identified conversations that
+  share one `plumb serve` each work only in the project they chose, and every tool
+  answers from it. The [isolation model](isolation.md) names the test behind each guarantee and the
   gaps that remain.
 - **Measuring the agent's own use** (0.40): `plumb trace`, call-phase
   timings, subsystem counts in `plumb stats`, the opt-in lane guard, and trimming the

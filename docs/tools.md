@@ -109,7 +109,7 @@ These apply across many tools:
   much of a `.git` is above it (past a `GIT_CEILING_DIRECTORIES` entry, an empty
   `.git`, one holding only a HEAD, a repository whose HEAD git cannot parse). A
   file not yet on disk is never refused either. Disable the guard entirely with
-  `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
+  `[edits] block_dirty_writes = false`.
 - **`await_diagnostics` / `fail_on_new_errors`.** `edit_file`, `write_file` and
   `transaction_apply` append the language server's diagnostics for what they
   wrote, waiting at most `[edits] post_write_diagnostics_ms` (default 300 ms)
@@ -141,8 +141,8 @@ These apply across many tools:
   so a successful call survives a hard crash or power cut — the data and the
   directory entry are both on stable storage. Directory-fsync failures are
   logged but never fail an already-landed write (some filesystems refuse
-  them). Disable with `[edits] fsync = false` (or `PLUMB_FSYNC=0`) for
-  benchmarks or exotic filesystems.
+  them). Disable with `[edits] fsync = false` for benchmarks or exotic
+  filesystems.
 - **Automatic staleness guard.** Even without `expected_mtime`, if this session
   read a file and it then changed on disk before your write, `write_file`
   **refuses** (pass `overwrite_changed: true` to override) and `edit_file`
@@ -467,10 +467,11 @@ far-future at delivery — the transcript survives while unclaimed rows are
 pruned on the daemon session-reaper tick; `share_findings` instead writes a
 durable generated memory.
 
-**The MCP server does not push to another agent.** Messages are appended to the
-result of *any* successful tool call, so an agent that is working receives them
-without asking; `check_messages` blocks server-side so an agent that is *waiting*
-can hand its turn over instead of spin-polling. An idle agent makes no tool calls,
+**The MCP server does not push to another agent.** A preview of new mail is
+appended to tool results, so an agent that is working learns of it without asking and
+takes delivery with `check_messages`. With `wait_seconds`, that call blocks
+server-side, so an agent that is *waiting* can hand its turn over instead of
+spin-polling. An idle agent makes no tool calls,
 so without a lifecycle hook it sees nothing until it does something. On Claude
 Code, the `Stop` hook installed by `plumb hooks install claude-code` can wake an
 idle session for a limited window (see

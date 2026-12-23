@@ -1543,7 +1543,8 @@ reported to the **agent**, in `session_start`'s git-policy section, beneath the
 resolved policy it annotates: it names the ignored keys, explains that until the
 request is approved the policy is the inherited or global one, narrowed by the
 request but never widened, and gives both fixes (`plumb trust` here — `--yes` to skip the prompt —
-or the global config / `PLUMB_GIT_*` everywhere). Without it an agent sees only
+or the global config everywhere; it also names `PLUMB_GIT_*`, which reaches only a
+daemon that [reads your environment](#environment-variables)). Without it an agent sees only
 `Push/fetch/pull: off.`, cannot reconcile that with the `allow_push = true` in
 the repository it is looking at, and concludes the tier is unimplemented — which
 is an argument for shelling out to raw git, bypassing the policy the drop exists
@@ -1575,7 +1576,10 @@ above it:
   variable needs *more* than a new session, not less — it is read from the daemon
   **process's** environment, so exporting it in your shell and re-running
   `session_start`, or re-pinning, changes nothing until the daemon itself is
-  restarted with the variable set.
+  restarted with the variable set. That works only for a daemon started by hand or
+  with `[daemon] account_authority = false`: one that `plumb serve` or
+  `plumb restart` launches [never sees the variable](#environment-variables), so set
+  the key in `config.toml` instead.
 
 The notice is silent when the project sets no `[git]` key and when every
 requested value already matches — which is the ordinary trusted session, since
@@ -1614,7 +1618,7 @@ resolves the policy from scratch.
 | `enabled` | bool | Whether plumb starts this server and detects this language. |
 | `idle_timeout` | duration | Hibernate the server (stop its process, keep the warm cache) after this long without a tool call; the next call restarts it. `0` disables. Default `30m` for every language, except `java` = `20m`. A server hibernated for 4 h is trimmed: removed when no session holds it, otherwise its warm cache is dropped. Live (no restart). |
 | `max_workspaces` | int | Cap on concurrently-running servers of this language, applied when a server starts or wakes: an idle one is hibernated to make room — one no session holds first, then the least recently used. A server a call is using is never stopped: when every one is busy, the newcomer is admitted over the cap, logged, and `daemon_info` reports the language over `max_workspaces` until it is back under. `0` = unlimited. Default `0`, except `java` = `2`. Live (no restart). |
-| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **push for every adapter today**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
+| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **pull for Kotlin, whose server never pushes, and push for every other adapter**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
 | `initialization_options` | table | Free-form table sent verbatim as the LSP `initializationOptions` at `initialize`. Absent/empty sends nothing (the default). Advanced escape hatch — keys are server-specific and unvalidated by plumb. See *Server initialization options* below. Live: restarts that language's affected servers. |
 
 Built-in defaults (all `enabled = true`; the *effective* set is whichever of
@@ -1644,8 +1648,7 @@ If your `jdtls` launcher is not named `jdtls` on `PATH` (e.g. `jdtls.sh`,
 
 ### Diagnostics mode: push vs pull (LSP 3.17)
 
-By default plumb consumes diagnostics the way it always has: the language
-server pushes `publishDiagnostics` notifications as it re-analyses files, and
+By default, for every language but Kotlin, the language server pushes `publishDiagnostics` notifications as it re-analyses files, and
 plumb's cache holds the latest snapshot per file. Setting
 `[lsp.<lang>] diagnostics = "pull"` additionally advertises the LSP 3.17
 `textDocument/diagnostic` client capability, so a server that implements the
@@ -1663,8 +1666,8 @@ requested and what the server advertised:
 
 | Resolved mode | Meaning |
 |---|---|
-| `push` | Requested `push` (or `auto`, which resolves to `push` for every adapter today), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
-| `pull` | Requested `pull`, and the server advertised `diagnosticProvider`. |
+| `push` | Requested `push` (or `auto`, for every adapter but Kotlin), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
+| `pull` | Requested `pull` (or `auto`, for Kotlin), and the server advertised `diagnosticProvider`. |
 | `hybrid` | Requested `pull`, negotiated pull, and the server also kept sending `publishDiagnostics` — e.g. gopls v0.23 forced into pull answers `textDocument/diagnostic` correctly and keeps pushing, so it resolves to hybrid. |
 | `pull-requested-but-unavailable` | Requested `pull`, but the server never advertised `diagnosticProvider` (e.g. typescript-language-server, zls) — plumb logs one warning and the connection behaves as push. |
 
@@ -1672,16 +1675,14 @@ See [Troubleshooting → diagnostics mode](troubleshooting.md#how-do-i-read-the-
 for where the resolved mode is surfaced (`plumb doctor`, `lsp-status`,
 `daemon_info`, `session_start`) and what the `-32601` downgrade looks like.
 
-**Evidence-gated `auto` policy.** `auto` resolves to `push` for every adapter
-today. Real-binary testing (gopls v0.23.0, macOS arm64) found that forcing
-pull negotiates cleanly — gopls answers pulls correctly and keeps pushing
-(hybrid) — with a large single-document latency win (median ~3ms per pull vs a
-~1s push-arrival, gopls's own diagnostics debounce). It does not, however,
-implement `workspace/diagnostic`, so a whole-workspace query under pull
+**Evidence-gated `auto` policy.** `auto` resolves to `pull` for Kotlin, because
+kotlin-lsp never pushes, and to `push` for every other adapter. Real-binary testing
+(gopls v0.23.0, macOS arm64) found that forcing pull negotiates cleanly: gopls
+answers pulls correctly and keeps pushing (hybrid). It does not, however, implement `workspace/diagnostic`, so a whole-workspace query under pull
 covers only files already analysed or explicitly pulled, whereas push delivers
 workspace-wide diagnostics as gopls analyses the module — so `auto` stays
-`push`. `pull` remains available as an explicit per-language opt-in for the
-low-latency single-file behaviour, with push continuing underneath on a
+`push`. `pull` remains available as an explicit per-language opt-in for
+on-demand single-file answers, with push continuing underneath on a
 hybrid-capable server. typescript-language-server and zls do not currently
 advertise `diagnosticProvider` under pull, so requesting `pull` for either
 degrades to `pull-requested-but-unavailable` and behaves as push.
@@ -2193,8 +2194,8 @@ client, and `PLUMB_*` names are never recorded there. So exporting
 - the `plumb` command you run, which is why `plumb config show` can report an
   environment value the running daemon does not have;
 - the hooks, which run in the client's environment, and `plumb serve`, which reads
-  its own `PLUMB_WORKSPACE`, `PLUMB_ALLOWED_DIRS`, `PLUMB_MULTIPLEXED` and
-  `PLUMB_NAMESPACE`.
+  its own `PLUMB_WORKSPACE`, `PLUMB_ALLOWED_DIRS`, `PLUMB_MULTIPLEXED`,
+  `PLUMB_NAMESPACE`, `PLUMB_PROXY_RECONNECT` and `PLUMB_PROXY_HEARTBEAT`.
 
 Booleans accept
 `1`/`true`/`yes`, and any other value means off. `PLUMB_SHOW_WRITE_DIFF` and
