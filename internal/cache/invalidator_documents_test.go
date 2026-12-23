@@ -198,7 +198,7 @@ func TestInvalidator_SwallowedPublish_DoesNotReleaseWaitDiagnostics(t *testing.T
 		}()
 		synctest.Wait()                   // the waiter has subscribed
 		pushDiagnostics(inv, docURI, nil) // the close's answer: swallowed
-		synctest.Wait()                   // the waiter has dealt with it
+		time.Sleep(time.Second)           // far past the quiet period an answer recorded as an analysis would be held for
 		select {
 		case r := <-done:
 			t.Fatalf("WaitDiagnostics returned (%v, %v) on the close's answer; it must keep waiting", r.diags, r.err)
