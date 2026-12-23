@@ -163,6 +163,14 @@ indexed file again, which can take a while in a large one.
   the store-pool tests allow a slow open more than two seconds. New tests show that
   a prune refused the lock part-way is marked as far as it deleted, and that an
   attribution lookup flushes the queue itself.
+- **The two-agents demo and `make docker-cleanroom` run again.** Since plumb
+  started its daemon only from a recorded service profile, a throwaway `HOME` no
+  longer gave `docs/demos/two-agents-one-file.sh` a daemon of its own, and it
+  failed with only "connection closed mid-request". It now records its binary
+  with `plumb service install`, as a first install does, and shows the server's
+  own error when the connection closes. It refuses to run outside a container, a
+  CI runner or a declared disposable VM, and where plumb is already set up, so
+  it cannot touch a daemon in use.
 
 ## 0.41.1 (2026-12-14)
 

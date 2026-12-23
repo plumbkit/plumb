@@ -33,7 +33,8 @@ RUN apt-get update \
 COPY --from=builder /out/plumb /usr/local/bin/plumb
 COPY docs/demos/two-agents-one-file.sh /opt/two-agents-one-file.sh
 ENV PLUMB_BIN=/usr/local/bin/plumb
-# The demo isolates HOME/XDG, drives two `plumb serve` MCP sessions, asserts the
-# stale-write refusal, and self-cleans. A packaging/runtime regression exits
-# non-zero and fails the container.
+# The demo records the binary with `plumb service install`, as a real first
+# install does, then drives two `plumb serve` MCP sessions in the default
+# configuration and asserts the stale-write refusal. A packaging/runtime
+# regression exits non-zero and fails the container.
 CMD ["bash", "/opt/two-agents-one-file.sh"]

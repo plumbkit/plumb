@@ -6,10 +6,32 @@
 # then tries to save an edit guarded by the version it read. plumb refuses the
 # stale write with a clear message and B's change survives intact.
 #
-# Everything runs in an isolated throwaway HOME (own daemon, own socket, own
-# config) and cleans up after itself. Requirements: bash, python3, and either
-# a plumb binary (PLUMB_BIN or on PATH) or a Go toolchain inside the repo.
+# Runs only in a container, a CI runner or a disposable VM: plumb keeps one
+# daemon per account, found through the account database, so no HOME or XDG
+# override would keep this demo away from a daemon you already use. From the
+# repo, `make docker-cleanroom` runs it in a clean container.
+#
+# Requirements: bash, python3, and either a plumb binary (PLUMB_BIN or on PATH)
+# or a Go toolchain inside the repo.
 set -euo pipefail
+
+# ── refuse on a machine that may be somebody's (the internal/separateenv rule)
+separate_env() {
+  [[ "${GITHUB_ACTIONS:-}" == "true" ]] && return 0
+  [[ "$(uname -s)" == "Linux" ]] || return 1
+  [[ -f /.dockerenv && -r /.dockerenv ]] && return 0
+  [[ -f /run/.containerenv && -r /run/.containerenv ]] && return 0
+  [[ "${PLUMB_SEPARATE_ENV:-}" == "vm" ]]
+}
+if ! separate_env; then
+  cat >&2 <<'EOF_REFUSAL'
+two-agents-one-file.sh: refusing to run here: it starts a plumb daemon, and an
+account must run exactly one (the one your own sessions use).
+Run it in a container instead: `make docker-cleanroom` from the plumb repo.
+In a disposable Linux VM, set PLUMB_SEPARATE_ENV=vm.
+EOF_REFUSAL
+  exit 2
+fi
 
 # ── locate a plumb binary ────────────────────────────────────────────────────
 DEMO_TMP="$(mktemp -d /tmp/plumbdemo.XXXXXX)"
@@ -26,31 +48,33 @@ else
   exit 1
 fi
 
-# ── isolated environment: own HOME/XDG tree, so the demo daemon never touches
-#    your real plumb state and the unix-socket path stays short ──────────────
-DEMO_HOME="$DEMO_TMP/home"
+# ── a throwaway workspace, and the binary recorded as this account's service ─
 DEMO_WS="$DEMO_TMP/workspace"
-mkdir -p "$DEMO_HOME" "$DEMO_WS/.plumb"
+mkdir -p "$DEMO_WS/.plumb"
 printf 'alpha\nbeta\n' > "$DEMO_WS/shared.txt"
 
-demo_env() {
-  env HOME="$DEMO_HOME" \
-    XDG_CONFIG_HOME="$DEMO_HOME/.config" \
-    XDG_DATA_HOME="$DEMO_HOME/.local/share" \
-    XDG_STATE_HOME="$DEMO_HOME/.local/state" \
-    XDG_CACHE_HOME="$DEMO_HOME/.cache" \
-    XDG_RUNTIME_DIR= \
-    PLUMB_BIN="$PLUMB" DEMO_WS="$DEMO_WS" "$@"
-}
-
+PROFILE=""
 cleanup() {
-  demo_env "$PLUMB" stop --force >/dev/null 2>&1 || true
+  if [[ -n "$PROFILE" ]]; then
+    "$PLUMB" stop --force >/dev/null 2>&1 || true
+    rm -f "$PROFILE" # it may name the binary built above, which goes next
+  fi
   rm -rf "$DEMO_TMP"
 }
 trap cleanup EXIT
 
+# A daemon starts only from the binary `plumb service install` recorded. Never
+# re-point a profile that is already here: it belongs to a plumb in use.
+if "$PLUMB" service show >/dev/null 2>&1; then
+  echo "plumb is already set up for this account: run the demo in a fresh container" >&2
+  exit 1
+fi
+"$PLUMB" service install >/dev/null
+PROFILE="$("$PLUMB" service show)"
+PROFILE="${PROFILE%%$'\n'*}" # the first line is its path
+
 # ── the driver: two persistent `plumb serve` sessions over stdio ────────────
-demo_env python3 - <<'PYEOF'
+PLUMB_BIN="$PLUMB" DEMO_TMP="$DEMO_TMP" DEMO_WS="$DEMO_WS" python3 - <<'PYEOF'
 import json, os, signal, subprocess, sys
 
 signal.alarm(180)  # hard backstop so a wedged demo never hangs the terminal
@@ -66,9 +90,11 @@ class Agent:
     def __init__(self, name):
         self.name = name
         self.next_id = 0
-        self.proc = subprocess.Popen(
-            [PLUMB, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self.log = os.path.join(os.environ["DEMO_TMP"], f"agent-{name}.log")
+        with open(self.log, "w") as log:
+            self.proc = subprocess.Popen(
+                [PLUMB, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=log, text=True, bufsize=1)
         self.request("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {"roots": {"listChanged": True}},
@@ -77,8 +103,22 @@ class Agent:
         self.notify("notifications/initialized", {})
 
     def _write(self, msg):
-        self.proc.stdin.write(json.dumps(msg) + "\n")
-        self.proc.stdin.flush()
+        try:
+            self.proc.stdin.write(json.dumps(msg) + "\n")
+            self.proc.stdin.flush()
+        except BrokenPipeError:
+            self.lost()
+
+    def lost(self):
+        """The server closed the connection: show what it said, and give up."""
+        try:
+            ending = f"exit status {self.proc.wait(timeout=5)}"
+        except subprocess.TimeoutExpired:
+            ending = "still running"
+        with open(self.log) as log:
+            said = "".join(log.readlines()[-20:]).strip()
+        sys.exit(f"agent {self.name}: `plumb serve` closed the connection "
+                 f"({ending}). Its error output:\n{indent(said or '(none)')}")
 
     def notify(self, method, params):
         self._write({"jsonrpc": "2.0", "method": method, "params": params})
@@ -90,7 +130,7 @@ class Agent:
         while True:
             line = self.proc.stdout.readline()
             if not line:
-                sys.exit(f"agent {self.name}: connection closed mid-request")
+                self.lost()
             msg = json.loads(line)
             if "method" in msg and "id" in msg:  # server-initiated request
                 result = {"roots": [{"uri": "file://" + WS, "name": "demo"}]} \

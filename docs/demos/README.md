@@ -1,15 +1,14 @@
 # Plumb demos
 
-Small, self-contained scripts that show plumb's behaviour live. Each demo runs
-in an isolated throwaway HOME with its own daemon and workspace, and cleans up
-after itself.
+Small, self-contained scripts that show plumb's behaviour live, each with its own
+daemon and a throwaway workspace.
 
-> **Run them where you have no plumb daemon.** Plumb keeps one daemon per
-> account, and a throwaway `HOME` does not make a second one welcome: on a
-> machine where you already run plumb, a demo may attach to your real daemon, or
-> be refused beside it, instead of starting its own. Use a container or a
-> disposable VM. `make docker-cleanroom` runs `two-agents-one-file.sh` in a clean
-> Debian image with no toolchain and fails if it does not pass.
+> **Run them in a container or a disposable VM, never on your own machine.**
+> Plumb keeps one daemon per account and finds it through the account database,
+> so a throwaway `HOME` does not keep a demo away from the daemon you already
+> use. `make docker-cleanroom` needs only Docker: it runs
+> `two-agents-one-file.sh` in a clean Debian image with no toolchain, and fails
+> if the demo does not pass.
 
 ## two-agents-one-file.sh
 
@@ -36,8 +35,15 @@ against one daemon).
 ### Run it
 
 ```sh
-./docs/demos/two-agents-one-file.sh
+make docker-cleanroom
 ```
+
+Or run `./docs/demos/two-agents-one-file.sh` yourself inside a fresh Docker or
+Podman container, a GitHub Actions runner, or a disposable Linux VM with
+`PLUMB_SEPARATE_ENV=vm` set. Anywhere else it refuses before it starts anything.
+It also refuses where plumb is already set up, because it records its own binary
+with `plumb service install`; it removes that record when it ends. Plumb's logs
+and state stay in the account's directories until you discard the container.
 
 Requirements: `bash`, `python3` (stdlib only), and a plumb binary. The script
 looks for `$PLUMB_BIN`, then builds from the repo if a Go toolchain is
@@ -91,6 +97,10 @@ The same behaviour is pinned by the test suite: `cmd/smoke/reconnect_test.go`
 call succeeds with a changed pid.
 
 ### Run it
+
+> **It does not start at present.** The script still relies on a throwaway
+> `HOME`, and with no service profile for the account `plumb serve` refuses to
+> start a daemon. Do not run it on a machine where you use plumb.
 
 ```sh
 ./docs/demos/daemon-respawn.sh
