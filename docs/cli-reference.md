@@ -1471,6 +1471,7 @@ can say where its time went:
 | Phase | What it times | Timed in |
 |---|---|---|
 | `lock_wait` | waiting for the file's per-path write lock | `edit_file` |
+| `compile_check` | compiling a Go change before it is written | `edit_file` with `fail_on_new_errors` |
 | `render` | building the answer (summary and diff) | `edit_file` |
 | `dirty_check` | asking git whether the file has uncommitted changes | writes that check it |
 | `diag_baseline` | snapshotting diagnostics before a write | writes with a language server |

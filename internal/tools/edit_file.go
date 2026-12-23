@@ -265,11 +265,8 @@ func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		return "", badArgument(err)
 	}
 
-	path, err := t.deps.resolvePath(ctx, a.Path)
+	path, err := t.deps.writeTarget(ctx, a.Path)
 	if err != nil {
-		return "", fmt.Errorf("edit_file: %w", err)
-	}
-	if err := t.deps.checkBoundary(ctx, path); err != nil {
 		return "", fmt.Errorf("edit_file: %w", err)
 	}
 

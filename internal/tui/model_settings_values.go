@@ -306,6 +306,8 @@ func boolField(c *config.Config, key settingKey) *bool {
 
 func boolFieldMore(c *config.Config, key settingKey) *bool {
 	switch key {
+	case skCompileGate:
+		return &c.Edits.CompileGate
 	case skAutoAttachPersist:
 		return &c.Workspace.AutoAttachPersist
 	case skAllowDependencyReads:
@@ -563,6 +565,8 @@ func toggleLabelMore(key settingKey) string {
 // carries no meaning.
 func toggleLabelRest(key settingKey) string {
 	switch key {
+	case skCompileGate:
+		return "compile check"
 	case skXcodeAutoBuildServer:
 		return "xcode auto build server"
 	case skDaemonAccountAuthority:

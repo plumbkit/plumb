@@ -119,7 +119,9 @@ These apply across many tools:
   back, leaving the file unchanged, when the language server **confirms** a new
   error in the written file; an unconfirmed check, a warning, or an error in
   another file never rolls anything back. It is refused with `edit_file`'s
-  `apply_partial`, and is not available for content over 1 MiB.
+  `apply_partial`, and is not available for content over 1 MiB. For Go the
+  compiler is asked **before** the write: see
+  [Compile check before the write](#compile-check-before-the-write).
 - **`expected_mtime` / `expected_sha`.** `read_file` and `read_symbol` emit a
   header line — `# plumb-read mtime=<RFC3339Nano> sha256=<hash> indent=<…>` —
   whose `mtime`/`sha256` you can pass back to **`edit_file` *or* `write_file`**
@@ -198,6 +200,28 @@ These apply across many tools:
   informational — never part of file content.
 
 ---
+
+### Compile check before the write
+
+With `fail_on_new_errors: true`, a call that writes only `.go` files of a Go module
+in the workspace compiles them first, from copies outside the workspace. A change
+that does not compile is refused and **nothing reaches the disk**, so no build,
+editor or peer agent ever sees it.
+
+- **What refuses.** A new error in a file the call writes. An error that was already
+  there, or one in another file of the package, does not; the latter is listed as
+  not blocking, because the first half of a two-step refactor breaks its callers on
+  purpose. `transaction_apply` is checked as a whole. Packages that import the changed
+  one are not compiled.
+- **What a pass means.** The package compiles, with its tests when a `_test.go` file
+  is written. The result says `compile check: pass`, and the call does not wait for the
+  language server to confirm it. Pass `await_diagnostics: true` as well to wait anyway.
+- **When there is no verdict.** `compile check: not made (<reason>)`: `go` is missing or
+  took over 30 s, build tags leave the file out on this host, a package it imports does
+  not compile, or a `mutation_test` run is changing files there. The write then goes
+  ahead and is checked afterwards, as for other languages.
+
+Turn it off with `[edits] compile_gate = false` (or `PLUMB_COMPILE_GATE=0`).
 
 ## Session
 

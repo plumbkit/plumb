@@ -2,6 +2,15 @@
 
 ## 0.41.2 (unreleased)
 
+### Added
+
+- **A Go change that does not compile no longer reaches the disk.** With
+  `fail_on_new_errors`, `edit_file`, `write_file` and `transaction_apply` compile the
+  change before writing it and refuse one that adds an error to a file it writes. A
+  change that compiles lands without the wait of up to 5 s for the language server.
+  Other languages are still checked after the write. `[edits] compile_gate = false`
+  turns it off.
+
 ### Removed
 
 - **The WASM Swift path, and `wazero` with it.** Swift now indexes through the

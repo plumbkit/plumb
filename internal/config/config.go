@@ -270,6 +270,11 @@ type EditsConfig struct {
 	// baseline was captured. 0 disables the grace (compare immediately).
 	// Defaults to 200.
 	PostWriteCrossFileSettleMs int `toml:"post_write_cross_file_settle_ms"`
+	// CompileGate makes fail_on_new_errors ask the Go compiler BEFORE a .go file is
+	// written, so a change that does not compile never reaches the disk. When false,
+	// or for any other language, the check runs after the write and rolls it back.
+	// Defaults to true.
+	CompileGate bool `toml:"compile_gate"`
 }
 
 // TopologyConfig controls the persistent semantic index.

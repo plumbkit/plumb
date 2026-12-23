@@ -331,6 +331,7 @@ config. `plumb web --port` overrides it for a single launch.
 | `rate_limit_per_minute` | int | `120` | `PLUMB_WRITE_RATE_LIMIT` | Sliding-window cap on writes per session. `0` disables. A shared parent budget (keyed by (client, workspace)) caps the combined rate across connections from the same client to one project. |
 | `post_write_diagnostics_ms` | int | `300` | `PLUMB_POST_WRITE_DIAG_MS` | Ceiling on how long to wait for the LSP server to re-publish diagnostics after a write; the effective wait adapts down to the server's observed latency. `0` disables. |
 | `post_write_cross_file` | bool | `true` | `PLUMB_POST_WRITE_CROSS_FILE` | After a write, compare workspace diagnostics against a pre-write baseline and flag NEW errors the edit introduced in OTHER files (the "edit A silently breaks B" case). The edited file's own diagnostics block keeps priority. |
+| `compile_gate` | bool | `true` | `PLUMB_COMPILE_GATE` | With `fail_on_new_errors`, compile a change to `.go` files **before** writing it, and refuse one that does not compile: nothing reaches the disk. A change that compiles then lands without waiting for the language server to confirm it. Set false to check after the write and roll back, as for every other language. See [Compile check before the write](tools.md#compile-check-before-the-write). |
 | `post_write_cross_file_settle_ms` | int | `200` | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | Bounded grace the cross-file sweep waits, after the edited file's own diagnostics land, for dependent-file re-publishes before comparing. `0` compares immediately. |
 | `concurrent_write_skew_ms` | int | `100` | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | Clock-skew allowance for `edit_file`'s concurrent-write detector. Raise on slow/network filesystems. |
 | `show_write_diff` | bool | `true` | `PLUMB_SHOW_WRITE_DIFF` | Append a diff of the change to every content-changing write response — `write_file`, `edit_file`, `delete_file`, `rename_file`, `copy_file`, `undo_edit`, `find_replace`, the symbol edits, `move_symbol`, `transaction_apply` and the `.plumb/` writers (`write_memory`, `delete_memory`, `agent_config`, `git_init`). A create renders every line added, a delete every line removed; a rename renders nothing unless it destroyed an existing destination. Set false to return only metadata. A path matching `[history] sensitive_globs` never shows content — it reports `… (diff withheld: sensitive path)` instead. A diff over the response cap is cut at a hunk boundary where it can be and ends with how many hunks are not shown (`… (diff truncated: 11 more hunks not shown; the full diff is in write_history, mode=show)`). |
@@ -2190,6 +2191,7 @@ keep their configured default when unset (on for those two, off for
 | `PLUMB_WRITE_RATE_LIMIT` | `edits.rate_limit_per_minute` |
 | `PLUMB_POST_WRITE_DIAG_MS` | `edits.post_write_diagnostics_ms` |
 | `PLUMB_POST_WRITE_CROSS_FILE` | `edits.post_write_cross_file` |
+| `PLUMB_COMPILE_GATE` | `edits.compile_gate` |
 | `PLUMB_POST_WRITE_CROSS_FILE_SETTLE_MS` | `edits.post_write_cross_file_settle_ms` |
 | `PLUMB_CONCURRENT_WRITE_SKEW_MS` | `edits.concurrent_write_skew_ms` |
 | `PLUMB_SHOW_WRITE_DIFF` | `edits.show_write_diff` |
@@ -2251,6 +2253,7 @@ strict                    = false   # require read_file before edit_file / symbo
 rate_limit_per_minute     = 120     # 0 disables
 post_write_diagnostics_ms = 300     # ceiling; effective wait adapts down to observed latency; 0 disables
 post_write_cross_file          = true  # flag NEW errors the edit introduced in OTHER files (edit A breaks B)
+compile_gate                   = true  # with fail_on_new_errors, compile a Go change before writing it
 post_write_cross_file_settle_ms = 200  # bounded grace for dependent-file re-publishes; 0 compares immediately
 concurrent_write_skew_ms  = 100     # clock-skew allowance for concurrent-write detection
 show_write_diff           = true    # append a diff to every content-changing write response

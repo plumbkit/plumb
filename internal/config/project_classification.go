@@ -115,6 +115,7 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"edits.concurrent_write_skew_ms":        ClassPreference,
 	"edits.post_write_cross_file":           ClassPreference,
 	"edits.post_write_cross_file_settle_ms": ClassPreference,
+	"edits.compile_gate":                    ClassPreference,
 	// fsync is deliberately global-only at its consumer (daemon.go): honouring a
 	// per-project value would let the last workspace to attach set the
 	// durability contract for every other session.

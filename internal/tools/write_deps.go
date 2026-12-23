@@ -357,6 +357,15 @@ func (d WriteDeps) checkBoundary(ctx context.Context, path string) error {
 	return d.Boundary.check(ctx, path)
 }
 
+// writeTarget resolves a path argument and checks that this call may write there.
+func (d WriteDeps) writeTarget(ctx context.Context, arg string) (string, error) {
+	path, err := d.resolvePath(ctx, arg)
+	if err != nil {
+		return "", err
+	}
+	return path, d.checkBoundary(ctx, path)
+}
+
 // resolvePath resolves a path argument against the connection's pinned
 // workspace. It strips a leading file:// scheme and, when the remainder is
 // relative and WorkspaceFn resolves a root, anchors it there

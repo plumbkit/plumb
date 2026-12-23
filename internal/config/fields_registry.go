@@ -91,6 +91,10 @@ var registryData = []Field{
 		Description: "After a write, flag NEW errors the edit introduced in OTHER files (vs a pre-write baseline).",
 	},
 	{
+		Key: "edits.compile_gate", Type: FieldBool, ReloadTier: ReloadLive,
+		Description: "With fail_on_new_errors, compile a Go change before writing it and refuse one that does not compile.",
+	},
+	{
 		Key: "edits.post_write_cross_file_settle_ms", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
 		Description: "Bounded grace the cross-file sweep waits for dependent-file diagnostics to land. 0 compares immediately.",
 	},

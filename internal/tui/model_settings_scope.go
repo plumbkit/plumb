@@ -438,6 +438,7 @@ var settingTOMLPaths = map[settingKey][]string{
 	skRateLimit:                  {"edits", "rate_limit_per_minute"},
 	skPostWriteDiagMs:            {"edits", "post_write_diagnostics_ms"},
 	skPostWriteCrossFile:         {"edits", "post_write_cross_file"},
+	skCompileGate:                {"edits", "compile_gate"},
 	skPostWriteCrossFileSettleMs: {"edits", "post_write_cross_file_settle_ms"},
 	skConcurrentSkewMs:           {"edits", "concurrent_write_skew_ms"},
 	skRefuseHomeRoots:            {"walk", "refuse_home_roots"},

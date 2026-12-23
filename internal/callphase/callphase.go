@@ -33,6 +33,7 @@ type Recorder struct {
 const (
 	LockWait     = "lock_wait"     // waiting for a file's per-path write lock
 	DirtyCheck   = "dirty_check"   // asking git whether a file has uncommitted changes
+	CompileCheck = "compile_check" // compiling a write before it lands
 	DiagBaseline = "diag_baseline" // snapshotting diagnostics before a write
 	LSPNotify    = "lsp_notify"    // telling the language server a file changed
 	DiagWait     = "diag_wait"     // waiting for post-write diagnostics

@@ -195,6 +195,18 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 }
 
 func (t *TransactionApply) txApplyPrepared(ctx context.Context, a transactionApplyArgs, prepared []txPrepared) (string, error) {
+	var compiled compileGateResult
+	if a.FailOnNewErrors {
+		files := make([]overlayFile, len(prepared))
+		for i, p := range prepared {
+			files[i] = overlayFile{path: p.path, content: []byte(p.after)}
+		}
+		var err error
+		if compiled, err = t.deps.compileGate(ctx, "transaction_apply", files); err != nil {
+			return "", err
+		}
+		a.FailOnNewErrors = !compiled.passed // else the compiler has answered what the post-write gate waits to ask
+	}
 	// Baselines must predate the writes, so the per-file differential can tell an
 	// error this transaction introduced from one already there.
 	baselines := t.txCaptureBaselines(ctx, a, prepared)
@@ -234,6 +246,9 @@ func (t *TransactionApply) txApplyPrepared(ctx context.Context, a transactionApp
 
 	var result strings.Builder
 	result.WriteString(formatTransactionResult(ctx, t.deps, written))
+	if compiled.note != "" {
+		result.WriteString("\n" + compiled.note + "\n")
+	}
 	if a.AllowNondurable {
 		result.WriteString("\nCrash recovery was disabled for this transaction (allow_nondurable).\n")
 	}
