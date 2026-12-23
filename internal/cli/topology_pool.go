@@ -161,8 +161,9 @@ func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.Topol
 	p.mu.Lock()
 	p.flight.end(root)
 	ended = true
-	// A reload that disabled topology while this open ran has already swept the
-	// pool; publishing now would leave a store the sweep meant to close.
+	// A reload that turned topology off globally while this open ran could not see
+	// this root, so the store may be one it would have closed: do not publish it. A
+	// session whose project turns topology on opens it again on its next use.
 	closed := p.closed || p.sweeps != sweeps
 	if err == nil && !closed {
 		p.stores[root] = s
