@@ -93,5 +93,5 @@ make build    # rebuild the daemon with the embedded dist/
 plumb restart # new code needs a fresh daemon
 ```
 
-A committed placeholder `dist/index.html` keeps a bare `go build` compiling even
-without a frontend build.
+The built bundle in `dist/` is committed, so a bare `go build` embeds a working UI
+without a frontend build; rebuild and commit it after editing the SPA.

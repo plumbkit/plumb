@@ -191,7 +191,10 @@ plumb restart           # stop the daemon and bring a fresh one straight back up
 plumb restart --force   # skip the confirmation prompt (useful in scripts/Makefiles)
 ```
 
-Active assistants reconnect on their own. `plumb stop` (also `--force`) only
+Active assistants reconnect on their own, but a running `plumb serve` keeps the
+binary it started with. After upgrading plumb, also quit and restart every MCP
+client that runs it; `daemon_info`'s `proxy version:` row shows when a client is
+behind. `plumb stop` (also `--force`) only
 stops the daemon; the next `plumb serve` starts a new one. `plumb serve` warns on
 stderr when the running daemon's version differs from your binary.
 

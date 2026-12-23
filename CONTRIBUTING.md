@@ -37,7 +37,9 @@ make build           # compile to ./plumb, version stamped from git/VERSION
 (Maintainers with write access can clone `plumbkit/plumb` directly and skip the fork.)
 
 `make install-hooks` is mandatory after every fresh clone. The hook builds the tree
-and runs `golangci-lint run ./...` as a check: it never rewrites files, so a commit with
+and runs `golangci-lint` as a check on the packages holding staged Go files (the whole
+tree when module files, lint configuration or the hook change, or no Go file is staged):
+it never rewrites files, so a commit with
 unformatted code fails and the hook lists the files. Run `golangci-lint run --fix ./...`,
 review the result, re-stage and commit again. Skipping the hook means CI rejects what it
 would have caught. Keep your `golangci-lint` on the version CI pins

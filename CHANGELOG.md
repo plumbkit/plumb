@@ -8,8 +8,9 @@
   `fail_on_new_errors`, `edit_file`, `write_file` and `transaction_apply` compile the
   change before writing it and refuse one that adds an error to a file it writes. A
   change that compiles lands without the wait of up to 5 s for the language server.
-  Other languages are still checked after the write. `[edits] compile_gate = false`
-  turns it off.
+  Other languages are still checked after the write. The gate is on by default for
+  every edit that asks for `fail_on_new_errors`; `[edits] compile_gate = false` turns it
+  off.
 - **`change_set`: private drafts that land all at once.** After `change_set begin`,
   `edit_file`, `write_file` and `transaction_apply` stage their changes outside the
   workspace, and only the agent that made them sees them. `commit` compiles the result,
@@ -29,7 +30,9 @@
   agents changed one line, or a formatter or native edit changed the file afterwards),
   nothing is committed and the refusal names the file and why. For Go the commit is compiled
   without what stays behind, and refused if it needs it. A peer's commit on the same branch
-  in the meantime no longer calls for `confirm: true`.
+  in the meantime no longer calls for `confirm: true`. Change sets, holds and
+  `own_changes` have so far been tried only with scripted agents, not with real ones from
+  different providers.
 - **A stale-write refusal names the functions a peer changed.** Under
   `cause: peer`, plumb lists the functions and types the other agent changed, and
   for `edit_file` whether the refused edit touches any of them or is disjoint.
@@ -50,9 +53,25 @@
   The binary drops from 77.0 MB to 69.0 MB. The topology schema version goes to
   11, so an existing index is rebuilt once on first open and holds no symbols the
   retired engine read.
+  The binary drops from 77.0 MB to 69.0 MB. An existing index replaces its
+  wasm-era Swift rows on the first start after upgrading, when every file is read
+  once (see *A changed extractor re-reads the files it reads* below).
 
 ### Changed
 
+- **The documentation and website are checked against the code again.** Every
+  reference page was compared with what 0.40.0 to 0.41.1 shipped. The correction
+  most likely to matter: a daemon that `plumb serve` launches does not see the
+  `PLUMB_*` variables a client exports, so the configuration page now says to set
+  the key in `config.toml`, and lists where the variables do apply. The threat
+  model and the trust pages name every setting that needs `plumb trust`
+  (`[collab]` switches, `[history] enabled`, `[topology] exclude_patterns`,
+  `[xcode]`), and say that a project cannot turn on zls build-on-save without it.
+  Upgrading now says to restart every MCP client as well as the daemon. Also
+  corrected: how an idle agent is woken, when a pin moves without `force`, the
+  `git` tier lists, the pre-commit hook's scope, the database schemas, Kotlin and
+  Java root detection, Kotlin's pull diagnostics, and three time limits the
+  configuration page did not list.
 - **Tool input schemas repeat less.** Parameter descriptions that restated the
   tool description, another field or a shipped skill were cut from eleven of the
   heaviest tools. No parameter, enum value, default, limit or behaviour changed.

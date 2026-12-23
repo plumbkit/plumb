@@ -56,10 +56,10 @@ These apply across many tools:
 - **Positions are zero-based.** LSP query/edit tools that take a `line` and
   `character` use zero-based numbering (matching the LSP spec). Output line
   numbers are printed one-based.
-- **Position or name.** `get_definition`, `find_references`, `call_hierarchy`,
-  `rename_symbol`, and `read_symbol` accept either a position (`uri` + `line` +
-  `character`) or a symbol name (`symbol_name` / `name`, plain or dotted
-  `ReceiverType.MethodName`). Prefer names when available; plumb resolves them
+- **Position or name.** `get_definition`, `find_references`, `call_hierarchy` and
+  `rename_symbol` accept either a position (`uri` + `line` + `character`) or a
+  symbol name (`symbol_name`, plain or dotted `ReceiverType.MethodName`);
+  `read_symbol` takes a name only (`name`). Prefer names when available; plumb resolves them
   to the identifier's `SelectionRange.Start` and avoids hand-computed positions.
   A plain name matches a method at any depth, Go methods included (gopls names
   them `(*Recv).Method`). A symbol literally carrying the name beats a method
@@ -109,7 +109,7 @@ These apply across many tools:
   much of a `.git` is above it (past a `GIT_CEILING_DIRECTORIES` entry, an empty
   `.git`, one holding only a HEAD, a repository whose HEAD git cannot parse). A
   file not yet on disk is never refused either. Disable the guard entirely with
-  `[edits] block_dirty_writes = false` (or `PLUMB_BLOCK_DIRTY_WRITES=0`).
+  `[edits] block_dirty_writes = false`.
 - **`await_diagnostics` / `fail_on_new_errors`.** `edit_file`, `write_file` and
   `transaction_apply` append the language server's diagnostics for what they
   wrote, waiting at most `[edits] post_write_diagnostics_ms` (default 300 ms)
@@ -143,8 +143,8 @@ These apply across many tools:
   so a successful call survives a hard crash or power cut — the data and the
   directory entry are both on stable storage. Directory-fsync failures are
   logged but never fail an already-landed write (some filesystems refuse
-  them). Disable with `[edits] fsync = false` (or `PLUMB_FSYNC=0`) for
-  benchmarks or exotic filesystems.
+  them). Disable with `[edits] fsync = false` for benchmarks or exotic
+  filesystems.
 - **Automatic staleness guard.** Even without `expected_mtime`, if this session
   read a file and it then changed on disk before your write, `write_file`
   **refuses** (pass `overwrite_changed: true` to override) and `edit_file`
@@ -299,8 +299,10 @@ its newest work. Both stop at 50 000 files; a capped count renders as
 `~50000+ files` rather than reporting the ceiling as a measurement. Both are
 skipped entirely on a protected macOS root (`fsguard`).
 **Inputs:** `workspace` (string, optional — defaults to the daemon's resolved
-workspace, then a cwd walk; an absolute path re-pins the caller, and a pin that
-an earlier explicit `session_start` holds is moved only with `force: true`);
+workspace, then a cwd walk; an absolute path re-pins the caller. A pin that an
+earlier explicit `session_start` holds is moved only with `force: true`, except
+by the conversation that chose it while that is the only identity the connection
+has carried);
 `scope` (`agent` (default) | `connection` — what a re-pin moves: only the
 caller's own shard, or, with `connection`, every peer on the connection that never
 chose a root, whose reads and undo history then reset; it needs a declared
@@ -349,7 +351,9 @@ boundary is the connection, as for `_meta` (see `docs/threat-model.md`).
 Current session name and ID, daemon version, the source commit the daemon binary
 was built from (`(dirty)` when the source tree had uncommitted changes, or an
 explicit `unknown` for a binary built without a revision stamp — see
-[`docs/cli-reference.md`](cli-reference.md#plumb-version)), Go runtime, OS/arch,
+[`docs/cli-reference.md`](cli-reference.md#plumb-version)), the version of the
+`plumb serve` proxy the call came through (`proxy version:`; a proxy on an older
+release line than the daemon is told to restart the client), Go runtime, OS/arch,
 start time, and uptime; the session's `purpose` tag when set; how many `plumb
 daemon` processes are running for this user (the account is meant to have exactly
 one, and the row names the remedy when the count is wrong or could not be read);
@@ -500,16 +504,16 @@ far-future at delivery — the transcript survives while unclaimed rows are
 pruned on the daemon session-reaper tick; `share_findings` instead writes a
 durable generated memory.
 
-**Delivery is by polling only — plumb does not push to another agent.** That single
-constraint shapes the mailbox. It is a property of plumb, not of MCP: some clients
-do expose a server→client path that reaches a session between turns, and plumb
-wires none of them, so "polling only" holds for every client plumb supports today
-rather than being a limit of the transport. Messages are appended to the result of *any*
-successful tool call, so an agent that is working receives them without asking;
-`check_messages` blocks server-side so an agent that is *waiting* can hand its
-turn over instead of spin-polling. An agent idling on its human makes no tool
-calls at all and will not see a message until it does something — silence is not
-a refusal.
+**The MCP server does not push to another agent.** A preview of new mail is
+appended to tool results, so an agent that is working learns of it without asking and
+takes delivery with `check_messages`. With `wait_seconds`, that call blocks
+server-side, so an agent that is *waiting* can hand its turn over instead of
+spin-polling. An idle agent makes no tool calls,
+so without a lifecycle hook it sees nothing until it does something. On Claude
+Code, the `Stop` hook installed by `plumb hooks install claude-code` can wake an
+idle session for a limited window (see
+[CLI reference → plumb hooks](cli-reference.md#plumb-hooks)); Qwen Code, Codex and
+omp cannot be woken once idle. Silence is not a refusal.
 
 ### `share_intent`
 Broadcast what you are working on so peers can steer around it (e.g. "refactoring
@@ -679,7 +683,9 @@ stdlib/dependency hits are filtered out. Matches the query names exactly (by
 own name, whole name or dotted tail, case ignored) are listed first; the
 language server's list stops at 50 with a count of the matches left out. When
 the index answers instead (the server errored, timed out or found nothing), up
-to 100 index hits are listed. Prefer over text search for name lookups. Pass
+to 100 index hits are listed. Matches inside a linked git worktree nested under
+the workspace are left out and counted in one line; search from that worktree's
+own workspace to see them. Prefer over text search for name lookups. Pass
 `uri` to restrict the same search to a **single document** — a
 case-insensitive substring match over that file's symbol tree, children
 included. **Inputs:** `query` (string, required), `uri` (string, optional —
@@ -1095,8 +1101,8 @@ mode's read-before-edit requirement — it is a status probe, not a read.
 ## Filesystem writes
 
 All hold per-path locks, write atomically (`tmpdir` → rename), notify the LSP,
-invalidate the symbol cache, consume one rate-limit slot, and accept
-`dirty_ok` (default false).
+invalidate the symbol cache, consume one rate-limit slot, and, except
+`undo_edit` (which takes `force`), accept `dirty_ok` (default false).
 
 **No file tool writes inside a git administrative directory.** `write_file`,
 `edit_file`, `find_replace`, `transaction_apply`, `rename_file`, `copy_file`,
@@ -1742,7 +1748,7 @@ returning a partial with a gap rather than a late answer.
 ### `git`
 Unified tiered git tool. **Read** subcommands always run (`status`, `log`,
 `diff`, `show`, `blame`, `shortlog`, `check-ignore`, `merge-tree`, `check-attr`,
-`cherry`, `ls-files`, `grep`, and branch/tag/stash listing). Because the read
+`cherry`, `ls-files`, `grep`, `worktree list`, and branch/tag/stash listing). Because the read
 tier is always on, it refuses the options on those verbs that do something other
 than read this repository. `--output` (on `diff`, `log`, `show`, `shortlog`,
 `blame` and `stash show`) writes a file. `grep -O`/`--open-files-in-pager` runs
@@ -1753,9 +1759,9 @@ separate argument, a long option's `=value` or anything after `--` that names an
 existing path outside the repository is refused — even a search pattern such as
 `/usr`. **Write**
 needs `[git] allow_writes` (`add` via `files`, `commit` via `message`, `switch`,
-`merge`, branch/tag create, stash push/pop, the everyday `rebase` below).
+`mv`, `merge`, `worktree add/remove/lock/unlock`, branch/tag create, stash push/pop, the everyday `rebase` below).
 **Destructive** (`reset`, `clean`, `checkout`, `restore`, every other
-`rebase`, `revert`, `cherry-pick`, …) needs
+`rebase`, `revert`, `cherry-pick`, `worktree move/prune/repair`, …) needs
 `allow_destructive` + `confirm:true`.
 **Network** (`push`, `fetch`, `pull`) needs `allow_push` + `confirm:true`.
 Force-push to a protected branch (a refspec is compared without regard to
