@@ -273,7 +273,7 @@ func (s *Store) ExtractFileGraph(ctx context.Context, path string) ([]Node, []Ed
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(s.workspace, rel)
 	}
-	src, ex, _, _, err := s.idx.readAndHash(abs, rel)
+	src, ex, _, err := s.idx.readAndStamp(abs, rel)
 	if err != nil {
 		return nil, nil, err
 	}

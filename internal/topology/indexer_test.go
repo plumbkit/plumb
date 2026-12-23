@@ -491,7 +491,7 @@ func TestIndexer_IsStale_NewFile(t *testing.T) {
 	info, _ := os.Stat(goFile)
 	idx := newIndexer(dir, db, []Extractor{&minimalExtractor{}}, 512*1024, 0)
 
-	stale, fileID, err := idx.isStale("s.go", info, "anyhash")
+	stale, fileID, err := idx.isStale("s.go", info, fileStamp{hash: "anyhash"})
 	if err != nil {
 		t.Fatalf("isStale: %v", err)
 	}
@@ -523,7 +523,7 @@ func TestIndexer_IsStale_UnchangedFile(t *testing.T) {
 
 	idx := newIndexer(dir, db, []Extractor{&minimalExtractor{}}, 512*1024, 0)
 	// Pass the same empty hash stored in the DB so both mtime and hash match.
-	stale, _, err := idx.isStale("u.go", info, "")
+	stale, _, err := idx.isStale("u.go", info, fileStamp{})
 	if err != nil {
 		t.Fatalf("isStale: %v", err)
 	}

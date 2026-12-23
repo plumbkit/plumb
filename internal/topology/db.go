@@ -1,6 +1,7 @@
 package topology
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -120,6 +121,9 @@ CREATE TABLE IF NOT EXISTS topology_call_sites (
     outcome      INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX IF NOT EXISTS idx_tcs_file ON topology_call_sites(file_id);
+-- Not for any query: without it, the cascade from topology_nodes scans every call site
+-- in the index once per node deleted, on every re-index of a file.
+CREATE INDEX IF NOT EXISTS idx_tcs_enclosing ON topology_call_sites(enclosing_id);
 CREATE INDEX IF NOT EXISTS idx_tcs_lookup ON topology_call_sites(language, site_kind, qualifier);
 CREATE INDEX IF NOT EXISTS idx_tcs_callee ON topology_call_sites(language, callee);
 
@@ -141,6 +145,11 @@ CREATE TABLE IF NOT EXISTS topology_embeddings (
 // data-preserving migration path: when the on-disk version is older, the
 // topology tables are DROPped and recreated, and the indexer repopulates them
 // on the resync that runs at every attach.
+//
+// Bump it when the TABLES change, or what this package writes to them. An extractor
+// that changes needs no bump: every file row carries the version of the extractor that
+// read it, and only that language's files are read again (extractor_version.go). The
+// entries below that say an unchanged file is never re-extracted predate that.
 //
 // Version 2 exists because uncovered-language stamping cannot backfill itself.
 // An uncovered file is stored with an EMPTY content hash — that is what makes it
@@ -287,6 +296,9 @@ func ensureSchemaVersion(db *sql.DB) error {
 				return fmt.Errorf("topology: dropping %s for schema upgrade: %w", t, err)
 			}
 		}
+		// The dropped tables are now free pages, and all that is left to copy is
+		// the embeddings cache: this is the cheapest moment to hand them back.
+		compactIfSparse(context.Background(), db, slog.With("cause", "schema upgrade"), compactMinFreeBytes)
 	}
 	return sqlitex.StampVersion(db, SchemaVersion)
 }
