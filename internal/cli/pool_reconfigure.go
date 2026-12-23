@@ -127,7 +127,8 @@ func (p *workspacePool) reconfigureEntries(selected func(*poolEntry) bool) int {
 // running marks it to run again, so the restart converges on the latest config
 // instead of finishing on the one it started with. An entry governed by a
 // project config that does not parse is left as it is until the file is fixed
-// — the pool's fallback to the global config is a degradation, not an edit.
+// — the pool's fallback to the global config is a degradation, not an edit —
+// except for settings no trust grant covers any more (entryConfig).
 //
 // The config is resolved outside p.mu, so it is checked against the pool's
 // config generation under the lock: one that moved means a newer config was
@@ -405,14 +406,27 @@ func globalConfigReconciler(store *config.Store, topo *topologyPool, pool *works
 	}
 }
 
-// trustReconciler is the daemon's reaction to a change in the trust store. The
-// shared pools come first and cover every root they serve, then each session
-// re-applies its own project's settings and re-acquires the re-tuned index — the
-// order a global reload uses.
+// trustReconciler is the daemon's reaction to a change in the trust store.
+// Whatever a revocation takes away goes first: the language servers of every root
+// the pool serves, then the policy of every session. Indexes come last, those no
+// session has as its workspace after the rest, because re-opening one waits for
+// its indexer to stop and must not hold a revocation up.
 func trustReconciler(store *config.Store, topo *topologyPool, pool *workspacePool, registry *connRegistry) func() {
 	return func() {
-		topo.retune(store.Current())
 		pool.reapplyTrust()
 		registry.reloadAll()
+		topo.retuneAll(store.Current)
+	}
+}
+
+// forcedReload is `plumb config reload`: re-read the global config, then re-check
+// everything a project's settings reach even when it did not change — the store
+// tells no pool then — so it stands in for a trust watcher that could not run.
+// A global config that does not load does not stop the second half.
+func forcedReload(store *config.Store, reapply func()) func() error {
+	return func() error {
+		err := store.Reload()
+		reapply()
+		return err
 	}
 }

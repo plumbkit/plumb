@@ -545,6 +545,20 @@ func forceLSPExecToBase(base, merged map[string]LSPConfig) map[string]LSPConfig 
 	return out
 }
 
+// UngrantedLSP is what a language server running cfg must fall back to while
+// root's project config cannot be parsed. With a grant still recorded the file is
+// taken to be mid-edit, and ok is false: leave the server be. With none, nothing
+// can be authorising the trust-gated fields it runs with, so they return to the
+// global values and the free ones stay. ok is false too for a language the global
+// config does not define.
+func UngrantedLSP(global map[string]LSPConfig, root, lang string, cfg LSPConfig) (_ LSPConfig, ok bool) {
+	if projectPolicyTrust().hasPolicyGrant(root) {
+		return cfg, false
+	}
+	forced, ok := forceLSPExecToBase(global, map[string]LSPConfig{lang: cfg})[lang]
+	return forced, ok
+}
+
 // dropUnknownLSPLanguages removes any [lsp.<lang>] table for a language the
 // global config does not define. This is NOT part of the trust boundary and is
 // applied trusted or not: plumb has no adapter for a language its global config

@@ -231,8 +231,9 @@ func TestWakeHeld_WakesOnlyAHeldHibernatedLiveEntry(t *testing.T) {
 }
 
 // TestRestartWithConfig_AnInvalidProjectFileDoesNotMoveAWaitingRound: a
-// project file that breaks while a restart waits leaves the server on the
-// config that round installed, not the global fallback.
+// project file that breaks while a restart waits does not put the server on the
+// global fallback, which would drop the project's own settings. The project holds
+// no trust grant, so its argv is the user's and follows the user's latest.
 func TestRestartWithConfig_AnInvalidProjectFileDoesNotMoveAWaitingRound(t *testing.T) {
 	p, cfg := reconfigPool(t)
 	p.baseConfig.LogLevel = "info" // the project-config resolver is active
@@ -252,11 +253,11 @@ func TestRestartWithConfig_AnInvalidProjectFileDoesNotMoveAWaitingRound(t *testi
 	p.applyGlobalLSP(withGoArgs(cfg, "92"))
 	p.applyGlobalLSP(withGoArgs(cfg, "93")) // marks the waiting round to re-check
 	// The file breaks before that re-check: it must not move the server onto
-	// the global fallback (args 93, push diagnostics).
+	// the global fallback (push diagnostics).
 	writePoolProjectConfig(t, root, "[lsp.go\ndiagnostics = \n")
 	p.invalidateLanguageConfig(root)
 	done()
-	waitReconfigured(t, p, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, []string{"92"}) })
+	waitReconfigured(t, p, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, []string{"93"}) })
 	waitSettled(t, p, e)
 	if _, c, _ := entryNow(p, e); c.Diagnostics != "pull" {
 		t.Fatalf("the server moved onto the global fallback (diagnostics %q)", c.Diagnostics)

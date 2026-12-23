@@ -9,7 +9,8 @@
   sessions kept the global settings, and after a revocation kept the revoked ones. The
   daemon now watches the trust store and re-applies every live session within a second or
   two, linked worktrees that share the grant included, and restarts a language server whose
-  project-supplied command was granted or revoked. `[xcode]` is still evaluated when a
+  project-supplied command was granted or revoked. A revocation applies even while the
+  project's config does not parse. `[xcode]` is still evaluated when a
   session starts.
 - **A change to a project's `[topology]` settings reaches the index that is already open.**
   Editing `.plumb/config.toml` re-applied every other section but left the index on its old

@@ -429,8 +429,9 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 
 	// A grant recorded or revoked by `plumb trust` or the TUI leaves the project's
 	// own file untouched, so the watch above never sees it.
+	reapplyTrust := trustReconciler(store, topoPool, pool, registry)
 	go func() {
-		if err := newTrustStoreWatcher(trustReconciler(store, topoPool, pool, registry)).Run(ctx); err != nil {
+		if err := newTrustStoreWatcher(reapplyTrust).Run(ctx); err != nil {
 			slog.Warn("daemon: trust store watcher unavailable; a grant lands on the next attach or `plumb config reload`", "err", err)
 		}
 	}()
@@ -475,7 +476,7 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 		defer closeHints()
 		handlers := registryCtrlHandlers(registry)
 		handlers.diags = diagsFn
-		handlers.reload = store.Reload
+		handlers.reload = forcedReload(store, reapplyTrust)
 		handlers.lspStatus = pool.lspStatusReport
 		handlers.lspStatusV2 = pool.lspStatusReportV2
 		handlers.enableLSP = pool.enableLanguageCtrl
@@ -535,7 +536,8 @@ func newConnHandle(s *connSession) connHandle {
 		workspace:      s.workspace,
 		namespace:      func() string { return s.view().namespace },
 		proxySessionID: func() string { return s.view().proxySessionID },
-		reloadProject:  s.reapplyProjectConfig,
+		reloadProject:  s.reapplyPolicy,
+		reloadIndex:    s.reapplyIndex,
 		summarise:      s.generateEpisodicSummary,
 		mailboxInbox:   s.hookInbox,
 		hintRoot:       s.hookHintRoot,

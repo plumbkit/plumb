@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/topology"
 )
 
 // trustWatchFixture is a daemon in miniature: sessions registered the way
@@ -156,11 +158,75 @@ func TestTrustReconciler_CoversRootsNoSessionIsOn(t *testing.T) {
 	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
 		t.Fatal(err)
 	}
+	// Sessions lose what was revoked before any index is touched: re-opening one
+	// can wait on its indexer.
+	excludesAtPolicy := -1
+	f.registry.add("s", connHandle{
+		workspace:     func() string { return root },
+		reloadProject: func() { excludesAtPolicy = len(f.pool.openedConfig(root).ExcludePatterns) },
+	})
 	trustReconciler(f.store, f.pool, servers, f.registry)()
+	if excludesAtPolicy != 1 {
+		t.Errorf("the index was re-tuned before the sessions' policy (%d excludes then, want the old 1)", excludesAtPolicy)
+	}
 
 	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
 	if got := f.pool.openedConfig(root).ExcludePatterns; len(got) != 0 {
 		t.Errorf("the open index still excludes %v after the revocation", got)
+	}
+}
+
+// TestReapplyTrust_RevokesUnderAnUnparsableConfig: a project config that does not
+// parse leaves its running server alone only while a grant could still cover it.
+// Once revoked, the project's own argv must go without waiting for the file to be
+// repaired; the settings that never needed trust stay.
+func TestReapplyTrust_RevokesUnderAnUnparsableConfig(t *testing.T) {
+	newTrustWatchFixture(t)
+	servers, cfg := reconfigPool(t)
+	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
+	root := paths.Canonical(markedRoot(t, "go.mod"))
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\ndiagnostics = \"pull\"\n")
+	grantExecTrust(t, root)
+	e, err := servers.acquireLang(context.Background(), root, "go", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
+
+	if n := servers.reapplyTrust(); n != 0 {
+		t.Fatalf("restarts started = %d while the grant stands, want 0", n)
+	}
+	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
+		t.Fatalf("control: the server runs with args %v, want the trusted project's [77]", c.Args)
+	}
+
+	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
+		t.Fatal(err)
+	}
+	servers.reapplyTrust()
+	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool {
+		return slices.Equal(c.Args, cfg.LSP["go"].Args) && c.Diagnostics == "pull"
+	})
+}
+
+// TestReloadWhere_EveryPolicyBeforeAnyIndex: with several sessions open, one
+// session's index must not hold up a revocation in another.
+func TestReloadWhere_EveryPolicyBeforeAnyIndex(t *testing.T) {
+	r := newConnRegistry()
+	var order []string
+	for _, id := range []string{"a", "b", "c"} {
+		r.add(id, connHandle{
+			workspace:     func() string { return "/repo" },
+			reloadProject: func() { order = append(order, "policy") },
+			reloadIndex:   func() { order = append(order, "index") },
+		})
+	}
+	r.reloadAll()
+	if want := []string{"policy", "policy", "policy", "index", "index", "index"}; !slices.Equal(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
 	}
 }
 
@@ -192,7 +258,108 @@ func TestProjectReload_RetunesTheOpenIndex(t *testing.T) {
 			if s.topologyStoreLive() == nil {
 				t.Error("the session lost its index on the reload")
 			}
+
+			writeProjectCfg(t, root, "[topology]\nenabled = false\n")
+			later = later.Add(time.Minute)
+			if err := os.Chtimes(filepath.Join(root, ".plumb", "config.toml"), later, later); err != nil {
+				t.Fatal(err)
+			}
+			reload(f, s, root)
+			if s.topologyStoreLive() != nil || f.pool.get(root) != nil {
+				t.Error("the index is still open after the project turned topology off")
+			}
 		})
+	}
+}
+
+// TestCheckAndReloadConfig_ADeletedConfigRetunesTheIndex: with its project file
+// gone, the open index goes back to the global settings, not only the session.
+func TestCheckAndReloadConfig_ADeletedConfigRetunesTheIndex(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	root := paths.Canonical(projectWithConfig(t, "[topology]\nresync_interval_minutes = 7\n"))
+	s := f.attach("s", root)
+	if err := os.Remove(filepath.Join(root, ".plumb", "config.toml")); err != nil {
+		t.Fatal(err)
+	}
+	s.checkAndReloadConfig()
+	if got, want := f.pool.openedConfig(root).ResyncIntervalMinutes, f.store.Current().Topology.ResyncIntervalMinutes; got != want || got == 7 {
+		t.Errorf("resync interval = %d after the file was deleted, want the global %d", got, want)
+	}
+}
+
+// TestReapplyPolicy_ARePinDuringTheReloadWins: a reload that read the old
+// project's config before a re-pin settled must not put its grants on the new pin.
+func TestReapplyPolicy_ARePinDuringTheReloadWins(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	trusted, plain := paths.Canonical(projectWithConfig(t, trustGatedProject)), paths.Canonical(t.TempDir())
+	grantExecTrust(t, trusted)
+	s := f.attach("s", trusted)
+	if !s.view().git.AllowPush {
+		t.Fatal("control: the trusted project's grant is not in force")
+	}
+	s.beforeConfigCommit = func() {
+		s.beforeConfigCommit = nil
+		s.mutate(func(v *sessionView) { v.acquiredRoot = plain })
+		s.applyProjectConfig(plain)
+	}
+	f.registry.reloadAll()
+	if v := s.view(); v.configRoot != plain || v.git.AllowPush || v.execTrusted {
+		t.Errorf("after the re-pin: config of %q, allow_push %v, exec trusted %v; want the new pin's own", v.configRoot, v.git.AllowPush, v.execTrusted)
+	}
+}
+
+// TestRetuneAll_DoesNotUndoAGlobalOff: a trust change re-checking the indexes
+// while a global reload turns topology off must leave none open.
+func TestRetuneAll_DoesNotUndoAGlobalOff(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	on := f.store.Current()
+	roots := []string{paths.Canonical(t.TempDir()), paths.Canonical(t.TempDir())}
+	for _, root := range roots {
+		f.pool.Acquire(root, on.Topology)
+	}
+	changed, off := on, on
+	changed.Topology.MaxFileSizeBytes++ // so that the pass has to re-open both
+	off.Topology.Enabled = false
+	reconciled := make(chan struct{})
+	var once sync.Once
+	f.pool.openStore = func(root string, cfg config.TopologyConfig) (*topology.Store, error) {
+		once.Do(func() { // the global off arrives while the first root re-opens
+			go func() { f.pool.Reconcile(off); close(reconciled) }()
+			select {
+			case <-reconciled:
+			case <-time.After(300 * time.Millisecond):
+			}
+		})
+		return topology.OpenWith(root, cfg, nil, nil)
+	}
+	f.pool.retuneAll(func() config.Config { return changed })
+	<-reconciled
+	for _, root := range roots {
+		if f.pool.get(root) != nil {
+			t.Errorf("the index of %s is open although topology was turned off", root)
+		}
+	}
+}
+
+// TestForcedReload_CoversAnUnchangedGlobalConfig: the store tells its subscribers
+// nothing the pools act on when the global config is the same, so the command must
+// re-check the project side itself, and still do so when the global file is broken.
+func TestForcedReload_CoversAnUnchangedGlobalConfig(t *testing.T) {
+	f := newTrustWatchFixture(t)
+	passes := 0
+	reload := forcedReload(f.store, func() { passes++ })
+	if err := reload(); err != nil || passes != 1 {
+		t.Fatalf("reload: err %v, %d passes; want none and 1", err, passes)
+	}
+	path := config.GlobalConfigPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[topology\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := reload(); err == nil || passes != 2 {
+		t.Errorf("a broken global config: err %v, %d passes; want its error and 2", err, passes)
 	}
 }
 

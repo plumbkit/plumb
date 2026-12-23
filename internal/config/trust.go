@@ -236,6 +236,22 @@ func (s *TrustStore) IsTrustedForPolicy(root string, spec ProjectPolicySpec) boo
 	return trusted
 }
 
+// hasPolicyGrant reports whether root holds, or shares as a linked worktree, a
+// policy grant for ANY content. It never authorises a request — only a matching
+// hash does — and answers the one question left when the config cannot be parsed,
+// so has no hash: could what is already running still be covered by a grant? A
+// read error fails closed.
+func (s *TrustStore) hasPolicyGrant(root string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.load()
+	if err != nil {
+		return false
+	}
+	trusted, _ := grantFor(m, root, func(rec trustRecord) bool { return rec.PolicyHash != "" })
+	return trusted
+}
+
 // PolicyGrant is IsTrustedForPolicy that also names where the grant came from:
 // inheritedFrom is the other checkout whose grant a linked worktree shares, and
 // "" when root's own record matches (or nothing does). Revoking a shared grant

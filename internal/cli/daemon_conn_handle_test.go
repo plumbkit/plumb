@@ -18,7 +18,7 @@ func TestNewConnHandle_CarriesEveryHookAndTheConnectionsSensitiveDecision(t *tes
 
 	for name, set := range map[string]bool{
 		"cancel": h.cancel != nil, "workspace": h.workspace != nil, "proxySessionID": h.proxySessionID != nil,
-		"reloadProject": h.reloadProject != nil, "summarise": h.summarise != nil, "mailboxInbox": h.mailboxInbox != nil,
+		"reloadProject": h.reloadProject != nil, "reloadIndex": h.reloadIndex != nil, "summarise": h.summarise != nil, "mailboxInbox": h.mailboxInbox != nil,
 		"hintRoot": h.hintRoot != nil, "sensitive": h.sensitive != nil,
 	} {
 		if !set {

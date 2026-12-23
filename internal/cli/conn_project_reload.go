@@ -133,12 +133,24 @@ func (s *connSession) reconcileProjectConfig() {
 // fallback poll — so no route can leave the index on settings the session has
 // dropped. Attach and re-pin do not: they open their index themselves.
 func (s *connSession) reapplyProjectConfig() {
+	s.reapplyPolicy()
+	s.reapplyIndex()
+}
+
+// reapplyPolicy is the first half of reapplyProjectConfig. The registry runs it
+// for every session it reloads before any session's reapplyIndex (reloadWhere).
+// A session that re-pins while its old project is being re-read keeps the policy
+// the re-pin gives it; the old project's grants must not land on the new pin.
+func (s *connSession) reapplyPolicy() {
 	ws := s.workspace()
-	if ws == "" {
-		return
+	s.applyProjectConfigIf(ws, func(v *sessionView) bool { return v.acquiredRoot == ws })
+}
+
+// reapplyIndex is the second half.
+func (s *connSession) reapplyIndex() {
+	if ws := s.workspace(); ws != "" {
+		s.reconcileTopologyStore(ws)
 	}
-	s.applyProjectConfig(ws)
-	s.reconcileTopologyStore(ws)
 }
 
 // collabChangeNotice renders the one-line agent-facing notice for a change in

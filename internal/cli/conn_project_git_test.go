@@ -95,8 +95,8 @@ func writeProjectConfig(t *testing.T, ws, body string) {
 // The notice claims something about the policy printed beside it, so the two
 // must be one snapshot. They were not: the policy came from the cached view
 // (written only by applyProjectConfig) while the notice re-read <DataDir>/
-// trust.json on every session_start. `plumb trust` writes that file and nothing
-// watches it, so the sequence an agent is told to follow — see the notice, relay
+// trust.json on every session_start. `plumb trust` wrote that file and nothing
+// watched it then, so the sequence an agent is told to follow — see the notice, relay
 // `plumb trust`, re-run session_start — ended at `Push/fetch/pull: off.` with no
 // explanation and the git tool still refusing: the pre-notice bug, reached by
 // obeying the fix.

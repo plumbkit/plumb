@@ -94,14 +94,14 @@ func newGlobalConfigWatcher(store *config.Store) *singleFileWatcher {
 func newTrustStoreWatcher(reapply func()) *singleFileWatcher {
 	return newSingleFileWatcher("trust store", config.TrustStorePath(), func(bool) {
 		reapply()
-		slog.Info("daemon: trust store read — open sessions re-applied")
+		slog.Info("daemon: trust store read; project settings checked against it")
 	})
 }
 
 // Run watches the file until ctx is cancelled. A watcher that cannot be
 // created is logged and degraded to a no-op (the daemon still runs; the
-// control-socket reload-config path remains available, and re-applies both). A watcher that loses
-// its own descriptor at runtime is recreated in place (see recreateLost). Run
+// control-socket reload-config path remains available, and re-applies both:
+// forcedReload). A watcher that loses its own descriptor at runtime is recreated in place (see recreateLost). Run
 // returns only after its OS watcher has been closed and its reader has stopped
 // delivering (closeFSWatcher).
 func (w *singleFileWatcher) Run(ctx context.Context) error {

@@ -31,6 +31,12 @@ import (
 //
 // Concurrency: all methods are safe for concurrent use.
 type topologyPool struct {
+	// retuneMu makes the passes over every open store run one at a time
+	// (Reconcile, retuneAll), each to its end: a pass still working from an older
+	// global config could otherwise re-open what a newer one just closed. Taken
+	// before mu, and never by Acquire.
+	retuneMu sync.Mutex
+
 	mu     sync.Mutex
 	stores map[string]*topology.Store
 	cfgs   map[string]config.TopologyConfig
@@ -302,6 +308,8 @@ func (p *topologyPool) healthFor(root string) (topology.Health, bool) {
 // no-op when the [topology] section is unchanged (so it stays cheap across unrelated
 // config edits).
 func (p *topologyPool) Reconcile(global config.Config) {
+	p.retuneMu.Lock()
+	defer p.retuneMu.Unlock()
 	p.mu.Lock()
 	if reflect.DeepEqual(global.Topology, p.cfg) {
 		p.mu.Unlock()
@@ -312,10 +320,20 @@ func (p *topologyPool) Reconcile(global config.Config) {
 		p.sweeps++
 	}
 	p.mu.Unlock()
-	p.retune(global)
+	p.retuneLocked(global)
 }
 
-// retune brings every open store to its project's settings merged over the global
+// retuneAll re-checks every open store although the global config did not change:
+// what a project's own settings resolve to can move without it (a trust grant).
+// current is read once any pass in progress has ended, so this one never works
+// from a config that pass has replaced.
+func (p *topologyPool) retuneAll(current func() config.Config) {
+	p.retuneMu.Lock()
+	defer p.retuneMu.Unlock()
+	p.retuneLocked(current())
+}
+
+// retuneLocked brings every open store to its project's settings merged over the global
 // ones, as a session would open it: re-opening a root with the bare global config
 // would index whatever the project excludes, and prune it again when a session next
 // re-acquired. A store whose effective config did not change is left open, and one
@@ -327,8 +345,8 @@ func (p *topologyPool) Reconcile(global config.Config) {
 // (topologyStoreLive).
 //
 // The map is snapshotted under p.mu; every close and re-open runs without it,
-// one root at a time through that root's flight.
-func (p *topologyPool) retune(global config.Config) {
+// one root at a time through that root's flight. Caller holds retuneMu.
+func (p *topologyPool) retuneLocked(global config.Config) {
 	p.mu.Lock()
 	roots := slices.Collect(maps.Keys(p.stores))
 	p.mu.Unlock()

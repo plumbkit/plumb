@@ -124,19 +124,24 @@ func (s *connSession) topologyStoreForRoot(root string) *topology.Store {
 // change takes effect on the current session, not only the next one. The
 // project-config read happens before the mutation lane is entered, so the lane
 // re-checks that the session is still on workspace: a re-pin that settled in
-// between has opened its own project's index.
+// between has opened its own project's index. A project that turned topology off
+// has its pooled index closed too, outside the lane (closing waits for the
+// indexer): clearing the handle alone would leave it watching and indexing.
 func (s *connSession) reconcileTopologyStore(workspace string) {
 	if s.topologyPool == nil {
 		return
 	}
 	cfg := s.topologyConfigFor(workspace)
-	s.mutateIf(func(v *sessionView) bool { return v.acquiredRoot == workspace }, func(v *sessionView) {
+	ran := s.mutateIf(func(v *sessionView) bool { return v.acquiredRoot == workspace }, func(v *sessionView) {
 		if !cfg.Enabled {
 			v.topologyStore = nil
 			return
 		}
 		v.topologyStore = s.topologyPool.Acquire(workspace, cfg)
 	})
+	if ran && !cfg.Enabled {
+		s.topologyPool.closeRoot(workspace)
+	}
 }
 
 // memoryIndexLive returns the FTS index for the connection's current workspace,
