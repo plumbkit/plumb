@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,23 @@ func commitOwn(t *testing.T, c *identityConn, agent string) (out string, isErr b
 	}
 	t.Fatalf("the writes %s wants to commit were never recorded:\n%s", agent, out)
 	return "", false
+}
+
+// A write the queue still holds must be reported as such. Answering from the rows already
+// in history.db would tell its own writer that the change is not theirs.
+func TestFileWrites_RefusesWhileAWriteIsStillQueued(t *testing.T) {
+	rig := newAttribRig(t)
+	a := rig.session("a")
+	path := rig.file("shared.txt", "alpha\n")
+	rig.settle()
+	holdHistoryWriteLock(t)
+	if out, err := rig.edit(a, path, "alpha", "beta", nil); err != nil {
+		t.Fatalf("a's edit: %v\n%s", err, out)
+	}
+	rows, err := a.fileWrites(context.Background(), []string{path})
+	if err == nil || !strings.Contains(err.Error(), "still being recorded") {
+		t.Fatalf("fileWrites = %v, %v, want it refused while the write is queued", rows, err)
+	}
 }
 
 // Two connections, one of them shared by an agent and its subagent, write through the
