@@ -46,7 +46,7 @@ var readFileSchema = json.RawMessage(`{
     },
     "pattern": {
       "type": "string",
-      "description": "Search the whole file instead of windowing: returns matching lines with line numbers. Literal unless use_regex. Narrow with start_line/end_line; not with limit."
+      "description": "Search the whole file instead of windowing, returning numbered matches. Narrow with start_line/end_line."
     },
     "use_regex": {
       "type": "boolean",

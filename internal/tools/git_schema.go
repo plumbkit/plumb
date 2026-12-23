@@ -13,7 +13,7 @@ var gitSchema = json.RawMessage(`{
   "properties": {
     "subcommand": {
       "type": "string",
-      "description": "Git subcommand. Read: diff, log, show, blame, status, shortlog, check-ignore, merge-tree, check-attr, cherry, ls-files, grep, worktree list, branch/tag/stash listing. Write: add, commit, switch, mv, merge, worktree add/remove/lock/unlock, branch/tag create, stash push/pop, rebase <upstream>/--continue/--abort of an unshared branch. Destructive: reset, clean, checkout, restore, other rebases, revert, cherry-pick, merge --abort/--quit, worktree move/prune/repair, branch/tag delete, stash drop. Network: push, fetch, pull."
+      "description": "Read: diff, log, show, blame, status, shortlog, check-ignore, merge-tree, check-attr, cherry, ls-files, grep, worktree list, branch/tag/stash listing. Write: add, commit, switch, mv, merge, worktree add/remove/lock/unlock, branch/tag create, stash push/pop, rebase <upstream>/--continue/--abort of an unshared branch. Destructive: reset, clean, checkout, restore, other rebases, revert, cherry-pick, merge --abort/--quit, worktree move/prune/repair, branch/tag delete, stash drop. Network: push, fetch, pull."
     },
     "args": {
       "type": "array",
@@ -31,11 +31,11 @@ var gitSchema = json.RawMessage(`{
     },
     "repo": {
       "type": "string",
-      "description": "A path inside the target repository (default: the attached workspace). For a submodule, pass a path inside it; run from the superproject, git records only its pointer."
+      "description": "A path inside the target repository (default: the attached workspace). From a superproject, git records only a submodule's pointer."
     },
     "confirm": {
       "type": "boolean",
-      "description": "Required for destructive and network subcommands, and to override the cross-session HEAD guard."
+      "description": "Required for destructive and network calls; overrides the cross-session HEAD guard."
     },
     "expected_head": {
       "type": "string",
@@ -55,7 +55,7 @@ var gitSchema = json.RawMessage(`{
     },
     "start_line": {
       "type": "integer",
-      "description": "Read tier: first output line to return (1-based, counted in the command's own output — for show <rev>:<path> it windows that file's lines)."
+      "description": "Read tier: first output line to return (1-based, counted in the command's own output)."
     },
     "end_line": {
       "type": "integer",
@@ -67,7 +67,7 @@ var gitSchema = json.RawMessage(`{
     },
     "use_regex": {
       "type": "boolean",
-      "description": "Read tier: treat pattern as a Go RE2 regex, not literal text."
+      "description": "Read tier: treat pattern as Go RE2."
     },
     "case_sensitive": {
       "type": "boolean",

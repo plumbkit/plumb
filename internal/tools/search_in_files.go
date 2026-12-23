@@ -48,7 +48,7 @@ var searchInFilesSchema = json.RawMessage(`{
   "properties": {
     "pattern": {
       "type": "string",
-      "description": "Text to find; a regex when use_regex is true."
+      "description": "Text to find."
     },
     "use_regex": {
       "type": "boolean",

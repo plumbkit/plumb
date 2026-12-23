@@ -16,6 +16,16 @@
   and content hash, so an existing repository keeps its wasm-era Swift rows until
   those files change or the index is rebuilt.
 
+### Changed
+
+- **Tool input schemas repeat less.** Parameter descriptions that restated the
+  tool description, another field or a shipped skill were cut from eleven of the
+  heaviest tools. No parameter, enum value, default, limit or behaviour changed.
+  Measured for a worst-case client: the pinned list, which deferring clients load
+  up front, goes from 31,294 to 30,457 bytes (cap 31,500), `full` from 79,364 to
+  78,248 and `all` from 82,818 to 81,702. The `topology_impact` schema now also
+  says that `granularity` needs `mode="reachability"`.
+
 ## 0.41.1 (2026-12-14)
 
 Fixes and ergonomics found while dogfooding 0.41.0. Diagnostics no longer answer

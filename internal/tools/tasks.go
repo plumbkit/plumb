@@ -291,7 +291,7 @@ var runTaskSchema = json.RawMessage(`{
     },
     "language": {
       "type": "string",
-      "description": "Which [tasks.<language>] block to run in a polyglot repo; omit for the primary. A language with no commands is refused, naming those that have them."
+      "description": "Which [tasks.<language>] block to run in a polyglot repo; omit for the primary."
     },
     "path": {
       "type": "string",
@@ -305,7 +305,7 @@ var runTaskSchema = json.RawMessage(`{
     "unset": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "Names to remove for this call, inherited or configured (e.g. GOTMPDIR); refused if it steers execution."
+      "description": "Names to remove for this call, inherited or configured (e.g. GOTMPDIR); same refusals as env."
     }
   },
   "required": ["slot"],
