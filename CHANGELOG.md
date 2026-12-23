@@ -171,6 +171,15 @@ indexed file again, which can take a while in a large one.
   own error when the connection closes. It refuses to run outside a container, a
   CI runner or a declared disposable VM, and where plumb is already set up, so
   it cannot touch a daemon in use.
+- **The demos and `make docker-cleanroom` run again.** Since plumb started its
+  daemon only from a recorded service profile, a throwaway `HOME` no longer gave
+  the scripts in `docs/demos/` a daemon of their own, and they failed without
+  saying why. They now record their binary with `plumb service install`, as a
+  first install does, and show the server's own error when the connection
+  closes. They refuse to run outside a container, a CI runner or a declared
+  disposable VM, and where plumb already has a profile or a daemon, so they
+  cannot touch one in use. `make docker-cleanroom` runs both demos, and `make demo-gif`
+  records in that image.
 
 ## 0.41.1 (2026-12-14)
 
