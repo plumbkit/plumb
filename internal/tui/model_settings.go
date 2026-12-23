@@ -134,6 +134,7 @@ const (
 	skCollabKnowledgeHandoff
 	skCollabIntentTTLMin
 	skCollabNoteTTLMin
+	skCollabHoldMin
 	skCollabKeepDelivered
 	// [rastro] rows
 	skRastroEnabled
@@ -361,6 +362,7 @@ func buildSettingItems(cfg config.Config) []settingItem {
 		{group: "Collab", label: "Knowledge handoff", kind: settingToggle, key: skCollabKnowledgeHandoff, value: onOff(cfg.Collab.KnowledgeHandoff)},
 		{group: "Collab", label: "Intent TTL (min)", kind: settingNumber, key: skCollabIntentTTLMin, value: itoa(cfg.Collab.IntentTTLMinutes)},
 		{group: "Collab", label: "Note TTL (min)", kind: settingNumber, key: skCollabNoteTTLMin, value: itoa(cfg.Collab.NoteTTLMinutes)},
+		{group: "Collab", label: "Function hold (min)", kind: settingNumber, key: skCollabHoldMin, value: itoa(cfg.Collab.HoldMinutes)},
 		{group: "Collab", label: "Keep delivered", kind: settingToggle, key: skCollabKeepDelivered, value: onOff(cfg.Collab.KeepDeliveredNotes)},
 
 		{group: "Rastro", label: "Enabled", kind: settingToggle, key: skRastroEnabled, value: onOff(cfg.Rastro.Enabled)},

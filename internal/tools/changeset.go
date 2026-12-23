@@ -23,8 +23,8 @@ const changeSetToolName = "change_set"
 var changeSetSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "action": {"type": "string", "enum": ["begin", "status", "check", "commit", "discard"], "description": "Default status."},
-    "path": {"type": "string", "description": "status: show this staged file's diff. discard: drop only this file."},
+    "action": {"type": "string", "enum": ["begin", "status", "check", "commit", "discard", "override"], "description": "Default status."},
+    "path": {"type": "string", "description": "status: show this staged file's diff. discard: drop only this file. override: write here although a peer's set holds it."},
     "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600, "description": "Budget for check or commit (default 300)."},
     "force": {"type": "boolean", "description": "commit without a passing check. A conflict still refuses."}
   },
@@ -80,8 +80,11 @@ func (t *ChangeSetTool) Execute(ctx context.Context, raw json.RawMessage) (strin
 		return "", errors.New("change_set: not available on this connection")
 	}
 	who := t.deps.ChangeSetFor(ctx)
-	if a.Action == "begin" {
+	switch a.Action {
+	case "begin":
 		return t.begin(who)
+	case "override": // the caller's own set, if any, has no part in it
+		return t.override(ctx, who, a.Path)
 	}
 	cs, unlock, err := lockChangeSet(who)
 	if err != nil {
@@ -98,13 +101,16 @@ func (t *ChangeSetTool) Execute(ctx context.Context, raw json.RawMessage) (strin
 	case "", "status":
 		return t.status(ctx, who, cs, a.Path)
 	case "check":
+		if err := cs.save(); err != nil { // working on the set keeps its holds
+			return "", fmt.Errorf("change_set check: %w", err)
+		}
 		return cs.headline() + checkChangeSet(ctx, cs, a.timeout()).render() + "nothing is on disk yet: change_set commit lands the set.", nil
 	case "commit":
 		return t.commit(ctx, cs, a)
 	case "discard":
 		return t.discard(ctx, cs, a.Path)
 	}
-	return "", badArgument(fmt.Errorf("change_set: unknown action %q; use begin, status, check, commit or discard", a.Action))
+	return "", badArgument(fmt.Errorf("change_set: unknown action %q; use begin, status, check, commit, discard or override", a.Action))
 }
 
 func (t *ChangeSetTool) begin(who ChangeSetCaller) (string, error) {
@@ -199,14 +205,14 @@ func (t *ChangeSetTool) status(ctx context.Context, who ChangeSetCaller, cs *cha
 		}
 		fmt.Fprintf(&sb, "  %s%s\n", relTo(cs.Workspace, f.Path), cs.describe(f, state))
 	}
-	sb.WriteString(peerSets(who, cs))
+	sb.WriteString(cs.waitingLine() + peerSets(who, cs))
 	return sb.String(), nil
 }
 
 func (cs *changeSet) describe(f *stagedFile, state diskState) string {
 	base, baseErr := cs.base(f)
 	draft, draftErr := cs.draft(f)
-	out := ""
+	var out string
 	switch {
 	case baseErr != nil || draftErr != nil:
 		out = " — unreadable draft"
@@ -250,10 +256,12 @@ func (t *ChangeSetTool) staged(ctx context.Context, cs *changeSet, arg string) (
 
 func (t *ChangeSetTool) discard(ctx context.Context, cs *changeSet, path string) (string, error) {
 	if path == "" {
+		waiting := cs.waitersOf(nil)
 		out := fmt.Sprintf("change set %s discarded: %s dropped, and the disk is unchanged. Your writes go to disk again.", cs.ID, cs.count())
 		if err := cs.remove(); err != nil {
 			return "", fmt.Errorf("change_set discard: %w", err)
 		}
+		t.deps.tellFreed(ctx, cs.ID, waiting, "discarded")
 		return out, nil
 	}
 	f, err := t.staged(ctx, cs, path)
@@ -265,10 +273,12 @@ func (t *ChangeSetTool) discard(ctx context.Context, cs *changeSet, path string)
 	if err != nil {
 		diff = "" // an unreadable draft must still be possible to drop
 	}
+	waiting := cs.waitersOf(f)
 	cs.drop(f)
 	if err := cs.save(); err != nil {
 		return "", fmt.Errorf("change_set discard: %w", err)
 	}
+	t.deps.tellFreed(ctx, cs.ID, waiting, "dropped it from")
 	return fmt.Sprintf("%sdropped the draft of %s; the file on disk is unchanged. What it held:\n%s", cs.headline(), relTo(cs.Workspace, f.Path), diff), nil
 }
 

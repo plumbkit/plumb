@@ -279,7 +279,7 @@ func (t *WriteFile) writeFilePreconditions(ctx context.Context, path string, a w
 			return fmt.Errorf("write_file: parent directory does not exist (set create_dirs=true to create it): %w", err)
 		}
 	}
-	return nil
+	return t.deps.refuseHeldFile(ctx, "write_file", path, []byte(a.Content))
 }
 
 // writeFileCapture reads the pre-write content once and derives both the diff

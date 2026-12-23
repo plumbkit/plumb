@@ -1275,6 +1275,7 @@ set, but only Go is checked.
 | `check` | Compiles the tree with your drafts laid over it: the changed packages with their tests, and every package of the module that imports them. Runs no test. |
 | `commit` | Checks again, then writes all files as one crash-safe transaction. |
 | `discard` | Drops the set, or with `path` one file of it, whose diff it prints. |
+| `override` | Lifts, for you, the hold on `path` that refused your write. Needs no set of your own. |
 
 - **While a set is open.** `read_file` and `read_multiple_files` answer with your draft
   and say so. Tools that read the disk (`run_task`, `git`, `diagnostics`, searches, …)
@@ -1288,6 +1289,13 @@ set, but only Go is checked.
 - **Where drafts live.** In plumb's state directory, outside the workspace, so they
   survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
   agent that opened it; no other agent can read or commit it through plumb.
+- **Holds.** With [`[collab] hold_minutes`](configuration.md) set, a peer's write to a
+  function your set changes is refused (`held_by_peer`) and says who holds it and until
+  when; you get one message saying who waits, and they get one when you commit or
+  discard. The other functions of the file stay free, and imports are never held. In a
+  file plumb cannot parse, the changed lines are held instead. The hold ends when the set
+  has been idle for `hold_minutes` or you disconnect. After an `override`, whichever
+  change lands second has to be re-applied. Writes made outside plumb are not held.
 
 **Inputs:** `action`, `path`, `timeout_seconds` (default 300), `force`.
 

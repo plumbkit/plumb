@@ -216,6 +216,10 @@ func (t *EditFile) tryEdit(ctx context.Context, path string, edits []strEdit, ga
 		return writeResult{}, "", "", nil, false, err
 	}
 
+	if err := t.deps.refuseHeld(ctx, "edit_file", path, data, []byte(content)); err != nil {
+		return writeResult{}, "", "", nil, false, err
+	}
+
 	// Before the mtime check below, not after: compiling takes a second or so, and a
 	// write that lands meanwhile must still be seen.
 	var compiled compileGateResult

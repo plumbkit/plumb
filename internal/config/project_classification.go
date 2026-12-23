@@ -326,6 +326,8 @@ var projectFieldClasses = map[string]ProjectFieldClass{
 	"collab.wake_peer_window_seconds": ClassPreference,
 	"collab.intent_ttl_minutes":       ClassPreference,
 	"collab.note_ttl_minutes":         ClassPreference,
+	// A refusal the refused agent can lift itself, between agents of one project.
+	"collab.hold_minutes": ClassPreference,
 
 	// Retention, not a channel: how long mail is kept decides nothing about who
 	// can send or read it. keep_delivered_notes is the recipient's choice at

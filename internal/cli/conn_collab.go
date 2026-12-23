@@ -125,6 +125,7 @@ func collabPolicyOf(c config.CollabConfig) tools.CollabPolicy {
 		Mailbox:            c.Mailbox,
 		KnowledgeHandoff:   c.KnowledgeHandoff,
 		IntentTTLMinutes:   c.IntentTTLMinutes,
+		HoldMinutes:        c.HoldMinutes,
 		NoteTTLMinutes:     c.NoteTTLMinutes,
 		KeepDeliveredNotes: c.KeepDeliveredNotes,
 		CrossProject:       c.CrossProject,

@@ -12,6 +12,7 @@ package tools
 // then either all in the set or all on disk, never a mix it has to remember.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -147,7 +148,7 @@ func (d WriteDeps) stageInstead(ctx context.Context, tool string, raw json.RawMe
 	if err != nil {
 		return "", true, realPathsErr{err: err, real: s.real}
 	}
-	if err := s.keep(); err != nil {
+	if err := s.keep(ctx); err != nil {
 		return "", true, fmt.Errorf("%s: the edit was not staged: %w", tool, err)
 	}
 	return fmt.Sprintf("STAGED in change set %s (%s): not on disk. change_set check, then commit.\n%s", cs.ID, cs.count(), s.real(out)), true, nil
@@ -304,6 +305,13 @@ func (s *staging) draftDeps(ctx context.Context) WriteDeps {
 			return nil
 		},
 	}
+	out.stageHeld = func(ctx context.Context, tool, path string, before, after []byte) error {
+		i := slices.IndexFunc(s.files, func(f *stagedFile) bool { return lockPathKey(s.cs.draftPath(f)) == lockPathKey(path) })
+		if i < 0 {
+			return nil
+		}
+		return d.refuseHeld(ctx, tool, s.files[i].Path, before, after)
+	}
 	if d.SensitivePathFn != nil {
 		out.SensitivePathFn = func(ctx context.Context, path, from string) bool {
 			return d.SensitivePathFn(ctx, s.real(path), s.real(from))
@@ -314,7 +322,7 @@ func (s *staging) draftDeps(ctx context.Context) WriteDeps {
 
 // keep records the write in the manifest. A file whose draft equals what it started from
 // is not part of the change.
-func (s *staging) keep() error {
+func (s *staging) keep(ctx context.Context) error {
 	for _, f := range s.files {
 		info, err := os.Stat(s.cs.draftPath(f))
 		if err != nil {
@@ -329,6 +337,9 @@ func (s *staging) keep() error {
 		if draft, err := s.cs.draft(f); err == nil && f.Base != "" && sha256OfString(draft) == f.Base {
 			s.cs.drop(f)
 		}
+	}
+	if s.deps.holdWindow(ctx) > 0 {
+		s.cs.OwnerName = cmp.Or(s.deps.Holds.name(ctx), s.cs.OwnerName) // a peer is told to write to this name, so it has to be the current one
 	}
 	if err := s.cs.save(); err != nil {
 		return err

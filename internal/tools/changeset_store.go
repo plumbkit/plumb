@@ -202,6 +202,10 @@ func (cs *changeSet) drop(f *stagedFile) {
 	cs.Files = slices.DeleteFunc(cs.Files, func(g *stagedFile) bool { return g == f })
 	_ = os.RemoveAll(filepath.Dir(cs.draftPath(f)))
 	_ = os.Remove(cs.basePath(f))
+	records, _ := filepath.Glob(filepath.Join(cs.waitersDir(), strconv.Itoa(f.N)+"-*.json"))
+	for _, r := range records {
+		_ = os.Remove(r)
+	}
 }
 
 func (cs *changeSet) draft(f *stagedFile) (string, error) {

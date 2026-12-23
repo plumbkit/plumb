@@ -134,6 +134,13 @@ func (t *UndoEdit) checkUndoSafe(path string, snap undoSnapshot, force bool) err
 func (t *UndoEdit) applyUndo(ctx context.Context, path string, snap undoSnapshot) (string, error) {
 	uri := "file://" + path
 	wrote, _ := hex.DecodeString(snap.afterSHA)
+	var restored []byte
+	if snap.existedBefore {
+		restored = []byte(snap.before)
+	}
+	if err := t.deps.refuseHeldFile(ctx, "undo_edit", path, restored); err != nil {
+		return "", err
+	}
 	if !snap.existedBefore {
 		// contentSide, not historySide: the removed bytes are the response diff
 		// as well as the history row (see wantContent).

@@ -206,6 +206,11 @@ type WriteDeps struct {
 	CoverageFn CoverageFn
 	// StaleSymbols lets a peer cause line name the functions the peer changed.
 	StaleSymbols StaleSymbolHooks
+	// Holds refuses a write to a function a peer is drafting (changeset_hold.go).
+	Holds HoldHooks
+	// stageHeld replaces the hold check for a write redirected to a draft, whose path is
+	// not the file's own.
+	stageHeld func(ctx context.Context, tool, path string, before, after []byte) error
 	// SettingsFor, when set, resolves every per-project write setting above
 	// (strict, the dirty guard, the diagnostics windows, the diff relay and
 	// history) for the CALLER in ctx, and takes precedence over each Fn and

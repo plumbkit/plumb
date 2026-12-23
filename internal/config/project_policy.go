@@ -264,7 +264,7 @@ func rawTables(raw map[string]any, want string) []map[string]any {
 // fails closed and a human has to decide.
 var policyCollabFreeFields = map[string]bool{
 	"peer_awareness": true, "hint_budget_bytes": true, "intent_ttl_minutes": true,
-	"note_ttl_minutes": true, "keep_delivered_notes": true,
+	"note_ttl_minutes": true, "hold_minutes": true, "keep_delivered_notes": true,
 	"max_exchanges": true, "chat_budget_bytes": true, "max_wait_seconds": true,
 	// Tuning, and clamped to the global ceiling by the wake hook itself: a project
 	// may shorten its own watch but cannot make this machine hold a watcher process

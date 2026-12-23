@@ -501,6 +501,7 @@ var settingTOMLPaths = map[settingKey][]string{
 	skCollabKnowledgeHandoff:    {"collab", "knowledge_handoff"},
 	skCollabIntentTTLMin:        {"collab", "intent_ttl_minutes"},
 	skCollabNoteTTLMin:          {"collab", "note_ttl_minutes"},
+	skCollabHoldMin:             {"collab", "hold_minutes"},
 	skCollabKeepDelivered:       {"collab", "keep_delivered_notes"},
 	skRastroEnabled:             {"rastro", "enabled"},
 	skRastroPath:                {"rastro", "path"},

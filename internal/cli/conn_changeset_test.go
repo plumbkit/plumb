@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,5 +119,65 @@ func TestChangeSetCaller_SurvivesARestart(t *testing.T) {
 	}
 	if seesDraft(t, context.Background(), other, root) {
 		t.Error("another client was given the drafts")
+	}
+}
+
+// Two connections, end to end: the refusal, the note to the holder, the note back when the
+// hold ends, and the setting that switches all of it off.
+func TestHolds_BetweenConnections(t *testing.T) {
+	for _, minutes := range []int{10, 0} {
+		t.Run(fmt.Sprintf("hold_minutes=%d", minutes), func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			w := newIdentityWorld(t)
+			w.cfg.Collab.HoldMinutes = minutes
+			ws := identityRepo(t)
+			writeIdentityFile(t, filepath.Join(ws, "go.mod"), "module example.com/m\n")
+			writeIdentityFile(t, filepath.Join(ws, "a.txt"), "one\ntwo\nthree\n")
+			if err := os.MkdirAll(filepath.Join(ws, ".plumb"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			ann, bob := w.conn(""), w.conn("")
+			ann.start("conv-a", ws, "conv-a", nil)
+			bob.start("conv-b", ws, "conv-b", nil)
+			must := func(c *identityConn, agent, tool string, args map[string]any) string {
+				t.Helper()
+				out, isErr := c.call(agent, tool, args)
+				if isErr {
+					t.Fatalf("%s as %s: %s", tool, agent, out)
+				}
+				return out
+			}
+			edit := func(newS string) map[string]any {
+				return map[string]any{"file_path": "a.txt", "edits": []map[string]any{{"old_string": "two", "new_string": newS}}, "dirty_ok": true}
+			}
+			// The set is a subagent's, which has a name peers can write to only because
+			// staging gives it one.
+			const sub = "conv-a/agent-1"
+			must(ann, sub, "change_set", map[string]any{"action": "begin"})
+			if out := must(ann, sub, "edit_file", edit("2")); !strings.HasPrefix(out, "STAGED") {
+				t.Fatalf("not staged: %s", out)
+			}
+			out, isErr := bob.call("conv-b", "edit_file", edit("II"))
+			if minutes == 0 {
+				if isErr {
+					t.Fatalf("holds are off and the write was refused: %s", out)
+				}
+				return
+			}
+			if !isErr || !strings.Contains(out, "is held by") || !strings.Contains(out, "has been told") {
+				t.Fatalf("want a hold refusal that says the holder was told, got %v: %s", isErr, out)
+			}
+			if mail := must(ann, "conv-a", "check_messages", nil); strings.Contains(mail, "waiting to change") {
+				t.Errorf("the note went to the main agent, not to the subagent that holds the lines:\n%s", mail)
+			}
+			if mail := must(ann, sub, "check_messages", nil); !strings.Contains(mail, "waiting to change") {
+				t.Errorf("the holder was not told:\n%s", mail)
+			}
+			must(ann, sub, "change_set", map[string]any{"action": "discard"})
+			if mail := must(bob, "conv-b", "check_messages", nil); !strings.Contains(mail, "is free") {
+				t.Errorf("the waiting agent was not told that the hold ended:\n%s", mail)
+			}
+			must(bob, "conv-b", "edit_file", edit("II"))
+		})
 	}
 }

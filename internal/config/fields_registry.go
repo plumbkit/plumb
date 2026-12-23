@@ -335,6 +335,10 @@ var registryData = []Field{
 		Description: "Expiry, in minutes, for an UNREAD note; 0 follows collab.intent_ttl_minutes. Delivery supersedes it when keep_delivered_notes is on.",
 	},
 	{
+		Key: "collab.hold_minutes", Type: FieldInt, ReloadTier: ReloadLive, Min: &minZero,
+		Description: "Minutes after its last change that an open change set keeps peers from writing the functions it is changing; 0 holds nothing.",
+	},
+	{
 		Key: "collab.keep_delivered_notes", Type: FieldBool, ReloadTier: ReloadLive,
 		Description: "Keep claimed notes as a permanent transcript (far-future expiry stamped at delivery) instead of expiring with the TTL.",
 	},

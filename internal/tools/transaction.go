@@ -191,6 +191,9 @@ func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (st
 	}
 
 	prepared, err := txPhase1Validate(a.Operations, t.deps.reads(ctx), t.deps.staleAttrib(ctx))
+	if err == nil {
+		err = t.deps.refuseHeldOps(ctx, prepared)
+	}
 	if err != nil {
 		return "", err
 	}

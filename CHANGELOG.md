@@ -15,6 +15,13 @@
   workspace, and only the agent that made them sees them. `commit` compiles the result,
   importing packages included, and writes every file or none; it refuses if a staged file
   changed on disk meanwhile. Go workspaces only.
+- **Short holds on the functions a peer is drafting.** With `[collab] hold_minutes` set
+  (default `0`, off), a write to a function that another agent's open change set is
+  changing is refused (`held_by_peer`): the refusal names the holder and says when the
+  hold ends. The holder gets one message saying who waits, and the waiting agent gets one
+  when the set lands or is dropped. Other functions of the file stay free, imports are
+  never held, and a hold ends when its set has been idle for that many minutes or its
+  agent disconnects. `change_set override` goes ahead anyway and tells the holder.
 - **A stale-write refusal names the functions a peer changed.** Under
   `cause: peer`, plumb lists the functions and types the other agent changed, and
   for `edit_file` whether the refused edit touches any of them or is disjoint.

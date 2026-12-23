@@ -135,6 +135,9 @@ func applySingleEdit(ctx context.Context, client lsp.Client, c *cache.Cache, dep
 	}
 	baseline := captureSemanticBaseline(ctx, deps, uri)
 	before, after, mode, err := prepareTextEditsLocked(path, []protocol.TextEdit{edit})
+	if err == nil {
+		err = writeDepsOrZero(deps).refuseHeld(ctx, toolName, path, before, after)
+	}
 	if err != nil {
 		return "", fmt.Errorf("applying edit: %w", err)
 	}
@@ -142,12 +145,10 @@ func applySingleEdit(ctx context.Context, client lsp.Client, c *cache.Cache, dep
 	if err != nil {
 		return "", fmt.Errorf("applying edit: %w", err)
 	}
-	if deps != nil {
-		deps.recordHistory(ctx, history.Change{
-			Op: history.OpUpdate, Tool: toolName, Path: path,
-			Before: history.SideFromBytes(before), After: history.SideFromBytes(after),
-		})
-	}
+	writeDepsOrZero(deps).recordHistory(ctx, history.Change{
+		Op: history.OpUpdate, Tool: toolName, Path: path,
+		Before: history.SideFromBytes(before), After: history.SideFromBytes(after),
+	})
 	diff := ""
 	if showDiff {
 		diff = deps.gatedDiff(ctx, path, unifiedDiff(path, string(before), string(after)))

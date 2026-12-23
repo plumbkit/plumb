@@ -56,11 +56,13 @@ func (t *ChangeSetTool) commit(ctx context.Context, cs *changeSet, a changeSetAr
 	if err != nil {
 		return "", err
 	}
+	waiting := cs.waitersOf(nil)
 	if err := cs.remove(); err != nil {
 		// The files are on disk and that is what was asked for. The leftover set matches
 		// them, so a second commit would only clean it up.
 		verdict += fmt.Sprintf("the set could not be removed (%v); run change_set discard\n", err)
 	}
+	t.deps.tellFreed(ctx, cs.ID, waiting, "committed")
 	if landed > 0 {
 		verdict += fmt.Sprintf("%d %s already on disk as drafted\n", landed, textfmt.Plural(landed, "file was", "files were"))
 	}

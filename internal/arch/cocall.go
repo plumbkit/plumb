@@ -93,6 +93,7 @@ var CoCallRules = []CoCallRule{{
 		"internal/tools.changeSet.save":           "the draft store's own manifest",
 		"internal/tools.changeSet.remove":         "deletes a draft set from the store",
 		"internal/tools.changeSet.drop":           "deletes one draft from the store",
+		"internal/tools.changeSet.writeWaiter":    "a record in the draft store of who waits for a held function",
 		"internal/tools.TransactionApply.undoOne": "one file of rollbackVerified, which records the revert once it has succeeded",
 
 		// Git lock sidecars, not user content.
