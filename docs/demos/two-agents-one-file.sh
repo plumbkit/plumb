@@ -6,121 +6,21 @@
 # then tries to save an edit guarded by the version it read. plumb refuses the
 # stale write with a clear message and B's change survives intact.
 #
-# Everything runs in an isolated throwaway HOME (own daemon, own socket, own
-# config) and cleans up after itself. Requirements: bash, python3, and either
-# a plumb binary (PLUMB_BIN or on PATH) or a Go toolchain inside the repo.
+# Runs only in a container, a CI runner or a disposable VM (see common.sh). From
+# the repo, `make docker-cleanroom` runs every demo in a clean container.
+#
+# Requirements: bash, python3, and either a plumb binary (PLUMB_BIN or on PATH)
+# or a Go toolchain inside the repo.
 set -euo pipefail
-
-# ── locate a plumb binary ────────────────────────────────────────────────────
-DEMO_TMP="$(mktemp -d /tmp/plumbdemo.XXXXXX)"
-if [[ -n "${PLUMB_BIN:-}" ]]; then
-  PLUMB="$PLUMB_BIN"
-elif [[ -f "$(git rev-parse --show-toplevel 2>/dev/null)/cmd/plumb/main.go" ]]; then
-  echo "building plumb from this repo…"
-  PLUMB="$DEMO_TMP/plumb"
-  (cd "$(git rev-parse --show-toplevel)" && go build -o "$PLUMB" ./cmd/plumb)
-elif command -v plumb >/dev/null 2>&1; then
-  PLUMB="$(command -v plumb)"
-else
-  echo "no plumb binary found: set PLUMB_BIN, put plumb on PATH, or run from the repo" >&2
-  exit 1
-fi
-
-# ── isolated environment: own HOME/XDG tree, so the demo daemon never touches
-#    your real plumb state and the unix-socket path stays short ──────────────
-DEMO_HOME="$DEMO_TMP/home"
-DEMO_WS="$DEMO_TMP/workspace"
-mkdir -p "$DEMO_HOME" "$DEMO_WS/.plumb"
+# shellcheck source=docs/demos/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 printf 'alpha\nbeta\n' > "$DEMO_WS/shared.txt"
 
-demo_env() {
-  env HOME="$DEMO_HOME" \
-    XDG_CONFIG_HOME="$DEMO_HOME/.config" \
-    XDG_DATA_HOME="$DEMO_HOME/.local/share" \
-    XDG_STATE_HOME="$DEMO_HOME/.local/state" \
-    XDG_CACHE_HOME="$DEMO_HOME/.cache" \
-    XDG_RUNTIME_DIR= \
-    PLUMB_BIN="$PLUMB" DEMO_WS="$DEMO_WS" "$@"
-}
-
-cleanup() {
-  demo_env "$PLUMB" stop --force >/dev/null 2>&1 || true
-  rm -rf "$DEMO_TMP"
-}
-trap cleanup EXIT
-
 # ── the driver: two persistent `plumb serve` sessions over stdio ────────────
-demo_env python3 - <<'PYEOF'
-import json, os, signal, subprocess, sys
+python3 - <<'PYEOF'
+import os, sys
 
-signal.alarm(180)  # hard backstop so a wedged demo never hangs the terminal
-
-PLUMB = os.environ["PLUMB_BIN"]
-WS = os.environ["DEMO_WS"]
-
-
-class Agent:
-    """One MCP session: a `plumb serve` subprocess driven over stdio
-    (newline-delimited JSON-RPC 2.0, the MCP stdio transport)."""
-
-    def __init__(self, name):
-        self.name = name
-        self.next_id = 0
-        self.proc = subprocess.Popen(
-            [PLUMB, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, bufsize=1)
-        self.request("initialize", {
-            "protocolVersion": "2024-11-05",
-            "capabilities": {"roots": {"listChanged": True}},
-            "clientInfo": {"name": f"demo-agent-{name}", "version": "0.0.1"},
-        })
-        self.notify("notifications/initialized", {})
-
-    def _write(self, msg):
-        self.proc.stdin.write(json.dumps(msg) + "\n")
-        self.proc.stdin.flush()
-
-    def notify(self, method, params):
-        self._write({"jsonrpc": "2.0", "method": method, "params": params})
-
-    def request(self, method, params):
-        self.next_id += 1
-        rid = self.next_id
-        self._write({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-        while True:
-            line = self.proc.stdout.readline()
-            if not line:
-                sys.exit(f"agent {self.name}: connection closed mid-request")
-            msg = json.loads(line)
-            if "method" in msg and "id" in msg:  # server-initiated request
-                result = {"roots": [{"uri": "file://" + WS, "name": "demo"}]} \
-                    if msg["method"] == "roots/list" else {}
-                self._write({"jsonrpc": "2.0", "id": msg["id"], "result": result})
-                continue
-            if "method" in msg:  # notification: ignore
-                continue
-            if msg.get("id") == rid:
-                if "error" in msg:
-                    sys.exit(f"agent {self.name}: {method} failed: {msg['error']}")
-                return msg["result"]
-
-    def call(self, tool, args):
-        """tools/call returning (text, is_error)."""
-        result = self.request("tools/call", {"name": tool, "arguments": args})
-        text = "".join(c.get("text", "") for c in result.get("content", []))
-        return text, bool(result.get("isError"))
-
-
-def must(agent, tool, args):
-    text, is_error = agent.call(tool, args)
-    if is_error:
-        sys.exit(f"agent {agent.name}: {tool} unexpectedly failed:\n{text}")
-    return text
-
-
-def indent(text, prefix="   | "):
-    return "\n".join(prefix + l for l in text.strip().splitlines())
-
+from demo_agent import WS, Agent, file_body, indent, must
 
 shared = os.path.join(WS, "shared.txt")
 print("== two agents, one file ==")
@@ -148,16 +48,18 @@ text, is_error = a.call("edit_file", {
     "edits": [{"old_string": "beta", "new_string": "beta (edited by A)"}]})
 if not is_error:
     sys.exit("expected plumb to refuse the stale edit, but it succeeded")
+if "was modified since you read it" not in text:
+    sys.exit(f"expected a stale-write refusal, but the edit failed with:\n{text}")
 print("3. Agent A saves its edit using the version it read in step 1.")
 print("   plumb refuses:")
 print(indent(text))
 
 # 4. Nothing was lost.
-final = must(a, "read_file", {"file_path": shared})
-body = "\n".join(l.split("\t", 1)[-1] for l in final.splitlines()
-                 if not l.startswith("#") and l.strip())
+final = file_body(must(a, "read_file", {"file_path": shared}))
+if final != "alpha (edited by B)\nbeta":
+    sys.exit(f"expected Agent B's change and nothing else, but the file holds:\n{final}")
 print("\n4. Final content: Agent B's change is intact, nothing lost:")
-print(indent(body))
+print(indent(final))
 
 # 5. The sessions can see each other.
 sessions = must(a, "workspace_sessions", {})
@@ -172,6 +74,5 @@ is pinned by the test suite (internal/tools/multi_session_test.go and
 cmd/smoke/twosession_test.go).""")
 
 for agent in (a, b):
-    agent.proc.stdin.close()
-    agent.proc.terminate()
+    agent.close()
 PYEOF

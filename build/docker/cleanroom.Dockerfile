@@ -5,9 +5,8 @@
 # proves the *tests* pass but never that a *fresh* machine can install and run
 # plumb. This multi-stage build compiles the binary in a builder stage, then
 # copies only the binary into a slim Debian runtime carrying bash + python3 and
-# nothing else — no Go, no Node. The runtime drives the self-contained
-# two-agents MCP e2e (docs/demos/two-agents-one-file.sh) against the installed
-# binary; its exit code is the verdict. This is the automatable form of the
+# nothing else — no Go, no Node. The runtime drives the MCP demos in docs/demos
+# against the installed binary; their exit code is the verdict. This is the automatable form of the
 # launch-readiness "clean-VM verification" before tagging.
 #
 # Build context is the repo root (the builder needs the full source). arm64 by
@@ -31,9 +30,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /out/plumb /usr/local/bin/plumb
-COPY docs/demos/two-agents-one-file.sh /opt/two-agents-one-file.sh
+COPY docs/demos /opt/demos
 ENV PLUMB_BIN=/usr/local/bin/plumb
-# The demo isolates HOME/XDG, drives two `plumb serve` MCP sessions, asserts the
-# stale-write refusal, and self-cleans. A packaging/runtime regression exits
-# non-zero and fails the container.
-CMD ["bash", "/opt/two-agents-one-file.sh"]
+# Each demo records the binary with `plumb service install`, as a real first
+# install does, then drives `plumb serve` MCP sessions in the default
+# configuration: one asserts the stale-write refusal, the other the recovery
+# from a killed daemon. A packaging/runtime regression exits non-zero and fails
+# the container.
+CMD ["bash", "-c", "bash /opt/demos/two-agents-one-file.sh && echo && bash /opt/demos/daemon-respawn.sh"]

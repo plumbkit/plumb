@@ -1,7 +1,7 @@
 # Build-context hygiene for build/docker/cleanroom.Dockerfile (context = repo
 # root). The builder needs Go source, go.mod/go.sum and docs/demos/; nothing
 # else. build/docker/integration.Dockerfile bind-mounts the repo and ignores
-# this file. Do NOT exclude docs/ wholesale — cleanroom copies the demo script
+# this file. Do NOT exclude docs/ wholesale — cleanroom copies the demos
 # from docs/demos/.
 .git
 .testcache
