@@ -1,0 +1,208 @@
+package tools
+
+// changeset_merge.go — bringing a change set up to date with the disk.
+//
+// While a draft is open its file may change on disk. Where that change and the draft do
+// not meet, both are kept: the draft is rebuilt on the file as it is now, before the set
+// is compiled, so that the compiler judges what will land.
+//
+// They meet when they share or touch a line, and also when they change the same function
+// on different lines: two halves of one function can compile together and still be wrong.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/plumbkit/plumb/internal/coord"
+	"github.com/plumbkit/plumb/internal/textdiff"
+	"github.com/plumbkit/plumb/internal/textfmt"
+)
+
+// mergedDraft is a draft rebuilt on what its file holds now.
+type mergedDraft struct {
+	f      *stagedFile
+	seen   string // SHA-256 of the version the agent last saw
+	disk   string
+	draft  string
+	theirs []string // the functions and types that changed on disk
+}
+
+// catchUp rebuilds every draft whose file has changed on disk. With any conflict it
+// changes nothing and returns them all, worded for the agent.
+func (t *ChangeSetTool) catchUp(ctx context.Context, cs *changeSet) (merged []mergedDraft, conflicts []string, err error) {
+	runs, active := mutationRun.interferes(cs.Workspace)
+	for _, f := range cs.Files {
+		if err := t.deps.checkBoundary(ctx, f.Path); err != nil {
+			return nil, nil, err
+		}
+		state, disk, err := cs.onDisk(f)
+		if err != nil {
+			return nil, nil, ioFailure(fmt.Errorf("%q: %w", f.Path, err))
+		}
+		if state != diskDrifted && state != diskDeleted {
+			continue
+		}
+		m, clash, err := t.deps.mergeDraft(ctx, cs, f, state, disk)
+		switch {
+		case err != nil:
+			return nil, nil, ioFailure(fmt.Errorf("%q: %w", f.Path, err))
+		case clash != "":
+			conflicts = append(conflicts, relTo(cs.Workspace, f.Path)+": "+clash+
+				causeTail(t.deps.staleAttrib(ctx), f.Path, staleEvidence{tokenSHA: f.Base}))
+		default:
+			merged = append(merged, m)
+		}
+	}
+	if len(conflicts) > 0 || len(merged) == 0 {
+		return nil, conflicts, nil
+	}
+	if now, _ := mutationRun.interferes(cs.Workspace); active || now != runs {
+		return nil, nil, errors.New("a mutation_test run is changing files here, and one of them is staged; try again when it has ended")
+	}
+	return merged, nil, cs.adopt(merged)
+}
+
+// mergeDraft puts f's change and the one on disk together, or says why they conflict.
+func (d WriteDeps) mergeDraft(ctx context.Context, cs *changeSet, f *stagedFile, state diskState, disk string) (m mergedDraft, clash string, err error) {
+	switch {
+	case state == diskDeleted:
+		return m, "it was deleted on disk", nil
+	case f.Base == "":
+		return m, "you both created it", nil
+	case strings.ContainsRune(disk, 0):
+		return m, "it is a binary file", nil
+	}
+	base, err := cs.base(f)
+	if err != nil {
+		return m, "", err
+	}
+	draft, err := cs.draft(f)
+	if err != nil {
+		return m, "", err
+	}
+	text, clashes := textdiff.Merge(base, draft, disk)
+	if len(clashes) > 0 {
+		lines := make([]string, 0, len(clashes))
+		for _, l := range clashes {
+			lines = append(lines, strconv.Itoa(l))
+		}
+		return m, fmt.Sprintf("the same lines changed, at %s %s of your draft", textfmt.Plural(len(lines), "line", "lines"),
+			joinCappedNames(lines, maxPeerSets)), nil
+	}
+	if len(text) > maxStagedFileBytes {
+		return m, fmt.Sprintf("together the changes are over the %d MiB a change set can hold", maxStagedFileBytes>>20), nil
+	}
+	// Each side is what it adds to the other, so a change both made counts for neither.
+	mine := d.touched(ctx, f.Path, []byte(disk), []byte(text))
+	theirs := d.touched(ctx, f.Path, []byte(draft), []byte(text))
+	if filepath.Ext(f.Path) == ".go" && (mine.Degraded != "" || theirs.Degraded != "") {
+		return m, "no line changed twice, but plumb cannot tell which functions changed (" + string(max(mine.Degraded, theirs.Degraded)) + ")", nil
+	}
+	if coord.Overlap(mine, theirs) == coord.Same {
+		names := theirs.Symbols()
+		return m, "you both changed " + describeNames(slices.DeleteFunc(mine.Symbols(), func(n string) bool { return !slices.Contains(names, n) })), nil
+	}
+	return mergedDraft{f: f, seen: f.Base, disk: disk, draft: text, theirs: theirs.Symbols()}, "", nil
+}
+
+// adopt makes the merged drafts the set's, all of them or none: the new copies are written
+// beside the old ones, and the manifest then switches to them in one write.
+func (cs *changeSet) adopt(merged []mergedDraft) error {
+	before := make([]stagedFile, len(merged))
+	for i, m := range merged {
+		before[i] = *m.f
+		m.f.Rev++
+		m.f.Base = sha256OfString(m.disk)
+	}
+	err := cs.writeCopies(merged)
+	if err == nil {
+		err = cs.save()
+	}
+	stale := before
+	if err != nil {
+		stale = make([]stagedFile, len(merged))
+		for i, m := range merged {
+			stale[i], *m.f = *m.f, before[i]
+		}
+	}
+	for i := range stale {
+		if rmErr := cs.removeCopies(&stale[i]); rmErr != nil {
+			slog.Warn("change set: an unused copy is left until the set ends", "set", cs.ID, "err", rmErr)
+		}
+	}
+	if err != nil {
+		return ioFailure(fmt.Errorf("combining the drafts with the disk: %w", err))
+	}
+	return nil
+}
+
+func (cs *changeSet) writeCopies(merged []mergedDraft) error {
+	for _, m := range merged {
+		draft := cs.draftPath(m.f)
+		if err := errors.Join(
+			os.MkdirAll(filepath.Dir(draft), 0o700),
+			os.WriteFile(cs.basePath(m.f), []byte(m.disk), 0o600),
+			os.WriteFile(draft, []byte(m.draft), 0o600),
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (cs *changeSet) removeCopies(f *stagedFile) error {
+	err := os.RemoveAll(filepath.Dir(cs.draftPath(f)))
+	if rmErr := os.Remove(cs.basePath(f)); !errors.Is(rmErr, os.ErrNotExist) {
+		err = errors.Join(err, rmErr)
+	}
+	return err
+}
+
+// forgetMerged puts the read record of the merged files that landed back to the version
+// the agent saw. It would otherwise hold for lines the agent has never been shown, and a
+// blind write over them would pass every check. merged is in the order it happened.
+func (d WriteDeps) forgetMerged(ctx context.Context, merged []mergedDraft, written []txPrepared) {
+	reads := d.reads(ctx)
+	if reads == nil {
+		return
+	}
+	for _, p := range written {
+		if i := slices.IndexFunc(merged, func(m mergedDraft) bool { return m.f.Path == p.path }); i >= 0 {
+			reads.Record(p.path, p.preMtime, merged[i].seen)
+		}
+	}
+}
+
+// mergedNote tells the agent what its drafts were combined with, or "".
+func (cs *changeSet) mergedNote(merged []mergedDraft) string {
+	if len(merged) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(merged))
+	for _, m := range merged {
+		name := relTo(cs.Workspace, m.f.Path)
+		if len(m.theirs) > 0 {
+			name += " (" + describeNames(m.theirs) + ")"
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return "combined with what changed on disk since you staged it: " + joinCappedNames(names, maxPeerSets) +
+		". Read a file again before you edit it further.\n"
+}
+
+// conflictText is the list of conflicts with the way out.
+func conflictText(conflicts []string) string {
+	n := len(conflicts)
+	return fmt.Sprintf("%d %s changed on disk since you staged %s, in a way plumb cannot combine with your draft:\n  %s\n"+
+		"For each one: change_set discard with its path (which prints your diff), read it again, and re-apply your edit",
+		n, textfmt.Plural(n, "file", "files"), textfmt.Plural(n, "it", "them"), strings.Join(conflicts, "\n  "))
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.42.1 (unreleased)
+
+### Changed
+
+- **`change_set commit` keeps a peer's change to the same file instead of refusing.** When
+  a staged file has changed on disk, `check` and `commit` put both changes together,
+  compile the result and name what changed. A commit is still refused when both sides
+  changed the same or neighbouring lines, or the same function on different lines, and
+  when the file was deleted or created meanwhile. `change_set status` says beforehand
+  which it will be.
+
 ## 0.42.0 (2026-12-24)
 
 Several agents can share one checkout and one branch. In Go workspaces,
