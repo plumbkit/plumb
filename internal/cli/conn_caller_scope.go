@@ -55,7 +55,7 @@ func (s *connSession) topologyStoreFor(ctx context.Context) *topology.Store {
 	}
 	root := paths.Canonical(ws)
 	// The pool owns an open store for this root, re-tunes one opened under
-	// another config (a global reload re-tunes every store to the global one) and
+	// another config (the project's settings changed since) and
 	// opens one on demand. The read-only accessor is the fallback for a nil pool
 	// or a disabled project, so a store another path opened is still answered.
 	if s.topologyPool != nil {

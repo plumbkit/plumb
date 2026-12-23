@@ -192,7 +192,7 @@ func TestTopologyPool_ReconcileReopensUnlocked(t *testing.T) {
 	if p.Acquire(root, config.TopologyConfig{Enabled: true}) == nil {
 		t.Fatal("control: the first open failed")
 	}
-	p.Reconcile(config.TopologyConfig{Enabled: true, ResyncIntervalMinutes: 7})
+	p.Reconcile(globalWith(config.TopologyConfig{Enabled: true, ResyncIntervalMinutes: 7}))
 	if opens.Load() != 2 {
 		t.Fatalf("opens = %d, want 2 (the reconcile re-open)", opens.Load())
 	}

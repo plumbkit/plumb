@@ -54,11 +54,11 @@ func (idx *Indexer) processUpsertChanged(ctx context.Context, relPath string) (b
 	// resets mtime but changes content is still re-indexed; the content hash
 	// genuinely needs the file read, but the expensive parse does not — so the
 	// parse is deferred to extractFile and runs only once the file is stale.
-	src, ex, lang, hash, err := idx.readAndHash(absPath, relPath)
+	src, ex, stamp, err := idx.readAndStamp(absPath, relPath)
 	if err != nil {
 		return false, idx.recordFileError(relPath, info, err)
 	}
-	stale, fileID, err := idx.isStale(relPath, info, hash)
+	stale, fileID, err := idx.isStale(relPath, info, stamp)
 	if err != nil {
 		return false, err
 	}
@@ -69,7 +69,7 @@ func (idx *Indexer) processUpsertChanged(ctx context.Context, relPath string) (b
 	if err != nil {
 		return false, idx.recordFileError(relPath, info, err)
 	}
-	if err := idx.persistFile(fileID, relPath, info, hash, lang, out); err != nil {
+	if err := idx.persistFile(fileID, relPath, info, stamp, out); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -110,23 +110,25 @@ func symlinkEscapesWorkspace(workspace, absPath string) bool {
 	return !inside
 }
 
-// isStale returns true when either the mtime or the content hash differs from
-// the stored values — whichever changes triggers a re-index. This catches
-// backup-restores that produce an older mtime with different content.
-func (idx *Indexer) isStale(relPath string, info os.FileInfo, hash string) (stale bool, fileID int64, err error) {
+// isStale returns true when the mtime or any part of the stamp differs from the stored
+// values: whichever changes triggers a re-index. The hash catches backup-restores that
+// produce an older mtime with different content; the language and extractor version
+// catch a file that did not change at all but would now be read differently, by another
+// extractor (refineExtractor) or a newer one.
+func (idx *Indexer) isStale(relPath string, info os.FileInfo, stamp fileStamp) (stale bool, fileID int64, err error) {
 	var dbMtime int64
-	var dbHash string
-	row := idx.db.QueryRow(`SELECT id, mtime_ns, content_hash FROM topology_files WHERE path = ?`, relPath)
-	if scanErr := row.Scan(&fileID, &dbMtime, &dbHash); scanErr == sql.ErrNoRows {
+	var stored fileStamp
+	row := idx.db.QueryRow(`SELECT id, mtime_ns, content_hash, language, extractor_ver FROM topology_files WHERE path = ?`, relPath)
+	if scanErr := row.Scan(&fileID, &dbMtime, &stored.hash, &stored.lang, &stored.ver); scanErr == sql.ErrNoRows {
 		return true, 0, nil
 	} else if scanErr != nil {
 		return false, 0, fmt.Errorf("topology: query file: %w", scanErr)
 	}
-	return dbMtime != info.ModTime().UnixNano() || dbHash != hash, fileID, nil
+	return dbMtime != info.ModTime().UnixNano() || stored != stamp, fileID, nil
 }
 
-// readAndHash resolves the extractor for relPath, reads the file, and hashes its
-// content. The extractor is the one the path names, refined by the content for a
+// readAndStamp resolves the extractor for relPath, reads the file, and stamps it with
+// the content hash, the language and the extractor's version. The extractor is the one the path names, refined by the content for a
 // `.h` that declares Objective-C (refineExtractor). The parse is deliberately not
 // run here so processUpsert can discard an unchanged file (the common case on a
 // full resync) without paying the parse. When
@@ -141,18 +143,19 @@ func (idx *Indexer) isStale(relPath string, info os.FileInfo, hash string) (stal
 // and it is re-indexed with no schema change. The pairing — a language with no
 // hash — is exactly what the uncovered census counts, which is why it is cheap to
 // report and impossible to confuse with a parsed file.
-func (idx *Indexer) readAndHash(absPath, relPath string) (src []byte, ex Extractor, lang, hash string, err error) {
+func (idx *Indexer) readAndStamp(absPath, relPath string) (src []byte, ex Extractor, stamp fileStamp, err error) {
 	ex = findExtractor(relPath, idx.extractors)
 	if ex == nil {
-		return nil, nil, uncoveredLanguage(relPath), "", nil
+		return nil, nil, fileStamp{lang: uncoveredLanguage(relPath)}, nil
 	}
 	src, err = os.ReadFile(absPath) //nolint:gosec // G304: path derived from workspace root + relative path validated by caller
 	if err != nil {
-		return nil, nil, "", "", err
+		return nil, nil, fileStamp{}, err
 	}
 	ex = refineExtractor(ex, relPath, src, idx.extractors)
 	h := sha256.Sum256(src)
-	return src, ex, ex.Language(), hex.EncodeToString(h[:]), nil
+	lang := ex.Language()
+	return src, ex, fileStamp{hash: hex.EncodeToString(h[:]), lang: lang, ver: idx.versionOf(lang)}, nil
 }
 
 // uncoveredLanguage names the language of a file the registry recognises but

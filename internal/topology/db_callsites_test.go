@@ -137,7 +137,7 @@ func TestPersistFile_ReplacesCallSitesOnReindex(t *testing.T) {
 		}
 		return n
 	}
-	if err := idx.persistFile(0, "a.go", info, "h1", "go", out); err != nil {
+	if err := idx.persistFile(0, "a.go", info, fileStamp{hash: "h1", lang: "go"}, out); err != nil {
 		t.Fatalf("persistFile: %v", err)
 	}
 	if got := count(); got != 2 {
@@ -147,7 +147,7 @@ func TestPersistFile_ReplacesCallSitesOnReindex(t *testing.T) {
 	if err := db.QueryRow(`SELECT id FROM topology_files WHERE path='a.go'`).Scan(&fileID); err != nil {
 		t.Fatal(err)
 	}
-	if err := idx.persistFile(fileID, "a.go", info, "h2", "go", out); err != nil {
+	if err := idx.persistFile(fileID, "a.go", info, fileStamp{hash: "h2", lang: "go"}, out); err != nil {
 		t.Fatalf("persistFile (re-index): %v", err)
 	}
 	if got := count(); got != 2 {
