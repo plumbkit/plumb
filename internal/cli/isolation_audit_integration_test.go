@@ -180,7 +180,10 @@ func TestIsolationAudit_ConnectionScopeMoveDragsAnotherConversation(t *testing.T
 	}
 
 	if err := m.sessionStart(t, map[string]any{"workspace": wsB, "session_id": "conv-b", "scope": "connection"}); err != nil {
-		t.Skipf("the connection-scoped move was refused, which closes this path: %v", err)
+		t.Fatalf("setup: the connection-scoped move was refused, so the test would prove nothing: %v", err)
+	}
+	if got := m.s.view().acquiredRoot; got != wsB {
+		t.Fatalf("setup: the connection is on %q after the move, want %q", got, wsB)
 	}
 	if got := m.s.workspaceFor(agentCtx("conv-a")); got != wsA {
 		t.Errorf("conv-b moved the connection, and conv-a now resolves against %q instead of %q: another conversation's call retargeted its relative paths", got, wsA)
