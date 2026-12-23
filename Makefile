@@ -56,7 +56,7 @@ UNAME_S          := $(shell uname -s)
 CODESIGN_ID      := $(if $(CODESIGN_IDENTITY),$(CODESIGN_IDENTITY),-)
 CODESIGN_BUNDLE  := com.plumbkit.plumb
 
-.PHONY: build tool-sizes web-ui web-ui-audit test test-pure test-race integration-test fuzz build-integration lint lint-tags lint-cross check-size check-brief check-changelog check-site-claims check-verify-disclosure check-changelog-placement check-changelog-placement-test check-changelog-headings-test check-pre-commit cover cover-report vuln tidy-check verify verify-full run clean tidy install install-hooks hooks codesign install-clients clients-test clients-test-auth clients-test-conformance build-clients docker-integration docker-cleanroom verify-full-container site blog demo-gif
+.PHONY: build tool-sizes web-ui web-ui-audit test test-pure test-race integration-test fuzz build-integration lint lint-tags lint-cross check-size check-brief check-changelog check-site-claims check-verify-disclosure check-changelog-placement check-changelog-placement-test check-changelog-headings-test check-pre-commit cover cover-report vuln tidy-check verify verify-full run clean tidy install install-hooks hooks codesign install-clients clients-test clients-test-auth clients-test-conformance build-clients docker-integration docker-cleanroom docker-cleanroom-image verify-full-container site blog demo-gif
 
 $(TESTCACHE):
 	mkdir -p $(TESTCACHE)
@@ -235,11 +235,13 @@ verify-full-container:
 
 # docker-cleanroom proves a fresh Debian with NO toolchain can install and run
 # plumb end-to-end: a multi-stage build compiles the binary, then a slim runtime
-# (bash + python3 only) drives the two-agents MCP demo. The demo's exit code is
+# (bash + python3 only) drives the MCP demos in docs/demos. Their exit code is
 # the verdict — the automatable form of "clean-VM verification" before tagging.
-docker-cleanroom:
-	docker build $(DOCKER_PLATFORM_FLAG) -f build/docker/cleanroom.Dockerfile -t plumb-cleanroom --build-arg VERSION=$(VERSION) .
+docker-cleanroom: docker-cleanroom-image
 	docker run --rm $(DOCKER_PLATFORM_FLAG) plumb-cleanroom
+
+docker-cleanroom-image:
+	docker build $(DOCKER_PLATFORM_FLAG) -f build/docker/cleanroom.Dockerfile -t plumb-cleanroom --build-arg VERSION=$(VERSION) .
 
 # lint runs golangci-lint through scripts/lint-with-retry.sh, which retries
 # with bounded backoff on the shared-cache lock ("parallel golangci-lint is
@@ -424,17 +426,19 @@ install: build
 
 # demo-gif records docs/demos/daemon-respawn.sh headlessly and renders it to
 # docs/assets/daemon-respawn.gif (the README's crash-resilience demo asset).
-# Dev-only — requires `asciinema` and `agg` (brew install agg / AUR
-# asciinema-agg-bin); the demo itself needs only bash + python3 + the built
-# binary. Deterministic size via --window-size; --speed/--last-frame-duration
-# tune readability. Idempotent — rerun after changing the demo script.
-demo-gif: build
+# Dev-only — requires Docker, `asciinema` 3 and `agg` (brew install agg / AUR
+# asciinema-agg-bin). The demo starts a daemon, so it runs in the cleanroom
+# image; only the recorder and the renderer run here. --return fails the target
+# when the demo fails, instead of rendering the failure. Deterministic size via
+# --window-size; --speed/--last-frame-duration tune readability. Idempotent —
+# rerun after changing the demo script.
+demo-gif: docker-cleanroom-image | $(TESTCACHE)
 	@command -v asciinema >/dev/null || { echo "demo-gif: asciinema not installed"; exit 1; }
 	@command -v agg >/dev/null || { echo "demo-gif: agg not installed"; exit 1; }
 	@mkdir -p docs/assets
 	rm -f .testcache/demo.cast
-	PLUMB_BIN=$(CURDIR)/$(BINARY) asciinema rec --window-size 96x28 \
-		--command='./docs/demos/daemon-respawn.sh' .testcache/demo.cast
+	asciinema rec --return --window-size 96x28 \
+		--command='docker run --rm -t $(DOCKER_PLATFORM_FLAG) plumb-cleanroom bash /opt/demos/daemon-respawn.sh' .testcache/demo.cast
 	agg --speed 0.35 --last-frame-duration 6 --font-family "JetBrains Mono" \
 		.testcache/demo.cast docs/assets/daemon-respawn.gif
 	@rm -f .testcache/demo.cast
