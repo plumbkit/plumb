@@ -116,6 +116,7 @@ func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
 		if !strings.Contains(msg, "history unavailable") {
 			break
 		}
+		time.Sleep(300 * time.Millisecond) // a refused edit counts against the write rate limit
 	}
 	requireAll(t, msg, "cause: peer", b.sessionName())
 	requireNone(t, msg, "outside plumb", "cause: unknown")
