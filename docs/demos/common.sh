@@ -27,9 +27,20 @@ fi
 
 # ── locate a plumb binary ────────────────────────────────────────────────────
 DEMO_TMP="$(mktemp -d /tmp/plumbdemo.XXXXXX)"
+PROFILE="" # set once this demo has recorded one
+cleanup() {
+  if [[ -n "$PROFILE" ]]; then
+    "$PLUMB" stop --force >/dev/null 2>&1 || true
+    rm -f "$PROFILE" # it may name the binary built below, which goes next
+  fi
+  rm -rf "$DEMO_TMP"
+}
+trap cleanup EXIT
+
 if [[ -n "${PLUMB_BIN:-}" ]]; then
   PLUMB="$PLUMB_BIN"
-elif [[ -f "$(git rev-parse --show-toplevel 2>/dev/null)/cmd/plumb/main.go" ]]; then
+elif command -v go >/dev/null 2>&1 &&
+  [[ -f "$(git rev-parse --show-toplevel 2>/dev/null)/cmd/plumb/main.go" ]]; then
   echo "building plumb from this repo…"
   PLUMB="$DEMO_TMP/plumb"
   (cd "$(git rev-parse --show-toplevel)" && go build -o "$PLUMB" ./cmd/plumb)
@@ -44,16 +55,6 @@ fi
 DEMO_WS="$DEMO_TMP/workspace"
 mkdir -p "$DEMO_WS/.plumb"
 
-PROFILE=""
-cleanup() {
-  if [[ -n "$PROFILE" ]]; then
-    "$PLUMB" stop --force >/dev/null 2>&1 || true
-    rm -f "$PROFILE" # it may name the binary built above, which goes next
-  fi
-  rm -rf "$DEMO_TMP"
-}
-trap cleanup EXIT
-
 # A daemon starts only from the binary `plumb service install` recorded. Never
 # re-point a profile, or attach to a daemon, that is already here: it belongs to
 # a plumb in use. Both checks want the positive answer, so a profile that cannot
@@ -61,7 +62,12 @@ trap cleanup EXIT
 profile="$("$PLUMB" service show 2>&1 || true)"
 daemons="$("$PLUMB" debug daemons 2>&1 || true)"
 if [[ "$profile" != *"no plumb service profile"* || "$daemons" != "none "* ]]; then
-  echo "plumb is already in use on this account: run the demo in a fresh container" >&2
+  cat >&2 <<EOF_IN_USE
+plumb is already in use on this account, or $PLUMB could not say:
+run the demo in a fresh container.
+plumb service show: $profile
+plumb debug daemons: $daemons
+EOF_IN_USE
   exit 1
 fi
 "$PLUMB" service install >/dev/null
