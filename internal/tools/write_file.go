@@ -110,6 +110,14 @@ func (a writeFileArgs) diagOpts(lspNotifyFailed bool) postWriteDiagOpts {
 }
 
 func (t *WriteFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+	if out, staged, err := t.deps.stageInstead(ctx, "write_file", raw, func(d WriteDeps) toolExecutor { return NewWriteFile(d) }); staged {
+		return out, err
+	}
+	return t.writeNow(ctx, raw)
+}
+
+// writeNow is write_file without a change set: the content goes to disk.
+func (t *WriteFile) writeNow(ctx context.Context, raw json.RawMessage) (string, error) {
 	if !t.deps.limiter(ctx).Allow() {
 		return "", rateLimitError("write_file", t.deps.limiter(ctx))
 	}

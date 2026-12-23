@@ -56,7 +56,7 @@ Resolution is compiled defaults → global config → project `.plumb/config.tom
 
 Contributor recipes live in `.claude/skills/`: use `add-mcp-tool` for a new tool and `add-lsp-adapter` for a new language server.
 
-## Available tools (62)
+## Available tools (63)
 
 Full schemas live in `tools/list` and [`docs/tools.md`](docs/tools.md). Use the smallest semantic lane that answers the question: `workspace_search` → topology/LSP → exact `search_in_files` → bounded `read_file`. Prefer semantic edits for symbols, Plumb filesystem writes for text, the policy-gated `git` tool for repositories, and `topology_affected` plus `run_task` for verification.
 

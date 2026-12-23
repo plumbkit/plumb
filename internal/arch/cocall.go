@@ -82,6 +82,19 @@ var CoCallRules = []CoCallRule{{
 		"internal/tools.sweepOne":                 "restores a source file a killed mutation_test left mutated; plumb undoing its own temporary change",
 		"internal/tools.SweepMutantJournal":       "removes the journal entries it has resolved, under the daemon's state dir",
 
+		// The compile check's copies of a change not yet written, in a temporary
+		// directory that lives as long as the check.
+		"internal/tools.newGoOverlay":    "temporary copies for the compiler; no user file is touched",
+		"internal/tools.goOverlay.Close": "removes those temporary copies",
+
+		// Change sets: drafts under the daemon's state dir. The user's files change only
+		// in a commit, which records each one.
+		"internal/tools.staging.copyIn":           "copies a user file INTO the draft store; the file itself is only read",
+		"internal/tools.changeSet.save":           "the draft store's own manifest",
+		"internal/tools.changeSet.remove":         "deletes a draft set from the store",
+		"internal/tools.changeSet.drop":           "deletes one draft from the store",
+		"internal/tools.TransactionApply.undoOne": "one file of rollbackVerified, which records the revert once it has succeeded",
+
 		// Git lock sidecars, not user content.
 		"internal/tools.clearGitLockOwner":  "git lock sidecar file, not user content",
 		"internal/tools.reapStaleGitLock":   "git lock sidecar file, not user content",

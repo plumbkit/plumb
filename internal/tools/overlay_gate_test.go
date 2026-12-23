@@ -468,36 +468,18 @@ func TestParseGoError_NamesTheRealFile(t *testing.T) {
 // until the test has let such a run come and go.
 func TestCompileGate_AMutationRunThatCameAndWentLeavesNoVerdict(t *testing.T) {
 	root, deps := gateModule(t, nil)
-	bin := t.TempDir()
-	started, resume := filepath.Join(bin, "started"), filepath.Join(bin, "resume")
-	script := "#!/bin/sh\n: > '" + started + "'\nwhile [ ! -e '" + resume + "' ]; do sleep 0.01; done\nexec '" + goOnPath(t) + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	check := func(during func()) compileGateResult {
+	during := duringGoRun(t)
+	check := func(meanwhile func()) (res compileGateResult) {
 		t.Helper()
-		_ = os.Remove(started)
-		_ = os.Remove(resume)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			for t.Context().Err() == nil {
-				if _, err := os.Stat(started); err == nil {
-					during()
-					_ = os.WriteFile(resume, nil, 0o600)
-					return
-				}
-				time.Sleep(time.Millisecond)
+		during(meanwhile, func() {
+			var err error
+			res, err = deps.compileGate(t.Context(), "edit_file", []overlayFile{{
+				path: filepath.Join(root, "a/a.go"), content: []byte("package a\n\nfunc F() int { return 2 }\n"),
+			}})
+			if err != nil {
+				t.Fatal(err)
 			}
-		}()
-		res, err := deps.compileGate(t.Context(), "edit_file", []overlayFile{{
-			path: filepath.Join(root, "a/a.go"), content: []byte("package a\n\nfunc F() int { return 2 }\n"),
-		}})
-		<-done
-		if err != nil {
-			t.Fatal(err)
-		}
+		})
 		return res
 	}
 	if res := check(func() {}); !res.passed {
@@ -513,5 +495,36 @@ func TestCompileGate_AMutationRunThatCameAndWentLeavesNoVerdict(t *testing.T) {
 	})
 	if res.passed || !strings.Contains(res.note, "changed files here meanwhile") {
 		t.Errorf("passed=%v note=%q, want no verdict", res.passed, res.note)
+	}
+}
+
+// duringGoRun puts a go on PATH that waits, and returns a runner: it runs check, and runs
+// meanwhile while the first go command of check is waiting.
+func duringGoRun(t *testing.T) func(meanwhile, check func()) {
+	t.Helper()
+	bin := t.TempDir()
+	started, resume := filepath.Join(bin, "started"), filepath.Join(bin, "resume")
+	script := "#!/bin/sh\n: > '" + started + "'\nwhile [ ! -e '" + resume + "' ]; do sleep 0.01; done\nexec '" + goOnPath(t) + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func(meanwhile, check func()) {
+		_ = os.Remove(started)
+		_ = os.Remove(resume)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for t.Context().Err() == nil {
+				if _, err := os.Stat(started); err == nil {
+					meanwhile()
+					_ = os.WriteFile(resume, nil, 0o600)
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}()
+		check()
+		<-done
 	}
 }

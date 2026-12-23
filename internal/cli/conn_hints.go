@@ -108,7 +108,7 @@ var mailboxSilentTools = map[string]bool{
 func (s *connSession) enrichToolOutput(ctx context.Context, name string, args json.RawMessage, text string) string {
 	// First, before anything is appended: a result over the client's own limit
 	// would be saved to a file the agent can only open outside plumb.
-	text = s.fitClientResultLimit(name, text)
+	text = tools.ChangeSetNote(func() tools.ChangeSetCaller { return s.changeSetCaller(ctx) }, name) + s.fitClientResultLimit(name, text)
 	room := unboundedRoom
 	if r, bounded := tools.AppendRoom(name); bounded {
 		room = r

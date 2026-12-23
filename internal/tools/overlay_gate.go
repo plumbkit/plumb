@@ -123,20 +123,29 @@ func (d WriteDeps) compileGateScope(ctx context.Context, files []overlayFile) ([
 	return goModulesOf(d.WorkspaceFn(ctx), files)
 }
 
+// goModuleRoot is the directory of the Go module path belongs to, or "" when there is
+// none inside the workspace.
+func goModuleRoot(workspace, path string) string {
+	if workspace == "" || !PathWithinWorkspace(workspace, path) {
+		return ""
+	}
+	mod := findUpFile(filepath.Dir(path), "go.mod", workspace)
+	// The ceiling stops the search only where both are spelled alike, so a module above
+	// the workspace is ruled out here.
+	if root := filepath.Dir(mod); mod != "" && PathWithinWorkspace(workspace, root) {
+		return root
+	}
+	return ""
+}
+
 func goModulesOf(workspace string, files []overlayFile) ([]goModuleFiles, bool) {
 	if workspace == "" || len(files) == 0 {
 		return nil, false
 	}
 	var out []goModuleFiles
 	for _, f := range files {
-		if filepath.Ext(f.path) != ".go" || !PathWithinWorkspace(workspace, f.path) {
-			return nil, false
-		}
-		mod := findUpFile(filepath.Dir(f.path), "go.mod", workspace)
-		root := filepath.Dir(mod)
-		// The ceiling stops the search only where both are spelled alike, so a module
-		// above the workspace is ruled out here.
-		if mod == "" || !PathWithinWorkspace(workspace, root) {
+		root := goModuleRoot(workspace, f.path)
+		if filepath.Ext(f.path) != ".go" || root == "" {
 			return nil, false
 		}
 		i := slices.IndexFunc(out, func(g goModuleFiles) bool { return g.root == root })

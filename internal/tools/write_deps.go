@@ -178,6 +178,9 @@ type WriteDeps struct {
 	// enqueue the written path for topology re-indexing. path is the absolute
 	// path to the written file. nil is a no-op.
 	TopologyNotify TopologyNotifyFn
+	// ChangeSetFor says whose change set a write belongs to (changeset_route.go). nil means
+	// there are none, and every write goes to disk.
+	ChangeSetFor ChangeSetCallerFn
 	// Undo, when non-nil, records the single most recent revertible write per
 	// path so undo_edit can safely revert it. nil disables undo capture.
 	Undo *UndoStore

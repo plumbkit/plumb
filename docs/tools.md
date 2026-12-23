@@ -1,6 +1,6 @@
 # Tools — MCP API Reference
 
-Plumb exposes **62** structured tools to AI assistants. Every write tool is
+Plumb exposes **63** structured tools to AI assistants. Every write tool is
 concurrency-safe, atomic, and notifies the language server via
 `workspace/didChangeWatchedFiles`.
 
@@ -1247,6 +1247,36 @@ crash recovery explicitly. In-process rollback still checks for intervening
 changes. **Inputs:** `operations` (array of `{file_path, edits,
 expected_mtime?, expected_sha?}`), `dirty_ok`, `allow_nondurable`,
 `await_diagnostics`, `fail_on_new_errors`.
+
+### `change_set`
+A private draft of a change to several files. While your set is open, `edit_file`,
+`write_file` and `transaction_apply` **stage** their result instead of writing it, so
+no peer agent, editor or build sees a half-finished refactor. `commit` lands every file
+at once, or none. For Go workspaces with a `.plumb` directory; other files can be in the
+set, but only Go is checked.
+
+| `action` | What it does |
+|---|---|
+| `begin` | Opens your set. One per agent and workspace; a second `begin` reports the first. |
+| `status` (default) | Lists the staged files, marks any that changed on disk since, and names the files peers are drafting. `path` shows one file's diff. |
+| `check` | Compiles the tree with your drafts laid over it: the changed packages with their tests, and every package of the module that imports them. Runs no test. |
+| `commit` | Checks again, then writes all files as one crash-safe transaction. |
+| `discard` | Drops the set, or with `path` one file of it, whose diff it prints. |
+
+- **While a set is open.** `read_file` and `read_multiple_files` answer with your draft
+  and say so. Tools that read the disk (`run_task`, `git`, `diagnostics`, searches, …)
+  start with a line saying your drafts are not in the result. Other tools that change
+  files (`delete_file`, `rename_symbol`, `find_replace`, …) are refused, and so are the
+  `git` subcommands that rewrite working files.
+- **What refuses a commit.** An error the tree does not already have, wherever it is; a
+  check that could not be made (`verdict UNKNOWN`, with the reason); or a **conflict**: a
+  staged file changed on disk since you staged it. `force: true` skips the check, never
+  the conflict. For a conflict, `discard` that `path`, read the file and re-apply.
+- **Where drafts live.** In plumb's state directory, outside the workspace, so they
+  survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
+  agent that opened it; no other agent can read or commit it through plumb.
+
+**Inputs:** `action`, `path`, `timeout_seconds` (default 300), `force`.
 
 ### `undo_edit`
 Revert plumb's most recent write to a file — the safe alternative to a whole-file

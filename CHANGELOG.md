@@ -10,6 +10,11 @@
   change that compiles lands without the wait of up to 5 s for the language server.
   Other languages are still checked after the write. `[edits] compile_gate = false`
   turns it off.
+- **`change_set`: private drafts that land all at once.** After `change_set begin`,
+  `edit_file`, `write_file` and `transaction_apply` stage their changes outside the
+  workspace, and only the agent that made them sees them. `commit` compiles the result,
+  importing packages included, and writes every file or none; it refuses if a staged file
+  changed on disk meanwhile. Go workspaces only.
 
 ### Removed
 

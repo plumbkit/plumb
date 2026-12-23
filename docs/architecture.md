@@ -96,7 +96,7 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
-| `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
+| `internal/tools` | MCP tool implementations (63 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
 
 **Presentation**
 

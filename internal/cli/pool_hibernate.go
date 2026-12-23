@@ -14,6 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/monitor"
+	"github.com/plumbkit/plumb/internal/tools"
 )
 
 // This file holds the pool's dynamic-resource-manager concern: idle hibernation
@@ -141,6 +142,7 @@ func (p *workspacePool) pruneServerStateCaches() {
 	for language, spec := range serverStateDirs {
 		p.pruneStateDir(language, spec)
 	}
+	tools.PruneChangeSets(time.Now())
 }
 
 // pruneStateDir removes one language's state directories that are not backing a

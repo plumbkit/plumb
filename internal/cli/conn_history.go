@@ -275,6 +275,10 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 		if callID == "" {
 			callID = "recovery-" + mcp.NewCallID()
 		}
+		var after history.Side
+		if !r.Removed {
+			after = history.SideFromBytes(r.After)
+		}
 		ctx := mcp.WithCallID(context.Background(), callID)
 		s.recordHistory(ctx, history.Change{
 			At:             time.Now(),
@@ -283,7 +287,7 @@ func (s *connSession) txlogRecoverySink(_ string) txlog.RestoreSink {
 			Tool:           "txlog_recovery",
 			Path:           r.Path,
 			Before:         r.Before,
-			After:          history.SideFromBytes(r.After),
+			After:          after,
 			RevertsOwnCall: r.CallID != "",
 			Reason:         "crash_recovery",
 		})

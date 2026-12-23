@@ -100,6 +100,7 @@ type goCompileError struct {
 type goListPkg struct {
 	ImportPath     string
 	Dir            string
+	Imports        []string
 	ForTest        string
 	Export         string // set only when the package compiled
 	GoFiles        []string
@@ -126,7 +127,7 @@ type goCompile struct {
 // that the go command gave no answer, not that the code does not compile.
 func compileGo(ctx context.Context, root string, dirs []string, withTests bool, o *goOverlay, timeout time.Duration) (goCompile, error) {
 	res, err := compileGoOnce(ctx, root, dirs, withTests, o, false, timeout)
-	if err != nil || !res.truncated() {
+	if err != nil || !res.gaveUpEarly() {
 		return res, err
 	}
 	// The compiler stops at ten errors a package. The full list needs -e, which is a
@@ -135,40 +136,47 @@ func compileGo(ctx context.Context, root string, dirs []string, withTests bool, 
 }
 
 func compileGoOnce(ctx context.Context, root string, dirs []string, withTests bool, o *goOverlay, allErrors bool, timeout time.Duration) (goCompile, error) {
-	argv := []string{"go", "list", "-e", "-export", goListFields}
+	flags := []string{"-export", goListFields}
 	if withTests {
-		argv = append(argv, "-test")
+		flags = append(flags, "-test")
 	}
 	if allErrors {
-		argv = append(argv, "-gcflags=-e")
+		flags = append(flags, "-gcflags=-e")
 	}
-	if o != nil {
-		argv = append(argv, "-overlay="+o.json)
-	}
-	argv = append(argv, "--")
+	patterns := make([]string, 0, len(dirs))
 	for _, d := range dirs {
 		rel, err := filepath.Rel(root, d)
 		if err != nil {
 			return goCompile{}, fmt.Errorf("%s is not under its module %s", d, root)
 		}
-		argv = append(argv, "./"+filepath.ToSlash(rel))
+		patterns = append(patterns, "./"+filepath.ToSlash(rel))
 	}
-	res, err := runArgvUncapped(ctx, root, argv, nil, nil, timeout, true)
-	switch {
-	case err != nil:
-		return goCompile{}, err
-	case res.TimedOut:
-		return goCompile{}, fmt.Errorf("go list took longer than %s", timeout)
-	case res.Cancelled:
-		return goCompile{}, errors.New("the call was cancelled")
-	case res.ExitCode != 0:
-		return goCompile{}, fmt.Errorf("go list failed: %s", firstLine(res.Stderr))
-	}
-	pkgs, err := decodeGoList(res.Stdout)
+	pkgs, err := goList(ctx, root, flags, patterns, o, timeout)
 	if err != nil {
 		return goCompile{}, err
 	}
 	return goCompile{pkgs: pkgs, errs: locateGoErrors(pkgs, root, o)}, nil
+}
+
+// goList runs go list -e in root over the files on disk, or over o when it is set.
+func goList(ctx context.Context, root string, flags, patterns []string, o *goOverlay, timeout time.Duration) ([]goListPkg, error) {
+	argv := append([]string{"go", "list", "-e"}, flags...)
+	if o != nil {
+		argv = append(argv, "-overlay="+o.json)
+	}
+	argv = append(append(argv, "--"), patterns...)
+	res, err := runArgvUncapped(ctx, root, argv, nil, nil, timeout, true)
+	switch {
+	case err != nil:
+		return nil, err
+	case res.TimedOut:
+		return nil, fmt.Errorf("go list took longer than %s", timeout)
+	case res.Cancelled:
+		return nil, errors.New("the call was cancelled")
+	case res.ExitCode != 0:
+		return nil, fmt.Errorf("go list failed: %s", firstLine(res.Stderr))
+	}
+	return decodeGoList(res.Stdout)
 }
 
 func decodeGoList(out string) ([]goListPkg, error) {
@@ -189,8 +197,8 @@ func decodeGoList(out string) ([]goListPkg, error) {
 
 const goTooManyErrors = "too many errors"
 
-// truncated reports whether the compiler gave up before listing every error.
-func (c goCompile) truncated() bool {
+// gaveUpEarly reports whether the compiler gave up before listing every error.
+func (c goCompile) gaveUpEarly() bool {
 	return slices.ContainsFunc(c.pkgs, func(p goListPkg) bool {
 		return slices.ContainsFunc(p.errors(), func(e *goListErr) bool { return strings.Contains(e.Err, goTooManyErrors) })
 	})

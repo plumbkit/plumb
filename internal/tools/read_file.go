@@ -107,6 +107,7 @@ type ReadFile struct {
 	outlineFn    func(string) bool                             // may be nil; reports whether the path has a structural engine (file_outline is worthwhile)
 	ws           WorkspaceFn                                   // may be nil; anchors a workspace-relative file_path to the pinned root
 	contested    ContestedFn                                   // may be nil; refuses a relative file_path once the connection's pin is contested
+	changeSetFor ChangeSetCallerFn                             // may be nil; shows the caller its own draft of a file it has staged
 }
 
 func NewReadFile(tracker *ReadTracker) *ReadFile { return &ReadFile{tracker: tracker} }
@@ -269,7 +270,20 @@ func (t *ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	if err := t.guard.check(ctx, fpath); err != nil {
 		return "", fmt.Errorf("read_file: %w", err)
 	}
+	if t.changeSetFor != nil {
+		draft, set, err := StagedCopy(t.changeSetFor(ctx), fpath)
+		if err != nil {
+			return "", fmt.Errorf("read_file: %w", err)
+		}
+		if draft != "" {
+			return t.readDraft(ctx, fpath, draft, set, a)
+		}
+	}
+	return t.read(ctx, fpath, a)
+}
 
+// read answers for the file at fpath, already resolved and allowed.
+func (t *ReadFile) read(ctx context.Context, fpath string, a readFileArgs) (string, error) {
 	info, err := os.Stat(fpath)
 	if err != nil {
 		return "", fmt.Errorf("read_file: %w", err)

@@ -181,7 +181,7 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if err := t.guardCall(ctx, a); err != nil {
+	if err := t.guardCall(ctx, a, tier); err != nil {
 		return "", err
 	}
 	if a.CleanClone {
@@ -207,7 +207,10 @@ func (t *Git) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 // publication guard. They live here rather than inline because each carries its
 // own evidence and remedy, and because Execute is the sequence of steps — not
 // their bodies (see the gocyclo-15 contract in git.go's header).
-func (t *Git) guardCall(ctx context.Context, a gitToolArgs) error {
+func (t *Git) guardCall(ctx context.Context, a gitToolArgs, tier gitTier) error {
+	if err := t.deps.changeSetRefusesGit(ctx, a.Subcommand, tier); err != nil {
+		return err
+	}
 	if err := t.checkBoundary(ctx, a); err != nil {
 		return err
 	}

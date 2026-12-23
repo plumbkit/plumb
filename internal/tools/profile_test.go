@@ -32,6 +32,7 @@ func leanToolSet() []describable {
 		NewRenameFile(WriteDeps{}),
 		NewDeleteFile(WriteDeps{}),
 		NewTransactionApply(WriteDeps{}),
+		NewChangeSet(WriteDeps{}),
 		NewUndoEdit(WriteDeps{}),
 		NewGit(WriteDeps{}, nil),
 		NewDiagnosticsWithOpener(nil, nil),

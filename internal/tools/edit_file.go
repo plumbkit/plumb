@@ -257,6 +257,9 @@ func (a editFileArgs) validateMode() error {
 }
 
 func (t *EditFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+	if out, staged, err := t.deps.stageInstead(ctx, "edit_file", raw, func(d WriteDeps) toolExecutor { return NewEditFile(d) }); staged {
+		return out, err
+	}
 	if !t.deps.limiter(ctx).Allow() {
 		return "", rateLimitError("edit_file", t.deps.limiter(ctx))
 	}

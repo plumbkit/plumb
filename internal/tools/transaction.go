@@ -99,11 +99,12 @@ var transactionApplySchema = json.RawMessage(`{
 // Limits: up to 50 operations per call. Rate limit applies once per operation.
 type TransactionApply struct {
 	deps  WriteDeps
+	tool  string // the name errors and history carry; change_set commits through here too
 	write func(string, []byte, os.FileMode, beforeFilePublish) (writeResult, error)
 }
 
 func NewTransactionApply(deps WriteDeps) *TransactionApply {
-	return &TransactionApply{deps: deps, write: safeWriteStaged}
+	return &TransactionApply{deps: deps, tool: "transaction_apply", write: safeWriteStaged}
 }
 
 func (*TransactionApply) Name() string                 { return "transaction_apply" }
@@ -145,6 +146,9 @@ type txPrepared struct {
 }
 
 func (t *TransactionApply) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+	if out, staged, err := t.deps.stageInstead(ctx, "transaction_apply", raw, func(d WriteDeps) toolExecutor { return NewTransactionApply(d) }); staged {
+		return out, err
+	}
 	a, err := parseTransactionArgs(raw)
 	if err != nil {
 		return "", err
@@ -245,7 +249,7 @@ func (t *TransactionApply) txApplyPrepared(ctx context.Context, a transactionApp
 	}
 
 	var result strings.Builder
-	result.WriteString(formatTransactionResult(ctx, t.deps, written))
+	result.WriteString(formatTransactionResult(ctx, t.deps, "transaction applied", written))
 	if compiled.note != "" {
 		result.WriteString("\n" + compiled.note + "\n")
 	}
@@ -435,7 +439,7 @@ func (t *TransactionApply) txPhase2Write(ctx context.Context, prepared []txPrepa
 		p.written = res.written
 		t.deps.recordHistory(ctx, history.Change{
 			Op:     opFor(p),
-			Tool:   "transaction_apply",
+			Tool:   t.tool,
 			Path:   p.path,
 			Before: txBeforeSide(p),
 			After:  history.SideFromBytes([]byte(p.after)),
@@ -455,14 +459,18 @@ func (t *TransactionApply) txPrepareJournal(ctx context.Context, prepared []txPr
 	}
 	txl, err := txlog.Begin(workspace, mcp.CallIDFromCtx(ctx))
 	if err != nil {
-		return nil, fmt.Errorf("transaction_apply: cannot start recovery journal: %w; repair the journal location or explicitly opt out with allow_nondurable", err)
+		return nil, fmt.Errorf("%s: cannot start recovery journal: %w; repair the journal location or explicitly opt out with allow_nondurable", t.tool, err)
 	}
 	if !txl.Durable() {
 		return nil, badArgument(errors.New("transaction_apply: no recovery journal; initialise the workspace with plumb init or opt out with allow_nondurable"))
 	}
 	for _, p := range prepared {
-		if err := txl.RecordWrite(p.target, []byte(p.before), p.perm); err != nil {
-			return nil, errors.Join(fmt.Errorf("transaction_apply: cannot record recovery snapshot: %w; address the journal error or explicitly opt out with allow_nondurable", err), txl.Commit())
+		record := func() error { return txl.RecordWrite(p.target, []byte(p.before), p.perm) }
+		if !p.existed {
+			record = func() error { return txl.RecordCreate(p.target) }
+		}
+		if err := record(); err != nil {
+			return nil, errors.Join(fmt.Errorf("%s: cannot record recovery snapshot: %w; address the journal error or explicitly opt out with allow_nondurable", t.tool, err), txl.Commit())
 		}
 	}
 	return txl, nil
@@ -473,8 +481,14 @@ func txCheckUnchanged(p txPrepared) error {
 		return fmt.Errorf("%q changed target during transaction", p.path)
 	}
 	info, err := os.Stat(p.target)
+	if !p.existed && os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("stat %q before write: %w", p.path, err)
+	}
+	if !p.existed {
+		return fmt.Errorf("%q was created by someone else during transaction", p.path)
 	}
 	if !info.ModTime().Equal(p.preMtime) {
 		return fmt.Errorf("%q changed during transaction (mtime moved)", p.path)
@@ -498,7 +512,11 @@ func (t *TransactionApply) txPhase3Notify(ctx context.Context, written []txPrepa
 	failed := make(map[string]bool, len(written))
 	for _, p := range written {
 		uri := "file://" + p.path
-		if err := notifyLSP(ctx, t.deps.Client, p.path, protocol.FileChanged); err != nil {
+		change := protocol.FileChanged
+		if !p.existed {
+			change = protocol.FileCreated
+		}
+		if err := notifyLSP(ctx, t.deps.Client, p.path, change); err != nil {
 			failed[p.path] = true
 			slog.Warn("transaction_apply: LSP notification failed", "path", p.path, "err", err)
 		}
@@ -519,7 +537,7 @@ func (t *TransactionApply) txPhase3Notify(ctx context.Context, written []txPrepa
 // line with its own diff beneath. The diffs are computed first so the
 // instruction can sit above them — a truncated response must not lose it —
 // while each file's diff still follows that file's summary.
-func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPrepared) string {
+func formatTransactionResult(ctx context.Context, deps WriteDeps, headline string, written []txPrepared) string {
 	diffs := make([]string, len(written))
 	if deps.showWriteDiff(ctx) {
 		for i, p := range written {
@@ -531,7 +549,7 @@ func formatTransactionResult(ctx context.Context, deps WriteDeps, written []txPr
 	for _, p := range written {
 		totalBytes += len(p.after)
 	}
-	fmt.Fprintf(&sb, "transaction applied: %d files updated (%d bytes total)\n", len(written), totalBytes)
+	fmt.Fprintf(&sb, "%s: %d files updated (%d bytes total)\n", headline, len(written), totalBytes)
 	if relay := deps.relayNoteFor(ctx, diffs...); relay != "" {
 		sb.WriteString(relay)
 		sb.WriteByte('\n')
