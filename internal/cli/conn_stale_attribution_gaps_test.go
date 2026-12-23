@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,7 +70,7 @@ func TestStaleAttribution_LaggingHistoryIsUnknown(t *testing.T) {
 			t.Fatalf("setup: B's write must still be queued behind the lock, Pending = %d", got)
 		}
 
-		msg := rig.refuse(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+		msg := rig.refuseUnsettled(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
 		requireAll(t, msg, "cause: unknown", "history unavailable")
 		requireNone(t, msg, "outside plumb", "cause: peer", "cause: self")
 	})
@@ -92,20 +93,55 @@ func TestStaleAttribution_LaggingHistoryIsUnknown(t *testing.T) {
 	})
 }
 
+// A lookup flushes the queue before it reads history.db. The store here commits
+// nothing by itself for an hour, so only that flush can land B's write and let the
+// refusal name B. On a loaded machine one lookup may run out of time before the
+// commit; the refusal changes nothing, so it is asked again.
+func TestStaleAttribution_ALookupFlushesTheQueue(t *testing.T) {
+	rig := newAttribRig(t)
+	store := rig.openHistory(history.Options{BatchWait: time.Hour})
+	a, b := rig.session("a"), rig.session("b")
+	path := rig.file("shared.txt", "alpha\nbeta\n")
+	mtime, _ := rig.read(a, path)
+	if out, err := rig.edit(b, path, "alpha", "alpha (B)", nil); err != nil {
+		t.Fatalf("B's edit: %v\n%s", err, out)
+	}
+	if got := store.Pending(); got != 1 {
+		t.Fatalf("setup: B's write must still be queued, Pending = %d", got)
+	}
+
+	var msg string
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		msg = rig.refuseUnsettled(a, path, "beta", "beta (A)", map[string]any{"expected_mtime": mtime})
+		if !strings.Contains(msg, "history unavailable") {
+			break
+		}
+	}
+	requireAll(t, msg, "cause: peer", b.sessionName())
+	requireNone(t, msg, "outside plumb", "cause: unknown")
+}
+
+// openHistory swaps the rig's shared store for one opened with opts. Call it before
+// any write.
+func (r *attribRig) openHistory(opts history.Options) *history.Store {
+	r.t.Helper()
+	if r.hs.s != nil {
+		r.t.Fatal("the shared history store is already open")
+	}
+	s, err := history.Open(history.DBPath(), opts)
+	if err != nil {
+		r.t.Fatalf("open the history store: %v", err)
+	}
+	r.hs.s = s
+	return s
+}
+
 // overflowingHistory swaps the rig's shared store for one that keeps one queued
 // change as an overflow marker and drops the next, and never flushes by itself, so
 // a drop is two writes with nothing between them. Call it before any write.
 func (r *attribRig) overflowingHistory() *history.Store {
 	r.t.Helper()
-	if r.hs.s != nil {
-		r.t.Fatal("the shared history store is already open")
-	}
-	s, err := history.Open(history.DBPath(), history.Options{QueueSize: 1, OverflowCap: 1, MaxQueuedBytes: 1, BatchWait: time.Hour})
-	if err != nil {
-		r.t.Fatalf("open the overflowing history store: %v", err)
-	}
-	r.hs.s = s
-	return s
+	return r.openHistory(history.Options{QueueSize: 1, OverflowCap: 1, MaxQueuedBytes: 1, BatchWait: time.Hour})
 }
 
 // editTwice is two edits by s: the first is kept (as the one overflow marker), the

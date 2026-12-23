@@ -75,9 +75,10 @@
   for real against a quiet period; they now run on `testing/synctest`'s clock and
   compare the waits exactly. The prune race's writer could own the write lock until
   the prune's busy timeout ran out; it now rests in proportion to its commits. The
-  stale-read attribution tests allow a slow commit more than the 250 ms a refusal
-  waits, and the store-pool tests a slow open more than two seconds. A new test
-  shows that a prune refused the lock part-way is marked as far as it deleted.
+  stale-read attribution tests let history commit before they ask who wrote, and
+  the store-pool tests allow a slow open more than two seconds. New tests show that
+  a prune refused the lock part-way is marked as far as it deleted, and that an
+  attribution lookup flushes the queue itself.
 
 ## 0.41.1 (2026-12-14)
 
