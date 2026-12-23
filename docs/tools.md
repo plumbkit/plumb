@@ -184,6 +184,19 @@ These apply across many tools:
   own writes survives a re-pin of the session to another workspace for the files
   under the new root, so your own files are not later refused as someone else's
   uncommitted changes.
+  After `cause: peer`, plumb also names what the peer changed, when it can prove
+  it: `their change: (*Limiter).Allow (lines 41-43 of the current file)`, and for
+  `edit_file` with a version guard, `your edit: (*Limiter).Reset — disjoint from
+  their change`, or that it touches the same function or type. The peer's writes
+  are undone from the current content with the diffs in write history, each
+  checked against its recorded hash, so nothing is added when a diff was withheld
+  or redacted, or when your own writes are among them. Names come from the
+  topology index, and only while it holds exactly the current content; otherwise
+  the lines are given, the reason is stated (`index behind` or `no symbol
+  index`) and the comparison is by line. Doc comments, imports and other lines
+  outside every declaration belong to no symbol, and lines the peer deleted are
+  reported that way too. "Disjoint" means no function or type in common, not that
+  the two changes cannot affect each other.
   A refusal for a file you never read (strict mode) carries no cause: you hold no
   version to be stale against. `plumb stats collisions` reports the same split
   over everything recorded.

@@ -96,6 +96,7 @@ Grouped by layer, lowest first.
 
 | Package | Role |
 |---|---|
+| `internal/coord` | Maps a write to the functions and types it touches, from topology spans, and says whether two changes share one; behind the symbol lines of a stale-read refusal |
 | `internal/tools` | MCP tool implementations (62 tools — see `docs/tools.md`); `WriteDeps` bundles write-tool dependencies; the `txlog` subpackage is the transaction rollback WAL. Also the I/O half of `plumb memory audit` (`memory_audit*.go`, no MCP tool): the read-only git reads, the Go declaration screen and the `paths:` routing check |
 
 **Presentation**

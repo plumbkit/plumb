@@ -79,6 +79,7 @@ type staleVerdict struct {
 	hasNewest  bool
 	peerWrites int
 	ownWrites  int
+	chain      []Writer // the rows walked from the current content back, newest first
 }
 
 // unknownVerdict is the answer when the history cannot decide. It is never
@@ -138,7 +139,7 @@ func walkChain(rows []Writer, start, cur string) (chain []Writer, reached, dropp
 // write makes it a peer verdict: the caller's own writes in the same span do not
 // hide the peer's.
 func verdictFromChain(chain []Writer) staleVerdict {
-	v := staleVerdict{}
+	v := staleVerdict{chain: chain}
 	var newestOwn Writer
 	haveOwn := false
 	for _, w := range chain { // newest first

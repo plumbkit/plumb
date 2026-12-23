@@ -99,6 +99,23 @@ func (s *connSession) writersSince(ctx context.Context, path, sinceSHA string) (
 	return writersFromEntries(entries, sinceSHA, sid, agent, writersLookback)
 }
 
+// historyDiffs is StaleSymbolHooks.Diffs: the recorded diff of each row, read
+// for a refusal that writersSince has just flushed the queue for.
+func (s *connSession) historyDiffs(_ context.Context, seqs []int64) ([]string, bool) {
+	r, err := history.OpenReadOnly()
+	if err != nil || r == nil {
+		return nil, false
+	}
+	defer r.Close()
+	out := make([]string, len(seqs))
+	for i, seq := range seqs {
+		if _, out[i], err = r.Get(seq); err != nil {
+			return nil, false
+		}
+	}
+	return out, true
+}
+
 // historyCoverage is WriteDeps.CoverageFn: how far history.db can vouch for the
 // project path lies in. LastDrop is the later of this process's own record of a
 // dropped write and the one history.db holds (a drop in an earlier run, or a batch

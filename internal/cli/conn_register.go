@@ -105,6 +105,7 @@ func (s *connSession) buildWriteDeps() tools.WriteDeps {
 		HistoryFn:         s.recordHistory,
 		WritersSinceFn:    s.writersSince,
 		CoverageFn:        s.historyCoverage,
+		StaleSymbols:      tools.StaleSymbolHooks{Index: s.topologyStoreFor, Diffs: s.historyDiffs},
 	}
 }
 

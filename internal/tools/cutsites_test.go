@@ -105,6 +105,8 @@ var capAllowList = map[string]string{
 	"maxSymbolSuggestions":     "the \"did you mean\" list on a symbol-not-found error, three candidates; a hint on the error path, not a result",
 	"maxTaskTargets":           "a run_task target with more words is refused with an error naming the maximum; nothing is cut",
 	"maxWithheldNamed":         "the advisory for symlinks withheld at the boundary names the first five and states the count",
+	"maxStaleNames":            "the functions and line ranges a stale-read cause names for one change, three of each; the rest are counted inline as \"and N more\"",
+	"maxSymbolName":            "one quoted symbol name in a stale-read cause, ellipsised where it was cut (textfmt.Ellipsis)",
 	"maxWriterName":            "a peer's own display name, scrubbed and ellipsised before a model reads it; no list is cut",
 	"peerDigestWriteLimit":     "how many recent writes session_start scans to build its Active peers digest: an observation window over recent activity, not a listing of all of it",
 	"reachabilityLayerLimit":   "the layers shape ends its list \"[+N more SCC(s)]\" on a line of its own, and the 4,800 B cap (row 38) leads when it cuts",
