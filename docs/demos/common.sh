@@ -62,6 +62,8 @@ mkdir -p "$DEMO_WS/.plumb"
 profile="$("$PLUMB" service show 2>&1 || true)"
 daemons="$("$PLUMB" debug daemons 2>&1 || true)"
 if [[ "$profile" != *"no plumb service profile"* || "$daemons" != "none "* ]]; then
+  # Only a profile's path: the rest of it may hold proxy credentials.
+  [[ "$profile" == /* ]] && profile="${profile%%$'\n'*}"
   cat >&2 <<EOF_IN_USE
 plumb is already in use on this account, or $PLUMB could not say:
 run the demo in a fresh container.

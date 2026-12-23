@@ -37,7 +37,7 @@ case "$*" in
   "service show")
     [ -f "$STUB_DIR/service.toml" ] || { echo "$STUB_SHOW" >&2; exit 1; }
     echo "$STUB_DIR/service.toml"
-    echo 'executable = "/somewhere/plumb"' ;;
+    echo 'HTTPS_PROXY = "http://user:secret@proxy.invalid"' ;;
   "service install") [ -z "$STUB_NO_INSTALL" ] || exit 4; : > "$STUB_DIR/service.toml" ;;
   "debug daemons") echo "$STUB_DAEMONS" ;;
   "serve") eval "$STUB_SERVE"; echo "stub: the server says why" >&2; exit 7 ;;
@@ -130,6 +130,13 @@ func (d demoDir) tool(name string) {
 	found, err := exec.LookPath(name)
 	if err != nil {
 		d.t.Skipf("%s not found on PATH", name)
+	}
+	if name == "python3" { // which may be a shim that needs the usual PATH
+		out, err := exec.Command(found, "-c", "import sys; print(sys.executable)").Output() //nolint:gosec // found on PATH
+		if err != nil {
+			d.t.Skipf("python3 does not run: %v", err)
+		}
+		found = strings.TrimSpace(string(out))
 	}
 	d.write("bin/"+name, "#!/bin/sh\nexec '"+found+"' \"$@\"\n")
 }
@@ -370,6 +377,9 @@ func TestDemos_LeaveAPlumbInUseAlone(t *testing.T) {
 					}
 					if len(r.leftover) != 0 {
 						t.Errorf("the demo left %q behind", r.leftover)
+					}
+					if strings.Contains(r.out, "secret") {
+						t.Errorf("the refusal prints what the profile holds:\n%s", r.out)
 					}
 					for _, want := range []string{"already in use", tc.says} {
 						if !strings.Contains(r.out, want) {
