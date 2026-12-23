@@ -145,8 +145,8 @@ func (u User) ConfigDir() string {
 	return filepath.Join(u.Home, ".config", "plumb")
 }
 
-// StateDir returns the account's state directory for plumb (regenerable state:
-// session state, caches of derived facts).
+// StateDir returns the account's state directory for plumb (session state,
+// caches of derived facts, and the drafts of open change sets, which exist nowhere else).
 //
 //   - darwin:  <home>/Library/Application Support/plumb
 //   - linux:   <home>/.local/state/plumb

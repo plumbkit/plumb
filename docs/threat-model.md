@@ -25,6 +25,7 @@ What an attacker would want, roughly in order of severity.
 | Credentials in reach of the user | `~/.ssh`, env, config files, keychains | a command plumb runs inherits the user's ability to read them |
 | Git history and remotes | `.git`, configured remotes | plumb mediates commits, resets, force pushes |
 | Project data plumb persists | `.plumb/` (topology, memories, collab), the stats DB, session state | contains file paths, symbol names, tool arguments, error text |
+| Drafts and compile overlays | `changesets/` and `overlay/` in plumb's state directory | whole workspace files, outside the workspace and its `.gitignore` (see [A5](#a5--secret-disclosure-through-persisted-or-shared-data)) |
 | Configuration | global config, `.plumb/config.toml` | decides which commands may run and which git tiers are open |
 | Daemon control | the daemon socket | full authority over every attached workspace |
 | Diagnostic artefacts | logs, heap profiles, support bundles | aggregate the above into one shareable object |
@@ -444,6 +445,27 @@ mode, API keys, and the `agent_config_writes` enable knob itself) are never
 agent-writable, so an agent cannot widen its own permissions through
 `agent_config`.
 
+**The Go compile check runs without `plumb trust`.** It runs when an agent edits a `.go`
+file with `fail_on_new_errors`, on `change_set` `check` and `commit`, and on `git commit`
+with `own_changes`. Its argv is plumb's own (`go list -e -export`), and it never reads
+`[tasks]`; opening a workspace does not trigger it. The project's files still decide what
+the Go command does with them, outside the command sandbox and with the daemon's environment:
+
+- A cgo package makes it run the C compiler, and a `#cgo pkg-config:` line makes it run
+  `pkg-config`. Go refuses flags outside its own allow-list (`-fplugin=…` fails with
+  "invalid flag in #cgo CFLAGS"). Neither the package nor its tests are run, and Go treats
+  code execution from building an untrusted package as a vulnerability of its own.
+- A `go` or `toolchain` line newer than the installed Go makes it download that toolchain and
+  run it, under Go's default `GOTOOLCHAIN=auto`; Go checks the download against its checksum
+  database. Modules that `go.mod` and `go.sum` name can be downloaded as well.
+
+gopls does the same on the same modules, and plumb starts it when a Go workspace is attached,
+so where gopls runs the check adds no new kind of exposure. Where Go's language server is
+switched off, it does. `[edits] compile_gate = false` stops it for edits and for
+`own_changes`; a `change_set` is compiled whatever that says, except when it is committed
+with `force: true`. `GOTOOLCHAIN=local` in the daemon's environment, or set with
+`go env -w`, stops the toolchain download for gopls and plumb alike.
+
 ### Project configuration is untrusted
 
 A4's mitigation depends on a boundary worth stating on its own, because it was
@@ -556,6 +578,15 @@ that write path does not call `internal/redact`. So a `write_file` whose content
 is a `.env`, or a command whose output contains a token, is stored verbatim, in
 the **global** stats DB shared across every workspace on the machine. Capping is
 not redaction.
+
+**Drafts and compile overlays are not redacted either.** While a `change_set` is open, each
+staged file is kept twice in plumb's state directory: as it was, and as drafted. That
+includes a gitignored or sensitive file (a `.env`), whose content write history would
+withhold. The copies are 0600 in 0700 directories whatever the file's own mode, which the
+commit restores. They go on commit or discard, after 14 days without use, or once the
+workspace is gone; until then a backup of the home directory picks them up. A compile
+overlay holds the `.go` files of one check and is removed when it ends; one left by a
+killed daemon goes after a day.
 
 Redaction is also pattern-based and cannot catch a secret with no recognisable
 shape. Support bundles are covered by [Known gaps](#known-gaps).

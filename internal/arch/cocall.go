@@ -85,6 +85,7 @@ var CoCallRules = []CoCallRule{{
 		// The compile check's copies of a change not yet written, in a temporary
 		// directory that lives as long as the check.
 		"internal/tools.newGoOverlay":    "temporary copies for the compiler; no user file is touched",
+		"internal/tools.PruneGoOverlays": "deletes compile overlays under the state dir that a killed daemon left; no workspace file",
 		"internal/tools.goOverlay.Close": "removes those temporary copies",
 
 		// Change sets: drafts under the daemon's state dir. The user's files change only

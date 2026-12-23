@@ -393,7 +393,7 @@ func printDirectoriesSection() {
 	rows := []struct{ name, path, holds string }{
 		{"config", paths.ConfigDir(), "config.toml"},
 		{"data", paths.DataDir(), "sessions, stats.db"},
-		{"state", paths.StateDir(), "regenerable state"},
+		{"state", paths.StateDir(), "drafts of open change sets, credentials, caches"},
 		{"logs", paths.LogDir(), "daemon.log"},
 		// RuntimeDir, not CacheDir: those diverge on Linux now that the socket
 		// lives under $XDG_RUNTIME_DIR, and this row names where the socket

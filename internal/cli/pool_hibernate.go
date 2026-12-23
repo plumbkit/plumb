@@ -143,6 +143,7 @@ func (p *workspacePool) pruneServerStateCaches() {
 		p.pruneStateDir(language, spec)
 	}
 	tools.PruneChangeSets(time.Now())
+	tools.PruneGoOverlays(time.Now())
 }
 
 // pruneStateDir removes one language's state directories that are not backing a

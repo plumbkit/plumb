@@ -7,6 +7,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -526,5 +527,25 @@ func duringGoRun(t *testing.T) func(meanwhile, check func()) {
 		}()
 		check()
 		<-done
+	}
+}
+
+// A daemon killed during a check leaves its overlay: the project's source in a directory
+// nobody looks at. One in use stays.
+func TestPruneGoOverlays(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	PruneGoOverlays(time.Now()) // nothing there yet
+	o, err := newGoOverlay([]overlayFile{{path: "/w/a.go", content: []byte("package a\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(o.Close)
+	PruneGoOverlays(time.Now().Add(goOverlayMaxAge - time.Minute))
+	if _, err := os.Stat(o.json); err != nil {
+		t.Errorf("an overlay in use was removed: %v", err)
+	}
+	PruneGoOverlays(time.Now().Add(goOverlayMaxAge + time.Minute))
+	if _, err := os.Stat(o.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an abandoned overlay was kept: %v", err)
 	}
 }

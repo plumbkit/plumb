@@ -94,6 +94,24 @@ func newGoOverlay(files []overlayFile) (*goOverlay, error) {
 
 func (o *goOverlay) Close() { _ = os.RemoveAll(o.dir) }
 
+// goOverlayMaxAge is far beyond the longest check, so no overlay in use is that old.
+const goOverlayMaxAge = 24 * time.Hour
+
+// PruneGoOverlays removes overlays that a daemon killed during a check left behind: they
+// are copies of the project's source, and nothing else would ever delete them.
+func PruneGoOverlays(now time.Time) {
+	parent := filepath.Join(paths.StateDir(), goOverlayDirName)
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return // no check was ever made
+	}
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > goOverlayMaxAge {
+			_ = os.RemoveAll(filepath.Join(parent, e.Name()))
+		}
+	}
+}
+
 // goCompileError is one error the compiler or the loader placed in a file.
 type goCompileError struct {
 	path      string // absolute; the real path, never the staged one
