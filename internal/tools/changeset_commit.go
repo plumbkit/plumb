@@ -38,32 +38,46 @@ func (t *ChangeSetTool) commit(ctx context.Context, cs *changeSet, a changeSetAr
 	deadline := time.Now().Add(a.timeout())
 	var merged []mergedDraft
 	for range commitRounds {
-		more, conflicts, err := t.catchUp(ctx, cs)
-		if err != nil {
-			return "", fmt.Errorf("change_set commit: nothing was written: %w", err)
-		}
-		if len(conflicts) > 0 {
-			return "", staleRead(&editLogicErr{fmt.Errorf("change_set commit: refused, nothing was written and %s stays open: %s", cs.ID, conflictText(conflicts))})
-		}
+		more, out, done, err := t.commitRound(ctx, cs, a.Force, deadline)
 		merged = append(merged, more...)
-		verdict := fmt.Sprintf("FORCED: %s landed without a check\n", cs.ID)
-		if !a.Force {
-			v := checkChangeSet(ctx, cs, time.Until(deadline))
-			if v.kind != setPass {
-				return "", &editLogicErr{fmt.Errorf("change_set commit: refused, nothing was written and %s stays open.\n%s%s"+
-					"Fix the drafts with edit_file and commit again, or pass force: true to land them as they are", cs.ID, cs.mergedNote(merged), v.render())}
-			}
-			verdict = v.render()
-		}
-		if err := ctx.Err(); err != nil {
+		note := cs.mergedNote(merged)
+		switch {
+		case err != nil && note != "": // the set stays open, with other drafts than the agent left
+			return "", fmt.Errorf("%w\n%s", err, note)
+		case err != nil:
 			return "", err
-		}
-		if out, done, err := t.landSet(ctx, cs, verdict+cs.mergedNote(merged)); done || err != nil {
-			return out, err
+		case done:
+			return note + out, nil
 		}
 	}
 	return "", staleRead(&editLogicErr{fmt.Errorf("change_set commit: refused, nothing was written and %s stays open: its files kept changing on disk "+
-		"while the set was compiled, %d times in a row. Commit again when the other agents pause (workspace_sessions shows them)", cs.ID, commitRounds)})
+		"while the set was compiled, %d times in a row. Commit again when the other agents pause (workspace_sessions shows them)\n%s",
+		cs.ID, commitRounds, cs.mergedNote(merged))})
+}
+
+// commitRound is one attempt. done is false when a file changed while the set was compiled.
+func (t *ChangeSetTool) commitRound(ctx context.Context, cs *changeSet, force bool, deadline time.Time) (merged []mergedDraft, out string, done bool, err error) {
+	merged, conflicts, err := t.catchUp(ctx, cs)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("change_set commit: nothing was written: %w", err)
+	}
+	if len(conflicts) > 0 {
+		return nil, "", false, staleRead(&editLogicErr{fmt.Errorf("change_set commit: refused, nothing was written and %s stays open: %s", cs.ID, conflictText(conflicts))})
+	}
+	verdict := fmt.Sprintf("FORCED: %s landed without a check\n", cs.ID)
+	if !force {
+		v := checkChangeSet(ctx, cs, time.Until(deadline))
+		if v.kind != setPass {
+			return merged, "", false, &editLogicErr{fmt.Errorf("change_set commit: refused, nothing was written and %s stays open.\n%s"+
+				"Fix the drafts with edit_file and commit again, or pass force: true to land them as they are", cs.ID, v.render())}
+		}
+		verdict = v.render()
+	}
+	if err := ctx.Err(); err != nil {
+		return merged, "", false, err
+	}
+	out, done, err = t.landSet(ctx, cs, verdict)
+	return merged, out, done, err
 }
 
 // landSet writes the set. done is false, and nothing is written, when a file changed on

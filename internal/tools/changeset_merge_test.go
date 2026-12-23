@@ -55,7 +55,7 @@ func TestChangeSetMerge_KeepsBothChanges(t *testing.T) {
 		t.Errorf("status must say what commit will do:\n%s", out)
 	}
 	out := h.mustSet(t, "commit")
-	assertContainsAll(t, out, []string{"verdict PASS", "combined with what changed on disk since you staged it: h/h.go (Free)", "Read a file again"})
+	assertContainsAll(t, out, []string{"verdict PASS", "combined with what changed on disk since you staged them: h/h.go (Free)", "Read a file again"})
 	if got := h.disk(t, "h/h.go"); got != bothChanged {
 		t.Errorf("want both changes, got:\n%s", got)
 	}
@@ -83,6 +83,7 @@ func TestChangeSetMerge_IsNoReadOfThePeersLines(t *testing.T) {
 	for _, tc := range []struct {
 		name                       string
 		peer, check, read, onDraft bool
+		edit                       bool // ann edits a line of her own after the check
 		refused                    bool
 	}{
 		{name: "nothing combined"},
@@ -90,6 +91,10 @@ func TestChangeSetMerge_IsNoReadOfThePeersLines(t *testing.T) {
 		{name: "combined by check", peer: true, check: true, refused: true},
 		{name: "combined by check and read", peer: true, check: true, read: true},
 		{name: "the combined draft", peer: true, check: true, onDraft: true, refused: true},
+		{name: "an edit is no read", peer: true, check: true, edit: true, refused: true},
+		{name: "an edit is no read of the draft", peer: true, check: true, edit: true, onDraft: true, refused: true},
+		{name: "read, then edited", peer: true, check: true, read: true, edit: true},
+		{name: "edited, nothing combined", check: true, edit: true},
 		{name: "the combined draft once read", peer: true, check: true, read: true, onDraft: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,6 +107,9 @@ func TestChangeSetMerge_IsNoReadOfThePeersLines(t *testing.T) {
 			}
 			if tc.read {
 				h.read(t, "ann", "h/h.go")
+			}
+			if tc.edit {
+				h.edit(t, "h/h.go", "ToTitle(s)", "ToTitle(s + s)")
 			}
 			if !tc.onDraft {
 				h.mustSet(t, "commit")
@@ -148,7 +156,7 @@ func TestChangeSetMerge_Refuses(t *testing.T) {
 			h.edit(t, "a/a.go", "return 1", "return 2")
 			h.edit(t, "h/h.go", "ToUpper", "ToTitle")
 			tc.peer(t, h)
-			before := h.sources(t)
+			before, draft := h.sources(t), h.mustSet(t, "status", "path", "h/h.go")
 			if out := h.mustSet(t, "status"); !strings.Contains(out, tc.say) {
 				t.Errorf("status must say why:\n%s", out)
 			}
@@ -168,7 +176,7 @@ func TestChangeSetMerge_Refuses(t *testing.T) {
 			if !sameListing(before, h.sources(t)) {
 				t.Error("a refused commit changed the disk")
 			}
-			if out := h.mustSet(t, "status", "path", "h/h.go"); !strings.Contains(out, "+") {
+			if out := h.mustSet(t, "status", "path", "h/h.go"); out != draft || !strings.Contains(out, "\n-") {
 				t.Errorf("the draft must be as it was:\n%s", out)
 			}
 		})
@@ -205,7 +213,7 @@ func TestChangeSetMerge_CompilesTheCombination(t *testing.T) {
 	if err == nil {
 		t.Fatal("a file that declares New twice landed")
 	}
-	assertContainsAll(t, err.Error(), []string{"verdict FAIL", "New redeclared", "combined with what changed on disk"})
+	assertContainsAll(t, err.Error(), []string{"verdict FAIL", "New redeclared", "your drafts were combined with what changed on disk"})
 	// The set now holds the combination, and can be repaired there.
 	h.edit(t, "h/h.go", "import \"strings\"\n\nfunc New() {}\n", "import \"strings\"\n\nfunc Newer() {}\n")
 	if out := h.mustSet(t, "status"); strings.Contains(strings.ToLower(out), "changed on disk") {
@@ -265,7 +273,7 @@ func TestChangeSetMerge_AChangeWhileCompiling(t *testing.T) {
 			if (err == nil) != tc.lands || strings.Contains(got, "ToTitle") != tc.lands {
 				t.Fatalf("lands=%v, got %v and\n%s", tc.lands, err, got)
 			}
-			if !tc.lands && !strings.Contains(err.Error(), "kept changing on disk") {
+			if !tc.lands && !strings.Contains(err.Error(), "kept changing on disk") || !tc.lands && !strings.Contains(err.Error(), "your drafts were combined") {
 				t.Errorf("the refusal must say why: %v", err)
 			}
 			if !strings.Contains(got, "// again") {

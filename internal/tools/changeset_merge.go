@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/coord"
+	"github.com/plumbkit/plumb/internal/fsync"
 	"github.com/plumbkit/plumb/internal/textdiff"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
@@ -156,8 +157,9 @@ func (cs *changeSet) writeCopies(merged []mergedDraft) error {
 		draft := cs.draftPath(m.f)
 		if err := errors.Join(
 			os.MkdirAll(filepath.Dir(draft), 0o700),
-			os.WriteFile(cs.basePath(m.f), []byte(m.disk), 0o600),
-			os.WriteFile(draft, []byte(m.draft), 0o600),
+			// Durable, because the manifest that will name them is.
+			fsync.AtomicWrite(cs.basePath(m.f), []byte(m.disk), fsync.Options{Mode: 0o600, Label: "change set base"}),
+			fsync.AtomicWrite(draft, []byte(m.draft), fsync.Options{Mode: 0o600, Label: "change set draft"}),
 		); err != nil {
 			return err
 		}
@@ -188,6 +190,27 @@ func (cs *changeSet) unread(reads *ReadTracker, written []txPrepared) {
 	}
 }
 
+// keepUnread is called before an edit of the staged files, and what it returns after it. An
+// edit records its whole result as read. That is not so for a combined draft the agent has
+// not read: it edited one place, and the lines plumb brought in are still new to it.
+func (s *staging) keepUnread(ctx context.Context) (restore func()) {
+	reads := s.deps.reads(ctx)
+	stale := map[string]readEntry{}
+	for _, f := range s.files {
+		path := s.cs.draftPath(f)
+		if e, ok := reads.recorded(path); ok && f.Rev > 0 {
+			if draft, err := s.cs.draft(f); err == nil && sha256OfString(draft) != e.sha {
+				stale[path] = e
+			}
+		}
+	}
+	return func() {
+		for path, e := range stale {
+			reads.Record(path, e.mtime, e.sha)
+		}
+	}
+}
+
 // mergedNote tells the agent what its drafts were combined with, or "".
 func (cs *changeSet) mergedNote(merged []mergedDraft) string {
 	if len(merged) == 0 {
@@ -203,7 +226,7 @@ func (cs *changeSet) mergedNote(merged []mergedDraft) string {
 			names = append(names, name)
 		}
 	}
-	return "combined with what changed on disk since you staged it: " + joinCappedNames(names, maxPeerSets) +
+	return "your drafts were combined with what changed on disk since you staged them: " + joinCappedNames(names, maxPeerSets) +
 		". Read a file again before you edit it further.\n"
 }
 

@@ -1297,8 +1297,8 @@ set, but only Go is checked.
   changes conflict when they change the same or neighbouring lines, when they change the
   same function or type on different lines (which could compile and still be wrong), or
   when the file was deleted, or created by both. A Go file plumb has no symbols for
-  always conflicts; other files are compared by line only. One conflict leaves every
-  draft as it was. `force: true` skips the check, never the conflict. For a conflict,
+  always conflicts; other files are compared by line only. While one file conflicts, no
+  draft is rebuilt and nothing is written. `force: true` skips the check, never the conflict. For a conflict,
   `discard` that `path`, read the file and re-apply.
 - **Where drafts live.** In plumb's state directory, outside the workspace, so they
   survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
