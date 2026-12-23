@@ -6,14 +6,14 @@ name: Rerun starved jobs
 # attempts", and the required check stays red until someone reruns it. Over
 # 100 CI runs measured in December 2026, 19 lost a job this way.
 #
-# This workflow reruns the failed jobs of a CI run when, and only when, at
-# least one of its cancelled jobs carries that annotation. A job cancelled for
-# any other reason (a superseded push, a manual cancel) has no such
-# annotation and is left alone. It stops after the third attempt so a long
-# outage cannot loop.
+# This workflow reruns the failed jobs of a CI or Client conformance run when,
+# and only when, at least one of its cancelled jobs carries that annotation
+# (the nightly conformance run has a macOS leg too). A job cancelled for any
+# other reason (a superseded push, a manual cancel) has no such annotation and
+# is left alone. It stops after the third attempt so a long outage cannot loop.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Client conformance]
     types: [completed]
 
 permissions:
