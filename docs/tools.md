@@ -1295,12 +1295,14 @@ set, but only Go is checked.
 - **What refuses a commit.** An error the tree does not already have, wherever it is; a
   check that could not be made (`verdict UNKNOWN`, with the reason); or a **conflict**. Two
   changes conflict when they change the same or neighbouring lines, when they change the
-  same function or type on different lines (which could compile and still be wrong),
-  when they change text under the same heading or key of a document (Markdown, JSON, YAML
-  and the like), or when the file was deleted, or created by both. A Go file plumb has no
-  symbols for always conflicts; any other file without symbols is compared by line only. While one file conflicts, no
-  draft is rebuilt and nothing is written. `force: true` skips the check, never the conflict. For a conflict,
-  `discard` that `path`, read the file and re-apply.
+  same function or type on different lines (which could compile and still be wrong), or
+  when the file was deleted, or created by both. A Go file plumb has no symbols for
+  always conflicts. Documents and data (Markdown, JSON, YAML, TOML, XML, HTML), and other
+  files plumb has no symbols for, are compared by line only: two rows added in different
+  places under one heading are both kept. A key you both added in different places is then
+  in the file twice. While one file conflicts, no draft is rebuilt and nothing is written.
+  `force: true` skips the check, never the conflict. For a conflict, `discard` that
+  `path`, read the file and re-apply.
 - **Where drafts live.** In plumb's state directory, outside the workspace, so they
   survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
   agent that opened it; no other agent can read or commit it through plumb.

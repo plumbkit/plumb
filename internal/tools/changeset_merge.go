@@ -8,6 +8,7 @@ package tools
 //
 // They meet when they share or touch a line, and also when they change the same function
 // on different lines: two halves of one function can compile together and still be wrong.
+// Documents and data have no functions, so there only the lines count.
 
 import (
 	"context"
@@ -106,11 +107,23 @@ func (d WriteDeps) mergeDraft(ctx context.Context, cs *changeSet, f *stagedFile,
 	if filepath.Ext(f.Path) == ".go" && mine.Degraded != "" {
 		return m, "no line changed twice, but plumb cannot tell which functions changed (" + string(mine.Degraded) + ")", nil
 	}
-	if coord.Overlap(mine, theirs) == coord.Same {
+	// Without functions the lines decide, and Merge has compared them.
+	if mine.Degraded == "" && !isDocument(f.Path) && coord.Overlap(mine, theirs) == coord.Same {
 		names := theirs.Symbols()
 		return m, "you both changed " + describeNames(slices.DeleteFunc(mine.Symbols(), func(n string) bool { return !slices.Contains(names, n) })), nil
 	}
 	return mergedDraft{f: f, disk: disk, draft: text, theirs: theirs.Symbols()}, "", nil
+}
+
+// isDocument reports whether path holds text or data and no code. What plumb names there
+// are headings, keys and elements, and two lines under one of those are not two halves of
+// one function.
+func isDocument(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".markdown", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".xml", ".xsd", ".xsl", ".html", ".htm":
+		return true
+	}
+	return false
 }
 
 // adopt makes the merged drafts the set's, all of them or none: the new copies are written

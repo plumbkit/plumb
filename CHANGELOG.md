@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.2 (unreleased)
+
+### Fixed
+
+- **`change_set commit` keeps two changes made under one README heading.** It took the
+  heading for a function that both sides had changed, and refused. Markdown, JSON, YAML,
+  TOML, XML and HTML are now compared by line.
+
 ## 0.42.1 (2026-12-24)
 
 `change_set` no longer refuses a commit only because a peer changed another part
