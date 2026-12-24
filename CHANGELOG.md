@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.42.1 (unreleased)
+## 0.42.1 (2026-12-24)
+
+`change_set` no longer refuses a commit only because a peer changed the same
+file: it puts both changes together, compiles the result and says what changed.
+It still refuses when both sides changed the same function, or the same or
+neighbouring lines. `plumb trust` and its `--revoke` now reach the sessions that
+are already open, and a change to a project's `[topology]` settings reaches the
+index that is already open. The demos and `make docker-cleanroom` run again.
+
+**After upgrading, restart the daemon (`plumb restart`) and then quit and
+restart every MCP client that runs plumb:** a running `plumb serve` keeps the
+binary it started with.
 
 ### Changed
 
