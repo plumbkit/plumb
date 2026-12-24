@@ -15,11 +15,11 @@ import (
 // OpenCode installs @opencode-ai/plugin into every config directory in the
 // background, whether or not a plugin is configured and even with --pure. The
 // install runs npm's Arborist inside the OpenCode process, on its event loop:
-// from about six seconds after start on a CI runner it takes a whole core and
-// OpenCode handles nothing else for a minute or more (78 s in one measured
-// run), a model reply and an MCP result included. A scenario that finished
-// first passed; one that did not sat at whichever step it had reached until
-// the client timeout. Seen with OpenCode 1.19.0.
+// it takes a whole core and OpenCode handles nothing else, a model reply and an
+// MCP result included, for 78 to 108 s when measured in a container. On CI
+// runners activity stopped about six seconds after start. A scenario that
+// finished first passed; one that did not sat at whichever step it had reached
+// until the client timeout. Seen with OpenCode 1.19.0.
 //
 // OpenCode skips the install when node_modules exists and package-lock.json
 // already names the package, so the scenario starts from that state. Its npm

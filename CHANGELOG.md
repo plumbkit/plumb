@@ -7,7 +7,8 @@
 - **`change_set commit` keeps two changes made under one README heading.** It took the
   heading for a function that both sides had changed, and refused. Markdown, JSON, YAML,
   TOML, XML and HTML are now compared by line.
-- **CI: the OpenCode conformance test no longer times out at random.** OpenCode installs
+- **CI: the OpenCode conformance test no longer waits on OpenCode's npm install.** That
+  made it time out now and then. OpenCode installs
   `@opencode-ai/plugin` in the background with npm inside its own process, and that
   install can take a whole core and stop it answering for over a minute. The test now
   starts with the package recorded as installed, and fails by name if OpenCode asks npm for
