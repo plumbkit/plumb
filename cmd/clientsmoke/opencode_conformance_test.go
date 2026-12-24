@@ -256,6 +256,7 @@ func TestOpenCodeDeterministicConformance(t *testing.T) {
 	server := httptest.NewServer(provider)
 	t.Cleanup(server.Close)
 	writeOpenCodeConformanceConfig(t, tmpHome, server.URL)
+	registry := satisfyOpenCodeDependencies(t, tmpHome)
 
 	versionCmd := exec.Command(opencodePath, "--version")
 	versionCmd.Env = env
@@ -284,11 +285,16 @@ func TestOpenCodeDeterministicConformance(t *testing.T) {
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 	steps, providerErr := provider.result()
+	if asked := registry.seen(); len(asked) > 0 {
+		t.Errorf("dependency_install: OpenCode started its background npm install, which can stall the client (see satisfyOpenCodeDependencies): %v", asked)
+	}
 	if providerErr != nil {
 		t.Fatalf("mcp_failure: steps=%d err=%v\nstdout:\n%s\nstderr:\n%s", steps, providerErr, truncate(stdout.Bytes(), 4000), truncate(stderr.Bytes(), 8000))
 	}
 	if ctx.Err() != nil {
-		t.Fatalf("client_timeout: after %s; stdout:\n%s\nstderr:\n%s", 45*time.Second, truncate(stdout.Bytes(), 4000), truncate(stderr.Bytes(), 8000))
+		// CPU time near the timeout means the client was spinning, not waiting.
+		cpu := cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+		t.Fatalf("client_timeout: after %s; steps=%d client_cpu=%s; stdout:\n%s\nstderr:\n%s", 45*time.Second, steps, cpu, lastBytes(stdout.Bytes(), 4000), lastBytes(stderr.Bytes(), 8000))
 	}
 	if runErr != nil {
 		t.Fatalf("client_exit: %v\nstdout:\n%s\nstderr:\n%s", runErr, truncate(stdout.Bytes(), 4000), truncate(stderr.Bytes(), 4000))
