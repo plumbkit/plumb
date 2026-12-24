@@ -262,7 +262,7 @@ func TestZig_RecoveryLeavesLooseTokensInsideAFunctionBody(t *testing.T) {
 		want   int
 	}{{false, 6}, {true, 0}} {
 		_, _, err := extractWith(context.Background(), lang, []byte(zigFlatErrorSrc), func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-			w := &zigWalk{lang: lang, src: []byte(zigFlatErrorSrc), path: "src/x.zig", funcIdx: map[string]int64{}}
+			w := &zigWalk{lang: lang, src: []byte(zigFlatErrorSrc), path: "src/x.zig", funcIdx: callNames{}}
 			w.walk(root, -1, tc.inFunc)
 			recovered := 0
 			for _, n := range w.nodes {
@@ -460,7 +460,7 @@ func TestZig_RecoveredDocSpanNeedsATokenAbove(t *testing.T) {
 	src := []byte(zigDocErrorSrc)
 	ran := false
 	_, _, err := extractWith(context.Background(), lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: map[string]int64{}}
+		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: callNames{}}
 		for _, c := range root.Children() {
 			if c.Type(lang) != "ERROR" {
 				continue
@@ -498,7 +498,7 @@ func TestZig_RecoveryReadsOnlyAnAssignmentAsAHeadsValue(t *testing.T) {
 		}
 		head, typed := decls[0].Children()[0], decls[1]
 		semi := typed.Children()[len(typed.Children())-1]
-		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: map[string]int64{}}
+		w := &zigWalk{lang: lang, src: src, path: "src/x.zig", funcIdx: callNames{}}
 		if used := w.recoverDecl([]*tsg.Node{head, typed, semi}, 0); used != 0 || len(w.nodes) != 0 {
 			t.Errorf("a %s was read as an assignment: used %d, nodes %s", typed.Type(lang), used, objcSummary(w.nodes))
 		}

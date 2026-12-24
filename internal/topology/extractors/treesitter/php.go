@@ -54,7 +54,7 @@ func (e *PHPExtractor) Extract(ctx context.Context, relPath string, src []byte) 
 // walk and the naive one, so the recall ERROR recovery buys can be measured
 // rather than asserted.
 func phpWalkTree(root *tsg.Node, lang *tsg.Language, src []byte, path string, errorDescent bool) ([]topology.Node, []topology.Edge) {
-	w := &phpWalk{lang: lang, src: src, path: path, funcIdx: map[string]int64{}, errorDescent: errorDescent}
+	w := &phpWalk{lang: lang, src: src, path: path, funcIdx: callNames{}, errorDescent: errorDescent}
 	w.walk(root, phpCtx{parent: -1})
 	w.callEdges(root)
 	return w.nodes, w.edges
@@ -66,8 +66,7 @@ type phpWalk struct {
 	path         string
 	nodes        []topology.Node
 	edges        []topology.Edge
-	funcIdx      map[string]int64 // callable name → node index, for call edges
-	nameCounts   map[string]int   // callable Name → count, for the ambiguous-call down-weight (#30)
+	funcIdx      callNames // callable name → node index, for call edges
 	errorDescent bool
 }
 
@@ -357,9 +356,7 @@ func (w *phpWalk) addAssigned(n *tsg.Node, c phpCtx) {
 // the other extractors, so an ambiguous call is down-weighted rather than aimed
 // at an arbitrary redefinition.
 func (w *phpWalk) remember(name string, idx int64) {
-	if _, seen := w.funcIdx[name]; !seen {
-		w.funcIdx[name] = idx
-	}
+	w.funcIdx.add(name, idx)
 }
 
 // emit appends a node, stamps its byte span, and links it to its container with
@@ -497,32 +494,16 @@ func (w *phpWalk) docText(n *tsg.Node) string {
 // callEdges is the second pass: intra-file call edges attributed to the
 // innermost enclosing function or method.
 func (w *phpWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.declName, "function_definition", "method_declaration"),
-		func(n *tsg.Node, cur int64) {
-			if cur < 0 {
-				return
-			}
-			to, ok := w.funcIdx[w.calleeName(n)]
-			if !ok || to == cur {
-				return
-			}
-			key := [2]int64{cur, to}
-			if seen[key] {
-				return
-			}
-			seen[key] = true
-			w.edges = append(w.edges, heuristicCallEdge(cur, to, w.nodes, w.nameCounts))
-		})
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{bareIsFree: true})
+	walkCallSites(root, l.scope(w.declName, "function_definition", "method_declaration"), func(n *tsg.Node, cur int64) {
+		l.link(n, cur, w.calleeName(n))
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName returns the simple name a call site invokes, across the four call
 // forms PHP has: a plain call, `$this->m()`, `$obj?->m()` and `Class::m()`. The
-// receiver is discarded because the topology call graph carries no type
-// information — which is what heuristicCallEdge's ambiguity down-weight
-// accounts for.
+// receiver is callLinker's to read.
 func (w *phpWalk) calleeName(n *tsg.Node) string {
 	switch n.Type(w.lang) {
 	case "function_call_expression":

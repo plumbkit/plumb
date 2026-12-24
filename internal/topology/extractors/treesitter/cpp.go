@@ -60,7 +60,7 @@ func (e *CppExtractor) Extract(ctx context.Context, relPath string, src []byte) 
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
 		w := &cppWalk{cWalk: cWalk{
 			lang: lang, src: src, path: relPath, langName: "cpp",
-			funcIdx: map[string]int64{}, defined: map[string]bool{},
+			funcIdx: callNames{}, defined: map[string]bool{},
 		}}
 		for _, c := range root.Children() {
 			w.top(c, cppScope{parent: -1})
@@ -279,7 +279,7 @@ func (w *cppWalk) addFunction(n, outer *tsg.Node, sc cppScope) {
 	// A definition displaces a same-named declaration in the call index rather
 	// than deferring to it (noteFunc keeps the first): the call edges a body
 	// produces belong on the node that has the body.
-	w.funcIdx[name] = idx
+	w.funcIdx.addFirst(name, idx)
 }
 
 // addDecl emits a declaration, which C++ uses for four unrelated things: a
@@ -516,43 +516,24 @@ func (w *cppWalk) symbolName(decl *tsg.Node) string {
 // shadows cWalk.callEdges because both halves of it — finding the enclosing
 // definition's declarator and naming it — are the C resolution that C++ outgrows.
 func (w *cppWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	enclosing := func(n *tsg.Node, cur int64) int64 {
-		if n.Type(w.lang) != "function_definition" {
-			return cur
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{})
+	scopeName := func(n *tsg.Node) string {
+		if decl := w.funcDeclarator(n); decl != nil {
+			return w.symbolName(decl)
 		}
-		decl := w.funcDeclarator(n)
-		if decl == nil {
-			return cur
-		}
-		if idx, ok := w.funcIdx[w.symbolName(decl)]; ok {
-			return idx
-		}
-		return cur
+		return ""
 	}
-	walkCallSites(root, enclosing, func(n *tsg.Node, cur int64) {
-		if cur < 0 || n.Type(w.lang) != "call_expression" {
-			return
+	walkCallSites(root, l.scope(scopeName, "function_definition"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			l.link(n, cur, w.calleeName(n))
 		}
-		target, ok := w.funcIdx[w.calleeName(n)]
-		if !ok || target == cur {
-			return
-		}
-		key := [2]int64{cur, target}
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
 	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName returns the bare name a call expression targets. Only the final
 // segment is used — `a.b()`, `A::b()` and `b<T>()` all resolve to `b` — because
-// the index is keyed by name and tree-sitter carries no type information to tell
-// two receivers apart; heuristicCallEdge down-weights the edge when the name is
-// shared.
+// the index is keyed by name; callLinker reads what stands before it.
 func (w *cppWalk) calleeName(call *tsg.Node) string {
 	fn := call.ChildByFieldName("function", w.lang)
 	if fn == nil {

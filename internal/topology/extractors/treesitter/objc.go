@@ -52,7 +52,7 @@ func (e *ObjCExtractor) extract(ctx context.Context, relPath string, src []byte)
 		w := &objcWalk{
 			cWalk: cWalk{
 				lang: lang, src: src, path: relPath, langName: "objc",
-				funcIdx: map[string]int64{}, defined: map[string]bool{},
+				funcIdx: callNames{}, defined: map[string]bool{},
 			},
 			testClasses: map[string]bool{},
 		}
@@ -513,37 +513,24 @@ func (w *objcWalk) structDeclaratorName(decl *tsg.Node) string {
 // and most real messages go to a framework class, so guessing would fabricate more
 // edges than it found.
 func (w *objcWalk) callGraph(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	enclosing := func(n *tsg.Node, cur int64) int64 {
-		switch n.Type(w.lang) {
-		case "method_definition":
-			if sel, _ := w.selectorOf(n); sel != "" {
-				if idx, ok := w.funcIdx[sel]; ok {
-					return idx
-				}
-			}
-		case "function_definition":
-			if decl := w.findDeclarator(n); decl != nil {
-				if idx, ok := w.funcIdx[w.declaratorName(decl)]; ok {
-					return idx
-				}
-			}
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{bareIsFree: true, upperIsType: true})
+	scopeName := func(n *tsg.Node) string {
+		if n.Type(w.lang) == "method_definition" {
+			sel, _ := w.selectorOf(n)
+			return sel
 		}
-		return cur
+		return w.definedName(n)
 	}
-	walkCallSites(root, enclosing, func(n *tsg.Node, cur int64) {
-		if cur < 0 {
-			return
+	walkCallSites(root, l.scope(scopeName, "method_definition", "function_definition"), func(n *tsg.Node, cur int64) {
+		recv, op := "", ""
+		if n.Type(w.lang) == "message_expression" {
+			if r := firstNamedChild(n); r != nil {
+				recv, op = r.Text(w.src), "."
+			}
 		}
-		callee := w.calleeName(n)
-		target, ok := w.funcIdx[callee]
-		if callee == "" || !ok || target == cur || seen[[2]int64{cur, target}] {
-			return
-		}
-		seen[[2]int64{cur, target}] = true
-		w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
+		l.linkOn(recv, op, cur, w.calleeName(n))
 	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName returns the name a call site invokes, or "" for a node that is not

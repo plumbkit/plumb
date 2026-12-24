@@ -260,7 +260,7 @@ func (w *pyWalk) addLoose(kw, name, qual string, at *tsg.Node, owner int64) int6
 		StartLine: ln, EndLine: ln, Language: "python", Path: w.path,
 	})
 	if kw == "def" {
-		w.funcIdx[name] = idx
+		w.funcIdx.add(name, idx)
 	}
 	if owner >= 0 {
 		w.edges = append(w.edges, topology.Edge{

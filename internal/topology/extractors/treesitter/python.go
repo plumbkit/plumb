@@ -54,7 +54,7 @@ func (e *PythonExtractor) ExtractWithCallSites(ctx context.Context, relPath stri
 	lang := e.lang.get()
 	var sites []topology.CallSite
 	nodes, edges, err := extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &pyWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, funcByStart: map[uint32]int64{}, qualAt: map[uint32]string{}}
+		w := &pyWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, funcByStart: map[uint32]int64{}, qualAt: map[uint32]string{}}
 		w.walk(root, -1, false)
 		w.callEdges(root)
 		sites = w.sites
@@ -69,9 +69,8 @@ type pyWalk struct {
 	path        string
 	nodes       []topology.Node
 	edges       []topology.Edge
-	funcIdx     map[string]int64 // function/method/test name → node index, for call edges
+	funcIdx     callNames        // function/method/test name → node index, for call edges
 	funcByStart map[uint32]int64 // function definition start byte → node index, for enclosing scopes
-	nameCounts  map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
 	sites       []topology.CallSite
 	bound       map[string]bool   // names the file's imports bind, and their roots (resolvable)
 	qualAt      map[uint32]string // emitted class/function qualified names, by start byte (qualify)
@@ -406,7 +405,7 @@ func (w *pyWalk) addFunc(n *tsg.Node, enclosingClass int64, prefix string) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = pyDocSpan(n, w.lang, w.src)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.funcByStart[n.StartByte()] = idx
 	w.qualAt[n.StartByte()] = qual
 	if enclosingClass >= 0 {
@@ -464,37 +463,20 @@ func (w *pyWalk) addImport(name string, n *tsg.Node) {
 // confidence is 0.8 (heuristic). The enclosing function is found by position,
 // not name, so same-named methods of two classes keep their own calls.
 func (w *pyWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root, w.scopeByStart, func(n *tsg.Node, curFunc int64) {
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{bareIsFree: true, upperIsType: true})
+	walkCallSites(root, w.scopeByStart, func(n *tsg.Node, cur int64) {
 		if n.Type(w.lang) == "call" {
-			w.maybeCallEdge(n, curFunc, seen)
-			w.addCallSite(n, curFunc)
+			l.link(n, cur, w.calleeName(n.ChildByFieldName("function", w.lang)))
+			w.addCallSite(n, cur)
 		}
 	})
-}
-
-func (w *pyWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	fn := call.ChildByFieldName("function", w.lang)
-	if fn == nil {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(fn)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	w.edges = append(w.edges, l.edges...)
 }
 
 func (w *pyWalk) calleeName(fn *tsg.Node) string {
+	if fn == nil {
+		return ""
+	}
 	switch fn.Type(w.lang) {
 	case "identifier":
 		return fn.Text(w.src)

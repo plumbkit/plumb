@@ -44,7 +44,7 @@ func (e *CSharpExtractor) Extensions() []string { return []string{".cs"} }
 func (e *CSharpExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &csharpWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &csharpWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walkChildren(root, -1, false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -52,13 +52,12 @@ func (e *CSharpExtractor) Extract(ctx context.Context, relPath string, src []byt
 }
 
 type csharpWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // callable name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // callable name → node index, for call edges
 }
 
 // walk descends the tree. enclosing is the node index of the lexically enclosing
@@ -161,7 +160,7 @@ func (w *csharpWalk) addCallable(n *tsg.Node, enclosing int64) {
 		kind = topology.KindTest
 	}
 	idx := w.addNode(n, kind, name, enclosing, true)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	// A member declared inside a body is not a member of the enclosing type.
 	w.walkChildren(n, -1, true)
 }
@@ -181,7 +180,7 @@ func (w *csharpWalk) addLocalFunction(n *tsg.Node) {
 		kind = topology.KindTest
 	}
 	idx := w.addNode(n, kind, name, -1, true)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.walkChildren(n, -1, true)
 }
 
@@ -491,34 +490,17 @@ func isCSharpTestAttribute(name string) bool {
 // the file. The call site is syntactically certain but the callee is resolved by
 // name within the file, so confidence is 0.8 (heuristic).
 func (w *csharpWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.callableName,
-			"method_declaration", "constructor_declaration", "destructor_declaration",
-			"operator_declaration", "conversion_operator_declaration", "indexer_declaration",
-			"local_function_statement"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "invocation_expression" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *csharpWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(call)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{})
+	scope := l.scope(w.callableName,
+		"method_declaration", "constructor_declaration", "destructor_declaration",
+		"operator_declaration", "conversion_operator_declaration", "indexer_declaration",
+		"local_function_statement")
+	walkCallSites(root, scope, func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "invocation_expression" {
+			l.link(n, cur, w.calleeName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName reads the called name out of an invocation's `function` field:

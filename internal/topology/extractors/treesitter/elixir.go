@@ -64,7 +64,7 @@ func (e *ElixirExtractor) Extract(ctx context.Context, relPath string, src []byt
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
 		w := &elixirWalk{
 			lang: lang, src: src, path: relPath,
-			funcIdx: map[string]int64{}, headers: map[uint32]bool{}, seenImport: map[string]bool{},
+			funcIdx: callNames{}, headers: map[uint32]bool{}, seenImport: map[string]bool{},
 		}
 		w.walk(root, -1, "")
 		w.callEdges(root)
@@ -78,8 +78,7 @@ type elixirWalk struct {
 	path       string
 	nodes      []topology.Node
 	edges      []topology.Edge
-	funcIdx    map[string]int64
-	nameCounts map[string]int
+	funcIdx    callNames
 	seenImport map[string]bool
 	// headers holds the start byte of every declaration HEAD call — the
 	// `greet(name)` inside `def greet(name)`, syntactically a call, which the
@@ -203,9 +202,7 @@ func (w *elixirWalk) addFunction(n *tsg.Node, kw string, parent int64, prefix st
 	// The FIRST clause wins, so a call site resolves to one node rather than to
 	// whichever clause happened to be walked last.
 	name := w.nodes[idx].Name
-	if _, seen := w.funcIdx[name]; !seen {
-		w.funcIdx[name] = idx
-	}
+	w.funcIdx.add(name, idx)
 	// A macro's `quote do … end` declares real functions; they belong to the
 	// macro that generates them.
 	w.walk(childByType(n, "do_block", w.lang), idx, prefix)
@@ -546,8 +543,7 @@ func (w *elixirWalk) docSpan(decl *tsg.Node) (start, end int) {
 // scope unchanged. The def* prefix test suffices: every other def* macro's head
 // is an alias, a list or a keyword list, none of which headParts names.
 func (w *elixirWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{namedOnly: true})
 	defScopeName := func(n *tsg.Node) string {
 		if !strings.HasPrefix(w.callTarget(n), "def") {
 			return ""
@@ -555,20 +551,12 @@ func (w *elixirWalk) callEdges(root *tsg.Node) {
 		name, _, _, _ := w.headParts(n)
 		return name
 	}
-	walkCallSites(root, scopeByType(w.lang, w.funcIdx, defScopeName, "call"),
-		func(n *tsg.Node, cur int64) {
-			if cur < 0 || n.Type(w.lang) != "call" || w.headers[n.StartByte()] {
-				return
-			}
-			target, ok := w.funcIdx[w.callTarget(n)]
-			if !ok || target == cur {
-				return
-			}
-			if key := [2]int64{cur, target}; !seen[key] {
-				seen[key] = true
-				w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
-			}
-		})
+	walkCallSites(root, l.scope(defScopeName, "call"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call" && !w.headers[n.StartByte()] {
+			l.link(n, cur, w.callTarget(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // elixirQualify joins a dotted module path with a member name.

@@ -24,8 +24,27 @@
   A name declared in the file and again in a `_test.go` file is found that way. When gopls
   takes longer than 5 seconds the file is named as unverified, not as clean.
 
+- **gotreesitter 1.0.0-rc.4.** With the changes to calls and C below, reading the 28,000
+  files of a 30-repository corpus takes 25 s of CPU instead of 31.
+
 ### Fixed
 
+- **A call is credited to the right method when two types in a file share method names.**
+  In 14 of the 15 object languages plumb reads with tree-sitter, `A.run` calling
+  `self.go()` could be recorded as a call from `B.run`, or to `B.go`: both ends were
+  looked up by name, and one name kept one method. The caller is now found by position and
+  the callee by what the call is written on (`self`, `super`, a type's name, nothing). A
+  bare `open()` in a Python class is no longer taken for the class's own `open`, nor
+  `String.trim` in Elixir or `Vec::new` in Rust for this file's. Calls on a receiver are
+  now recorded in Dart. `topology_explore`, `topology_impact` and `topology_affected` read
+  these edges. Indexes rebuild themselves.
+- **C functions after an `#ifdef` that splits a brace are indexed.** One such line hid
+  every later function in the file, or credited it to the function above: all 100 in
+  jemalloc.c, 110 in CPython's dictobject.c. On CPython, Redis and Neovim the functions
+  missed went from 1,604 to 220 of about 41,500. A prototype that returns a pointer
+  (`char *name(void);`) is a function now, not a variable, and Lua's
+  `LUA_API void (lua_close)(…)` is `lua_close`, not `void`.
+- **`extension Rope.Node` in Swift adds its methods to `Node`,** not to `Rope`.
 - **`change_set commit` keeps two changes made under one README heading.** It took the
   heading for a function that both sides had changed, and refused. Markdown, JSON, YAML,
   TOML, XML and HTML are now compared by line.

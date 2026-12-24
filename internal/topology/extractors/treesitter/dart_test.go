@@ -135,7 +135,7 @@ func TestDart_SpanCoversSignatureAndBody(t *testing.T) {
 	}
 }
 
-// The same sibling layout defeats the shared walkCallSites/scopeByType helper,
+// The same sibling layout defeats the shared walkCallSites and callLinker.scope pair,
 // because a body sits outside its own signature's subtree. Without the local
 // pairing there would be no call edges at all.
 func TestDart_CallEdgesSurviveTheSiblingBodyLayout(t *testing.T) {

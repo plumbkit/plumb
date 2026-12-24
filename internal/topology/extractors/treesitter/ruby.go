@@ -46,7 +46,7 @@ func (e *RubyExtractor) Extensions() []string {
 func (e *RubyExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &rubyWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &rubyWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walk(root, -1, "", false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -54,13 +54,12 @@ func (e *RubyExtractor) Extract(ctx context.Context, relPath string, src []byte)
 }
 
 type rubyWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64
-	nameCounts map[string]int
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames
 }
 
 // walk descends the tree carrying the enclosing module/class (its node index and
@@ -192,9 +191,7 @@ func (w *rubyWalk) addMethod(n *tsg.Node, enclosing int64, prefix string, single
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, isRubyComment)
 	w.nodes = append(w.nodes, node)
 	w.link(enclosing, idx)
-	if _, seen := w.funcIdx[name]; !seen {
-		w.funcIdx[name] = idx
-	}
+	w.funcIdx.add(name, idx)
 	// Descend with inMethod set so locals are suppressed, but keep scanning:
 	// Ruby nests classes and defs inside method bodies freely.
 	w.walk(n, enclosing, prefix, true)
@@ -442,25 +439,13 @@ func (w *rubyWalk) link(parent, child int64) {
 // callEdges is the second pass: intra-file call edges, attributed to the
 // innermost enclosing def.
 func (w *rubyWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.methodName, "method", "singleton_method"),
-		func(n *tsg.Node, cur int64) {
-			if cur < 0 || n.Type(w.lang) != "call" {
-				return
-			}
-			target, ok := w.funcIdx[w.callName(n)]
-			if !ok || target == cur {
-				return
-			}
-			key := [2]int64{cur, target}
-			if seen[key] {
-				return
-			}
-			seen[key] = true
-			w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
-		})
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{upperIsType: true})
+	walkCallSites(root, l.scope(w.methodName, "method", "singleton_method"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call" {
+			l.link(n, cur, w.callName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // isRubyTestMethod matches minitest's convention, where a test is any method

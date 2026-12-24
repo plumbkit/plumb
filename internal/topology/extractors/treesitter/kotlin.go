@@ -40,7 +40,7 @@ func (e *KotlinExtractor) Extensions() []string { return []string{".kt", ".kts"}
 func (e *KotlinExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &kotlinWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &kotlinWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walk(root, -1, false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -48,13 +48,12 @@ func (e *KotlinExtractor) Extract(ctx context.Context, relPath string, src []byt
 }
 
 type kotlinWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // function/method/test name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // function/method/test name → node index, for call edges
 }
 
 // walk descends the tree. enclosing is the node index of the lexically
@@ -175,7 +174,7 @@ func (w *kotlinWalk) addFunc(n *tsg.Node, enclosing int64) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, kotlinIsComment)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.containedBy(enclosing, idx)
 }
 
@@ -323,31 +322,13 @@ func (w *kotlinWalk) classBody(n *tsg.Node) *tsg.Node {
 // the file. The call site is syntactically certain but the callee is resolved
 // by name within the file, so confidence is 0.8 (heuristic).
 func (w *kotlinWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.funcName, "function_declaration"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "call_expression" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *kotlinWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(call)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{upperIsType: true, anyIsMethod: true})
+	walkCallSites(root, l.scope(w.funcName, "function_declaration"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			l.link(n, cur, w.calleeName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 func (w *kotlinWalk) calleeName(call *tsg.Node) string {
