@@ -1,14 +1,27 @@
 # Changelog
 
-## 0.42.1 (unreleased)
+## 0.42.1 (2026-12-24)
+
+`change_set` no longer refuses a commit only because a peer changed another part
+of the same file: it puts both changes together, compiles the Go and says what
+changed. It still refuses when both sides changed the same or neighbouring
+lines, the same function or type, or text under the same heading or key of a
+document. `plumb trust` and its `--revoke` now reach the sessions that are
+already open, and a change to a project's `[topology]` settings reaches the
+index that is already open. The demos and `make docker-cleanroom` run again.
+
+**After upgrading, restart the daemon (`plumb restart`) and then quit and
+restart every MCP client that runs plumb:** a running `plumb serve` keeps the
+binary it started with.
 
 ### Changed
 
 - **`change_set commit` keeps a peer's change to the same file instead of refusing.** When
   a staged file has changed on disk, `check` and `commit` put both changes together,
-  compile the result and name what changed. A commit is still refused when both sides
-  changed the same or neighbouring lines, or the same function on different lines, and
-  when the file was deleted or created meanwhile. `change_set status` says beforehand
+  compile the Go and name what changed. A commit is still refused when both sides
+  changed the same or neighbouring lines, the same function or type on different lines,
+  or different lines under one heading or key of a document (Markdown, JSON, YAML and
+  the like), and when the file was deleted or created meanwhile. `change_set status` says beforehand
   which it will be.
 
 ### Fixed
