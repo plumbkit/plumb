@@ -206,7 +206,7 @@ func TestClientCapsClientSideAllowlistEntries(t *testing.T) {
 
 // TestZCodeRegistryEntry pins the addition: ZCode is a CLI-style
 // coding agent (native file/search/shell, like Claude Code/Codex/Kimi Code),
-// but carries no ClientSideAllowlist — setup_zcode.go documents that an
+// but carries no ClientSideAllowlist — internal/clientsetup/zcode.go documents that an
 // unrecognised key on ZCode's strict server schema drops the plumb entry
 // entirely, so there is no --lean allowlist mechanism to declare.
 func TestClientCapsZCodeRegistryEntry(t *testing.T) {
@@ -218,7 +218,7 @@ func TestClientCapsZCodeRegistryEntry(t *testing.T) {
 		t.Errorf("zcode = %+v, want native file/search/shell all true", got)
 	}
 	if got.ClientSideAllowlist {
-		t.Error("zcode must not declare ClientSideAllowlist — no --lean mechanism exists for it (setup_zcode.go)")
+		t.Error("zcode must not declare ClientSideAllowlist — no --lean mechanism exists for it (internal/clientsetup/zcode.go)")
 	}
 	if got.SchemaDiscoveryOnly {
 		t.Error("zcode must not declare SchemaDiscoveryOnly without measured evidence")

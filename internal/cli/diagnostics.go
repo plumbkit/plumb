@@ -18,6 +18,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -42,7 +43,7 @@ so you can correlate with 'plumb sessions'.`,
 }
 
 func runDiagnostics(_ *cobra.Command, args []string) error {
-	PrintLogo()
+	termout.PrintLogo()
 
 	// READ-ONLY: `plumb diagnostics` reports on a daemon, so it must not create the
 	// runtime directory it is asking about (see currentLocationReadOnly).
@@ -91,7 +92,7 @@ func runDiagOnFile(cli *mcpCliClient, abs string) error {
 	if err != nil {
 		return fmt.Errorf("diagnostics: %w", err)
 	}
-	outPrintln(styleDiagnostics(out))
+	termout.Println(styleDiagnostics(out))
 	return nil
 }
 
@@ -124,37 +125,37 @@ func runDiagOnWorkspace(ctx context.Context, cli *mcpCliClient, cwd string) erro
 		srcFiles = append(srcFiles, parseFileList(listOut, cwd)...)
 	}
 	if len(srcFiles) == 0 {
-		outPrintf("No %s files found in %s\n", langLabel, cwd)
+		termout.Printf("No %s files found in %s\n", langLabel, cwd)
 		return nil
 	}
 
 	totalClean, totalIssues, totalUntracked, perFile := scanWorkspaceDiags(ctx, cli, srcFiles)
 	if ctx.Err() != nil {
-		outPrintln(tui.WarnStyle.Render("! scan stopped early — partial results below"))
-		outPrintln()
+		termout.Println(tui.WarnStyle.Render("! scan stopped early — partial results below"))
+		termout.Println()
 	}
 
 	scanned := totalClean + totalIssues + totalUntracked
 	summary := fmt.Sprintf("Scanned %s: %d clean · %d with issues · %d not tracked",
 		pluralisedFiles(scanned, langLabel), totalClean, totalIssues, totalUntracked)
-	outPrintln(tui.ItemStyle.Render(summary))
+	termout.Println(tui.ItemStyle.Render(summary))
 
 	if totalIssues > 0 {
-		outPrintln()
+		termout.Println()
 		for _, p := range perFile {
-			outPrintln(styleDiagnostics(p))
+			termout.Println(styleDiagnostics(p))
 		}
 	}
 
 	if totalIssues == 0 && totalUntracked == 0 {
-		outPrintln()
-		outPrintln(tui.OkStyle.Render("✓ All files clean."))
+		termout.Println()
+		termout.Println(tui.OkStyle.Render("✓ All files clean."))
 	} else if totalIssues > 0 {
 		if totalUntracked > 0 {
-			outPrintln()
+			termout.Println()
 		}
 	} else if totalUntracked > 0 {
-		outPrintln()
+		termout.Println()
 	}
 
 	if totalUntracked > 0 {
@@ -163,7 +164,7 @@ func runDiagOnWorkspace(ctx context.Context, cli *mcpCliClient, cwd string) erro
 			tui.MutedStyle.Render("↳ Run a tool that touches each (or open in your editor) to force analysis."),
 		)
 
-		outPrintln(render.ContextBox(noteStr, tui.SepStyle))
+		termout.Println(render.ContextBox(noteStr, tui.SepStyle))
 	}
 	return nil
 }
@@ -232,7 +233,7 @@ func parseFileList(output, cwd string) []string {
 // When ctx is cancelled the spinner switches to a "Stopping…" message while
 // the in-flight RPC for the current file completes.
 func startScanProgress(ctx context.Context, total int) (setProgress func(i int), stop func()) {
-	if !stdoutIsTerminal() {
+	if !termout.StdoutIsTerminal() {
 		return func(int) {}, func() {}
 	}
 	var current atomic.Int64
@@ -251,16 +252,16 @@ func startScanProgress(ctx context.Context, total int) (setProgress func(i int),
 			case <-ctxDone:
 				stopping = true
 				ctxDone = nil
-				outPrintln() // leave the last scanning line intact; stopping goes below
+				termout.Println() // leave the last scanning line intact; stopping goes below
 			case <-done:
 				return
 			case <-ticker.C:
 				if stopping {
-					outPrintf("\r%s Stopping...",
+					termout.Printf("\r%s Stopping...",
 						tui.HintStyle.Render(spin.Frames[frame]))
 				} else {
 					i := current.Load()
-					outPrintf("\r%s Scanning %d/%d files...",
+					termout.Printf("\r%s Scanning %d/%d files...",
 						tui.HintStyle.Render(spin.Frames[frame]), i, total)
 				}
 				frame = (frame + 1) % len(spin.Frames)
@@ -268,7 +269,7 @@ func startScanProgress(ctx context.Context, total int) (setProgress func(i int),
 		}
 	}()
 	return func(i int) { current.Store(int64(i)) },
-		func() { close(done); <-stopped; outPrintf("\r\033[K") }
+		func() { close(done); <-stopped; termout.Printf("\r\033[K") }
 }
 
 func scanWorkspaceDiags(ctx context.Context, cli *mcpCliClient, goFiles []string) (clean, issues, untracked int, perFile []string) {
@@ -378,8 +379,8 @@ func printDiagHeader(workspace string) {
 		ctxStr += "\nsession " + match.ID
 	}
 
-	outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-	outPrintln()
+	termout.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+	termout.Println()
 }
 
 func pluralisedFiles(n int, lang string) string {

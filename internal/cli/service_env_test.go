@@ -13,6 +13,7 @@ import (
 	"github.com/plumbkit/plumb/internal/account"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/service"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // `plumb service env` and install's seeding, and the invariant the
@@ -360,7 +361,7 @@ func TestServiceEnv_ValuesAreNeverLoggedOrPrinted(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	printed := captureStdout(t, func() {
+	printed := testkit.CaptureStdout(t, func() {
 		if err := setServiceEnv("HTTPS_PROXY=http://user:"+sentinel+"@proxy:3128", fakeShell(nil)); err != nil {
 			t.Fatal(err)
 		}
@@ -461,7 +462,7 @@ func TestServiceInstall_SetupSaysWhatItCaptured(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	t.Setenv("GONOSUMDB", "github.com/acme")
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := installServiceProfile(false); err != nil {
 			t.Fatal(err)
 		}

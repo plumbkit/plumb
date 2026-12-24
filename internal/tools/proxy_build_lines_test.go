@@ -42,7 +42,7 @@ func TestCompareReleaseLines(t *testing.T) {
 }
 
 // TestVersionSegments keeps the parser the comparison stands on honest, since it
-// also orders skill markers (cli.versionOlder): only numeric segments count.
+// also orders skill markers (clientsetup.VersionOlder): only numeric segments count.
 func TestVersionSegments(t *testing.T) {
 	cases := []struct {
 		in   string

@@ -263,7 +263,7 @@ func versionLine(p BuildProvenance, goVersion string) string {
 }
 
 // versionJSON backs `plumb version --json`. The flag is named "json" so the
-// shared suppressLogo rule withholds the banner for this invocation — a logo on
+// shared termout.SuppressLogo rule withholds the banner for this invocation — a logo on
 // stdout ahead of the payload is a parse error on line 1 for every consumer.
 var versionJSON bool
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // config_provenance.go names the layer behind each value `plumb config show`
@@ -41,7 +42,7 @@ func printEnvNotice() {
 		return
 	}
 	slices.Sort(set)
-	outPrintln(configShowWarnStyle().Render("! " + strings.Join(set, ", ") + ": set in this command's environment. " +
+	termout.Println(configShowWarnStyle().Render("! " + strings.Join(set, ", ") + ": set in this command's environment. " +
 		"A daemon launched by plumb serve or plumb restart does not receive PLUMB_* settings " +
 		"(unless [daemon] account_authority is off); set the key in the global config.toml to change it there."))
 }

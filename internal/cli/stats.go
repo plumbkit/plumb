@@ -17,6 +17,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -86,7 +87,7 @@ func statsPreamble(cmd *cobra.Command) (string, error) {
 		return "", err
 	}
 	if !statsFlagJSON {
-		PrintLogo()
+		termout.PrintLogo()
 	}
 	if err := checkHealthFlagCompat(cmd); err != nil {
 		return "", err
@@ -156,28 +157,28 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		total, stats.FormatSavings(int(axes.Total())), clientcaps.ModelVersion, prevented)
 
 	// Structured Context Block
-	outPrintln(render.ContextBox(
+	termout.Println(render.ContextBox(
 		fmt.Sprintf("%s\n%s",
 			render.ContractPath(ws),
 			tui.MutedStyle.Render(summaryLine),
 		),
 		tui.SepStyle,
 	))
-	outPrintln()
+	termout.Println()
 
 	if statsFlagFailures {
 		return printStatsFailures(os.Stdout, db, filter, view)
 	}
 
 	// Tool summary table
-	outPrintln("Tool Call Summary")
+	termout.Println("Tool Call Summary")
 	summaryTable, err := statsToolSummaryTable(db, filter, clientcaps.ModelVersion)
 	if err != nil {
 		return err
 	}
-	outPrintln(summaryTable)
+	termout.Println(summaryTable)
 	if line, err := subsystemUsesLine(db, filter.Since, view.sinceSuffix()); err == nil {
-		outPrintln(tui.MutedStyle.Render(line))
+		termout.Println(tui.MutedStyle.Render(line))
 	}
 
 	// Recent calls
@@ -186,7 +187,7 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("querying recent calls: %w", err)
 	}
 
-	outPrintf("\nRecent Calls (last %d)\n", statsFlagLimit)
+	termout.Printf("\nRecent Calls (last %d)\n", statsFlagLimit)
 
 	const (
 		wSessID = 10 // 8 hex chars + 2 padding
@@ -196,8 +197,8 @@ func runStats(cmd *cobra.Command, _ []string) error {
 	wWhen, wTool, wName := calcRecentWidths(recent)
 
 	headerWidth := wWhen + wTool + wMs + 2 + wStatus + 2 + wSessID + 2 + wName
-	outPrintln(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
-	outPrintf("%s%s%s  %s  %s  %s\n",
+	termout.Println(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
+	termout.Printf("%s%s%s  %s  %s  %s\n",
 		render.PadRight(tui.HintStyle.Render("When"), wWhen),
 		render.PadRight(tui.HintStyle.Render("Tool"), wTool),
 		render.PadRight(tui.HintStyle.Render("ms"), wMs),
@@ -205,7 +206,7 @@ func runStats(cmd *cobra.Command, _ []string) error {
 		render.PadRight(tui.HintStyle.Render("Session"), wSessID),
 		tui.HintStyle.Render("Name"),
 	)
-	outPrintln(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
+	termout.Println(tui.SepStyle.Render(strings.Repeat("╌", headerWidth)))
 
 	termWidth := 80
 	if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
@@ -329,9 +330,9 @@ func renderRecentCallRow(c stats.RecentCall, wWhen, wTool, wMs, wStatus, wSessID
 	status := centerStr(ok, wStatus)
 
 	if !c.Success {
-		outPrintln(tui.WarnStyle.Render(when+tool+ms) + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
+		termout.Println(tui.WarnStyle.Render(when+tool+ms) + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
 	} else {
-		outPrintln(when + tool + ms + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
+		termout.Println(when + tool + ms + "  " + status + "  " + tui.MutedStyle.Render(sessID) + "  " + name)
 	}
 
 	if !c.Success && c.ErrorMsg != "" {
@@ -348,7 +349,7 @@ func renderRecentCallRow(c stats.RecentCall, wWhen, wTool, wMs, wStatus, wSessID
 				if i == 0 && j == 0 {
 					prefix = "↳ "
 				}
-				outPrintf("%*s%s\n", wWhen, "", tui.WarnStyle.Render(prefix+wl))
+				termout.Printf("%*s%s\n", wWhen, "", tui.WarnStyle.Render(prefix+wl))
 			}
 		}
 	}

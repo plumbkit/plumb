@@ -14,6 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/sqlitex"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func callSummaryForTest() stats.CallSummary {
@@ -50,7 +51,7 @@ func listWith(t *testing.T, cwd, ws, file string, all bool) string {
 	}()
 	historyFlagWorkspace, historyFlagFile, historyFlagAll, historyFlagJSON = ws, file, all, false
 	t.Chdir(cwd)
-	return captureStdout(t, func() {
+	return testkit.CaptureStdout(t, func() {
 		if err := runHistoryList(nil, nil); err != nil {
 			t.Fatalf("runHistoryList: %v", err)
 		}
@@ -100,7 +101,7 @@ func TestHistoryListRejectsSinceAfterUntil(t *testing.T) {
 }
 
 func TestHistoryShowJSONUsesSnakeCaseCallKeys(t *testing.T) {
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		e := history.Entry{Seq: 1, Op: history.OpCreate, Path: "a", Content: history.ContentNone}
 		if err := renderShowJSON([]history.Entry{e}, []string{""}, true, callSummaryForTest()); err != nil {
 			t.Fatal(err)

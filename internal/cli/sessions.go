@@ -9,6 +9,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -53,7 +54,7 @@ func runSessions(_ *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	PrintLogo()
+	termout.PrintLogo()
 	if err := renderSessions(sessions, hidden); err != nil {
 		return err
 	}
@@ -76,9 +77,9 @@ func filterSessions(all []session.Info, includeAll bool) ([]session.Info, int) {
 func renderSessions(sessions []session.Info, hidden int) error {
 	if len(sessions) == 0 {
 		if hidden > 0 {
-			outPrintf("No sessions with a resolved workspace. (%d pending — use --all to show)\n", hidden)
+			termout.Printf("No sessions with a resolved workspace. (%d pending — use --all to show)\n", hidden)
 		} else {
-			outPrintln("No active sessions.")
+			termout.Println("No active sessions.")
 		}
 		return nil
 	}
@@ -103,10 +104,10 @@ func renderSessions(sessions []session.Info, hidden int) error {
 			s.StartedAt.Format("2006-01-02 15:04:05"),
 		)
 	}
-	outPrintln(t.Render())
+	termout.Println(t.Render())
 
 	if hidden > 0 {
-		outPrintf("\n(%d session(s) hidden — pending workspace; use --all to show)\n", hidden)
+		termout.Printf("\n(%d session(s) hidden — pending workspace; use --all to show)\n", hidden)
 	}
 	return nil
 }

@@ -20,8 +20,10 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/contexthints"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 const (
@@ -131,7 +133,7 @@ func runHooksUptake(out *os.File) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(report)
 	}
-	PrintLogo()
+	termout.PrintLogo()
 	fmt.Fprint(out, renderUptake(report))
 	return nil
 }
@@ -170,7 +172,7 @@ func uptakeClients() []uptakeClient {
 // recompute Codex's hash, so an approval of an earlier version of the handler
 // still counts here, and says so.
 func codexContextTrust(hooksPath string) string {
-	cfgPath, err := CodexConfigPath()
+	cfgPath, err := clientsetup.CodexConfigPath()
 	if err != nil {
 		return "unknown"
 	}

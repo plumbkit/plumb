@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 var restartFlagForce bool
@@ -41,7 +43,7 @@ var (
 )
 
 func runRestart(_ *cobra.Command, _ []string) error {
-	PrintLogo()
+	termout.PrintLogo()
 	pids := restartDaemonPIDs()
 	if len(pids) == 0 {
 		fmt.Println("Daemon is not running.")

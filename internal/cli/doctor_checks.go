@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/paths"
@@ -92,11 +93,11 @@ func checkDaemon() []checkResult {
 // executable.
 func checkMCPClients() []checkResult {
 	selfPath, _ := installedPlumbBinary()
-	// allSetupClients' order is deliberate for the setup tables (the four
+	// clientsetup.Targets' order is deliberate for the setup tables (the four
 	// originals first); doctor reads better alphabetically, so sort a copy and
 	// leave the shared order alone.
-	clients := append([]setupTarget(nil), allSetupClients()...)
-	sort.Slice(clients, func(i, j int) bool { return clients[i].name < clients[j].name })
+	clients := append([]clientsetup.Target(nil), clientsetup.Targets()...)
+	sort.Slice(clients, func(i, j int) bool { return clients[i].Name < clients[j].Name })
 	results := make([]checkResult, 0, len(clients)+2)
 	for _, c := range clients {
 		results = append(results, checkOneClient(c, selfPath))
@@ -112,14 +113,14 @@ func checkMCPClients() []checkResult {
 
 // checkClaudeDesktopExtraProfiles validates the plumb binary registered in any
 // heuristically-discovered sibling Claude Desktop profile (see
-// claudeDesktopExtraConfigPaths) — the unofficial multi-account convention of
+// clientsetup.ClaudeDesktopExtraConfigPaths) — the unofficial multi-account convention of
 // running Claude Desktop under a second Application Support directory.
 // checkOneClient only ever sees the one canonical path Anthropic documents, so a
 // stale entry in a sibling profile would otherwise pass unflagged. ok is false
 // when no extra profile is found — the result is then omitted rather than shown
 // as a spurious pass.
 func checkClaudeDesktopExtraProfiles(selfPath string) (checkResult, bool) {
-	extras, err := claudeDesktopExtraConfigPaths()
+	extras, err := clientsetup.ClaudeDesktopExtraConfigPaths()
 	if err != nil || len(extras) == 0 {
 		return checkResult{}, false
 	}
@@ -127,7 +128,7 @@ func checkClaudeDesktopExtraProfiles(selfPath string) (checkResult, bool) {
 	var missing, mismatch []string
 	present := 0
 	for _, p := range extras {
-		bin, ok, err := claudeDesktopCommandExtractor(p)
+		bin, ok, err := clientsetup.ClaudeDesktopCommandExtractor(p)
 		if err != nil || !ok {
 			continue
 		}
@@ -154,14 +155,14 @@ func claudeDesktopExtraProfilesResult(present int, missing, mismatch []string) c
 	const fix = "run `plumb setup claude-desktop` to repoint every detected profile"
 	switch {
 	case len(missing) > 0:
-		return checkResult{name: name, subOf: claudeDesktopTarget.name, ok: false, detail: "registered binary missing in: " + strings.Join(missing, ", "), fix: fix}
+		return checkResult{name: name, subOf: clientsetup.ClaudeDesktop.Name, ok: false, detail: "registered binary missing in: " + strings.Join(missing, ", "), fix: fix}
 	case len(mismatch) > 0:
-		return checkResult{name: name, subOf: claudeDesktopTarget.name, ok: true, warn: true, detail: "stale plumb binary in: " + strings.Join(mismatch, ", "), fix: fix}
+		return checkResult{name: name, subOf: clientsetup.ClaudeDesktop.Name, ok: true, warn: true, detail: "stale plumb binary in: " + strings.Join(mismatch, ", "), fix: fix}
 	default:
 		// The heuristic caveat gets its own detail line so the rendered branch
 		// reads "N extra profile(s) current" with the caveat tucked beneath it.
 		return checkResult{
-			name: name, subOf: claudeDesktopTarget.name, ok: true,
+			name: name, subOf: clientsetup.ClaudeDesktop.Name, ok: true,
 			detail: fmt.Sprintf("%d extra profile(s) current\n(heuristic — not an Anthropic-documented path)", present),
 		}
 	}
@@ -175,57 +176,57 @@ func binaryExists(path string) bool {
 
 // checkOneClient resolves one client's config and validates that the plumb server
 // it registers points at an existing binary matching the running executable.
-func checkOneClient(c setupTarget, selfPath string) checkResult {
-	path, err := c.pathFn()
+func checkOneClient(c clientsetup.Target, selfPath string) checkResult {
+	path, err := c.PathFn()
 	if err != nil {
-		if errors.Is(err, errPlatformUnverified) {
+		if errors.Is(err, clientsetup.ErrPlatformUnverified) {
 			// plumb has no verified layout for this client on this OS. That is
 			// indistinguishable from "not installed" here, and grading it as a
 			// broken config would leave every Linux run permanently un-green
 			// over a client the user may not even want.
 			return checkResult{
-				name:   c.name,
+				name:   c.Name,
 				ok:     false,
 				detail: "not installed or config not found",
-				fix:    fmt.Sprintf("install %s, then set its home in the environment and run `plumb setup %s`", c.name, c.use),
+				fix:    fmt.Sprintf("install %s, then set its home in the environment and run `plumb setup %s`", c.Name, c.Use),
 			}
 		}
-		return checkResult{name: c.name, ok: false, detail: "cannot locate config: " + err.Error()}
+		return checkResult{name: c.Name, ok: false, detail: "cannot locate config: " + err.Error()}
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		if c.installedFn != nil && c.installedFn() {
+		if c.InstalledFn != nil && c.InstalledFn() {
 			// The client is installed but has never materialised its MCP config
 			// (Kimi Code's mcp.json, or DeepSeek Harness's home patch — both only
 			// appear once an entry is configured), so an absent file is
 			// "not registered", not "not installed".
 			return checkResult{
-				name:   c.name,
+				name:   c.Name,
 				ok:     false,
 				detail: "installed, but plumb is not registered (no config yet)",
-				fix:    fmt.Sprintf("run `plumb setup %s`", c.use),
+				fix:    fmt.Sprintf("run `plumb setup %s`", c.Use),
 			}
 		}
 		return checkResult{
-			name:   c.name,
+			name:   c.Name,
 			ok:     false,
 			detail: "not installed or config not found",
-			fix:    fmt.Sprintf("install %s, then run `plumb setup %s`", c.name, c.use),
+			fix:    fmt.Sprintf("install %s, then run `plumb setup %s`", c.Name, c.Use),
 		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return checkResult{name: c.name, ok: false, detail: "cannot read config: " + err.Error()}
+		return checkResult{name: c.Name, ok: false, detail: "cannot read config: " + err.Error()}
 	}
 	if !strings.Contains(string(data), "plumb") {
 		return checkResult{
-			name:   c.name,
+			name:   c.Name,
 			ok:     false,
 			detail: "config exists but plumb is not registered",
-			fix:    fmt.Sprintf("run `plumb setup %s`", c.use),
+			fix:    fmt.Sprintf("run `plumb setup %s`", c.Use),
 		}
 	}
 	res := classifyClientBinary(c, path, selfPath)
-	res.name = c.name
+	res.name = c.Name
 	return res
 }
 
@@ -236,18 +237,18 @@ func checkOneClient(c setupTarget, selfPath string) checkResult {
 // is not running there whatever the file says. When the config parses but holds no
 // recognisable plumb entry, it falls back to a plain "registered" pass (the
 // caller already found the word "plumb" in the file).
-func classifyClientBinary(c setupTarget, cfgPath, selfPath string) checkResult {
+func classifyClientBinary(c clientsetup.Target, cfgPath, selfPath string) checkResult {
 	detail := contractConfigPath(cfgPath)
-	if c.extractFn == nil {
+	if c.ExtractFn == nil {
 		return checkResult{ok: true, detail: detail}
 	}
-	regPath, registered, err := c.extractFn(cfgPath)
+	regPath, registered, err := c.ExtractFn(cfgPath)
 	if err != nil {
 		return checkResult{
 			ok:     false,
 			detail: detail + "\nconfig cannot be parsed: " + err.Error(),
 			fix: fmt.Sprintf("fix the syntax in %s — %s cannot load it either, so plumb is not registered there",
-				detail, c.name),
+				detail, c.Name),
 		}
 	}
 	if !registered {

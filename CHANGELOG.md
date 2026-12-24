@@ -35,6 +35,11 @@
   calls to them. It was a quarter of `internal/cli` and needed nothing from the rest of
   it. Helpers used by the tests of several packages are now in `internal/testkit`.
   Nothing behaves differently.
+- **`plumb setup` and `plumb skills` are a package of their own,** `internal/clientsetup`,
+  with the shipped skill files beside them. What it needs from the binary (its version and
+  path, the service profile, removing hooks) is passed in as a `Host`. The commands'
+  styled output is in `internal/termout`. Setup's own tests run in seconds, without the
+  rest of `internal/cli`. Nothing behaves differently.
 
 ### Fixed
 

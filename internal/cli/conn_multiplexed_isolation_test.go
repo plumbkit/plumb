@@ -21,6 +21,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // desktopIdentityConn is a connection whose client is Claude desktop's connector, the
@@ -83,7 +84,7 @@ func TestDesktopClearHandsNoConversationAnotherOnesPin(t *testing.T) {
 				t.Errorf("conv-b2, begun by a /clear, read by a relative path in a project it never named (isError=%v): %.200s", isErr, out)
 			}
 			out, isErr = c.call("conv-b2", "write_file", map[string]any{"file_path": "b2.txt", "content": "x\n"})
-			if fileExists(filepath.Join(wsA, "b2.txt")) || fileExists(filepath.Join(wsC, "b2.txt")) {
+			if testkit.FileExists(filepath.Join(wsA, "b2.txt")) || testkit.FileExists(filepath.Join(wsC, "b2.txt")) {
 				t.Errorf("conv-b2's relative write landed in a project it never named (isError=%v): %.200s", isErr, out)
 			}
 			if got := c.s.externalID(); got != "conv-a" {
@@ -137,7 +138,7 @@ func TestAnonymousCallerOnASharedConnectionCannotReachThePinByAbsolutePath(t *te
 			t.Errorf("anonymous %s %v on a shared connection was not refused: %.200s", call.tool, call.args, out)
 		}
 	}
-	if fileExists(filepath.Join(wsA, "anon.txt")) {
+	if testkit.FileExists(filepath.Join(wsA, "anon.txt")) {
 		t.Error("an anonymous absolute write landed in conv-a's project")
 	}
 	if out, _ := c.call("conv-a", "read_file", map[string]any{"file_path": abs}); !strings.Contains(out, "ALPHA") {
@@ -169,7 +170,7 @@ func TestDesktopChatIsNotOrientedOnAConversationsPin(t *testing.T) {
 			t.Error("an anonymous desktop chat read conv-a's file by a relative path")
 		}
 		out, isErr = c.call("", "write_file", map[string]any{"file_path": "anon.txt", "content": "x\n"})
-		if fileExists(filepath.Join(wsA, "anon.txt")) {
+		if testkit.FileExists(filepath.Join(wsA, "anon.txt")) {
 			t.Errorf("an anonymous desktop chat's relative write landed in conv-a's project (isError=%v): %.200s", isErr, out)
 		}
 		if out, _ = c.call("conv-a", "read_file", map[string]any{"file_path": "secret.txt"}); !strings.Contains(out, "ALPHA") {

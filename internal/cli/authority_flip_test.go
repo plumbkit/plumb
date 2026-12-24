@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/service"
 )
@@ -165,8 +166,8 @@ func TestSetupLeavesTheProfileAloneWhenTheAuthorityIsOff(t *testing.T) {
 func TestSetupTargetRecordsTheServiceProfile(t *testing.T) {
 	serviceInstallEnv(t)
 	t.Setenv("HOME", t.TempDir()) // where CodexConfigPath resolves
-	if err := runSetupTarget(codexTarget); err != nil {
-		t.Fatalf("runSetupTarget(codex): %v", err)
+	if err := clientsetup.Register(clientsetup.Codex); err != nil {
+		t.Fatalf("Register(codex): %v", err)
 	}
 	path, err := service.Path()
 	if err != nil {

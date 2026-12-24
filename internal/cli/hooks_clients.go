@@ -9,10 +9,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/plumbkit/plumb/internal/clientsetup"
 )
 
 // This file is `plumb hooks`'s client registry — the lifecycle-hook counterpart
-// of setup_clients.go's setupTarget. A client differs only in where its hook
+// of internal/clientsetup/clients.go's clientsetup.Target. A client differs only in where its hook
 // config lives, which handlers plumb wants installed there, and how a handler
 // plumb wrote is recognised again afterwards; the merge, the removal and the
 // status classification are shared, so supporting another client is a registry
@@ -86,7 +88,7 @@ func newHookGroup(e hookEntry) map[string]any {
 type hooksTarget struct {
 	use     string
 	name    string
-	setup   setupTarget
+	setup   clientsetup.Target
 	pathFn  func() (string, error)
 	entries func(plumbBin string) []hookEntry
 	// contextEntries are the context-hint handlers: written by `install` unless
@@ -131,7 +133,7 @@ func (t hooksTarget) removeAt(path string, scope uninstallScope, plumbBin string
 
 // hooksTargets is the display order for every command that walks clients. It is
 // a function rather than a package var so it cannot depend on the
-// initialisation order of the setupTarget vars it embeds.
+// initialisation order of the clientsetup.Target vars it embeds.
 func hooksTargets() []hooksTarget {
 	return []hooksTarget{claudeCodeHooksTarget, codexHooksTarget, qwenHooksTarget, ompHooksTarget}
 }
@@ -139,7 +141,7 @@ func hooksTargets() []hooksTarget {
 var claudeCodeHooksTarget = hooksTarget{
 	use:            "claude-code",
 	name:           "Claude Code",
-	setup:          claudeCodeTarget,
+	setup:          clientsetup.ClaudeCode,
 	pathFn:         claudeSettingsPath,
 	entries:        claudeHookEntries,
 	contextEntries: claudeContextHookEntries,
@@ -155,7 +157,7 @@ var claudeCodeHooksTarget = hooksTarget{
 var codexHooksTarget = hooksTarget{
 	use:            "codex",
 	name:           "Codex",
-	setup:          codexTarget,
+	setup:          clientsetup.Codex,
 	pathFn:         codexHooksPath,
 	entries:        codexHookEntries,
 	contextEntries: codexContextHookEntries,
@@ -189,7 +191,7 @@ func hooksClientNames() string {
 // ~/.claude.json (claudeCodeConfigPath): two files, two purposes, and an
 // installer that confused them would write hooks the client never reads.
 func claudeSettingsPath() (string, error) {
-	return homeRelConfigPath(".claude", "settings.json")
+	return clientsetup.HomeConfigPath(".claude", "settings.json")
 }
 
 // codexHooksPath follows CodexConfigPath's CODEX_HOME precedence, but hooks
@@ -199,7 +201,7 @@ func codexHooksPath() (string, error) {
 	if home := os.Getenv("CODEX_HOME"); home != "" {
 		return filepath.Join(home, "hooks.json"), nil
 	}
-	return homeRelConfigPath(".codex", "hooks.json")
+	return clientsetup.HomeConfigPath(".codex", "hooks.json")
 }
 
 // plumbHookCommand renders the command a hook handler runs.
@@ -395,10 +397,10 @@ func installHooksAt(path string, entries []hookEntry, ours ownershipTest) (bool,
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return false, fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
 		}
-	} else if err := backupFile(path); err != nil {
+	} else if err := clientsetup.BackupFile(path); err != nil {
 		return false, fmt.Errorf("backing up %s: %w", path, err)
 	}
-	if err := writeJSON(path, cfg); err != nil {
+	if err := clientsetup.WriteJSON(path, cfg); err != nil {
 		return false, fmt.Errorf("writing %s: %w", path, err)
 	}
 	return true, nil
@@ -525,7 +527,7 @@ func removeHooksAt(path string, ours ownershipTest) (int, error) {
 	} else {
 		cfg["hooks"] = hooks
 	}
-	if err := backupFile(path); err != nil {
+	if err := clientsetup.BackupFile(path); err != nil {
 		return 0, fmt.Errorf("backing up %s: %w", path, err)
 	}
 	// A config left holding nothing at all was a file plumb created for its own
@@ -541,7 +543,7 @@ func removeHooksAt(path string, ours ownershipTest) (int, error) {
 		}
 		return removed, nil
 	}
-	if err := writeJSON(path, cfg); err != nil {
+	if err := clientsetup.WriteJSON(path, cfg); err != nil {
 		return 0, fmt.Errorf("writing %s: %w", path, err)
 	}
 	return removed, nil

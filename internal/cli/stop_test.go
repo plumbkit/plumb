@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestPluralSessionCount(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPluralSessionCount(t *testing.T) {
 }
 
 func TestRenderStopConfirmationPromptUsesPluralSessionCount(t *testing.T) {
-	got := ansiStripForCLITest(renderStopConfirmationPrompt(stopActionPrompt.consequence, 1, 1))
+	got := ansi.Strip(renderStopConfirmationPrompt(stopActionPrompt.consequence, 1, 1))
 	if !strings.Contains(got, "You have 1 active session.") {
 		t.Fatalf("singular prompt missing session count:\n%s", got)
 	}
@@ -48,7 +49,7 @@ func TestRenderStopConfirmationPromptUsesPluralSessionCount(t *testing.T) {
 		t.Fatalf("prompt should end with a newline so later output does not overwrite the final option:\n%s", got)
 	}
 
-	got = ansiStripForCLITest(renderStopConfirmationPrompt(stopActionPrompt.consequence, 3, 0))
+	got = ansi.Strip(renderStopConfirmationPrompt(stopActionPrompt.consequence, 3, 0))
 	if !strings.Contains(got, "You have 3 active sessions.") {
 		t.Fatalf("plural prompt missing session count:\n%s", got)
 	}
@@ -64,7 +65,7 @@ func TestStopConfirmationModelDefaultNo(t *testing.T) {
 	if m.cursor != 1 {
 		t.Fatalf("default cursor = %d, want No index 1", m.cursor)
 	}
-	got := ansiStripForCLITest(m.View().Content)
+	got := ansi.Strip(m.View().Content)
 	if !strings.Contains(got, "┊ ❯ No") {
 		t.Fatalf("default view should select No:\n%s", got)
 	}
@@ -77,7 +78,7 @@ func TestStopConfirmationModelKeyboardFlow(t *testing.T) {
 		}}
 	}
 	m := newModel()
-	updated, cmd := m.Update(keyPress("up"))
+	updated, cmd := m.Update(testkit.KeyPress("up"))
 	if cmd != nil {
 		t.Fatal("navigation should not quit")
 	}
@@ -86,7 +87,7 @@ func TestStopConfirmationModelKeyboardFlow(t *testing.T) {
 		t.Fatalf("after up cursor = %d, want Yes index 0", m.cursor)
 	}
 
-	updated, cmd = m.Update(keyPress("enter"))
+	updated, cmd = m.Update(testkit.KeyPress("enter"))
 	if cmd == nil {
 		t.Fatal("enter should quit")
 	}
@@ -95,7 +96,7 @@ func TestStopConfirmationModelKeyboardFlow(t *testing.T) {
 		t.Fatal("enter on Yes should confirm")
 	}
 
-	updated, cmd = newModel().Update(keyPress("enter"))
+	updated, cmd = newModel().Update(testkit.KeyPress("enter"))
 	if cmd == nil {
 		t.Fatal("enter should quit")
 	}
@@ -103,7 +104,7 @@ func TestStopConfirmationModelKeyboardFlow(t *testing.T) {
 		t.Fatal("enter on default No should cancel")
 	}
 
-	updated, cmd = newModel().Update(keyPress("y"))
+	updated, cmd = newModel().Update(testkit.KeyPress("y"))
 	if cmd == nil {
 		t.Fatal("y should quit")
 	}
@@ -111,20 +112,6 @@ func TestStopConfirmationModelKeyboardFlow(t *testing.T) {
 	if !m.confirmed || m.cursor != 0 {
 		t.Fatalf("y should select and confirm Yes, got cursor=%d confirmed=%v", m.cursor, m.confirmed)
 	}
-}
-
-func ansiStripForCLITest(s string) string {
-	return ansi.Strip(s)
-}
-
-func keyPress(s string) tea.KeyPressMsg {
-	if s == "enter" {
-		return tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter})
-	}
-	if s == "up" {
-		return tea.KeyPressMsg(tea.Key{Code: tea.KeyUp})
-	}
-	return tea.KeyPressMsg(tea.Key{Text: s, Code: []rune(s)[0]})
 }
 
 // TestOpenFilesUnderDir_DecidesDaemonOwnership pins the rule that keeps

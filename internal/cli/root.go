@@ -10,8 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -24,10 +26,10 @@ var rootCmd = &cobra.Command{
 		if showVersion, _ := cmd.Flags().GetBool("version"); showVersion {
 			// The root is annotated to skip the banner (the bare TUI launch), so
 			// print it here: `plumb version` shows it on a terminal, and the flag
-			// must say the same thing. Never into a pipe (printLogoIfNeeded). Both go
+			// must say the same thing. Never into a pipe (termout.PrintLogoTo). Both go
 			// to the command's own writer, so the banner cannot part from the line.
 			out := cmd.OutOrStdout()
-			printLogoIfNeeded(out)
+			termout.PrintLogoTo(out)
 			return writeVersion(out, false)
 		}
 		tui.Version = Version
@@ -58,11 +60,11 @@ func applyConfiguredTheme() {
 
 func init() {
 	// Print the logo banner before every command (logo, one blank line, then the
-	// command's own output). Commands tagged annoSkipLogo opt out: the bare TUI
+	// command's own output). Commands tagged termout.SkipLogo opt out: the bare TUI
 	// launch and the stdio-protocol commands (serve, daemon), where a banner on
-	// stdout would corrupt the alt-screen or the MCP wire. printLogoIfNeeded is
+	// stdout would corrupt the alt-screen or the MCP wire. termout.PrintLogoTo is
 	// idempotent, so the help/error paths never double-print.
-	rootCmd.Annotations = map[string]string{annoSkipLogo: "true"}
+	rootCmd.Annotations = map[string]string{termout.SkipLogo: "true"}
 	// Local to the root, so `plumb serve -v` and the rest are unaffected. Cobra's
 	// own Version field is not used because Version is resolved in another
 	// file's init and the line carries the build provenance as well.
@@ -76,10 +78,10 @@ func init() {
 		if cmd.Name() != "daemon" {
 			applyConfiguredTheme()
 		}
-		if suppressLogo(cmd) {
+		if termout.SuppressLogo(cmd) {
 			return
 		}
-		printLogoIfNeeded(os.Stdout)
+		termout.PrintLogoTo(os.Stdout)
 	}
 
 	rootCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
@@ -87,9 +89,9 @@ func init() {
 		// banner need applying here too.
 		applyConfiguredTheme()
 		// Help is what an agent reads through a pipe most: no banner there, and
-		// no escapes (colour_out.go).
-		printLogoIfNeeded(cmd.OutOrStdout())
-		out := colourOut(cmd.OutOrStdout())
+		// no escapes (termout.Writer).
+		termout.PrintLogoTo(cmd.OutOrStdout())
+		out := termout.Writer(cmd.OutOrStdout())
 
 		// Print Usage
 		if cmd.UseLine() != "" {
@@ -148,7 +150,8 @@ func init() {
 		}
 	})
 
-	rootCmd.AddCommand(serveCmd, daemonCmd, serviceCmd, stopCmd, restartCmd, initCmd, setupCmd, skillsCmd, hooksCmd, versionCmd, configCmd, sessionsCmd, namespaceCmd, mailCmd, statsCmd, traceCmd, diagnosticsCmd, doctorCmd, logLevelCmd, enableLSPCmd, debugCmd, webCmd, historyCmd)
+	rootCmd.AddCommand(clientsetup.Commands(setupHost())...)
+	rootCmd.AddCommand(serveCmd, daemonCmd, serviceCmd, stopCmd, restartCmd, initCmd, hooksCmd, versionCmd, configCmd, sessionsCmd, namespaceCmd, mailCmd, statsCmd, traceCmd, diagnosticsCmd, doctorCmd, logLevelCmd, enableLSPCmd, debugCmd, webCmd, historyCmd)
 	rootCmd.AddCommand(trustCmd, newMemoryCmd())
 	rootCmd.AddCommand(taskCmds...)
 }
@@ -180,7 +183,7 @@ func Execute() error {
 			// every other path renders in the user's, so an error looks like a
 			// different program. Applying it here is idempotent.
 			applyConfiguredTheme()
-			printLogoIfNeeded(os.Stderr)
+			termout.PrintLogoTo(os.Stderr)
 			printCLIDiagnostic(os.Stderr, cliDiagnostic{
 				Kind:        "error",
 				Title:       "error",

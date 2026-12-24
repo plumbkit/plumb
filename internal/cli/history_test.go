@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestParseWhen(t *testing.T) {
@@ -109,7 +110,7 @@ func TestHistoryListShowsNewestFirstWithGapLine(t *testing.T) {
 	}()
 	historyFlagWorkspace, historyFlagAll, historyFlagJSON = ws, false, false
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryList(nil, nil); err != nil {
 			t.Fatalf("runHistoryList: %v", err)
 		}
@@ -162,7 +163,7 @@ func TestHistoryListAcrossPathSpellings(t *testing.T) {
 	}()
 	historyFlagWorkspace, historyFlagFile, historyFlagJSON = realDir, filepath.Join(symDir, "f.txt"), false
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryList(nil, nil); err != nil {
 			t.Fatalf("runHistoryList: %v", err)
 		}
@@ -222,7 +223,7 @@ func TestHistoryShowByCallPrintsStatsAndDiffs(t *testing.T) {
 	defer func() { historyFlagJSON = oldJSON }()
 	historyFlagJSON = false
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryShow(nil, []string{"C1"}); err != nil {
 			t.Fatalf("runHistoryShow: %v", err)
 		}
@@ -267,7 +268,7 @@ func TestHistoryShowWithoutStatsStillPrintsDiffs(t *testing.T) {
 	defer func() { historyFlagJSON = oldJSON }()
 	historyFlagJSON = false
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryShow(nil, []string{"C2"}); err != nil {
 			t.Fatalf("runHistoryShow: %v", err)
 		}
@@ -313,7 +314,7 @@ func TestHistoryListJSONShape(t *testing.T) {
 	}()
 	historyFlagWorkspace, historyFlagAll, historyFlagJSON = ws, false, true
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryList(nil, nil); err != nil {
 			t.Fatalf("runHistoryList: %v", err)
 		}
@@ -387,7 +388,7 @@ func TestHistoryPruneRequiresYes(t *testing.T) {
 
 	// With --yes: succeeds and removes rows
 	historyFlagPruneYes = true
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runHistoryPrune(nil, nil); err != nil {
 			t.Fatalf("runHistoryPrune with --yes: %v", err)
 		}

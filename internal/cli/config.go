@@ -15,10 +15,12 @@ import (
 	"github.com/alecthomas/chroma/v2/quick"
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/render"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/theme"
 )
 
@@ -41,17 +43,17 @@ var configPrintCmd = &cobra.Command{
 			return err
 		}
 
-		// Highlight TOML on a terminal, through colourOut so NO_COLOR strips it.
+		// Highlight TOML on a terminal, through termout.Writer so NO_COLOR strips it.
 		chromaStyle := "nord"
 		if p, ok := theme.Get(cfg.UI.Theme); ok && p.ChromaStyle != "" {
 			chromaStyle = p.ChromaStyle
 		}
 		if fileInfo, _ := os.Stdout.Stat(); (fileInfo.Mode() & os.ModeCharDevice) != 0 {
-			if err := quick.Highlight(colourOut(os.Stdout), buf.String(), "toml", "terminal256", chromaStyle); err != nil {
-				outPrint(buf.String()) // fallback
+			if err := quick.Highlight(termout.Writer(os.Stdout), buf.String(), "toml", "terminal256", chromaStyle); err != nil {
+				termout.Print(buf.String()) // fallback
 			}
 		} else {
-			outPrint(buf.String())
+			termout.Print(buf.String())
 		}
 		return nil
 	},
@@ -93,7 +95,7 @@ restart are flagged in the merged configuration shown by 'plumb config show'.`,
 		if msg, ok := strings.CutPrefix(resp, "error:"); ok {
 			return fmt.Errorf("%s", strings.TrimSpace(msg))
 		}
-		outPrintln("daemon config reloaded")
+		termout.Println("daemon config reloaded")
 		return nil
 	},
 }
@@ -134,7 +136,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// already reported by the Workspace Context section and by doctor.
 	policy, _ := config.ProjectPolicyStatusFor(ws)
 
-	PrintLogo()
+	termout.PrintLogo()
 	printRecoveredHijacks()
 
 	if configShowAdapters {
@@ -145,7 +147,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	tableBase := configShowTableBase
 
 	// 1. Workspace Context
-	outPrintf("Workspace Context\n")
+	termout.Printf("Workspace Context\n")
 	ctxTable := tableBase().Headers("Context", "Exists", "Path").StyleFunc(configShowColStyle(1))
 
 	globalPath := config.GlobalConfigPath()
@@ -161,9 +163,9 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		workspaceIcon = configShowWarnStyle().Render("!")
 	}
 	ctxTable.Row("workspace", workspaceIcon, contractConfigPath(ws))
-	outPrintln(renderConfigShowTable(ctxTable))
+	termout.Println(renderConfigShowTable(ctxTable))
 	if !workspaceAttachable {
-		outPrintln(configShowWarnStyle().Render(
+		termout.Println(configShowWarnStyle().Render(
 			"! not an attachable workspace — no .plumb/ marker, language root marker, or .git/ above it; " +
 				"the daemon would refuse to attach here (run `plumb init`, or enable [workspace].auto_attach)"))
 	}
@@ -172,20 +174,20 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	printDirectoriesSection()
 
 	// 2. MCP Integration Status
-	outPrintf("\nMCP Integration Status\n")
+	termout.Printf("\nMCP Integration Status\n")
 
 	mcpTable := configShowTableBase().
 		Headers("Client", "Exists", "Registered", "Path").
 		StyleFunc(configShowColStyle(1, 2))
 
-	for _, c := range allSetupClients() {
-		path, _ := c.pathFn()
-		mcpTable.Row(c.name, existsIcon(path), registeredIcon(path), contractConfigPath(path))
+	for _, c := range clientsetup.Targets() {
+		path, _ := c.PathFn()
+		mcpTable.Row(c.Name, existsIcon(path), registeredIcon(path), contractConfigPath(path))
 	}
-	outPrintln(renderConfigShowTable(mcpTable))
+	termout.Println(renderConfigShowTable(mcpTable))
 
 	// 3. Plumb Configuration
-	outPrintf("\nPlumb Configuration\n")
+	termout.Printf("\nPlumb Configuration\n")
 	cfgTable := tableBase()
 
 	logFileDisplay := projectCfg.LogFile
@@ -298,8 +300,8 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	}
 	addTaskEnvSections(cfgTable, globalCfg, projectCfg)
 
-	outPrintln(renderConfigShowTable(cfgTable))
-	outPrintln(configShowMutedStyle().Render("LSP eligibility is derived from this command's merged config and PATH; use plumb debug lsp for running servers."))
+	termout.Println(renderConfigShowTable(cfgTable))
+	termout.Println(configShowMutedStyle().Render("LSP eligibility is derived from this command's merged config and PATH; use plumb debug lsp for running servers."))
 	printEnvNotice()
 	printProjectPolicyNotice(ws, policy)
 
@@ -309,7 +311,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// (<workspace>/.plumb/config.toml) edits to the live groups propagate to every
 	// attached session via the daemon's per-workspace fsnotify watcher,
 	// with the 30s per-session poll as the fallback for a failed watcher.
-	outPrintf("\nReload behaviour\n")
+	termout.Printf("\nReload behaviour\n")
 	reloadTable := tableBase().Headers("Config group", "Applies")
 	reloadTable.Row("edits, git, walk", configShowOkStyle().Render("live"))
 	reloadTable.Row("collab", configShowOkStyle().Render("live"))
@@ -324,8 +326,8 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 	// invites them to conclude the setting does not work.
 	reloadTable.Row("lsp.* (global and project)", configShowOkStyle().Render("live — restarts only the affected language servers"))
 	reloadTable.Row("cache, log_format, daemon.account_authority", configShowWarnStyle().Render("needs daemon restart"))
-	outPrintln(renderConfigShowTable(reloadTable))
-	outPrintln()
+	termout.Println(renderConfigShowTable(reloadTable))
+	termout.Println()
 
 	printAgentProvenance(ws)
 	return nil
@@ -386,7 +388,7 @@ func gitTierSource(st config.ProjectPolicyStatus, key, base string) (string, boo
 // reading the source. Paths are resolved (not created) here, so a directory the
 // daemon has not yet materialised shows as missing.
 func printDirectoriesSection() {
-	outPrintf("\nDirectories\n")
+	termout.Printf("\nDirectories\n")
 	dirTable := configShowTableBase().Headers("Directory", "Exists", "Path", "Holds").
 		StyleFunc(configShowColStyle(1))
 
@@ -403,7 +405,7 @@ func printDirectoriesSection() {
 	for _, r := range rows {
 		dirTable.Row(r.name, existsIcon(r.path), contractConfigPath(r.path), configShowMutedStyle().Render(r.holds))
 	}
-	outPrintln(renderConfigShowTable(dirTable))
+	termout.Println(renderConfigShowTable(dirTable))
 }
 
 func formatConfigVal(val string) string {

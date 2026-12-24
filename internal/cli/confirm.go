@@ -4,6 +4,8 @@ import (
 	"errors"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // The shared two-option Yes/No confirmation selector behind `plumb stop`,
@@ -77,7 +79,7 @@ func (m yesNoModel) View() tea.View {
 // the command usable non-interactively — via its own skip flag — which is the
 // part that was missing.
 func runYesNoSelector(render func(cursor int) string) (bool, error) {
-	if !stdinIsTerminal() {
+	if !termout.StdinIsTerminal() {
 		return false, ErrNoTerminal
 	}
 	finalModel, err := tea.NewProgram(yesNoModel{cursor: 1, render: render}).Run()

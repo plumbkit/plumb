@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -15,13 +16,13 @@ import (
 // advertising its whole tool registry and the client's own config could trim it
 // with an allowlist, or the allowlist that is there does not work.
 //
-// One parameterised check serves all three clients (leanAllowlistClients) —
+// One parameterised check serves all three clients (clientsetup.LeanClients) —
 // their configs differ only in serialisation, server key, and the name of the
-// allowlist key, all of which the leanClient descriptor carries.
+// allowlist key, all of which the clientsetup.LeanClient descriptor carries.
 func checkLeanAllowlists() []checkResult {
 	var out []checkResult
-	for _, c := range leanAllowlistClients() {
-		path, err := c.pathFn()
+	for _, c := range clientsetup.LeanClients() {
+		path, err := c.PathFn()
 		if err != nil {
 			continue
 		}
@@ -42,7 +43,7 @@ func checkLeanAllowlists() []checkResult {
 // It reads through c.parse rather than the setup-side reader, which creates the
 // parent directory for an absent config — a doctor check must never write to the
 // filesystem it is inspecting.
-func leanHintAt(c leanClient, cfgPath string) (checkResult, bool) {
+func leanHintAt(c clientsetup.LeanClient, cfgPath string) (checkResult, bool) {
 	raw, has, ok := leanAllowlistValue(c, cfgPath)
 	if !ok {
 		return checkResult{}, false
@@ -59,12 +60,12 @@ func leanHintAt(c leanClient, cfgPath string) (checkResult, bool) {
 // already fails the run for a config that will not parse, and reporting the same
 // fault twice would put two lines against one broken file). has distinguishes a
 // plumb entry carrying the key from one without it.
-func leanAllowlistValue(c leanClient, cfgPath string) (raw any, has, ok bool) {
-	cfg, err := c.parse(cfgPath)
+func leanAllowlistValue(c clientsetup.LeanClient, cfgPath string) (raw any, has, ok bool) {
+	cfg, err := c.Parse(cfgPath)
 	if err != nil {
 		return nil, false, false
 	}
-	servers, isMap := cfg[c.serversKey].(map[string]any)
+	servers, isMap := cfg[c.ServersKey].(map[string]any)
 	if !isMap {
 		return nil, false, false
 	}
@@ -72,7 +73,7 @@ func leanAllowlistValue(c leanClient, cfgPath string) (raw any, has, ok bool) {
 	if !isMap {
 		return nil, false, false
 	}
-	raw, has = entry[c.key]
+	raw, has = entry[c.Key]
 	return raw, has, true
 }
 
@@ -83,7 +84,7 @@ func leanAllowlistValue(c leanClient, cfgPath string) (raw any, has, ok bool) {
 // would do to the allowlist the config holds today — the fix must be the least
 // destructive of the two, not simply the one that mentions the flag:
 //
-//   - bareClears (Codex, Gemini CLI): bare DELETES the key, so `--lean` is
+//   - BareClears (Codex, Gemini CLI): bare DELETES the key, so `--lean` is
 //     strictly safer whatever the list contains. Without this, following
 //     doctor's own advice about a moved binary silently widened the user's tool
 //     surface from 21 tools back to the full registry.
@@ -96,9 +97,9 @@ func leanAllowlistValue(c leanClient, cfgPath string) (raw any, has, ok bool) {
 //
 // The grade, not mere presence, is the signal on that second path — and
 // gradeToolAllowlist already draws exactly this distinction.
-func repointFix(c setupTarget, cfgPath string) string {
-	cmd := "plumb setup " + c.use
-	if leanRefreshWanted(c.use, cfgPath) {
+func repointFix(c clientsetup.Target, cfgPath string) string {
+	cmd := "plumb setup " + c.Use
+	if leanRefreshWanted(c.Use, cfgPath) {
 		cmd += " --lean"
 	}
 	return fmt.Sprintf("run `%s` to repoint at the current binary", cmd)
@@ -107,7 +108,7 @@ func repointFix(c setupTarget, cfgPath string) string {
 // leanRefreshWanted reports whether a repoint of the client registered in
 // cfgPath should carry `--lean` — see repointFix for the reasoning.
 func leanRefreshWanted(use, cfgPath string) bool {
-	lc, ok := leanClientFor(use)
+	lc, ok := clientsetup.LeanClientFor(use)
 	if !ok {
 		return false
 	}
@@ -115,7 +116,7 @@ func leanRefreshWanted(use, cfgPath string) bool {
 	if !readable || !has {
 		return false
 	}
-	if lc.bareClears {
+	if lc.BareClears {
 		return true
 	}
 	return gradeToolAllowlist(raw, registeredToolNames(), tools.LeanToolNames()).verdict == allowlistStale
@@ -130,7 +131,7 @@ func registeredToolNames() []string { return mcp.SelftestToolNames() }
 
 // leanAllowlistResult turns a grade into the doctor line for it, or reports
 // ok=false when the allowlist is doing its job and doctor has nothing to say.
-func leanAllowlistResult(c leanClient, g allowlistGrade) (checkResult, bool) {
+func leanAllowlistResult(c clientsetup.LeanClient, g allowlistGrade) (checkResult, bool) {
 	switch g.verdict {
 	case allowlistDegenerate:
 		return degenerateAllowlistResult(c, g), true
@@ -149,15 +150,15 @@ func leanAllowlistResult(c leanClient, g allowlistGrade) (checkResult, bool) {
 // would put a "!" against a healthy machine and inflate doctor's warning count
 // for a preference. The suggestion goes in the detail, which prints on a clean
 // pass; fix lines only render on attention.
-func leanFullSurfaceHint(c leanClient) checkResult {
+func leanFullSurfaceHint(c clientsetup.LeanClient) checkResult {
 	return checkResult{
-		name:  c.checkName(),
-		subOf: c.name,
+		name:  c.CheckName(),
+		subOf: c.Name,
 		ok:    true,
 		detail: fmt.Sprintf("no client-side allowlist, so %s loads whatever plumb advertises — "+
 			"%s writes an %s allowlist trimming it to the %d-tool lean set\n"+
 			"(every tool under the default profile)",
-			c.name, c.leanCmd(), c.key, len(tools.LeanToolNames())),
+			c.Name, c.LeanCmd(), c.Key, len(tools.LeanToolNames())),
 	}
 }
 
@@ -179,19 +180,19 @@ func leanFullSurfaceHint(c leanClient) checkResult {
 //     verify which way the client takes it, and says so rather than guessing.
 //   - NOT A LIST — plumb cannot verify how the client parses a value of the
 //     wrong type at all: ignored, coerced, or the whole server entry rejected.
-func degenerateAllowlistResult(c leanClient, g allowlistGrade) checkResult {
-	res := checkResult{name: c.checkName(), subOf: c.name, ok: true, warn: true, fix: leanAllowlistFix(c)}
+func degenerateAllowlistResult(c clientsetup.LeanClient, g allowlistGrade) checkResult {
+	res := checkResult{name: c.CheckName(), subOf: c.Name, ok: true, warn: true, fix: leanAllowlistFix(c)}
 	switch g.shape {
 	case shapeNull:
-		res.detail = c.key + " is null — a client most likely reads that as no allowlist at all " +
-			"(the full tool surface), but plumb cannot verify how " + c.name + " takes it"
+		res.detail = c.Key + " is null — a client most likely reads that as no allowlist at all " +
+			"(the full tool surface), but plumb cannot verify how " + c.Name + " takes it"
 		res.fix = fmt.Sprintf("delete the %s key to mean the full tool surface unambiguously, "+
-			"or run %s to pin the %d-tool lean allowlist", c.key, c.leanCmd(), len(tools.LeanToolNames()))
+			"or run %s to pin the %d-tool lean allowlist", c.Key, c.LeanCmd(), len(tools.LeanToolNames()))
 	case shapeWrongType:
-		res.detail = c.key + " is " + g.found + ", not a list — plumb cannot verify how " + c.name +
+		res.detail = c.Key + " is " + g.found + ", not a list — plumb cannot verify how " + c.Name +
 			" parses that: it may ignore the key, or refuse the whole server entry"
 	default: // shapeEmpty
-		res.detail = c.key + " is " + g.found + " — " + c.name + " loads NO plumb tools at all; " +
+		res.detail = c.Key + " is " + g.found + " — " + c.Name + " loads NO plumb tools at all; " +
 			"the server connects but nothing it offers is callable"
 	}
 	return res
@@ -202,15 +203,15 @@ func degenerateAllowlistResult(c leanClient, g allowlistGrade) checkResult {
 // registers — a typo'd or wholly invented list. Same severity as a degenerate
 // value: the observable outcome is identical (zero plumb tools), and the user
 // cannot see it from the outside.
-func unknownAllowlistResult(c leanClient, g allowlistGrade) checkResult {
+func unknownAllowlistResult(c clientsetup.LeanClient, g allowlistGrade) checkResult {
 	return checkResult{
-		name:  c.checkName(),
-		subOf: c.name,
+		name:  c.CheckName(),
+		subOf: c.Name,
 		ok:    true,
 		warn:  true,
 		detail: fmt.Sprintf("%s lists %d name(s), none of which plumb registers (%s) — "+
 			"%s loads NO plumb tools at all; the server connects but nothing it offers is callable",
-			c.key, len(g.names), strings.Join(capNames(g.unknown, 3), ", "), c.name),
+			c.Key, len(g.names), strings.Join(capNames(g.unknown, 3), ", "), c.Name),
 		fix: leanAllowlistFix(c),
 	}
 }
@@ -223,24 +224,24 @@ func unknownAllowlistResult(c leanClient, g allowlistGrade) checkResult {
 // list still works, every tool in it is still callable, and the user may be
 // pinning an older set deliberately. Drift is worth saying out loud, not worth a
 // "!".
-func staleAllowlistResult(c leanClient, g allowlistGrade) checkResult {
+func staleAllowlistResult(c clientsetup.LeanClient, g allowlistGrade) checkResult {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s is a snapshot of an older lean set (%d name(s) listed, %d today)",
-		c.key, len(g.names), len(tools.LeanToolNames()))
+		c.Key, len(g.names), len(tools.LeanToolNames()))
 	if len(g.missing) > 0 {
 		fmt.Fprintf(&b, "; missing: %s", strings.Join(capNames(g.missing, 3), ", "))
 	}
 	if len(g.unknown) > 0 {
 		fmt.Fprintf(&b, "; no longer registered: %s", strings.Join(capNames(g.unknown, 3), ", "))
 	}
-	fmt.Fprintf(&b, " — re-run %s to refresh it", c.leanCmd())
-	return checkResult{name: c.checkName(), subOf: c.name, ok: true, detail: b.String()}
+	fmt.Fprintf(&b, " — re-run %s to refresh it", c.LeanCmd())
+	return checkResult{name: c.CheckName(), subOf: c.Name, ok: true, detail: b.String()}
 }
 
-func leanAllowlistFix(c leanClient) string {
+func leanAllowlistFix(c clientsetup.LeanClient) string {
 	return fmt.Sprintf("run %s to write the %d-tool lean allowlist, "+
 		"or delete the %s key to restore the full tool surface",
-		c.leanCmd(), len(tools.LeanToolNames()), c.key)
+		c.LeanCmd(), len(tools.LeanToolNames()), c.Key)
 }
 
 // capNames renders at most n names, appending "+N more" for the rest, so a

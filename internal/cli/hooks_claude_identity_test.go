@@ -591,7 +591,7 @@ func TestIdentityHookSkewNoteOlderInstall(t *testing.T) {
 
 	// Hooks are opt-in, so a client with none of plumb's is the ordinary state
 	// after `plumb setup` and not a skew. (The table renders three missing
-	// rows here; plumbRegisteredIn tests MCP registration, not hooks.)
+	// rows here; clientsetup.RegisteredIn tests MCP registration, not hooks.)
 	nothing := []hookState{
 		{entry: hookEntry{event: "SessionStart"}, state: hookStateMissing},
 		{entry: hookEntry{event: "PreToolUse"}, state: hookStateMissing},

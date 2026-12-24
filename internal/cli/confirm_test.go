@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // TestRunYesNoSelector_RefusesWithoutTerminal is the regression for a headless
@@ -20,7 +22,7 @@ import (
 // the guard is removed the test does not merely fail, it fails by trying to open
 // a TTY — which is the bug.
 func TestRunYesNoSelector_RefusesWithoutTerminal(t *testing.T) {
-	if stdinIsTerminal() {
+	if termout.StdinIsTerminal() {
 		t.Skip("stdin is a terminal; this test covers the headless path")
 	}
 	rendered := false

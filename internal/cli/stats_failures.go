@@ -9,6 +9,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/textfmt"
 	"github.com/plumbkit/plumb/internal/tui"
 )
@@ -41,7 +42,7 @@ func (v statsView) sinceSuffix() string {
 // It replaces the default per-tool table rather than joining it: see the flag's
 // registration for why the two views do not share a grain.
 func printStatsFailures(w io.Writer, db *stats.DB, filter stats.Filter, v statsView) error {
-	w = colourOut(w) // styled table and notes: plain text into a pipe
+	w = termout.Writer(w) // styled table and notes: plain text into a pipe
 	report, err := db.FailureSummary(v.limit, filter)
 	if err != nil {
 		return fmt.Errorf("querying failure summary: %w", err)

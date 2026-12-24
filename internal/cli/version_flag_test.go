@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // runRoot drives the ROOT command the way a shell does and returns what it
@@ -70,11 +72,9 @@ func TestRootVersionFlag_BannerGoesToTheCommandsWriter(t *testing.T) {
 		t.Fatalf("plumb version: %v", err)
 	}
 
-	saved := logoPrinted
-	t.Cleanup(func() { logoPrinted = saved })
 	for _, flag := range []string{"--version", "-v"} {
 		t.Run(flag, func(t *testing.T) {
-			logoPrinted = false // the banner prints once per process
+			termout.ResetLogo() // the banner prints once per process
 			got, err := runRoot(t, flag)
 			if err != nil {
 				t.Fatalf("plumb %s: %v", flag, err)

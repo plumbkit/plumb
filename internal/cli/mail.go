@@ -17,6 +17,7 @@ import (
 	"github.com/plumbkit/plumb/internal/collab"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -112,7 +113,7 @@ note, so waking it for one would fire again at every turn end until the note
 expired.`,
 	Args:        cobra.NoArgs,
 	RunE:        runMail,
-	Annotations: map[string]string{annoSkipLogo: "true"},
+	Annotations: map[string]string{termout.SkipLogo: "true"},
 }
 
 func init() {

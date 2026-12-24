@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/tools"
 	"github.com/plumbkit/plumb/internal/topology"
@@ -86,9 +87,9 @@ func TestDocToolCountMatchesRegistry(t *testing.T) {
 // silently, exactly the drift TestDocToolCountMatchesRegistry exists to stop.
 func TestAgentsSkillListMatchesEmbedded(t *testing.T) {
 	root := repoRootFromCaller(t)
-	skills := embeddedSkills()
+	skills := clientsetup.Skills()
 	if len(skills) == 0 {
-		t.Fatal("embeddedSkills() returned nothing — the embed is broken")
+		t.Fatal("Skills() returned nothing — the embed is broken")
 	}
 
 	b, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
@@ -160,7 +161,7 @@ func TestLanguageAndClientSourceCountsPinned(t *testing.T) {
 			"counts change together; adding a newly-recognised language raises this one alone.",
 			got, wantUncovered)
 	}
-	if got := len(allSetupClients()); got != wantClients {
+	if got := len(clientsetup.Targets()); got != wantClients {
 		t.Errorf("plumb has %d setup clients, pinned at %d.\n"+
 			"If intended, update the website's client count (site/index.html — the \"AI clients\" "+
 			"stat and the \"Nineteen agents\" heading/chips, currently 19) "+

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/fsync"
 	"github.com/plumbkit/plumb/internal/mcp"
 )
@@ -484,7 +485,7 @@ func daemonVersionAcceptsStamp(version string) bool {
 	if version == "" {
 		return false
 	}
-	return !versionOlder(version, identityChannelMinVersion)
+	return !clientsetup.VersionOlder(version, identityChannelMinVersion)
 }
 
 func readIdentityProbe(path string) (identityProbeRecord, bool) {

@@ -496,7 +496,7 @@ func TestRunSessions_ShowsTheDefaultNamespace(t *testing.T) {
 		oldJSON, oldNS := sessionsFlagJSON, sessionsFlagNamespace
 		t.Cleanup(func() { sessionsFlagJSON, sessionsFlagNamespace = oldJSON, oldNS })
 		sessionsFlagJSON, sessionsFlagNamespace = true, ns
-		return captureStdout(t, func() {
+		return testkit.CaptureStdout(t, func() {
 			if err := runSessions(nil, nil); err != nil {
 				t.Fatal(err)
 			}

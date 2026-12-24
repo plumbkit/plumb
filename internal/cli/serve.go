@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 var (
@@ -32,7 +34,7 @@ var serveCmd = &cobra.Command{
 	Use:         "serve",
 	Short:       "Start the MCP server over stdio",
 	RunE:        runServe,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // stdio MCP wire — no banner
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // stdio MCP wire — no banner
 }
 
 func init() {

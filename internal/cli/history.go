@@ -18,6 +18,7 @@ import (
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -306,7 +307,7 @@ func historyDisplayLine(tty bool, s string) string {
 }
 
 func renderListText(entries []history.Entry) {
-	tty := stdoutIsTerminal()
+	tty := termout.StdoutIsTerminal()
 	for _, e := range entries {
 		fmt.Println(historyDisplayLine(tty, formatListEntry(e)))
 		if e.GapBefore {
@@ -438,7 +439,7 @@ func renderShowJSON(entries []history.Entry, diffs []string, haveCall bool, call
 }
 
 func renderShowText(entries []history.Entry, diffs []string, haveCall bool, call stats.CallSummary) {
-	tty := stdoutIsTerminal()
+	tty := termout.StdoutIsTerminal()
 	if haveCall {
 		status := "success"
 		if !call.Success {
@@ -518,7 +519,7 @@ func confirmPrune(before time.Time) error {
 	if historyFlagPruneYes {
 		return nil
 	}
-	if !stdinIsTerminal() {
+	if !termout.StdinIsTerminal() {
 		return errors.New("refusing to prune history without confirmation: stdin is not a terminal. Re-run with --yes to prune without asking")
 	}
 	confirmed, err := runYesNoSelector(func(cursor int) string {

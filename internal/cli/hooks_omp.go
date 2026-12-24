@@ -11,7 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/fsync"
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // omp's half of `plumb hooks`. omp has no hook config to merge into: it loads
@@ -49,7 +51,7 @@ var ompHookEvents = []string{"SessionStart", "Stop", "UserPromptSubmit", "Subage
 var ompHooksTarget = hooksTarget{
 	use:            "omp",
 	name:           "omp",
-	setup:          ompTarget,
+	setup:          clientsetup.OMP,
 	pathFn:         ompHooksPath,
 	entries:        ompHookEntries,
 	contextEntries: ompContextHookEntries,
@@ -62,7 +64,7 @@ var ompHooksTarget = hooksTarget{
 
 // ompHooksPath returns the extension module plumb owns: <agent dir>/extensions/plumb.ts.
 func ompHooksPath() (string, error) {
-	dir, err := ompAgentDir()
+	dir, err := clientsetup.OmpAgentDir()
 	if err != nil {
 		return "", err
 	}
@@ -206,7 +208,7 @@ func backupEditedHookSource(t hooksTarget, path, content string) error {
 	if content == t.source(bin, sourceEvents(content)) {
 		return nil
 	}
-	if err := backupFile(path); err != nil {
+	if err := clientsetup.BackupFile(path); err != nil {
 		return fmt.Errorf("backing up %s: %w", path, err)
 	}
 	return nil
@@ -222,7 +224,7 @@ func writeHookSource(t hooksTarget, path, content, previous string, exists bool)
 	}
 	// The staging file is dot-prefixed: omp skips hidden entries when it scans
 	// extensions/, so a crash mid-write never leaves a half module it would load.
-	if err := fsync.AtomicWrite(path, []byte(content), setupWriteOptions(".plumb_omp_ext_*.ts")); err != nil {
+	if err := fsync.AtomicWrite(path, []byte(content), clientsetup.WriteOptions(".plumb_omp_ext_*.ts")); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
@@ -329,7 +331,7 @@ var hooksRunOmpCmd = &cobra.Command{
 	Use:         "run-omp",
 	Short:       "Run an omp lifecycle hook",
 	Hidden:      true,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // stdout belongs to the extension
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // stdout belongs to the extension
 	Args:        cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error {
 		return runOmpHookIO(os.Stdin, os.Stdout, hookStopMailReport, askContextHint)

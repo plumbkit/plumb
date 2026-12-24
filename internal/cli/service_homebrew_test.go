@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/service"
 )
@@ -161,10 +162,10 @@ func TestSetupTarget_FromAHomebrewKegRecordsTheStablePathInTheClientConfig(t *te
 	stable := b.current("0.30.0")
 	installFrom(t, keg)
 
-	if err := runSetupTarget(codexTarget); err != nil {
-		t.Fatalf("runSetupTarget(codex): %v", err)
+	if err := clientsetup.Register(clientsetup.Codex); err != nil {
+		t.Fatalf("Register(codex): %v", err)
 	}
-	cfgPath, err := codexTarget.pathFn()
+	cfgPath, err := clientsetup.Codex.PathFn()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -398,7 +398,7 @@ backed by JSON, TOML, or YAML serialisers; config locations are resolved via
 OS/user-home helpers — no hardcoded paths. (Aider is intentionally absent — it
 has no native MCP **client**, only third-party servers that wrap it.) ZCode
 keeps the same merge contract but cannot use the shared helper — its server
-map sits one level deeper, under `mcp.servers` (`setup_zcode.go`).
+map sits one level deeper, under `mcp.servers` (`internal/clientsetup/zcode.go`).
 
 | Flag | Applies to | Effect |
 |---|---|---|
@@ -816,9 +816,9 @@ no skills directory and receives the same routing as the condensed
 blocks separated by full-width dotted rules — with each status coloured at
 the render layer: `installed` green, `missing`/`stale`/`unregistered` warn.
 
-Skill capability is per-client data (`setupTarget.skillsDirFn`,
-`internal/cli/setup_skills.go`), verified against a live install rather than
-inferred. Every other client's `skillsDirFn` stays `nil` until someone
+Skill capability is per-client data (`clientsetup.Target.SkillsDirFn`,
+`internal/clientsetup/skills_install.go`), verified against a live install rather than
+inferred. Every other client's `clientsetup.Target.SkillsDirFn` stays `nil` until someone
 verifies a real directory — writing files into a guessed path is worse than
 not writing them — so `TestSkillCapableClients_ArePinned` makes the
 skill-capable client set a deliberate edit, not something that drifts by
@@ -863,7 +863,7 @@ Clients with no skill channel get the same routing as a condensed
 targets: the skills are the canonical, expanded home for multi-tool
 workflows, and tool descriptions and `session_start` guidance point at them
 rather than restating them. The count is a stated ceiling, not drift: the
-reasoning lives on `skillsFS` in `internal/cli/skills.go`, where each skill
+reasoning lives on `skillsFS` in `internal/clientsetup/skills.go`, where each skill
 past the stated limit has to argue against it in writing — `plumb-chat` is the
 eighth and does so there, so a ninth argues against both paragraphs.
 

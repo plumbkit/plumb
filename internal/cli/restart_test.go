@@ -10,11 +10,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestRestartActionPromptWording(t *testing.T) {
 	t.Parallel()
-	got := ansiStripForCLITest(renderStopConfirmationPrompt(restartActionPrompt.consequence, 2, 1))
+	got := ansi.Strip(renderStopConfirmationPrompt(restartActionPrompt.consequence, 2, 1))
 	if !strings.Contains(got, "Restarting the daemon") || !strings.Contains(got, "reconnect automatically") {
 		t.Fatalf("restart prompt should explain the resilient-reconnect behaviour:\n%s", got)
 	}
@@ -131,7 +135,7 @@ func TestRespawnDaemon_AnnouncesStartingWhenAnotherProcessWonTheRace(t *testing.
 	listenOnDaemonSocket(t) // the proxy got there first
 	writeDaemonPIDFile(t, os.Getpid())
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := respawnDaemon([]int{os.Getpid() + 1}, time.Now().Add(daemonStartWait())); err != nil {
 			t.Fatalf("respawnDaemon: %v", err)
 		}

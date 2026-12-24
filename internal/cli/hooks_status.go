@@ -7,9 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/render"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -36,7 +38,7 @@ func runHooksStatus(cmd *cobra.Command) error {
 			report.clientError(t, err)
 			continue
 		}
-		if !plumbRegisteredIn(t.setup) {
+		if !clientsetup.RegisteredIn(t.setup) {
 			report.unregistered(t, path)
 			continue
 		}
@@ -203,7 +205,7 @@ func (r *hookReport) group(t hooksTarget, path string, states []hookState, actio
 		if detail != "" {
 			shown = detail
 		}
-		r.table.Row(name, s.entry.label, statusStyle(status).Render(status), shown)
+		r.table.Row(name, s.entry.label, termout.StatusStyle(status).Render(status), shown)
 		r.rows++
 	}
 }
@@ -212,9 +214,9 @@ func (r *hookReport) group(t hooksTarget, path string, states []hookState, actio
 // hooks are skipped, and the command that fixes it.
 func (r *hookReport) unregistered(t hooksTarget, path string) {
 	r.table.NextGroup()
-	r.table.Row(t.name, "—", statusStyle("unregistered").Render("unregistered"), render.ContractPath(path))
+	r.table.Row(t.name, "—", termout.StatusStyle("unregistered").Render("unregistered"), render.ContractPath(path))
 	r.table.Row("", "", "", "hooks need plumb registered, run:")
-	r.table.Row("", "", "", "`plumb setup "+t.setup.use+"`")
+	r.table.Row("", "", "", "`plumb setup "+t.setup.Use+"`")
 	r.rows++
 }
 
@@ -222,7 +224,7 @@ func (r *hookReport) unregistered(t hooksTarget, path string) {
 // client's unreadable config must not hide the others' state.
 func (r *hookReport) clientError(t hooksTarget, err error) {
 	r.table.NextGroup()
-	r.table.Row(t.name, "—", statusStyle("error").Render("error"), err.Error())
+	r.table.Row(t.name, "—", termout.StatusStyle("error").Render("error"), err.Error())
 	r.rows++
 }
 
@@ -236,25 +238,25 @@ func (r *hookReport) note(lines ...string) {
 // the reader is already looking, rather than only in --help.
 func (r *hookReport) render(skips []string, verbsOf *cobra.Command) {
 	if r.rows == 0 {
-		outPrintln("No hook-capable clients to report on.")
+		termout.Println("No hook-capable clients to report on.")
 		return
 	}
-	outPrintln(r.table.Render())
+	termout.Println(r.table.Render())
 	if verbsOf != nil {
 		printHookVerbs(verbsOf)
 	}
 	if len(r.notes) > 0 {
-		outPrintln()
-		outPrintln(tui.HintStyle.Render("● Notes"))
-		outPrintln()
+		termout.Println()
+		termout.Println(tui.HintStyle.Render("● Notes"))
+		termout.Println()
 		for _, n := range dedupeStrings(r.notes) {
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(n))
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(n))
 		}
 	}
 	if len(skips) > 0 {
-		outPrintln()
+		termout.Println()
 		for _, s := range skips {
-			outPrintln(tui.MutedStyle.Render(s))
+			termout.Println(tui.MutedStyle.Render(s))
 		}
 	}
 }
@@ -286,14 +288,14 @@ func printHookVerbs(cmd *cobra.Command) {
 	if len(verbs) == 0 {
 		return
 	}
-	outPrintln()
-	outPrintln(tui.ItemStyle.Render("Available Commands:"))
+	termout.Println()
+	termout.Println(tui.ItemStyle.Render("Available Commands:"))
 	for _, c := range verbs {
 		name := fmt.Sprintf("  %-*s", width+2, c.Name())
-		outPrintf("%s%s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
+		termout.Printf("%s%s\n", tui.HintStyle.Bold(true).Render(name), tui.MutedStyle.Render(c.Short))
 	}
-	outPrintln()
-	outPrintf("%s\n", tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
+	termout.Println()
+	termout.Printf("%s\n", tui.MutedStyle.Render(fmt.Sprintf("Use \"%s [command] --help\" for more information about a command.", cmd.CommandPath())))
 }
 
 // dedupeStrings keeps the first occurrence of each line. Two clients installed
