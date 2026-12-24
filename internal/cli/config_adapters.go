@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/lsppool"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -125,7 +126,7 @@ func adapterOrder(lsp map[string]config.LSPConfig) []string {
 // printAdaptersView renders the focused language-server adapter table for
 // `plumb config show --adapters`.
 func printAdaptersView(cfg config.Config) {
-	outPrintf("Language Server Adapters\n")
+	termout.Printf("Language Server Adapters\n")
 
 	t := configShowTableBase().
 		Headers("Language", "Server", "Tier", "Eligible (this command)").
@@ -144,9 +145,9 @@ func printAdaptersView(cfg config.Config) {
 		t.Row(meta.display, lspCfg.Command, renderTier(meta.tier), renderAdapterAvailability(lspCfg))
 	}
 
-	outPrintln(renderConfigShowTable(t))
-	outPrintln(adapterLegend(active))
-	outPrintln()
+	termout.Println(renderConfigShowTable(t))
+	termout.Println(adapterLegend(active))
+	termout.Println()
 }
 
 func renderTier(tier adapterTier) string {

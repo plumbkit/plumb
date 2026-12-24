@@ -280,7 +280,7 @@ func TestHooksTargets_AreRegistryDriven(t *testing.T) {
 		}
 		// A source-file client (omp) decides ownership by the file's marker, not
 		// per handler; hooks_omp_test.go pins its round trip instead.
-		if target.setup.use == "" || target.pathFn == nil || (target.ours == nil && target.source == nil) {
+		if target.setup.Use == "" || target.pathFn == nil || (target.ours == nil && target.source == nil) {
 			t.Errorf("%s is missing a registry field", target.name)
 		}
 		entries := target.entries("/opt/plumb")

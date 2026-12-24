@@ -5,7 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestProjectPolicyTrustResult covers the decision half of the doctor check,
@@ -104,7 +107,7 @@ func TestTrustConfirmation_OnlyExplicitYesGrants(t *testing.T) {
 		return yesNoModel{cursor: 1, render: renderTrustConfirmation}
 	}
 	grant := func(key string) bool {
-		final, _ := newConfirm().Update(keyPress(key))
+		final, _ := newConfirm().Update(testkit.KeyPress(key))
 		return final.(yesNoModel).confirmed
 	}
 	for _, yes := range []string{"y", "Y"} {
@@ -119,16 +122,16 @@ func TestTrustConfirmation_OnlyExplicitYesGrants(t *testing.T) {
 	}
 
 	// Moving to Yes and pressing enter grants; the move alone does not.
-	moved, _ := newConfirm().Update(keyPress("up"))
+	moved, _ := newConfirm().Update(testkit.KeyPress("up"))
 	if m := moved.(yesNoModel); m.confirmed || m.cursor != 0 {
 		t.Errorf("moving to Yes = (confirmed %v, cursor %d); the move must not grant by itself", m.confirmed, m.cursor)
 	}
-	final, _ := moved.Update(keyPress("enter"))
+	final, _ := moved.Update(testkit.KeyPress("enter"))
 	if !final.(yesNoModel).confirmed {
 		t.Error("enter on the Yes cursor must grant")
 	}
 	// Space confirms like enter — and v2 delivers it as "space", not " ".
-	final, _ = moved.Update(keyPress(" "))
+	final, _ = moved.Update(testkit.KeyPress(" "))
 	if !final.(yesNoModel).confirmed {
 		t.Error("space on the Yes cursor must grant")
 	}
@@ -140,8 +143,8 @@ func TestTrustConfirmation_OnlyExplicitYesGrants(t *testing.T) {
 // row separating the two paragraphs — the shared section style, not a boxed
 // summary.
 func TestPrintTrustGrantSummary(t *testing.T) {
-	out := captureStdout(t, func() { printTrustGrantSummary("/w") })
-	plain := ansiStripForCLITest(out)
+	out := testkit.CaptureStdout(t, func() { printTrustGrantSummary("/w") })
+	plain := ansi.Strip(out)
 
 	if !strings.HasPrefix(plain, "\n● Trusted /w\n\n  ┊ This grant covers the project's task commands,\n") {
 		t.Errorf("the record must open with a blank line, the heading, a blank line, and the first guttered row:\n%s", plain)
@@ -165,7 +168,7 @@ func TestPrintPolicyWarnings_SurvivesAPaddedKeySet(t *testing.T) {
 	for i := range 500 {
 		spec = append(spec, config.PolicyEntry{Key: fmt.Sprintf("git.pad%03d", i), Value: true})
 	}
-	out := captureStdout(t, func() { printTrustedPolicy("/w", spec, config.Defaults()) })
+	out := testkit.CaptureStdout(t, func() { printTrustedPolicy("/w", spec, config.Defaults()) })
 
 	lines := strings.Count(out, "\n")
 	if lines > policyDisclosureLimit+20 {
@@ -219,7 +222,7 @@ func TestPolicySourceFor_AnnotatesIgnoredRequest(t *testing.T) {
 func TestTrustDisclosure_DescribesOnlyLiveCommandsKeys(t *testing.T) {
 	surfaces := map[string]string{
 		"trust --help":       trustCmd.Long,
-		"post-grant summary": ansiStripForCLITest(captureStdout(t, func() { printTrustGrantSummary("/w") })),
+		"post-grant summary": ansi.Strip(testkit.CaptureStdout(t, func() { printTrustGrantSummary("/w") })),
 	}
 	for name, text := range surfaces {
 		for _, retired := range []string{"allow_shell", "deny_network", "execute_shell_command", "shell policy"} {
@@ -266,14 +269,14 @@ func TestPolicySourceFor_NamesInheritedAndNarrowedGitTiers(t *testing.T) {
 // answers (PR #740 review SF4). A grant without a tier key says nothing.
 func TestTrustDisclosure_SaysHowFarAGitTierGrantReaches(t *testing.T) {
 	tier := config.ProjectPolicySpec{{Key: "git.allow_push", Value: true}}
-	out := captureStdout(t, func() { printTrustedPolicy("/w", tier, config.Defaults()) })
+	out := testkit.CaptureStdout(t, func() { printTrustedPolicy("/w", tier, config.Defaults()) })
 	for _, want := range []string{"beyond this checkout", "every workspace inside", "every linked worktree"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in the disclosure:\n%s", want, out)
 		}
 	}
 	other := config.ProjectPolicySpec{{Key: "git.commit_trailer", Value: true}}
-	if out := captureStdout(t, func() { printTrustedPolicy("/w", other, config.Defaults()) }); strings.Contains(out, "beyond this checkout") {
+	if out := testkit.CaptureStdout(t, func() { printTrustedPolicy("/w", other, config.Defaults()) }); strings.Contains(out, "beyond this checkout") {
 		t.Errorf("a grant with no tier key must not claim a reach:\n%s", out)
 	}
 }

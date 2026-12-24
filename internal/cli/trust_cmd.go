@@ -12,15 +12,14 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/render"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -96,7 +95,7 @@ func runTrust(_ *cobra.Command, args []string) error {
 	printTrustedTaskCommands(root, cmds)
 	printTrustedPolicy(root, spec, cfg)
 	if len(cmds) == 0 && spec.IsEmpty() {
-		outPrintln(tui.MutedStyle.Render(root + " supplies nothing that needs trust; recording the grant anyway so a later addition re-prompts"))
+		termout.Println(tui.MutedStyle.Render(root + " supplies nothing that needs trust; recording the grant anyway so a later addition re-prompts"))
 	} else if err := confirmTrust(root); err != nil {
 		return err
 	}
@@ -122,19 +121,19 @@ func revokeTrust(root string, cmds []config.TaskCommandSpec, spec config.Project
 		return err
 	}
 	tui.RebuildStyles()
-	outPrintln(tui.HintStyle.Render("● Revoked any grant recorded for " + root))
+	termout.Println(tui.HintStyle.Render("● Revoked any grant recorded for " + root))
 	from := inheritedGrantRoot(store, root, cmds, spec)
 	if from == "" {
 		return nil
 	}
-	outPrintln()
+	termout.Println()
 	for _, line := range []string{
 		"This workspace is STILL trusted: it is a linked git worktree of the same",
 		"repository as " + from + ",",
 		"and shares the grant recorded there while its config is identical.",
 		"To end it, revoke it there: plumb trust --revoke " + from,
 	} {
-		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 	return nil
 }
@@ -153,9 +152,9 @@ func inheritedGrantRoot(store *config.TrustStore, root string, cmds []config.Tas
 // that it is bound to the content shown above — on the shared section style
 // (● heading, ┊ rows) so the disclosure and the record read as one surface.
 func printTrustGrantSummary(root string) {
-	outPrintln()
-	outPrintln(tui.HintStyle.Render("● Trusted " + root))
-	outPrintln()
+	termout.Println()
+	termout.Println(tui.HintStyle.Render("● Trusted " + root))
+	termout.Println()
 	for _, line := range []string{
 		"This grant covers the project's task commands,",
 		"its [[command]] allow-list,",
@@ -168,7 +167,7 @@ func printTrustGrantSummary(root string) {
 		"changing any of it requires re-running `plumb trust`,",
 		"which will show you what changed before you approve it again.",
 	} {
-		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 }
 
@@ -203,13 +202,13 @@ func printTrustedTaskCommands(root string, cmds []config.TaskCommandSpec) {
 	sort.Strings(langs)
 
 	tui.RebuildStyles()
-	outPrintln(tui.HintStyle.Render("● Task commands in " + render.ContractPath(root)))
-	outPrintln()
+	termout.Println(tui.HintStyle.Render("● Task commands in " + render.ContractPath(root)))
+	termout.Println()
 	for _, lang := range langs {
-		outPrintf("  %s\n", tui.ItemStyle.Render("["+lang+"]"))
+		termout.Printf("  %s\n", tui.ItemStyle.Render("["+lang+"]"))
 		printLangTaskCommands(byLang[lang])
 	}
-	outPrintln()
+	termout.Println()
 }
 
 // printLangTaskCommands prints one language's slot -> command entries, known
@@ -223,16 +222,16 @@ func printLangTaskCommands(slots map[string]string) {
 		if slot == "verify" {
 			display = "(composite: build then test)"
 		}
-		outPrintf("  %s %s  %s\n",
+		termout.Printf("  %s %s  %s\n",
 			tui.SepStyle.Render("┊"),
 			tui.ItemStyle.Render(render.PadRight(slot, 8)),
 			tui.MutedStyle.Render(display))
 		if argv, perr := config.ParseTaskCommand(cmd); perr == nil && config.FlagsInlineInterpreter(argv) {
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.WarnStyle.Render("!! WARNING: this runs an interpreter with inline code ("+argv[0]+") — arbitrary code execution by design; trust only if you wrote it"))
 		}
 		if key, isEnv := config.TaskEnvKeyOf(slot); isEnv && config.EnvKeySteersExecution(key) {
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.WarnStyle.Render("!! WARNING: "+key+" changes which program or code every "+
 					"command of this language runs; trust only if you wrote it"))
 		}
@@ -279,16 +278,16 @@ func printTrustedPolicy(root string, spec config.ProjectPolicySpec, base config.
 		return
 	}
 	tui.RebuildStyles()
-	outPrintln(tui.HintStyle.Render("● Capability settings in " + render.ContractPath(root)))
-	outPrintln()
+	termout.Println(tui.HintStyle.Render("● Capability settings in " + render.ContractPath(root)))
+	termout.Println()
 	lines := spec.Describe()
 	for i, line := range lines {
 		if i == policyDisclosureLimit {
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"),
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"),
 				tui.MutedStyle.Render(fmt.Sprintf("… and %d more (see `plumb config show --workspace %s`)", len(lines)-i, root)))
 			break
 		}
-		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
+		termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(line))
 	}
 	printPolicyWarnings(spec, base)
 	printGitReach(root, spec)
@@ -302,10 +301,10 @@ func printGitReach(root string, spec config.ProjectPolicySpec) {
 	for _, e := range spec {
 		switch e.Key {
 		case "git.allow_writes", "git.allow_destructive", "git.allow_push", "git.protected_branches":
-			outPrintf("\n%s\n", tui.WarnStyle.Render("!! These [git] tiers also apply beyond this checkout:"))
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+			termout.Printf("\n%s\n", tui.WarnStyle.Render("!! These [git] tiers also apply beyond this checkout:"))
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
 				"to every workspace inside "+render.ContractPath(root)+" whose own config sets no [git] tier, nested repositories included,"))
-			outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
+			termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.MutedStyle.Render(
 				"and to every linked worktree of this repository, wherever it is checked out and on any branch."))
 			return
 		}
@@ -326,10 +325,10 @@ func printPolicyWarnings(spec config.ProjectPolicySpec, base config.Config) {
 	if len(ws) == 0 {
 		return
 	}
-	outPrintf("\n%s\n\n", tui.WarnStyle.Render(fmt.Sprintf("!! %d of these grant capability:", len(ws))))
+	termout.Printf("\n%s\n\n", tui.WarnStyle.Render(fmt.Sprintf("!! %d of these grant capability:", len(ws))))
 	for _, w := range ws {
-		outPrintf("  %s %s\n", tui.SepStyle.Render("┊"), tui.WarnStyle.Render(w.key))
-		outPrintf("        %s\n", tui.MutedStyle.Render(w.why))
+		termout.Printf("  %s %s\n", tui.SepStyle.Render("┊"), tui.WarnStyle.Render(w.key))
+		termout.Printf("        %s\n", tui.MutedStyle.Render(w.why))
 	}
 }
 
@@ -351,7 +350,7 @@ func confirmTrust(root string) error {
 	if trustAssumeYes {
 		return nil
 	}
-	if !stdinIsTerminal() {
+	if !termout.StdinIsTerminal() {
 		return nonInteractiveTrustError(root)
 	}
 	confirmed, err := runTrustConfirmationSelector()
@@ -368,13 +367,6 @@ func confirmTrust(root string) error {
 func nonInteractiveTrustError(root string) error {
 	return fmt.Errorf("refusing to grant trust for %s without confirmation: stdin is not a terminal; "+
 		"re-run with --yes if you have reviewed the settings above", root)
-}
-
-// stdinIsTerminal reports whether stdin is an interactive terminal rather than
-// a pipe, file, or /dev/null — the last is a character device, so the
-// ModeCharDevice heuristic it replaced counted it as a terminal.
-func stdinIsTerminal() bool {
-	return term.IsTerminal(os.Stdin.Fd())
 }
 
 // runTrustConfirmationSelector runs the shared Yes/No gate (confirm.go) with

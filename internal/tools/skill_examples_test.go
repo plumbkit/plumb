@@ -15,7 +15,7 @@ import (
 // the real tool schemas are constructible (leanToolSet + nonLeanToolSet is the
 // whole registration, pinned by TestFullToolSet_Count); the embed reads the same
 // files from disk.
-const skillsSourceDir = "../cli/skills"
+const skillsSourceDir = "../clientsetup/skills"
 
 var (
 	skillCallRe   = regexp.MustCompile(`\b([a-z][a-z0-9_]*)\(([^)]*)\)`)

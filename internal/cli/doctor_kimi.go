@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/plumbkit/plumb/internal/clientsetup"
 )
 
 // kimiDisclosureIssue is the upstream defect the warning cites.
@@ -28,7 +30,7 @@ const kimiDisclosureIssue = "https://github.com/MoonshotAI/kimi-code/issues/2381
 // checkKimiToolSelect returns the warning row when Kimi Code's config turns
 // tool-select on, and nothing otherwise (no Kimi, no config, or flag off).
 func checkKimiToolSelect() []checkResult {
-	mcpPath, err := KimiCodeConfigPath()
+	mcpPath, err := clientsetup.KimiCodeConfigPath()
 	if err != nil {
 		return nil
 	}

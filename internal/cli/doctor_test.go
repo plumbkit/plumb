@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -24,10 +26,10 @@ func TestClientConfigThatWillNotParseFails(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"mcpServers": {"plumb": {"command": "/usr/local/bin/plumb"`), 0o600); err != nil {
 		t.Fatalf("writing config: %v", err)
 	}
-	target := setupTarget{
-		use: "kimi-code", name: "Kimi Code",
-		pathFn:    func() (string, error) { return path, nil },
-		extractFn: claudeDesktopCommandExtractor,
+	target := clientsetup.Target{
+		Use: "kimi-code", Name: "Kimi Code",
+		PathFn:    func() (string, error) { return path, nil },
+		ExtractFn: clientsetup.ClaudeDesktopCommandExtractor,
 	}
 
 	res := classifyClientBinary(target, path, "/usr/local/bin/plumb")
@@ -186,7 +188,7 @@ func TestParseJavaMajorVersion(t *testing.T) {
 func TestPrintChecksBranchesSubChecksUnderParent(t *testing.T) {
 	capture := func(checks []checkResult) (raw string, plain []string) {
 		t.Helper()
-		raw = captureStdout(t, func() { printChecks(checks) })
+		raw = testkit.CaptureStdout(t, func() { printChecks(checks) })
 		plain = strings.Split(strings.TrimSuffix(stripANSI(raw), "\n"), "\n")
 		return raw, plain
 	}
@@ -334,8 +336,8 @@ func TestPrintChecksBranchesSubChecksUnderParent(t *testing.T) {
 // the caveat tucked beneath it.
 func TestClaudeDesktopExtraProfilesResultBranchesUnderClaudeDesktop(t *testing.T) {
 	res := claudeDesktopExtraProfilesResult(2, nil, nil)
-	if res.subOf != claudeDesktopTarget.name {
-		t.Errorf("subOf = %q, want the parent row %q — an unlinked sub renders as a stray top-level row", res.subOf, claudeDesktopTarget.name)
+	if res.subOf != clientsetup.ClaudeDesktop.Name {
+		t.Errorf("subOf = %q, want the parent row %q — an unlinked sub renders as a stray top-level row", res.subOf, clientsetup.ClaudeDesktop.Name)
 	}
 	if want := "2 extra profile(s) current\n(heuristic — not an Anthropic-documented path)"; res.detail != want {
 		t.Errorf("clean-pass detail = %q, want %q", res.detail, want)
@@ -346,7 +348,7 @@ func TestClaudeDesktopExtraProfilesResultBranchesUnderClaudeDesktop(t *testing.T
 }
 
 // TestCheckMCPClients_TopLevelClientsAlphabetical pins the section's client
-// order. allSetupClients is deliberately NOT alphabetical (the four originals
+// order. clientsetup.Targets is deliberately NOT alphabetical (the four originals
 // first, for the setup tables) and doctor used to inherit that order; the
 // section reads better sorted, so checkMCPClients sorts a copy and this test
 // holds it there. Sub rows are excluded — they fold under their parent wherever
@@ -364,8 +366,8 @@ func TestCheckMCPClients_TopLevelClientsAlphabetical(t *testing.T) {
 			names = append(names, r.name)
 		}
 	}
-	if len(names) != len(allSetupClients()) {
-		t.Fatalf("every client earns exactly one top-level row, got %d rows for %d clients", len(names), len(allSetupClients()))
+	if len(names) != len(clientsetup.Targets()) {
+		t.Fatalf("every client earns exactly one top-level row, got %d rows for %d clients", len(names), len(clientsetup.Targets()))
 	}
 	for i := 1; i < len(names); i++ {
 		if names[i-1] >= names[i] {

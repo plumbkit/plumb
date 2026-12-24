@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -113,7 +114,7 @@ func TestKimiLeanHintAt_GradesContent(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "mcp.json")
 			writeKimiAllowlist(t, path, bin, tc.allowlist)
 
-			res, ok := leanHintAt(kimiLeanClient, path)
+			res, ok := leanHintAt(kimiLean(t), path)
 			if !ok {
 				t.Fatalf("an allowlist matching no plumb tool leaves the server inert — doctor must not stay silent")
 			}
@@ -135,7 +136,7 @@ func TestKimiLeanHintAt_GradesContent(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "mcp.json")
 		writeKimiAllowlist(t, path, bin, stale)
 
-		res, ok := leanHintAt(kimiLeanClient, path)
+		res, ok := leanHintAt(kimiLean(t), path)
 		if !ok {
 			t.Fatal("a snapshot that no longer equals the lean set must surface — that is the allowlist's one failure mode")
 		}
@@ -207,7 +208,7 @@ func TestKimiDegenerateAllowlist_MessageIsPerShape(t *testing.T) {
 			if g.verdict != allowlistDegenerate {
 				t.Fatalf("verdict = %v, want allowlistDegenerate", g.verdict)
 			}
-			res := degenerateAllowlistResult(kimiLeanClient, g)
+			res := degenerateAllowlistResult(kimiLean(t), g)
 
 			// Every shape stays a non-fatal warning carrying a fix: the value is
 			// never one plumb writes, whatever the client makes of it.
@@ -236,7 +237,7 @@ func TestKimiDegenerateAllowlist_MessageIsPerShape(t *testing.T) {
 	// everywhere.
 	var claimed int
 	for _, raw := range []any{[]any{}, []any{""}, nil, 3.0, "x", true, map[string]any{}} {
-		if strings.Contains(degenerateAllowlistResult(kimiLeanClient, gradeToolAllowlist(raw, gradeRegistered, gradePinned)).detail, inert) {
+		if strings.Contains(degenerateAllowlistResult(kimiLean(t), gradeToolAllowlist(raw, gradeRegistered, gradePinned)).detail, inert) {
 			claimed++
 		}
 	}
@@ -295,15 +296,15 @@ func sameNames(got, want []string) bool {
 // leanAllowlistFixture writes a config for c whose plumb entry carries the given
 // allowlist value verbatim — including shapes plumb would never produce, which
 // is exactly what a doctor check has to survive. Pass nil for `value` absent.
-func leanAllowlistFixture(t *testing.T, c leanClient, value any, present bool) string {
+func leanAllowlistFixture(t *testing.T, c clientsetup.LeanClient, value any, present bool) string {
 	t.Helper()
 	entry := map[string]any{"command": "/usr/local/bin/plumb", "args": []string{"serve"}}
 	if present {
-		entry[c.key] = value
+		entry[c.Key] = value
 	}
-	path := filepath.Join(t.TempDir(), filepath.Base(mustPath(t, c.pathFn)))
-	if err := c.write(path, map[string]any{c.serversKey: map[string]any{"plumb": entry}}); err != nil {
-		t.Fatalf("writing %s fixture: %v", c.name, err)
+	path := filepath.Join(t.TempDir(), filepath.Base(mustPath(t, c.PathFn)))
+	if err := c.Write(path, map[string]any{c.ServersKey: map[string]any{"plumb": entry}}); err != nil {
+		t.Fatalf("writing %s fixture: %v", c.Name, err)
 	}
 	return path
 }
@@ -311,7 +312,7 @@ func leanAllowlistFixture(t *testing.T, c leanClient, value any, present bool) s
 // TestLeanHintAt_EveryClientEveryState is the parameterised check's contract: the
 // same four states, graded the same way, for every client that can hold an
 // allowlist. Only the key name and the serialisation differ, which is the whole
-// point of the leanClient descriptor — a client added to leanAllowlistClients()
+// point of the clientsetup.LeanClient descriptor — a client added to clientsetup.LeanClients()
 // with no doctor work of its own must land here already graded.
 //
 // The severities are the ones Kimi shipped with and are deliberate: an absent
@@ -322,15 +323,15 @@ func leanAllowlistFixture(t *testing.T, c leanClient, value any, present bool) s
 func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 	lean := tools.LeanToolNames()
 
-	for _, c := range leanAllowlistClients() {
-		t.Run(c.name, func(t *testing.T) {
+	for _, c := range clientsetup.LeanClients() {
+		t.Run(c.Name, func(t *testing.T) {
 			t.Run("absent: informational, names the command", func(t *testing.T) {
 				res, ok := leanHintAt(c, leanAllowlistFixture(t, c, nil, false))
 				if !ok {
 					t.Fatal("a registration with no allowlist must still say the flag exists")
 				}
-				if res.subOf != c.name {
-					t.Errorf("subOf = %q, want the client row %q — an unlinked sub renders as a stray top-level row", res.subOf, c.name)
+				if res.subOf != c.Name {
+					t.Errorf("subOf = %q, want the client row %q — an unlinked sub renders as a stray top-level row", res.subOf, c.Name)
 				}
 				if !res.ok || res.warn {
 					t.Errorf("no allowlist is a valid default, not a fault: %+v", res)
@@ -338,7 +339,7 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 				if res.fix != "" {
 					t.Errorf("an informational pass must carry no fix line, got %q", res.fix)
 				}
-				for _, want := range []string{"plumb setup " + c.setupCmd + " --lean", c.key, c.name} {
+				for _, want := range []string{"plumb setup " + c.SetupCmd + " --lean", c.Key, c.Name} {
 					if !strings.Contains(res.detail, want) {
 						t.Errorf("detail %q should mention %q", res.detail, want)
 					}
@@ -356,13 +357,13 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 				if !ok {
 					t.Fatal("a snapshot that no longer equals the lean set must surface — that is the allowlist's one failure mode")
 				}
-				if res.subOf != c.name {
-					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.name)
+				if res.subOf != c.Name {
+					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.Name)
 				}
 				if !res.ok || res.warn {
 					t.Errorf("drift is a hint, not a misconfiguration: %+v", res)
 				}
-				for _, want := range []string{lean[len(lean)-1], "plumb setup " + c.setupCmd + " --lean", c.key} {
+				for _, want := range []string{lean[len(lean)-1], "plumb setup " + c.SetupCmd + " --lean", c.Key} {
 					if !strings.Contains(res.detail, want) {
 						t.Errorf("detail %q should name %q", res.detail, want)
 					}
@@ -374,8 +375,8 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 				if !ok {
 					t.Fatal("an allowlist matching no plumb tool leaves the server inert — doctor must not stay silent")
 				}
-				if res.subOf != c.name {
-					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.name)
+				if res.subOf != c.Name {
+					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.Name)
 				}
 				if !res.ok || !res.warn {
 					t.Errorf("want a non-fatal warning (ok=true warn=true), got %+v", res)
@@ -383,7 +384,7 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 				if res.fix == "" {
 					t.Error("a warning must carry a fix line — it is the only part that renders on attention")
 				}
-				for _, want := range []string{"not_a_plumb_tool", "NO plumb tools", c.name} {
+				for _, want := range []string{"not_a_plumb_tool", "NO plumb tools", c.Name} {
 					if !strings.Contains(res.detail, want) {
 						t.Errorf("detail %q should mention %q", res.detail, want)
 					}
@@ -421,8 +422,8 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 				if !ok {
 					t.Fatal("an empty allowlist disables every plumb tool — doctor must not stay silent")
 				}
-				if res.subOf != c.name {
-					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.name)
+				if res.subOf != c.Name {
+					t.Errorf("subOf = %q, want the client row %q", res.subOf, c.Name)
 				}
 				if !res.ok || !res.warn || res.fix == "" {
 					t.Errorf("want a non-fatal warning carrying a fix, got %+v", res)
@@ -434,7 +435,7 @@ func TestLeanHintAt_EveryClientEveryState(t *testing.T) {
 
 			t.Run("a config without a plumb entry stays silent", func(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "cfg")
-				if err := c.write(path, map[string]any{c.serversKey: map[string]any{
+				if err := c.Write(path, map[string]any{c.ServersKey: map[string]any{
 					"other": map[string]any{"command": "/bin/other"},
 				}}); err != nil {
 					t.Fatalf("seeding config: %v", err)
@@ -470,15 +471,15 @@ func TestCheckMCPClientsGradesEveryLeanClient(t *testing.T) {
 	t.Setenv("KIMI_CODE_HOME", filepath.Join(home, ".kimi-code"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 
-	for _, c := range leanAllowlistClients() {
-		path := mustPath(t, c.pathFn)
+	for _, c := range clientsetup.LeanClients() {
+		path := mustPath(t, c.PathFn)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("creating %s config dir: %v", c.name, err)
+			t.Fatalf("creating %s config dir: %v", c.Name, err)
 		}
-		if err := c.write(path, map[string]any{c.serversKey: map[string]any{
-			"plumb": map[string]any{"command": "/usr/local/bin/plumb", c.key: []string{}},
+		if err := c.Write(path, map[string]any{c.ServersKey: map[string]any{
+			"plumb": map[string]any{"command": "/usr/local/bin/plumb", c.Key: []string{}},
 		}}); err != nil {
-			t.Fatalf("seeding %s config: %v", c.name, err)
+			t.Fatalf("seeding %s config: %v", c.Name, err)
 		}
 	}
 
@@ -486,15 +487,171 @@ func TestCheckMCPClientsGradesEveryLeanClient(t *testing.T) {
 	for _, r := range checkMCPClients() {
 		seen[r.name] = r
 	}
-	for _, c := range leanAllowlistClients() {
-		r, ok := seen[c.checkName()]
+	for _, c := range clientsetup.LeanClients() {
+		r, ok := seen[c.CheckName()]
 		if !ok {
 			t.Errorf("checkMCPClients must surface %q — it is the only path that reports a degenerate %s allowlist",
-				c.checkName(), c.key)
+				c.CheckName(), c.Key)
 			continue
 		}
 		if !r.warn || r.fix == "" {
-			t.Errorf("%s: an empty allowlist must raise attention with a fix: %+v", c.name, r)
+			t.Errorf("%s: an empty allowlist must raise attention with a fix: %+v", c.Name, r)
 		}
+	}
+}
+
+// TestKimiLeanHintAt covers every state the doctor pass can see. The
+// no-allowlist case must stay informational (ok, no warn, no fix): a full
+// registration is a valid default, so a "!" there would put an unhealthy marker
+// on a healthy machine. The degenerate cases are the opposite — an enabledTools
+// value that is present but unusable means Kimi loads zero plumb tools, so a
+// check keyed on key PRESENCE alone would report a dead integration as healthy.
+func TestKimiLeanHintAt(t *testing.T) {
+	const bin = "/usr/local/bin/plumb"
+
+	t.Run("registered without an allowlist fires an informational pass", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		if err := registerLean(t, setupTargetNamed(t, "kimi-code"), path, bin, false); err != nil {
+			t.Fatalf("bare register: %v", err)
+		}
+		res, ok := leanHintAt(kimiLean(t), path)
+		if !ok {
+			t.Fatal("expected the hint to fire for a registration with no enabledTools")
+		}
+		if !res.ok || res.warn {
+			t.Errorf("hint must be informational: ok=%v warn=%v", res.ok, res.warn)
+		}
+		if res.fix != "" {
+			t.Errorf("an informational pass must carry no fix line, got %q", res.fix)
+		}
+		if !strings.Contains(res.detail, "plumb setup kimi-code --lean") {
+			t.Errorf("detail should name the command: %q", res.detail)
+		}
+	})
+
+	t.Run("allowlist present stays silent", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		if err := registerLean(t, setupTargetNamed(t, "kimi-code"), path, bin, true); err != nil {
+			t.Fatalf("lean register: %v", err)
+		}
+		if _, ok := leanHintAt(kimiLean(t), path); ok {
+			t.Error("the hint must not fire once enabledTools is set")
+		}
+	})
+
+	t.Run("config without a plumb entry stays silent", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		seed := map[string]any{"mcpServers": map[string]any{"other": map[string]any{"command": "/bin/other"}}}
+		if err := clientsetup.WriteJSON(path, seed); err != nil {
+			t.Fatalf("seeding config: %v", err)
+		}
+		if _, ok := leanHintAt(kimiLean(t), path); ok {
+			t.Error("the hint must not fire when plumb is not registered")
+		}
+	})
+
+	t.Run("absent config stays silent and is not created", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "nested", "mcp.json")
+		if _, ok := leanHintAt(kimiLean(t), path); ok {
+			t.Error("the hint must not fire for an absent config")
+		}
+		if _, err := os.Stat(filepath.Join(dir, "nested")); !os.IsNotExist(err) {
+			t.Error("a doctor check must not create directories while inspecting")
+		}
+	})
+
+	// A hand-edited enabledTools that no tool name can pass. Each of these is a
+	// config Kimi accepts and plumb never writes, and each leaves the plumb
+	// server connected with nothing callable.
+	for _, tc := range []struct {
+		name      string
+		allowlist any
+		shape     string
+	}{
+		{"empty list", []any{}, "an empty list"},
+		{"null", nil, "null"},
+		{"wrong type", "read_file", "not a list"},
+	} {
+		t.Run("degenerate allowlist warns: "+tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "mcp.json")
+			writeKimiAllowlist(t, path, bin, tc.allowlist)
+
+			res, ok := leanHintAt(kimiLean(t), path)
+			if !ok {
+				t.Fatalf("enabledTools (%s) disables every plumb tool — doctor must not stay silent", tc.name)
+			}
+			if !res.warn {
+				t.Errorf("a degenerate allowlist is a misconfiguration, not a preference — want warn=true, got %+v", res)
+			}
+			if !res.ok {
+				t.Error("it must stay non-fatal (ok=true) — doctor's exit code is for plumb being broken")
+			}
+			if res.fix == "" {
+				t.Error("a warning must carry a fix line — it is the only part that renders on attention")
+			}
+			if !strings.Contains(res.detail, tc.shape) {
+				t.Errorf("detail should name the shape %q: %q", tc.shape, res.detail)
+			}
+		})
+	}
+
+	t.Run("a non-empty hand-edited allowlist stays silent", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "mcp.json")
+		writeKimiAllowlist(t, path, bin, []any{"read_file", "edit_file"})
+		if _, ok := leanHintAt(kimiLean(t), path); ok {
+			t.Error("a working allowlist is the user's business — doctor has nothing to say")
+		}
+	})
+}
+
+// TestCheckMCPClientsIncludesTheKimiHint pins the doctor call site. Every
+// TestKimiLeanHintAt subtest drives the body directly, so all of them stay green
+// if the three-line `checkKimiLeanHint` block is deleted from checkMCPClients —
+// and both the informational hint and the degenerate-allowlist WARNING vanish
+// from `plumb doctor` with nothing failing. The degenerate case is the one
+// failure mode of this feature a user cannot see from the outside, so its only
+// surfacing path must be pinned. The fixture uses that case deliberately.
+func TestCheckMCPClientsIncludesTheKimiHint(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("KIMI_CODE_HOME", home)
+
+	seed := map[string]any{"mcpServers": map[string]any{
+		"plumb": map[string]any{"command": "/usr/local/bin/plumb", "enabledTools": []any{}},
+	}}
+	if err := clientsetup.WriteJSON(filepath.Join(home, "mcp.json"), seed); err != nil {
+		t.Fatalf("seeding config: %v", err)
+	}
+
+	var found *checkResult
+	for _, r := range checkMCPClients() {
+		if r.name == kimiLean(t).CheckName() {
+			found = &r
+			break
+		}
+	}
+	if found == nil {
+		t.Fatal("checkMCPClients must surface the Kimi tool-surface check — it is the only path that reports a degenerate enabledTools allowlist")
+	}
+	if !found.warn {
+		t.Errorf("an empty enabledTools list must raise attention, not pass quietly: %+v", *found)
+	}
+	if found.fix == "" {
+		t.Error("the degenerate case must carry a fix line — it is the user's only route out")
+	}
+}
+
+// writeKimiAllowlist writes a Kimi-shaped mcp.json whose plumb entry carries the
+// given enabledTools value verbatim — including shapes plumb setup would never
+// produce, which is exactly what the doctor check has to survive.
+func writeKimiAllowlist(t *testing.T, path, bin string, allowlist any) {
+	t.Helper()
+	cfg := map[string]any{"mcpServers": map[string]any{"plumb": map[string]any{
+		"command":      bin,
+		"args":         []string{"serve"},
+		"enabledTools": allowlist,
+	}}}
+	if err := clientsetup.WriteJSON(path, cfg); err != nil {
+		t.Fatalf("writing config: %v", err)
 	}
 }

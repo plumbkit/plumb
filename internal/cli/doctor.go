@@ -9,10 +9,10 @@ import (
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/term"
 	"github.com/muesli/reflow/wordwrap"
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -69,7 +69,7 @@ func runDoctor(_ *cobra.Command, _ []string) error {
 	}
 
 	tui.RebuildStyles()
-	PrintLogo()
+	termout.PrintLogo()
 
 	failures, warnings := 0, 0
 	for _, s := range doctorSections(ws) {
@@ -89,10 +89,10 @@ func runDoctor(_ *cobra.Command, _ []string) error {
 		if warnings > 0 {
 			msg = fmt.Sprintf("All checks passed — %d warning(s), see notes above.", warnings)
 		}
-		outPrintln(tui.OkStyle.Render(msg))
+		termout.Println(tui.OkStyle.Render(msg))
 		return nil
 	}
-	outPrintf("%s  %d check(s) need attention — see hints above.\n",
+	termout.Printf("%s  %d check(s) need attention — see hints above.\n",
 		tui.WarnStyle.Render("✗"), failures)
 	return silentExitError{}
 }
@@ -181,10 +181,10 @@ func runSection(s doctorSection) []checkResult {
 	if s.omitWhenEmpty && len(checks) == 0 {
 		return checks
 	}
-	outPrintln(tui.HintStyle.Render("● " + s.title))
-	outPrintln()
+	termout.Println(tui.HintStyle.Render("● " + s.title))
+	termout.Println()
 	printChecks(checks)
-	outPrintln()
+	termout.Println()
 	return checks
 }
 
@@ -247,16 +247,16 @@ func printCheck(c checkResult, nameW int) {
 	if attention {
 		detail = tui.WarnStyle.Render(detail)
 	}
-	outPrintf("  %s  %s  %s\n", marker, name, detail)
+	termout.Printf("  %s  %s  %s\n", marker, name, detail)
 	indent := strings.Repeat(" ", 7+nameW)
 	for _, line := range detailLines[1:] {
 		if attention {
 			line = tui.WarnStyle.Render(line)
 		}
-		outPrintf("%s%s\n", indent, line)
+		termout.Printf("%s%s\n", indent, line)
 	}
 	if attention && c.fix != "" {
-		outPrintf("%s%s\n", indent, tui.WarnStyle.Render("→ "+c.fix))
+		termout.Printf("%s%s\n", indent, tui.WarnStyle.Render("→ "+c.fix))
 	}
 }
 
@@ -288,20 +288,20 @@ func printSubCheck(c checkResult, nameW int) {
 	// out to the parent's detail column.
 	pad := max(detailCol-8-len(subLabel(c)), 1)
 	lines := subDetailLines(c.detail, detailCol, terminalWidth(os.Stdout))
-	outPrintf("     %s%s%s\n",
+	termout.Printf("     %s%s%s\n",
 		tui.HintStyle.Render("╰─ "+subLabel(c)),
 		strings.Repeat(" ", pad),
 		detailStyle.Render(lines[0].text))
 	for _, line := range lines[1:] {
 		prefix := strings.Repeat(" ", detailCol+line.off)
 		if line.close {
-			outPrintf("%s%s%s\n", prefix, tui.HintStyle.Render("╰─ "), detailStyle.Render(line.text))
+			termout.Printf("%s%s%s\n", prefix, tui.HintStyle.Render("╰─ "), detailStyle.Render(line.text))
 			continue
 		}
-		outPrintf("%s%s\n", prefix, detailStyle.Render(line.text))
+		termout.Printf("%s%s\n", prefix, detailStyle.Render(line.text))
 	}
 	if attention && c.fix != "" {
-		outPrintf("%s%s\n", strings.Repeat(" ", detailCol), tui.WarnStyle.Render("→ "+c.fix))
+		termout.Printf("%s%s\n", strings.Repeat(" ", detailCol), tui.WarnStyle.Render("→ "+c.fix))
 	}
 }
 
@@ -399,7 +399,7 @@ func subLabel(c checkResult) string {
 }
 
 func startWorkingIndicator() func() {
-	if !stdoutIsTerminal() {
+	if !termout.StdoutIsTerminal() {
 		return func() {}
 	}
 	done := make(chan struct{})
@@ -433,11 +433,4 @@ func startWorkingIndicator() func() {
 			fmt.Fprint(os.Stdout, "\r\033[2K")
 		}
 	}
-}
-
-// stdoutIsTerminal reports whether stdout is an interactive terminal.
-// term.IsTerminal rather than a ModeCharDevice stat, which also counts
-// /dev/null — a character device, but never a terminal.
-func stdoutIsTerminal() bool {
-	return term.IsTerminal(os.Stdout.Fd())
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/fsync"
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // laneKillSwitch disables the lane hook for a process environment.
@@ -44,7 +45,7 @@ var hooksRunLaneCmd = &cobra.Command{
 	Use:         "run-lane",
 	Short:       "Run the Claude Code lane hook (steer covered native calls to plumb)",
 	Hidden:      true,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // stdout belongs to the client
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // stdout belongs to the client
 	Args:        cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error {
 		var input claudeHookInput

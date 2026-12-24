@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // The [daemon] section of `plumb config show`: the row exists for the same
@@ -54,7 +55,7 @@ func showConfig(t *testing.T) string {
 	oldWorkspace, oldAdapters := configShowWorkspace, configShowAdapters
 	configShowWorkspace, configShowAdapters = workspace, false
 	defer func() { configShowWorkspace, configShowAdapters = oldWorkspace, oldAdapters }()
-	return stripANSI(captureStdout(t, func() {
+	return stripANSI(testkit.CaptureStdout(t, func() {
 		if err := runConfigShow(nil, nil); err != nil {
 			t.Fatalf("runConfigShow: %v", err)
 		}

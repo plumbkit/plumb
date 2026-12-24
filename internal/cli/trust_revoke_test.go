@@ -24,7 +24,7 @@ func revokeOutput(t *testing.T, root string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return captureStdout(t, func() {
+	return testkit.CaptureStdout(t, func() {
 		if err := revokeTrust(root, cmds, spec); err != nil {
 			t.Fatalf("revokeTrust: %v", err)
 		}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestRenderConfigShowTableBorderShape(t *testing.T) {
@@ -67,7 +69,7 @@ func TestConfigShowReportsLSPCommandProjection(t *testing.T) {
 		configShowWorkspace, configShowAdapters = oldWorkspace, oldAdapters
 	}()
 
-	out := stripANSI(captureStdout(t, func() {
+	out := stripANSI(testkit.CaptureStdout(t, func() {
 		if err := runConfigShow(nil, nil); err != nil {
 			t.Fatalf("runConfigShow: %v", err)
 		}

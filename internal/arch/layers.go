@@ -161,10 +161,12 @@ var Layers = map[string]Layer{
 	"internal/tools/txlog": LayerApplication,
 
 	// ── Presentation ──
-	"internal/tui":    LayerPresentation,
-	"internal/web":    LayerPresentation,
-	"internal/cli":    LayerPresentation,
-	"cmd/plumb":       LayerPresentation,
-	"cmd/smoke":       LayerPresentation,
-	"cmd/clientsmoke": LayerPresentation,
+	"internal/tui":         LayerPresentation,
+	"internal/termout":     LayerPresentation, // styled output that degrades to plain text in a pipe
+	"internal/clientsetup": LayerPresentation, // `plumb setup` and `plumb skills`
+	"internal/web":         LayerPresentation,
+	"internal/cli":         LayerPresentation,
+	"cmd/plumb":            LayerPresentation,
+	"cmd/smoke":            LayerPresentation,
+	"cmd/clientsmoke":      LayerPresentation,
 }

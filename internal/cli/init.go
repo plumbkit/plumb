@@ -10,6 +10,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/render"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -49,7 +50,7 @@ Keep it concise — it is loaded automatically on every session.
 `
 
 func runInit(_ *cobra.Command, args []string) error {
-	PrintLogo()
+	termout.PrintLogo()
 
 	dir, err := os.Getwd()
 	if err != nil {
@@ -63,8 +64,8 @@ func runInit(_ *cobra.Command, args []string) error {
 	if _, err := os.Stat(plumbDir); err == nil {
 		tui.RebuildStyles()
 		ctxStr := ".plumb already exists at:\n↳ " + plumbDir
-		outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-		outPrintln()
+		termout.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+		termout.Println()
 		return nil
 	}
 
@@ -113,7 +114,7 @@ func runInit(_ *cobra.Command, args []string) error {
 	}
 
 	tui.RebuildStyles()
-	outPrintln(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
-	outPrintln("\nAdd .plumb to your .gitignore if you prefer to keep it local, or commit it to share with your team.")
+	termout.Println(render.ContextBox(tui.MutedStyle.Render(ctxStr), tui.SepStyle))
+	termout.Println("\nAdd .plumb to your .gitignore if you prefer to keep it local, or commit it to share with your team.")
 	return nil
 }

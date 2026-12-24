@@ -22,6 +22,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/monitor"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tools"
 	"github.com/plumbkit/plumb/internal/web"
 )
@@ -87,7 +88,7 @@ var daemonCmd = &cobra.Command{
 	Short:       "Run the background daemon (usually started automatically by serve)",
 	Hidden:      true,
 	RunE:        runDaemon,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // background process — no banner
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // background process — no banner
 }
 
 // acceptDrainGrace bounds how long the accept loop waits for in-flight

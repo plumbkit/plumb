@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/testkit"
 )
 
@@ -42,7 +42,7 @@ func TestRunStats_ShowsRows(t *testing.T) {
 		statsFlagWorkspace, statsFlagLimit = oldWorkspaceFlag, oldLimit
 	}()
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runStats(nil, nil); err != nil {
 			t.Fatalf("runStats: %v", err)
 		}
@@ -60,8 +60,8 @@ func TestRunStats_NoStatsPrintsLogo(t *testing.T) {
 	// PrintLogo is guarded by a process-global once flag; reset it so this test
 	// deterministically observes the banner regardless of earlier tests in the
 	// package having already printed it.
-	logoPrinted = false
-	// captureStdout reads through a pipe, which gets no banner;
+	termout.ResetLogo()
+	// testkit.CaptureStdout reads through a pipe, which gets no banner;
 	// TTY_FORCE makes it count as the terminal this path prints to; TERM
 	// because colorprofile counts a terminal without one as dumb.
 	t.Setenv("TTY_FORCE", "1")
@@ -79,7 +79,7 @@ func TestRunStats_NoStatsPrintsLogo(t *testing.T) {
 		statsFlagWorkspace, statsFlagLimit = oldWorkspaceFlag, oldLimit
 	}()
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runStats(nil, nil); err != nil {
 			t.Fatalf("runStats: %v", err)
 		}
@@ -200,7 +200,7 @@ func TestRunStats_ExplicitNestedWorkspaceUsesRootWorkspaceFilter(t *testing.T) {
 		statsFlagWorkspace, statsFlagLimit = oldWorkspaceFlag, oldLimit
 	}()
 
-	out := captureStdout(t, func() {
+	out := testkit.CaptureStdout(t, func() {
 		if err := runStats(nil, nil); err != nil {
 			t.Fatalf("runStats: %v", err)
 		}
@@ -209,36 +209,4 @@ func TestRunStats_ExplicitNestedWorkspaceUsesRootWorkspaceFilter(t *testing.T) {
 	if !strings.Contains(out, "No statistics for workspace") {
 		t.Fatalf("runStats should have reported no statistics for resolved tempRoot:\n%s", out)
 	}
-}
-
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-
-	orig := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Pipe: %v", err)
-	}
-	os.Stdout = w
-	defer func() {
-		os.Stdout = orig
-	}()
-
-	// Drained CONCURRENTLY with fn, not after it. A pipe holds ~64 KiB before the
-	// writer blocks, so reading only once fn returns deadlocks the moment the
-	// captured command prints more than that — the test hangs until the package
-	// timeout and reports as "test timed out", naming no cause. `config show`
-	// crosses that threshold on a full config.
-	done := make(chan []byte, 1)
-	go func() {
-		out, _ := io.ReadAll(r)
-		done <- out
-	}()
-
-	fn()
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("closing stdout pipe: %v", err)
-	}
-	return string(<-done)
 }

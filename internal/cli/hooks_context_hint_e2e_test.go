@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // `plumb hooks uninstall <client> --only context`, run end to end, removes the
@@ -43,7 +45,7 @@ func TestRunHooksUninstall_OnlyContextKeepsEveryOtherHook(t *testing.T) {
 			prev := hooksUninstallOnly
 			hooksUninstallOnly = "context"
 			t.Cleanup(func() { hooksUninstallOnly = prev })
-			captureStdout(t, func() {
+			testkit.CaptureStdout(t, func() {
 				if err := runHooksUninstall([]string{target.use}); err != nil {
 					t.Errorf("uninstall: %v", err)
 				}

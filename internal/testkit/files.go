@@ -117,3 +117,9 @@ func AliasedWorkspace(t *testing.T) (realRoot, alias string) {
 	}
 	return realRoot, alias
 }
+
+// FileExists reports whether path exists.
+func FileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}

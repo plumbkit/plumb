@@ -9,8 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/textfmt"
 )
 
@@ -135,15 +137,15 @@ func resolveHooksTargets(args []string, requireRegistration bool) (targets []hoo
 		if !ok {
 			return nil, nil, fmt.Errorf("unknown hooks client %q — supported: %s", args[0], hooksClientNames())
 		}
-		if requireRegistration && !plumbRegisteredIn(t.setup) {
+		if requireRegistration && !clientsetup.RegisteredIn(t.setup) {
 			return nil, nil, fmt.Errorf("plumb is not registered in %s — run `plumb setup %s` first, then re-run `plumb hooks install %s`",
-				t.name, t.setup.use, t.use)
+				t.name, t.setup.Use, t.use)
 		}
 		return []hooksTarget{t}, nil, nil
 	}
 	for _, t := range hooksTargets() {
-		if requireRegistration && !plumbRegisteredIn(t.setup) {
-			skips = append(skips, fmt.Sprintf("Skipping %s — plumb is not registered (`plumb setup %s`).", t.name, t.setup.use))
+		if requireRegistration && !clientsetup.RegisteredIn(t.setup) {
+			skips = append(skips, fmt.Sprintf("Skipping %s — plumb is not registered (`plumb setup %s`).", t.name, t.setup.Use))
 			continue
 		}
 		targets = append(targets, t)
@@ -156,7 +158,7 @@ func resolveHooksTargets(args []string, requireRegistration bool) (targets []hoo
 // "updated" and "current" say what actually happened rather than restating the
 // end state three times.
 func runHooksInstall(args []string) error {
-	PrintLogo()
+	termout.PrintLogo()
 	targets, skips, err := resolveHooksTargets(args, true)
 	if err != nil {
 		return err
@@ -210,7 +212,7 @@ func runHooksUninstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	PrintLogo()
+	termout.PrintLogo()
 	targets, _, err := resolveHooksTargets(args, false)
 	if err != nil {
 		return err

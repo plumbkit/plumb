@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestPrintTrustedTaskCommands_AllLanguages is the regression test for the
@@ -37,7 +38,7 @@ func TestPrintTrustedTaskCommands_AllLanguages(t *testing.T) {
 		t.Fatalf("ProjectTaskCommands returned %d entries, want 4: %v", len(cmds), cmds)
 	}
 
-	out := captureStdout(t, func() { printTrustedTaskCommands(ws, cmds) })
+	out := testkit.CaptureStdout(t, func() { printTrustedTaskCommands(ws, cmds) })
 
 	// Both languages must appear, even though only "go" (say) is detected.
 	if !strings.Contains(out, "[go]") {
@@ -73,7 +74,7 @@ func TestPrintTrustedTaskCommands_VerifyIsComposite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := captureStdout(t, func() { printTrustedTaskCommands(ws, cmds) })
+	out := testkit.CaptureStdout(t, func() { printTrustedTaskCommands(ws, cmds) })
 	if !strings.Contains(out, "(composite: build then test)") {
 		t.Errorf("verify slot should render as the composite placeholder:\n%s", out)
 	}
@@ -81,7 +82,7 @@ func TestPrintTrustedTaskCommands_VerifyIsComposite(t *testing.T) {
 		t.Errorf("verify slot must not print its raw stored value:\n%s", out)
 	}
 
-	empty := captureStdout(t, func() { printTrustedTaskCommands(ws, nil) })
+	empty := testkit.CaptureStdout(t, func() { printTrustedTaskCommands(ws, nil) })
 	if empty != "" {
 		t.Errorf("printTrustedTaskCommands(nil) should print nothing, got %q", empty)
 	}

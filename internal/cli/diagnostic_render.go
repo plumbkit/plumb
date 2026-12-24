@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/muesli/reflow/wordwrap"
 
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -27,7 +28,7 @@ func printCLIDiagnostic(w io.Writer, d cliDiagnostic) {
 	if f, ok := w.(*os.File); ok {
 		out = f
 	}
-	fmt.Fprint(colourOut(w), renderCLIDiagnostic(d, terminalWidth(out)))
+	fmt.Fprint(termout.Writer(w), renderCLIDiagnostic(d, terminalWidth(out)))
 }
 
 func renderCLIDiagnostic(d cliDiagnostic, width int) string {

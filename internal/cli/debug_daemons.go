@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/daemons"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -94,7 +95,7 @@ func runDebugDaemons(out io.Writer) error {
 // It is apart from runDebugDaemons so a test can check that
 // without censusing the host.
 func printDaemonCensus(out io.Writer, report daemons.Report, verdict daemons.Verdict, states []socketPathState) {
-	fmt.Fprint(colourOut(out), renderDaemonCensus(report, verdict, states))
+	fmt.Fprint(termout.Writer(out), renderDaemonCensus(report, verdict, states))
 }
 
 // debugDaemonsExit is the exit rule. The report has already said what is wrong

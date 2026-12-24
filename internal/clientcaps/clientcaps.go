@@ -286,11 +286,11 @@ var registry = []Capabilities{
 		Tokeniser:           FamilyGPT,
 	},
 	{
-		// ZCode (Z.ai's desktop client, setup_zcode.go) is a CLI-style coding
+		// ZCode (Z.ai's desktop client, internal/clientsetup/zcode.go) is a CLI-style coding
 		// agent — it gets its own skills directory (~/.zcode/skills) like Claude
 		// Code, Codex, Junie, and Kimi Code, unlike the thin claude-desktop chat
 		// client — so native file/search/shell are set true on the same evidence
-		// basis as those clients. No --lean allowlist exists for it: setup_zcode.go
+		// basis as those clients. No --lean allowlist exists for it: internal/clientsetup/zcode.go
 		// documents that an unknown key on ZCode's strict server schema causes the
 		// server to be dropped entirely, so ClientSideAllowlist stays false. Its
 		// SchemaDiscoveryOnly / ReliableDeferredToolDiscovery / SupportsMCPInstructions

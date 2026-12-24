@@ -4,6 +4,9 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/plumbkit/plumb/internal/clientsetup"
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // Qwen Code's half of `plumb hooks`: the handlers plumb installs, and the
@@ -36,8 +39,8 @@ import (
 var qwenHooksTarget = hooksTarget{
 	use:            "qwen",
 	name:           "Qwen Code",
-	setup:          qwenTarget,
-	pathFn:         QwenConfigPath,
+	setup:          clientsetup.Qwen,
+	pathFn:         clientsetup.QwenConfigPath,
 	entries:        qwenHookEntries,
 	contextEntries: qwenContextHookEntries,
 	ours:           qwenHookOwned,
@@ -65,7 +68,7 @@ var hooksRunQwenCmd = &cobra.Command{
 	Use:         "run-qwen",
 	Short:       "Run a Qwen Code lifecycle hook",
 	Hidden:      true,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // stdout belongs to the client
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // stdout belongs to the client
 	Args:        cobra.NoArgs,
 	RunE:        runQwenHook,
 }

@@ -10,10 +10,14 @@ import (
 )
 
 func TestAvailableCommandNameWidthUsesLongestAvailableCommand(t *testing.T) {
-	got := availableCommandNameWidth(setupCmd)
+	setup, _, err := rootCmd.Find([]string{"setup"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := availableCommandNameWidth(setup)
 	want := len("antigravity-desktop") + 1
 	if got != want {
-		t.Fatalf("availableCommandNameWidth(setupCmd) = %d, want %d", got, want)
+		t.Fatalf("availableCommandNameWidth(setup) = %d, want %d", got, want)
 	}
 }
 

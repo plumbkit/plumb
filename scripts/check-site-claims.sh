@@ -154,7 +154,7 @@ lean=$(sed -n '/^var LeanTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tool
 restated "the lean list" "$lean" 'lean list of [0-9]+'
 hidden=$(sed -n '/^var DefaultHiddenTools = map\[string\]bool{/,/^}/p' "$ROOT/internal/tools/profile.go" | grep -c '": *true') || hidden=""
 restated_word "the tools behind lsp_query" "$hidden" '[A-Za-z-]+ rarely used'
-skills=$(find "$ROOT/internal/cli/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | grep -c .) || skills=""
+skills=$(find "$ROOT/internal/clientsetup/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | grep -c .) || skills=""
 restated_word "the skills count" "$skills" '[A-Za-z-]+ skills \(explore'
 adapters=$(find "$ROOT/internal/lsp/adapters" -mindepth 1 -maxdepth 1 -type d ! -name base | grep -c .) || adapters=""
 restated "the adapter count" "$adapters" '[0-9]+ adapters'

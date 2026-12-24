@@ -17,6 +17,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -50,10 +51,10 @@ var restartActionPrompt = daemonActionPrompt{
 }
 
 func runStop(_ *cobra.Command, _ []string) error {
-	PrintLogo()
+	termout.PrintLogo()
 	pids := findAllDaemonPIDs()
 	if len(pids) == 0 {
-		outPrintln("Daemon is not running.")
+		termout.Println("Daemon is not running.")
 		return nil
 	}
 	prompted := false
@@ -63,13 +64,13 @@ func runStop(_ *cobra.Command, _ []string) error {
 			return err
 		}
 		if !ok {
-			outPrintln("\nStop cancelled.")
+			termout.Println("\nStop cancelled.")
 			return nil
 		}
 		prompted = shown
 	}
 	if len(pids) > 1 {
-		outPrintf("Found %d daemon process(es) — stopping all.\n", len(pids))
+		termout.Printf("Found %d daemon process(es) — stopping all.\n", len(pids))
 	}
 	var lastErr error
 	for i, pid := range pids {
@@ -92,7 +93,7 @@ func confirmDaemonActionWithActiveSessions(p daemonActionPrompt) (bool, bool, er
 	if err := renderSessions(active, 0); err != nil {
 		return false, false, err
 	}
-	outPrintln()
+	termout.Println()
 	ok, err := runActionConfirmationSelector(len(active), p)
 	return ok, true, err
 }
@@ -455,7 +456,7 @@ const daemonStopWait = shutdownHardDeadline + time.Second
 func stopByPID(pid int, leadingBlank bool) error {
 	proc, err := os.FindProcess(pid)
 	if err != nil || proc.Signal(syscall.Signal(0)) != nil {
-		outPrintln("Daemon is not running (stale reference cleaned up).")
+		termout.Println("Daemon is not running (stale reference cleaned up).")
 		removeStalePIDFile(daemonPIDPath(), pid)
 		return nil
 	}
@@ -465,20 +466,20 @@ func stopByPID(pid int, leadingBlank bool) error {
 	}
 
 	if leadingBlank {
-		outPrintln()
+		termout.Println()
 	}
-	outPrintf("Stopping daemon (PID %d) ...", pid)
+	termout.Printf("Stopping daemon (PID %d) ...", pid)
 	deadline := time.Now().Add(daemonStopWait)
 	for time.Now().Before(deadline) {
 		time.Sleep(100 * time.Millisecond)
 		if proc.Signal(syscall.Signal(0)) != nil {
-			outPrintln(" stopped.")
+			termout.Println(" stopped.")
 			return nil
 		}
-		outPrint(".")
+		termout.Print(".")
 	}
-	outPrintln()
-	outPrintf("Warning: daemon (PID %d) did not stop within %s; it may still be running.\n", pid, daemonStopWait)
+	termout.Println()
+	termout.Printf("Warning: daemon (PID %d) did not stop within %s; it may still be running.\n", pid, daemonStopWait)
 	return nil
 }
 
@@ -495,7 +496,7 @@ func forceKillIfAlive(pid int) {
 	if err != nil {
 		return
 	}
-	outPrintf("Daemon (PID %d) ignored SIGTERM — sending SIGKILL.\n", pid)
+	termout.Printf("Daemon (PID %d) ignored SIGTERM — sending SIGKILL.\n", pid)
 	_ = proc.Signal(syscall.SIGKILL)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

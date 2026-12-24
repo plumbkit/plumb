@@ -10,7 +10,7 @@ answers from a real language server running under the hood.
 
 ```mermaid
 flowchart TD
-    P["Presentation — internal/cli · internal/tui · internal/web · cmd/*"]
+    P["Presentation — internal/cli · internal/clientsetup · internal/tui · internal/web · cmd/*"]
     A["Application — internal/tools"]
     I["Intelligence — internal/topology (SQLite/FTS5)"]
     D["Domain — internal/config · session · stats · memory · collab · cache · history · …"]
@@ -108,7 +108,9 @@ Grouped by layer, lowest first.
 | Package | Role |
 |---|---|
 | `cmd/plumb` | Entry point — calls `cli.Execute()` |
-| `internal/cli` | Cobra subcommands (see the [CLI reference](cli-reference.md)); the daemon, its control socket and the resilient `serve` proxy; per-connection session wiring; the topology, memory and collaboration stores the sessions share; client setup and hooks; the daemon-free `plumb memory audit` report (`memory_cmd.go`) |
+| `internal/cli` | Cobra subcommands (see the [CLI reference](cli-reference.md)); the daemon, its control socket and the resilient `serve` proxy; per-connection session wiring; the topology, memory and collaboration stores the sessions share; client hooks; the daemon-free `plumb memory audit` report (`memory_cmd.go`) |
+| `internal/clientsetup` | `plumb setup` and `plumb skills`: each client's config format, registering plumb in it and removing it, and the skill files shipped with plumb |
+| `internal/termout` | What the commands print: styled output that degrades to plain text in a pipe, the logo, and whether a terminal is attached |
 | `internal/tui` | Bubble Tea v2 TUI: dashboard widgets, sessions, memory, logs, settings, stats, and recent calls |
 | `internal/web` | The opt-in, loopback-only web UI, hosted inside the daemon (see [Web UI](web.md)) |
 | `cmd/smoke`, `cmd/clientsmoke` | Test-only end-to-end harnesses: `smoke` drives a real `plumb serve` over the MCP wire protocol; `clientsmoke` checks plumb through each supported client CLI (on demand, behind build tags) |

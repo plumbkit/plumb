@@ -317,7 +317,7 @@ func TestLeanProfileBudget(t *testing.T) {
 // it a description is known to survive.
 //
 // When a description outgrows this, MOVE the material, do not delete it: the
-// shipped skills (internal/cli/skills/) and docs/tools.md are the places
+// shipped skills (internal/clientsetup/skills/) and docs/tools.md are the places
 // doctrine belongs, and unlike a description they are not silently clipped.
 const maxDescriptionChars = 2000
 
@@ -329,7 +329,7 @@ const maxDescriptionChars = 2000
 // not just when a client's tool search happens to page it in, so it earns a
 // stricter ceiling than the general 2000-rune truncation cap: one behaviour
 // sentence plus one parameter-shape sentence, with everything else moved into
-// the tool's skill (internal/cli/skills/).
+// the tool's skill (internal/clientsetup/skills/).
 const maxPinnedDescriptionChars = 1200
 
 // tightenedDescriptionTools names the five descriptions maxPinnedDescriptionChars
@@ -359,7 +359,7 @@ func TestDescriptionRuneCeiling(t *testing.T) {
 	for _, tl := range append(leanToolSet(), nonLeanToolSet()...) {
 		n := len([]rune(tl.Description()))
 		if n > maxDescriptionChars {
-			t.Errorf("%s description is %d chars, over the %d-char client truncation cap by %d — a client will clip the tail before the model sees it; move the overflow into the tool's skill (internal/cli/skills/) or docs/tools.md rather than deleting it",
+			t.Errorf("%s description is %d chars, over the %d-char client truncation cap by %d — a client will clip the tail before the model sees it; move the overflow into the tool's skill (internal/clientsetup/skills/) or docs/tools.md rather than deleting it",
 				tl.Name(), n, maxDescriptionChars, n-maxDescriptionChars)
 		}
 		if tightenedDescriptionTools[tl.Name()] && n > maxPinnedDescriptionChars {

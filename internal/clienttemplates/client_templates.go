@@ -47,7 +47,7 @@ var (
 )
 
 // ByClient maps a canonical client key (clientcaps.Capabilities.Name /
-// setupTarget.use — "claude-code", "codex", "gemini") to its own instruction
+// clientsetup.Target.use — "claude-code", "codex", "gemini") to its own instruction
 // body. A client not present here has no per-client body yet; callers fall
 // back to DefaultTemplate.
 var ByClient = map[string]string{

@@ -6,6 +6,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/render"
+	"github.com/plumbkit/plumb/internal/termout"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -40,9 +41,9 @@ func printRecoveredHijacks() {
 		return
 	}
 	for _, h := range hijacks {
-		outPrintln(tui.WarnStyle.Render(fmt.Sprintf(
+		termout.Println(tui.WarnStyle.Render(fmt.Sprintf(
 			"! %s was hijacked to a temp dir by a shell session manager (e.g. tsm) — using %s",
 			h.EnvVar, hijackUsing(h))))
 	}
-	outPrintln()
+	termout.Println()
 }

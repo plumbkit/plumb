@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/plumbkit/plumb/internal/termout"
 )
 
 // Claude Code's half of `plumb hooks`: the two handlers plumb installs, and the
@@ -109,7 +111,7 @@ var hooksRunClaudeCmd = &cobra.Command{
 	Use:         "run-claude",
 	Short:       "Run a Claude Code lifecycle hook",
 	Hidden:      true,
-	Annotations: map[string]string{annoSkipLogo: "true"}, // stdout belongs to the client
+	Annotations: map[string]string{termout.SkipLogo: "true"}, // stdout belongs to the client
 	Args:        cobra.NoArgs,
 	RunE:        runClaudeHook,
 }

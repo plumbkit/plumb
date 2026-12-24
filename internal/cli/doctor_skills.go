@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/clientsetup"
 	"github.com/plumbkit/plumb/internal/render"
 )
 
@@ -17,7 +18,7 @@ import (
 // no-allowlist hint (fix lines only render on attention).
 func checkSkillFreshness() []checkResult {
 	var results []checkResult
-	for _, t := range skillCapableClients() {
+	for _, t := range clientsetup.SkillCapableClients() {
 		if r, ok := skillFreshnessResult(t); ok {
 			results = append(results, r)
 		}
@@ -27,25 +28,25 @@ func checkSkillFreshness() []checkResult {
 
 // skillFreshnessResult is checkSkillFreshness's per-client body, split out so a
 // test can drive a target pointed at temp config and skills directories.
-func skillFreshnessResult(t setupTarget) (checkResult, bool) {
-	if !plumbRegisteredIn(t) {
+func skillFreshnessResult(t clientsetup.Target) (checkResult, bool) {
+	if !clientsetup.RegisteredIn(t) {
 		return checkResult{}, false
 	}
-	dir, drifted := skillsDrift(t)
+	dir, drifted := clientsetup.SkillsDrift(t)
 	if !drifted {
 		return checkResult{}, false
 	}
-	missing, stale := skillDriftCounts(dir)
+	missing, stale := clientsetup.SkillDriftCounts(dir)
 	detail := describeSkillDrift(missing, stale)
-	if info := skillStaleDetails(dir); len(info) > 0 {
+	if info := clientsetup.SkillStaleDetails(dir); len(info) > 0 {
 		detail += " (" + strings.Join(info, ", ") + ")"
 	}
 	return checkResult{
-		name:  t.name + " (skills)",
-		subOf: t.name,
+		name:  t.Name + " (skills)",
+		subOf: t.Name,
 		ok:    true,
 		detail: fmt.Sprintf("%s in %s — run `plumb skills sync %s`",
-			detail, render.ContractPath(dir), t.use),
+			detail, render.ContractPath(dir), t.Use),
 	}, true
 }
 
