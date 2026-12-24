@@ -13,6 +13,9 @@
 
 ### Fixed
 
+- **`change_set commit` keeps two changes made under one README heading.** It took the
+  heading for a function that both sides had changed, and refused. Markdown, JSON, YAML,
+  TOML, XML and HTML are now compared by line.
 - **`plumb trust` reaches the sessions that are already open.** A grant, or
   `plumb trust --revoke`, used to land only when a workspace was next attached: open
   sessions kept the global settings, and after a revocation kept the revoked ones. The
