@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
@@ -40,12 +41,12 @@ func shardRoot(t *testing.T, s *connSession, ctx context.Context) string {
 
 func TestRefusedDeclarationGatesWorkspaceDependentCalls(t *testing.T) {
 	store, ss := newOriginStore(t)
-	seeded := freshTempDir(t)
-	mustGitDir(t, seeded)
-	mustWrite(t, filepath.Join(seeded, "notes.md"), "another conversation's project\n")
-	other := freshTempDir(t)
-	mustGitDir(t, other)
-	mustWrite(t, filepath.Join(other, "notes.md"), "the agent's own project\n")
+	seeded := testkit.TempDir(t)
+	testkit.GitDir(t, seeded)
+	testkit.WriteFile(t, filepath.Join(seeded, "notes.md"), "another conversation's project\n")
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
+	testkit.WriteFile(t, filepath.Join(other, "notes.md"), "the agent's own project\n")
 
 	s := newPersistSession(t, store, ss, "proxy-gate")
 	s.attachWorkspace(context.Background(), "file://"+seeded)
@@ -131,8 +132,8 @@ func TestRefusedDeclarationGatesWorkspaceDependentCalls(t *testing.T) {
 func TestChosenShardIsNeverGated(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxy-gate-chosen")
 	s.attachWorkspace(context.Background(), "file://"+parent)

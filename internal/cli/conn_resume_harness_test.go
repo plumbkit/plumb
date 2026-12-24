@@ -10,10 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
@@ -189,35 +187,6 @@ func (f *credFixture) replacement(proxy string) *identityConn {
 		f.w.t.Fatalf("precondition: the replacement's first contact disclosed %q", got)
 	}
 	return c
-}
-
-// logCapture routes the process logger into a buffer for the test, BEFORE any
-// connection is built (a connection binds its logger at construction), and returns
-// the buffer's contents on demand.
-type logCapture struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (l *logCapture) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.buf.Write(p)
-}
-
-func (l *logCapture) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.buf.String()
-}
-
-func captureLogs(t *testing.T) *logCapture {
-	t.Helper()
-	lc := &logCapture{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(lc, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return lc
 }
 
 // assertNoSecret fails when a credential-shaped token, or any of the given secrets,

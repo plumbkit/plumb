@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 )
 
 // Doctor and `plumb lsp enable` see the launcher the pool spawns: with the
@@ -23,7 +24,7 @@ func TestCheckLSPBinary_ReportsTheResolvedLauncher(t *testing.T) {
 	if !strings.Contains(got.detail, "intellij-server") || !strings.Contains(got.detail, "(active)") {
 		t.Errorf("detail = %q, want the launcher reported active", got.detail)
 	}
-	if !lspInstalled("kotlin-lsp") {
+	if !lsppool.Installed("kotlin-lsp") {
 		t.Error("`plumb lsp enable` would call Kotlin uninstalled although its launcher is on PATH")
 	}
 	if got := checkLSPBinary("nope", config.LSPConfig{Enabled: true, Command: "no-such-server"}); !strings.Contains(got.detail, "not installed") {

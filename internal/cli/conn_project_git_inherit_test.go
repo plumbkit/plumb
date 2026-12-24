@@ -7,6 +7,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestApplyProjectConfig_AWorktreeInsideATrustedProjectInheritsItsGitTiers is
@@ -24,7 +25,7 @@ func TestApplyProjectConfig_AWorktreeInsideATrustedProjectInheritsItsGitTiers(t 
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	super := t.TempDir()
 	writeProjectConfig(t, super, "[git]\nallow_push = true\n")
-	grantExecTrust(t, super)
+	testkit.GrantTrust(t, super)
 	wt := filepath.Join(super, "plumb-wt-1")
 	if err := os.MkdirAll(wt, 0o755); err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestApplyProjectConfig_AGrantRecordedUnderEitherSpellingIsInherited(t *test
 			if tc.grantedByLink {
 				grantedAs = link
 			}
-			grantExecTrust(t, grantedAs)
+			testkit.GrantTrust(t, grantedAs)
 			wt := filepath.Join(link, "plumb-wt-1")
 			if err := os.MkdirAll(wt, 0o755); err != nil {
 				t.Fatal(err)

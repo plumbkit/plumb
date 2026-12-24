@@ -17,6 +17,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/sqlitex"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // credState is what the daemon holds for a secret under the conversation.
@@ -169,7 +170,7 @@ func TestResume_PresentationIsInertWhereItProvesNothing(t *testing.T) {
 // refused, the fallback is today's name-only resume, no ID is adopted, and the
 // refusal is loud at Warn without ever printing the secret.
 func TestResume_ReplayAfterRotationIsRefusedAndLoud(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	fx := newCredFixture(t)
 	second := fx.replacement("P2")
 	succ := second.startPresenting("", fx.ws, credConv, fx.cred).credential()
@@ -489,7 +490,7 @@ func TestResume_ADegradedAcceptanceConsumesNoGeneration(t *testing.T) {
 // by the next, and the one written to the last is read at the far end. The leak scan
 // runs over the whole chain.
 func TestResume_RestartChainKeepsTheFullIdentityAtEveryHop(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	fx := newCredFixture(t)
 	const hops = 4
 	cred := fx.cred
@@ -588,7 +589,7 @@ func TestResume_ReplacingTheLinkageRevokesTheCredential(t *testing.T) {
 func TestResume_ThreeUnmatchedPresentationsRevokeTheCredential(t *testing.T) {
 	const junk = "rsk1-AAAAAAAAAAAAAAAAAAAAAA"
 	t.Run("a conversation with a credential", func(t *testing.T) {
-		logs := captureLogs(t)
+		logs := testkit.CaptureLogs(t)
 		fx := newCredFixture(t)
 		attacker := fx.replacement("PX")
 		for i := 1; i <= 2; i++ {

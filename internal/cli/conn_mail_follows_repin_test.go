@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestMailThread_RepliedToAfterARepinToAWorktree(t *testing.T) {
 	w := newIdentityWorld(t)
 	repo := identityRepo(t)
-	wt := filepath.Join(freshTempDir(t), "wt")
+	wt := filepath.Join(testkit.TempDir(t), "wt")
 	for _, argv := range [][]string{
 		{"-C", repo, "commit", "-q", "--allow-empty", "-m", "init"},
 		{"-C", repo, "worktree", "add", "-q", "-b", "feature", wt},

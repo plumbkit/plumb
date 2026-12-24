@@ -16,6 +16,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -34,8 +35,8 @@ func gitRoots(t *testing.T, n int) []string {
 	t.Helper()
 	out := make([]string, n)
 	for i := range out {
-		out[i] = freshTempDir(t)
-		mustGitDir(t, out[i])
+		out[i] = testkit.TempDir(t)
+		testkit.GitDir(t, out[i])
 	}
 	return out
 }

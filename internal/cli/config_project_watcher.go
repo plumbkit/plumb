@@ -54,6 +54,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // projectConfigDebounce collapses the event burst a single save emits into
@@ -238,7 +239,7 @@ func (m *projectConfigWatchManager) close() {
 		m.wg.Wait()
 		close(done)
 	}()
-	waitWithTimeout(done, m.closeGrace, "project config watchers")
+	syncx.WaitTimeout(done, m.closeGrace, "project config watchers")
 }
 
 // refs reports the live-connection refcount on workspace's watcher (test seam).

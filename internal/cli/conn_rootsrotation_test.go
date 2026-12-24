@@ -16,13 +16,14 @@ import (
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestRootsRotation_ReorderKeepsCurrentPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA) // client roots [A, B] → pin A
@@ -42,10 +43,10 @@ func TestRootsChanged_RepinWhenPinnedRootRemoved(t *testing.T) {
 	// The genuine case: the client's roots change so the pinned root is GONE. That
 	// is a real workspace switch, so the connection re-pins to the first reported.
 	store, ss := newOriginStore(t)
-	rootA, rootB, rootC := freshTempDir(t), freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
-	mustGitDir(t, rootC)
+	rootA, rootB, rootC := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
+	testkit.GitDir(t, rootC)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -60,9 +61,9 @@ func TestRootsChanged_SingleRootSwitchStillRepins(t *testing.T) {
 	// A single-root client that switches its one root [A]->[B] must still follow —
 	// A is gone, so this is a real switch, not a reorder.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -77,11 +78,11 @@ func TestRootsChanged_SubfolderOfPinnedRootKeepsPin(t *testing.T) {
 	// The client re-reports a SUBFOLDER of the pinned root (which Detects back up
 	// to the same root). That still counts as "our root is reported" — keep the pin.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	sub := filepath.Join(rootA, "pkg")
-	mustMkdir(t, sub)
+	testkit.Mkdir(t, sub)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -96,9 +97,9 @@ func TestRootsChanged_FirstAttachPinsFirstRoot(t *testing.T) {
 	// On a not-yet-attached connection, the notification attaches the first root
 	// (unchanged behaviour).
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.onRootsChanged(context.Background(), []string{"file://" + rootA, "file://" + rootB})
@@ -112,8 +113,8 @@ func TestRootsChanged_LogsReceivedRootsBounded(t *testing.T) {
 	// pin-drift evidence issue #182's grep needed — bounded so a pathological
 	// multi-root client cannot flood the log line.
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 
 	extras := []string{"b", "c", "d", "e", "f", "g", "h", "i", "j"}
 	uris := make([]string, 0, len(extras)+1)
@@ -146,8 +147,8 @@ func TestRootsChanged_LogsReceivedRootsBounded(t *testing.T) {
 
 func TestRootsChanged_EmptyKeepsPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -168,7 +169,7 @@ func TestRootsChanged_EmptyKeepsPin(t *testing.T) {
 // control (a markerless directory outside home resolves to itself) separates
 // "the refusal returned empty" from "resolution is broken".
 func TestResolveRootFolder_ReportedHomeResolvesEmpty(t *testing.T) {
-	home := freshTempDir(t)
+	home := testkit.TempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	store, ss := newOriginStore(t)
@@ -178,7 +179,7 @@ func TestResolveRootFolder_ReportedHomeResolvesEmpty(t *testing.T) {
 		t.Errorf("resolveRootFolder($HOME) = %q, want \"\" — a client-reported root is not a session_start declaration, so a reported home directory must resolve exactly as the re-pin itself would refuse it", got)
 	}
 
-	outside := freshTempDir(t)
+	outside := testkit.TempDir(t)
 	if got, want := s.resolveRootFolder(outside), paths.Canonical(outside); got != want {
 		t.Errorf("resolveRootFolder(%q) = %q, want %q — a markerless directory that is not home still resolves, so the empty answer above is the refusal, not broken resolution", outside, got, want)
 	}

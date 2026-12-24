@@ -23,37 +23,14 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
-
-// aliasedWorkspace builds one project directory reachable by two spellings and
-// returns them: the resolved path, and an equivalent path that traverses a symlink.
-// The project carries a .git marker so Detect resolves it as a root with no
-// language server.
-func aliasedWorkspace(t *testing.T) (realRoot, alias string) {
-	t.Helper()
-	base := freshTempDir(t)
-	realRoot = filepath.Join(base, "real", "proj")
-	mustMkdir(t, realRoot)
-	mustGitDir(t, realRoot)
-	if err := os.Symlink(filepath.Join(base, "real"), filepath.Join(base, "alias")); err != nil {
-		t.Fatalf("symlink: %v", err)
-	}
-	alias = filepath.Join(base, "alias", "proj")
-
-	// The fixture is only meaningful if the two spellings really are the textual
-	// mismatch the bug needs. A lexical clean — what sameWorkspace, NotifyKey and
-	// the peer caches all use — must consider them different places.
-	if filepath.Clean(realRoot) == filepath.Clean(alias) {
-		t.Fatalf("fixture is not aliased: both spellings clean to %q", realRoot)
-	}
-	return realRoot, alias
-}
 
 // TestCanonicalRoot_AliasedAttachPinsTheRealRoot is the base case: whichever
 // spelling the client reports, the pin holds the resolved one.
 func TestCanonicalRoot_AliasedAttachPinsTheRealRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	realRoot, alias := aliasedWorkspace(t)
+	realRoot, alias := testkit.AliasedWorkspace(t)
 
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
@@ -74,7 +51,7 @@ func TestCanonicalRoot_AliasedAttachPinsTheRealRoot(t *testing.T) {
 // be one string.
 func TestCanonicalRoot_TwoSessionsOneProjectAgree(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	realRoot, alias := aliasedWorkspace(t)
+	realRoot, alias := testkit.AliasedWorkspace(t)
 	store := config.NewStore(config.Defaults())
 
 	a := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
@@ -106,7 +83,7 @@ func TestCanonicalRoot_TwoSessionsOneProjectAgree(t *testing.T) {
 // with force: true to "switch projects" it was never leaving.
 func TestCanonicalRoot_AliasedRepinIsANoOpNotAStickyRefusal(t *testing.T) {
 	store, ss := newOriginStore(t)
-	realRoot, alias := aliasedWorkspace(t)
+	realRoot, alias := testkit.AliasedWorkspace(t)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -136,9 +113,9 @@ func TestCanonicalRoot_AliasedRepinIsANoOpNotAStickyRefusal(t *testing.T) {
 // attachSynthetic directly, so it exercises the path production actually takes.
 func TestCanonicalRoot_SyntheticRootIsCanonicalised(t *testing.T) {
 	store, ss := newOriginStore(t)
-	base := freshTempDir(t)
+	base := testkit.TempDir(t)
 	realRoot := filepath.Join(base, "real", "bare")
-	mustMkdir(t, realRoot)
+	testkit.Mkdir(t, realRoot)
 	if err := os.Symlink(filepath.Join(base, "real"), filepath.Join(base, "alias")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
@@ -159,58 +136,6 @@ func TestCanonicalRoot_SyntheticRootIsCanonicalised(t *testing.T) {
 	}
 }
 
-// TestCanonicalRoot_DetectAgreesAcrossSpellings states the invariant directly at
-// the layer that owns it: the pool answers "which project is this?" with one
-// spelling, whichever way it was asked.
-func TestCanonicalRoot_DetectAgreesAcrossSpellings(t *testing.T) {
-	realRoot, alias := aliasedWorkspace(t)
-	pool := detectTestPool()
-
-	viaReal, _, err := pool.Detect(realRoot)
-	if err != nil {
-		t.Fatalf("Detect(real): %v", err)
-	}
-	viaAlias, _, err := pool.Detect(alias)
-	if err != nil {
-		t.Fatalf("Detect(alias): %v", err)
-	}
-	if viaReal != viaAlias {
-		t.Fatalf("Detect disagrees across spellings of one project: %q vs %q", viaReal, viaAlias)
-	}
-	if viaAlias != realRoot {
-		t.Errorf("Detect = %q, want %q", viaAlias, realRoot)
-	}
-}
-
-// TestCanonicalRoot_AliasedURIRoutesToThePrimaryServer is the regression guard
-// for the trap in this fix. routingProxy.route compares the root it detects for a
-// file against the registered primaryRoot and, on a miss, acquires a SEPARATE
-// language server for that root with pin=false — an entry the refcount path never
-// reclaims, so it lives until the daemon exits. Canonicalising the session pin
-// ALONE would therefore have traded a silently-dropped message for a permanently
-// duplicated gopls, every time a client named a file in the project by the
-// spelling it knows. Both sides have to come from the pool.
-func TestCanonicalRoot_AliasedURIRoutesToThePrimaryServer(t *testing.T) {
-	realRoot, alias := aliasedWorkspace(t)
-	mustWrite(t, filepath.Join(realRoot, "go.mod"), "module test\n")
-
-	pool := newTestPool()
-	primary := &stubClient{id: "primary"}
-	installEntry(pool, realRoot, primary)
-	rp := newRoutingProxy(pool)
-	rp.setPrimary(realRoot, "go", pool.entries[poolKey{realRoot, "go"}].proxy)
-
-	// The client names a file in the pinned project by the ALIASED spelling.
-	got, _, err := rp.route(context.Background(), "file://"+filepath.Join(alias, "main.go"), false)
-	if err != nil {
-		t.Fatalf("route: %v", err)
-	}
-	if got != primary {
-		t.Fatal("an aliased URI inside the pinned project routed away from the primary server; " +
-			"it would acquire a second, never-reclaimed language server for the same project")
-	}
-}
-
 // TestCanonicalRoot_HintRelPathAcceptsAnAliasedPath is the regression guard for
 // the trap in canonicalising the root, found by adversarial review after the
 // first version of this change was already "done".
@@ -225,8 +150,8 @@ func TestCanonicalRoot_AliasedURIRoutesToThePrimaryServer(t *testing.T) {
 // contradicts the boundary guard that just admitted the path), episodicRelPath,
 // peerArea and workspace_sessions.
 func TestCanonicalRoot_HintRelPathAcceptsAnAliasedPath(t *testing.T) {
-	realRoot, alias := aliasedWorkspace(t)
-	mustMkdir(t, filepath.Join(realRoot, "internal", "auth"))
+	realRoot, alias := testkit.AliasedWorkspace(t)
+	testkit.Mkdir(t, filepath.Join(realRoot, "internal", "auth"))
 
 	args := []byte(`{"file_path":"` + filepath.Join(alias, "internal", "auth", "a.go") + `"}`)
 	if got := hintRelPath(realRoot, args); got != "internal/auth/a.go" {
@@ -235,7 +160,7 @@ func TestCanonicalRoot_HintRelPathAcceptsAnAliasedPath(t *testing.T) {
 	}
 
 	// The widening must not admit a path that is genuinely elsewhere.
-	outside := []byte(`{"file_path":"` + filepath.Join(freshTempDir(t), "x.go") + `"}`)
+	outside := []byte(`{"file_path":"` + filepath.Join(testkit.TempDir(t), "x.go") + `"}`)
 	if got := hintRelPath(realRoot, outside); got != "" {
 		t.Errorf("a path outside the workspace must not hint; got %q", got)
 	}
@@ -249,7 +174,7 @@ func TestCanonicalRoot_HintRelPathAcceptsAnAliasedPath(t *testing.T) {
 // loop; calling attachSynthetic directly would assert nothing.
 func TestCanonicalRoot_NonexistentRootStillPins(t *testing.T) {
 	store, ss := newOriginStore(t)
-	missing := filepath.Join(freshTempDir(t), "never", "created")
+	missing := filepath.Join(testkit.TempDir(t), "never", "created")
 
 	s := newPersistSession(t, store, ss, "proxyMissing")
 	defer s.close()

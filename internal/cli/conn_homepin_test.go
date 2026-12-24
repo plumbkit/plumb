@@ -5,7 +5,7 @@ package cli
 // is keyed on the pin's ORIGIN, and these tests hold each caller to it: only a
 // session_start declaration (live or replayed) may pin $HOME; an incidental
 // tool path, a client-reported root, and a persisted pin from a weaker source
-// must all be refused. The function-level guard is pool_synthesise_root_test.go;
+// must all be refused. The function-level guard is internal/lsppool/synthesise_root_test.go;
 // this file proves the origins are wired through to it.
 
 import (
@@ -15,7 +15,9 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // autoAttachSession builds an unattached session with [workspace] auto_attach
@@ -34,10 +36,10 @@ func autoAttachSession(t *testing.T) *connSession {
 // synthesise upward. Returns the canonical home path.
 func dotfilesHome(t *testing.T) string {
 	t.Helper()
-	home := freshTempDir(t) // not t.TempDir: see the GOTMPDIR note in pool_synthesise_root_test.go
+	home := testkit.TempDir(t) // not t.TempDir: see the GOTMPDIR note in internal/lsppool/synthesise_root_test.go
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	mustMkdir(t, filepath.Join(home, ".git"))
+	testkit.Mkdir(t, filepath.Join(home, ".git"))
 	return home
 }
 
@@ -76,7 +78,7 @@ func TestOnBeforeTool_WorkspaceArgDoesNotLaunderAnIncidentalSeed(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	home := dotfilesHome(t)
 	mkTestFile(t, filepath.Join(home, ".zshrc"), "export EDITOR=vi\n")
-	elsewhere := freshTempDir(t)
+	elsewhere := testkit.TempDir(t)
 	s := autoAttachSession(t)
 
 	// The shape of relevant_memories / write_memory: a path AND a workspace,
@@ -107,11 +109,11 @@ func TestOnBeforeTool_WorkspaceArgDoesNotLaunderAnIncidentalSeed(t *testing.T) {
 // no coverage at all.
 func TestOnBeforeTool_LaunderedSeedIsNotStampedExplicit(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	victim := freshTempDir(t)
-	mustMkdir(t, filepath.Join(victim, ".git"))
+	victim := testkit.TempDir(t)
+	testkit.Mkdir(t, filepath.Join(victim, ".git"))
 	mkTestFile(t, filepath.Join(victim, "a.go"), "package a\n")
-	declared := freshTempDir(t)
-	mustMkdir(t, filepath.Join(declared, ".git"))
+	declared := testkit.TempDir(t)
+	testkit.Mkdir(t, filepath.Join(declared, ".git"))
 	s := autoAttachSession(t)
 
 	s.onBeforeTool(context.Background(), "relevant_memories",
@@ -149,7 +151,7 @@ func TestOnBeforeTool_ProjectUnderDotfilesHomeStillAttaches(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	home := dotfilesHome(t)
 	scratch := filepath.Join(home, "scratch", "notes")
-	mustMkdir(t, scratch)
+	testkit.Mkdir(t, scratch)
 	src := filepath.Join(scratch, "todo.txt")
 	mkTestFile(t, src, "milk\n")
 	s := autoAttachSession(t)
@@ -179,7 +181,7 @@ func TestRehydratePin_HomePinNeedsSessionStartOrigin(t *testing.T) {
 	defer ss.Close()
 
 	// A $HOME pin persisted from client roots (an earlier build allowed this).
-	if err := ss.UpsertPin("proxyRoots", home, LanguageNone, sessionstate.PinSourceRoots); err != nil {
+	if err := ss.UpsertPin("proxyRoots", home, lsppool.LanguageNone, sessionstate.PinSourceRoots); err != nil {
 		t.Fatalf("UpsertPin: %v", err)
 	}
 	weak := newPersistSession(t, store, ss, "proxyRoots")
@@ -189,7 +191,7 @@ func TestRehydratePin_HomePinNeedsSessionStartOrigin(t *testing.T) {
 	}
 
 	// The control: a genuine session_start pin at $HOME restores (issue #182).
-	if err := ss.UpsertPin("proxyExplicit", home, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	if err := ss.UpsertPin("proxyExplicit", home, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("UpsertPin: %v", err)
 	}
 	explicit := newPersistSession(t, store, ss, "proxyExplicit")

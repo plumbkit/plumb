@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -122,7 +123,7 @@ func sortedTaskEnv(env map[string]string) []string {
 func taskLanguage(v sessionView, requested string) (string, error) {
 	if requested == "" {
 		lang := v.acquiredLanguage
-		if lang == "" || lang == LanguageNone {
+		if lang == "" || lang == lsppool.LanguageNone {
 			return "", fmt.Errorf("run_task: no language is attached to this workspace, so there is no primary [tasks.<lang>] block to resolve against. "+
 				"Name one explicitly with the language argument (%s), or attach a language with session_start",
 				languagesWithCommands(v))
@@ -238,7 +239,7 @@ const targetAcceptanceProbe = "./..."
 func (s *connSession) testScope(ctx context.Context) tools.TestScope {
 	v, _ := s.projectViewFor(ctx)
 	lang := v.acquiredLanguage
-	if lang == "" || lang == LanguageNone {
+	if lang == "" || lang == lsppool.LanguageNone {
 		return tools.TestScope{}
 	}
 	tc := v.tasks[lang]

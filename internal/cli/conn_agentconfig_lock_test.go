@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -15,8 +16,8 @@ import (
 func TestAgentConfigWaitsForTheConfigPathLock(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-agent-config-lock")
 	s.historyStore = newHistoryStore(nil)
 	defer s.historyStore.Close()

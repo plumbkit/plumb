@@ -20,6 +20,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -54,9 +55,9 @@ func newAttribRigWith(t *testing.T, marked bool, adjust func(*config.Config)) *a
 		adjust(&cfg)
 		store = config.NewStore(cfg)
 	}
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	if marked {
-		mustGitDir(t, root)
+		testkit.GitDir(t, root)
 	}
 	r := &attribRig{t: t, root: root, store: store, hs: newHistoryStore(nil)}
 	t.Cleanup(r.hs.Close)
@@ -350,7 +351,7 @@ func TestStaleAttribution_HistoryOffInTheWrittenProjectIsUnknown(t *testing.T) {
 		t.Helper()
 		rig := newAttribRigWith(t, true, func(c *config.Config) { c.History.Enabled = globalOn })
 		nested := filepath.Join(rig.root, "nested")
-		mustGitDir(t, nested)
+		testkit.GitDir(t, nested)
 		a, b := rig.session("a"), rig.session("b")
 		for _, s := range []*connSession{a, b} {
 			s.mutate(func(v *sessionView) { v.history.Enabled = true })

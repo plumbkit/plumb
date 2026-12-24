@@ -45,7 +45,7 @@ func init() {
 	// also a distinct occasion: you reach for it when something is failing, not
 	// on every `plumb stats`.
 	statsCmd.Flags().BoolVar(&statsFlagFailures, "failures", false, "show failures grouped by kind, tool and client instead of the default view")
-	// `tool_calls` is never pruned, so without a window every view eventually
+	// `tool_calls` is never pruned, so without a window every view testkit.Eventually
 	// reports mostly history. It matters most to --failures, where years of
 	// pre-classification rows would otherwise dominate, but the same is true of
 	// the per-tool averages, so the window scopes the whole command.

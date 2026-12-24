@@ -33,7 +33,7 @@ import (
 // impossible to keep, which is issue #182's contract.
 //
 // isWide is injected rather than implemented here: containment is answered by
-// probing the filesystem (internal/cli's containsUserHome), and this package
+// probing the filesystem (lsppool.ContainsUserHome), and this package
 // sits below that. nil-safe.
 func (s *Store) SweepWidePinsOnce(isWide func(root string) bool) ([]string, error) {
 	if s == nil || isWide == nil {

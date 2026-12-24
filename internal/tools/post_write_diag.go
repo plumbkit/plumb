@@ -119,7 +119,7 @@ func awaitDiagnosticsRefresh(ctx context.Context, diag postWriteDiagSource, uri 
 
 // postWriteDiagSource is the narrow interface write/edit tools need to
 // observe post-write diagnostic changes. Satisfied by *cache.Invalidator
-// and the daemon's invProxy / routingInvProxy.
+// and the daemon's invProxy / lsppool.RoutingInvProxy.
 type postWriteDiagSource interface {
 	Diagnostics(uri string) []protocol.Diagnostic
 	WaitNextDiagnostics(ctx context.Context, uri string) ([]protocol.Diagnostic, error)

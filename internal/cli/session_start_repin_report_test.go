@@ -19,6 +19,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func newRepinReportSession(t *testing.T) *connSession {
@@ -33,8 +34,8 @@ func repinReportRoots(t *testing.T, n int) []string {
 	t.Helper()
 	roots := make([]string, n)
 	for i := range roots {
-		roots[i] = freshTempDir(t)
-		mustGitDir(t, roots[i])
+		roots[i] = testkit.TempDir(t)
+		testkit.GitDir(t, roots[i])
 	}
 	return roots
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // These tests pin that an idle, unheld root's topology, memory and collab
@@ -211,7 +212,7 @@ func TestDrainIdle_ARootHeldRestartsItsGraceOnRelease(t *testing.T) {
 // goes on to the next root.
 func TestDrainIdle_ASlowCloseDoesNotStallThePass(t *testing.T) {
 	var mu sync.Mutex
-	var flight keyedFlight
+	var flight syncx.Flight
 	old := time.Now().Add(-storeIdleGrace)
 	stores := map[string]int{"/slow": 1, "/fast": 2}
 	used := map[string]time.Time{"/slow": old, "/fast": old}
@@ -236,7 +237,7 @@ func TestDrainIdle_ASlowCloseDoesNotStallThePass(t *testing.T) {
 		t.Fatal("the pass waited on the wedged close")
 	}
 	mu.Lock()
-	_, leader := flight.begin("/slow")
+	_, leader := flight.Begin("/slow")
 	mu.Unlock()
 	if leader {
 		t.Fatal("the wedged root's flight was released before its close returned")
@@ -306,7 +307,7 @@ func (p *collabPool) storeCount() int {
 // the drain is still closing).
 func TestDrainIdle_HoldsTheFlightWhileClosing(t *testing.T) {
 	var mu sync.Mutex
-	var flight keyedFlight
+	var flight syncx.Flight
 	stores := map[string]int{"/r": 1}
 	used := map[string]time.Time{"/r": time.Now().Add(-storeIdleGrace)}
 	closing, release := make(chan struct{}), make(chan struct{})
@@ -319,7 +320,7 @@ func TestDrainIdle_HoldsTheFlightWhileClosing(t *testing.T) {
 	}()
 	<-closing
 	mu.Lock()
-	wait, leader := flight.begin("/r")
+	wait, leader := flight.Begin("/r")
 	mu.Unlock()
 	if leader {
 		t.Fatal("an open of a root being drained did not wait for the close")

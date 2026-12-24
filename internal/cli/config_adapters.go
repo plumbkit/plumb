@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/tui"
 )
 
@@ -137,7 +138,7 @@ func printAdaptersView(cfg config.Config) {
 			continue
 		}
 		meta := adapterMetaFor(key)
-		if lspActive(lspCfg) {
+		if lsppool.Active(lspCfg) {
 			active++
 		}
 		t.Row(meta.display, lspCfg.Command, renderTier(meta.tier), renderAdapterAvailability(lspCfg))
@@ -163,7 +164,7 @@ func renderAdapterAvailability(cfg config.LSPConfig) string {
 	switch {
 	case !cfg.Enabled:
 		return tui.WarnStyle.Render("disabled")
-	case !lspInstalled(cfg.Command):
+	case !lsppool.Installed(cfg.Command):
 		return tui.MutedStyle.Render("install-gated")
 	default:
 		return tui.OkStyle.Render("● ready")

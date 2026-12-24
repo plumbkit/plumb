@@ -12,6 +12,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 	"github.com/plumbkit/plumb/internal/topology"
 )
@@ -29,11 +30,11 @@ const (
 // directory that is a git project, so it can be pinned.
 func shopWorkspace(t *testing.T) string {
 	t.Helper()
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "tools", "testdata", "contextpack", "shop"))); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, root)
+	testkit.GitDir(t, root)
 	return root
 }
 
@@ -58,8 +59,8 @@ func waitIndexed(t *testing.T, store *topology.Store, files int) {
 func TestTopologyPool_ForRootAnswersByCanonicalRootAndNeverOpensAStore(t *testing.T) {
 	pool := newTopologyPool(enabledTopologyConfig())
 	t.Cleanup(pool.StopAll)
-	target := freshTempDir(t)
-	alias := filepath.Join(freshTempDir(t), "alias")
+	target := testkit.TempDir(t)
+	alias := filepath.Join(testkit.TempDir(t), "alias")
 	if err := os.Symlink(target, alias); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
@@ -76,7 +77,7 @@ func TestTopologyPool_ForRootAnswersByCanonicalRootAndNeverOpensAStore(t *testin
 	if pool.forRoot("") != nil {
 		t.Error("forRoot(\"\") answered")
 	}
-	if got := pool.forRoot(freshTempDir(t)); got != nil || pool.storeCount() != 1 {
+	if got := pool.forRoot(testkit.TempDir(t)); got != nil || pool.storeCount() != 1 {
 		t.Errorf("forRoot(an unattached root) = %p with %d stores open; it must answer nil and open nothing", got, pool.storeCount())
 	}
 }
@@ -103,7 +104,7 @@ func TestConnSession_TopologyStoreForRootIsKeyedByRootNotByTheConnection(t *test
 	if got := s.topologyStoreForRoot(rootA); got != storeA {
 		t.Errorf("topologyStoreForRoot(A) = %p, want A's store %p", got, storeA)
 	}
-	if s.topologyStoreForRoot("") != nil || s.topologyStoreForRoot(freshTempDir(t)) != nil || pool.storeCount() != 2 {
+	if s.topologyStoreForRoot("") != nil || s.topologyStoreForRoot(testkit.TempDir(t)) != nil || pool.storeCount() != 2 {
 		t.Errorf("an unknown root must answer nil without opening a store (%d open)", pool.storeCount())
 	}
 
@@ -215,7 +216,7 @@ func TestContextHinter_BuiltFromThePoolAnswersByRoot(t *testing.T) {
 		t.Errorf("the neighbourhood lacks Apply: %+v", res.Lines)
 	}
 
-	other := freshTempDir(t)
+	other := testkit.TempDir(t)
 	none, err := h.Hint(t.Context(), tools.HintRequest{Workspace: other, Seeds: []tools.ContextSeed{{Symbol: "Total"}}, MaxBytes: 2048})
 	if err != nil {
 		t.Fatal(err)

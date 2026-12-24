@@ -12,6 +12,7 @@ package cli
 
 import (
 	"github.com/plumbkit/plumb/internal/identity"
+	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
@@ -70,12 +71,12 @@ func (s *connSession) clearDeclarationRefused(agentID string) {
 //
 // Both roots are canonical by the time they reach repinAgent — Detect and
 // SynthesiseRoot resolve symlinks (issue #263), and a shard's root came through
-// the same lane — so the lexical prefix test in withinRoot is sound here.
+// the same lane — so the lexical prefix test in paths.Within is sound here.
 func correctsSeededRoot(selfPinned bool, prev, root string) bool {
 	if selfPinned {
 		return false
 	}
-	return withinRoot(root, prev) || withinRoot(prev, root)
+	return paths.Within(root, prev) || paths.Within(prev, root)
 }
 
 // confirmShardPin records that this agent deliberately named the root its shard

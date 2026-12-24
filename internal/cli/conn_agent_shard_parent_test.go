@@ -11,6 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func idCtx(id string) context.Context {
@@ -38,9 +39,9 @@ func TestSubagentInheritsItsConversationsChosenRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
-	rootMain, worktree := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootMain)
-	mustGitDir(t, worktree)
+	rootMain, worktree := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootMain)
+	testkit.GitDir(t, worktree)
 	newSharedConn(t, s, rootMain, "conv-x", "conv-y")
 
 	if _, err := s.repinWorkspace(idCtx("conv-y"), "file://"+worktree, "", true, false); err != nil {
@@ -61,9 +62,9 @@ func TestSubagentInheritsItsConversationsChosenRoot(t *testing.T) {
 func TestSubagentInheritsItsConversationsPersistedRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-513-parent-pin"
-	rootMain, worktree := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootMain)
-	mustGitDir(t, worktree)
+	rootMain, worktree := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootMain)
+	testkit.GitDir(t, worktree)
 	if err := ss.UpsertPinForAgent(proxyID, "conv-y", worktree, "", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist parent pin: %v", err)
 	}
@@ -100,9 +101,9 @@ func TestSubagentInheritsItsConversationsRefusedDeclaration(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
-	rootMain, requested, own := freshTempDir(t), freshTempDir(t), freshTempDir(t)
+	rootMain, requested, own := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
 	for _, d := range []string{rootMain, requested, own} {
-		mustGitDir(t, d)
+		testkit.GitDir(t, d)
 	}
 	// conv-q first: it is the connection's own conversation, so its subagent
 	// starts on the connection's root, and conv-p is another conversation.
@@ -140,9 +141,9 @@ func newThreeRootConn(t *testing.T) (s *connSession, rootMain, worktree, other s
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	s = newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
-	rootMain, worktree, other = freshTempDir(t), freshTempDir(t), freshTempDir(t)
+	rootMain, worktree, other = testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
 	for _, d := range []string{rootMain, worktree, other} {
-		mustGitDir(t, d)
+		testkit.GitDir(t, d)
 	}
 	newSharedConn(t, s, rootMain, "conv-x", "conv-y")
 	return s, rootMain, worktree, other
@@ -235,9 +236,9 @@ func TestConnectionMoveDoesNotDragAParentSeededSubagent(t *testing.T) {
 func TestConnectionMoveDoesNotDragASubagentSeededFromAPersistedParent(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-513-parent-pin-move"
-	rootMain, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootMain)
-	mustGitDir(t, other)
+	rootMain, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootMain)
+	testkit.GitDir(t, other)
 	if err := ss.UpsertPinForAgent(proxyID, "conv-y", rootMain, "", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist parent pin: %v", err)
 	}
@@ -306,9 +307,9 @@ func TestConcurrentParentRepinAndSubagentFirstCalls(t *testing.T) {
 func TestRestoredSubagentDoesNotFollowItsConversation(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-513-restored-sub"
-	rootMain, worktree := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootMain)
-	mustGitDir(t, worktree)
+	rootMain, worktree := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootMain)
+	testkit.GitDir(t, worktree)
 	if err := ss.UpsertPinForAgent(proxyID, "conv-y/r", rootMain, "", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist subagent pin: %v", err)
 	}

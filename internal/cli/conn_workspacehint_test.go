@@ -14,6 +14,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -43,8 +44,8 @@ func TestOnWorkspaceHintStores(t *testing.T) {
 
 func TestAttachFromHint_AttachesDetectedRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newHintSession(t)
 	s.onWorkspaceHint(root)
@@ -58,7 +59,7 @@ func TestAttachFromHint_DetectFailureLeavesUnattached(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	// A bare temp dir under the OS TMPDIR: no marker, no .git, and nothing
 	// resolvable above it — pool.Detect must fail and the hint attach nothing.
-	dir := freshTempDir(t)
+	dir := testkit.TempDir(t)
 
 	s := newHintSession(t)
 	s.onWorkspaceHint(dir)
@@ -70,10 +71,10 @@ func TestAttachFromHint_DetectFailureLeavesUnattached(t *testing.T) {
 
 func TestAttachFromHint_FirstWins(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newHintSession(t)
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -96,8 +97,8 @@ func TestAttachFromHint_NotPersistedAsPin(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.onWorkspaceHint(root)
@@ -113,8 +114,8 @@ func TestAttachFromHint_NotPersistedAsPin(t *testing.T) {
 
 func TestRootFromClient_FallsBackToHint(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	// No client request channel and no hint ⇒ nothing to resolve.
 	s := newHintSession(t)
@@ -130,7 +131,7 @@ func TestRootFromClient_FallsBackToHint(t *testing.T) {
 
 	// A hint that resolves to no project boundary yields "" — never a raw path.
 	s2 := newHintSession(t)
-	s2.onWorkspaceHint(freshTempDir(t))
+	s2.onWorkspaceHint(testkit.TempDir(t))
 	if got := s2.rootFromClient(context.Background()); got != "" {
 		t.Fatalf("an unresolvable hint leaked through rootFromClient: %q", got)
 	}
@@ -138,10 +139,10 @@ func TestRootFromClient_FallsBackToHint(t *testing.T) {
 
 func TestRootFromClient_RootsBeatHint(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newHintSession(t)
 	s.onWorkspaceHint(rootB)
@@ -169,10 +170,10 @@ func TestOnInitOrder_PersistedPinBeatsHint(t *testing.T) {
 	}
 	defer ss.Close()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.attachWorkspacePin(context.Background(), "file://"+rootA, sessionstate.PinSourceSessionStart) // explicit
@@ -245,8 +246,8 @@ func TestSessionStartPin_PinsUnattachedServe(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	// No onWorkspaceHint: the serve started with neither --workspace nor
 	// PLUMB_WORKSPACE, so the connection begins unattached.

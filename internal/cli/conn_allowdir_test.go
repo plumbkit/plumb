@@ -7,6 +7,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -20,9 +21,9 @@ func TestAllowDir_PerConnectionIsolation(t *testing.T) {
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
-	allowDir := freshTempDir(t) // outside the workspace
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
+	allowDir := testkit.TempDir(t) // outside the workspace
 	target := filepath.Join(allowDir, "file.txt")
 
 	// Connection A: grant the allow-dir (as serve transports it during initialize),
@@ -63,11 +64,11 @@ func TestAllowDir_PreservedAcrossRepin(t *testing.T) {
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
-	allowDir := freshTempDir(t)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
+	allowDir := testkit.TempDir(t)
 	target := filepath.Join(allowDir, "file.txt")
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
@@ -94,7 +95,7 @@ func TestAllowDir_UnattachedServeInertUntilPin(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())
 
-	allowDir := freshTempDir(t)
+	allowDir := testkit.TempDir(t)
 	target := filepath.Join(allowDir, "file.txt")
 
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
@@ -112,8 +113,8 @@ func TestAllowDir_UnattachedServeInertUntilPin(t *testing.T) {
 	}
 
 	// The caller pins with session_start; the grant is additive to that pin.
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceSessionStart)
 	if got := s.workspace(); got != root {
 		t.Fatalf("workspace = %q, want the session_start pin %q", got, root)

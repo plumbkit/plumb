@@ -18,7 +18,7 @@ import (
 // server is cold or absent", and the pool is built to make that happen: a cold
 // server is handed back not-yet-ready after firstStartGrace precisely "so the
 // tool falls back to the tree-sitter index instead of blocking until the MCP
-// client times out" (internal/cli/pool.go). A server that is merely SLOW —
+// client times out" (internal/lsppool/pool.go). A server that is merely SLOW —
 // gopls on a cold module cache, the exact case the fallback exists for — used
 // to defeat both halves of that: the LSP attempt was given the WHOLE [lsp_query]
 // budget, and the fallback was then invoked on that same, already-expired

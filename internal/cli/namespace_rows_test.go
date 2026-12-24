@@ -11,14 +11,15 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // namespacedAttached is a connection admitted to a namespace and pinned to a
 // fresh git workspace, with a collab pool and a stats store of its own.
 func namespacedAttached(t *testing.T, r *namespaceRegistry, token, psid string) (*connSession, string) {
 	t.Helper()
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, r.store, newSharedBudgets())
 	t.Cleanup(s.close)
 	s.registry = r.conns
@@ -149,7 +150,7 @@ func TestStatsRows_CarryTheNamespace(t *testing.T) {
 // own namespace's mail.
 func TestMailWaitingNS_CountsOnlyTheNamespace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	st, err := collab.Open(ws)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +245,7 @@ func TestStartNamespaces_WiresTheMailAndStatsPurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	if err := ss.AddNamespaceRoot(ns.ID, root); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +318,7 @@ func TestGeneratedSummary_CarriesTheNamespace(t *testing.T) {
 // default namespace's session, or --namespace's, never both.
 func TestPlumbMail_SelectsWithinOneNamespace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	def, err := session.Register(session.Info{Folder: ws})
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // identity.Set.seen used to live only in memory, so a daemon restart made a
@@ -47,7 +48,7 @@ func TestRestoreArmsTheGateBeforeAnyAgentRedeclares(t *testing.T) {
 func TestReconnectWithOneAgentStillAdmitsAnonymousWrites(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-restart-single"
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	if err := ss.UpsertPinForAgent(proxyID, "only", ws, "go", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist pin: %v", err)
 	}
@@ -69,7 +70,7 @@ func TestReconnectWithOneAgentStillAdmitsAnonymousWrites(t *testing.T) {
 func TestRestoreCountsEveryRecordedAgent(t *testing.T) {
 	store, ss := newOriginStore(t)
 	const proxyID = "proxy-restart-mixed-declaration"
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	if err := ss.UpsertPinForAgent(proxyID, "coordinator", ws, "go", sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("persist coordinator pin: %v", err)
 	}

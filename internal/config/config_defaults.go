@@ -203,7 +203,7 @@ var defaults = Config{
 			// `requirements.txt` beside `package.json` at the root, and the
 			// language its sources are written in decides which server starts.
 			//
-			// `*.py.lock` is a glob (markerPresent globs any marker carrying '*',
+			// `*.py.lock` is a glob (lsppool.MarkerPresent globs any marker carrying '*',
 			// as swift's `*.xcodeproj` already does) matching what `uv lock
 			// --script foo.py` writes beside a PEP 723 script: `foo.py.lock`.
 			// Deliberately not a bare `*.lock`, which would claim every Cargo, npm
@@ -216,7 +216,7 @@ var defaults = Config{
 			// of repositories written in any language. As a strong marker it beat
 			// weakLangAt outright, so a Node app with one locked deploy.py resolved
 			// python and left 200 TypeScript sources unserved; and because
-			// discoverChildLanguages matches strong markers in subdirectories, one
+			// DiscoverChildLanguages matches strong markers in subdirectories, one
 			// incidentally-locked helper under tools/ could be elected a monorepo's
 			// primary before the content sniff was ever consulted. Weak markers are
 			// never consulted by child discovery, never claim an ancestor, and go

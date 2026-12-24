@@ -1,12 +1,11 @@
 package cli
 
 import (
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // trust_revoke_test.go covers `plumb trust --revoke` and the surfaces that name
@@ -14,39 +13,6 @@ import (
 // repository's grant and has no record of its own, so a revoke run in the
 // worktree removes nothing; saying only "revoked" there would leave the project's
 // commands running under a message claiming otherwise.
-
-func worktreeOfTrustedRepo(t *testing.T) (main, wt string) {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not on PATH")
-	}
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	main = filepath.Join(dir, "main")
-	writeProjectConfig(t, main, "[git]\nallow_push = true\n")
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "add", "-A"},
-		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"},
-	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = main
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	wt = filepath.Join(main, ".claude", "worktrees", "wt")
-	cmd := exec.Command("git", "worktree", "add", "-q", "-b", "feature", wt, "main")
-	cmd.Dir = main
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git worktree add: %v\n%s", err, out)
-	}
-	grantExecTrust(t, main)
-	return main, wt
-}
 
 func revokeOutput(t *testing.T, root string) string {
 	t.Helper()
@@ -66,7 +32,7 @@ func revokeOutput(t *testing.T, root string) string {
 }
 
 func TestTrustRevoke_InAWorktreeNamesTheSharedGrant(t *testing.T) {
-	main, wt := worktreeOfTrustedRepo(t)
+	main, wt := testkit.WorktreeOfTrustedRepo(t)
 
 	out := revokeOutput(t, wt)
 	for _, want := range []string{"STILL trusted", main, "plumb trust --revoke " + main} {
@@ -86,7 +52,7 @@ func TestTrustRevoke_InAWorktreeNamesTheSharedGrant(t *testing.T) {
 // TestProjectGitStatus_NamesTheSharedGrant: the session's snapshot carries the
 // source, so session_start can say where to revoke it.
 func TestProjectGitStatus_NamesTheSharedGrant(t *testing.T) {
-	main, wt := worktreeOfTrustedRepo(t)
+	main, wt := testkit.WorktreeOfTrustedRepo(t)
 	st := projectGitSession(t, wt).projectGitStatus()
 	if !st.Trusted || st.InheritedFrom != main {
 		t.Errorf("worktree snapshot = trusted %v, inherited from %q; want trusted, from %q", st.Trusted, st.InheritedFrom, main)

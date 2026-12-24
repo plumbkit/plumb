@@ -11,6 +11,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/lsppool"
 )
 
 // sendCtrlFull dials ln, sends cmd, and returns the full (multi-line) response.
@@ -46,17 +48,15 @@ func TestRenderLSPStatus(t *testing.T) {
 	}
 }
 
-// The lsp-status control line is a writer/parser round-trip: lspStatusReport
+// The lsp-status control line is a writer/parser round-trip: StatusReport
 // emits a `diag=<mode>` 7th field and renderLSPStatus surfaces it as a DIAG
 // column.
 func TestLSPStatusReport_DiagModeRoundTrip(t *testing.T) {
-	p := &workspacePool{entries: make(map[poolKey]*poolEntry)}
-	p.entries[poolKey{"/x", "go"}] = &poolEntry{
-		root: "/x", language: "go", proxy: &clientProxy{}, state: poolActive, diagMode: diagModeHybrid,
-	}
-	report := p.lspStatusReport()
+	p := lsppool.NewFake(lsppool.FakeOptions{})
+	p.AddFakeServer("/x", "go", lsppool.FakeServer{DiagMode: lsppool.DiagModeHybrid})
+	report := p.StatusReport()
 	if !strings.Contains(report, "diag=hybrid") {
-		t.Fatalf("lspStatusReport missing diag field:\n%s", report)
+		t.Fatalf("StatusReport missing diag field:\n%s", report)
 	}
 	out := renderLSPStatus(report)
 	if !strings.Contains(out, "DIAG") || !strings.Contains(out, "hybrid") {

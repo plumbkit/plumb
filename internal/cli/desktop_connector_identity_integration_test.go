@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -150,9 +151,9 @@ func (c *desktopConn) call(t *testing.T, agent, name string, args map[string]any
 // agent Y's write result.
 func incident(t *testing.T, c *desktopConn) (mainCheckout, worktree, text string, isErr bool) {
 	t.Helper()
-	mainCheckout, worktree = freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, mainCheckout)
-	mustGitDir(t, worktree)
+	mainCheckout, worktree = testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, mainCheckout)
+	testkit.GitDir(t, worktree)
 	const x, y = "conv-x", "conv-y"
 	for _, agent := range []string{x, y} {
 		if text, isErr := c.call(t, agent, "session_start", map[string]any{"workspace": mainCheckout, "session_id": agent}); isErr {

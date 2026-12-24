@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// wideUnder is a stand-in for internal/cli's containsUserHome. The real
+// wideUnder is a stand-in for lsppool.ContainsUserHome. The real
 // predicate probes the filesystem; this package must not care how the answer is
 // reached, only that it is injected.
 func wideUnder(root string) bool { return strings.HasPrefix(root, "/wide") }

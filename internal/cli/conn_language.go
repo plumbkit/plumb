@@ -13,6 +13,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -22,7 +23,7 @@ import (
 // server is opt-in/off/missing — it must not advertise LSP tools that error.
 func (s *connSession) acquiredLanguageName() string {
 	lang := s.view().acquiredLanguage
-	if lang == "" || lang == LanguageNone {
+	if lang == "" || lang == lsppool.LanguageNone {
 		return ""
 	}
 	return lang
@@ -58,7 +59,7 @@ func (s *connSession) routedLanguageNames() []string {
 	if s.sessionProxy == nil {
 		return nil
 	}
-	return s.sessionProxy.routedLanguages()
+	return s.sessionProxy.RoutedLanguages()
 }
 
 // lspDiagMode reports the resolved diagnostics mode of this session's primary

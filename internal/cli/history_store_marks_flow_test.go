@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/history"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // newFakeClock is namespaces_test.go's settable clock, set to a whole millisecond
@@ -268,8 +269,8 @@ func TestHistoryConfigForMarksAProjectFirstSeenByAWrite(t *testing.T) {
 	t.Run("recording", func(t *testing.T) {
 		rig := newAttribRig(t)
 		s := rig.session("a")
-		sibling := freshTempDir(t)
-		mustGitDir(t, sibling)
+		sibling := testkit.TempDir(t)
+		testkit.GitDir(t, sibling)
 		if got := startedAt(t, sibling); !got.IsZero() {
 			t.Fatalf("setup: %s already has a start %v", sibling, got)
 		}
@@ -284,8 +285,8 @@ func TestHistoryConfigForMarksAProjectFirstSeenByAWrite(t *testing.T) {
 		rig := newAttribRig(t)
 		rig.setGlobalHistory(false)
 		s := rig.session("a")
-		sibling := freshTempDir(t)
-		mustGitDir(t, sibling)
+		sibling := testkit.TempDir(t)
+		testkit.GitDir(t, sibling)
 		if s.historyConfigFor(sibling).Enabled {
 			t.Fatal("setup: history is off globally")
 		}

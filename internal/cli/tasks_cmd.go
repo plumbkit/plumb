@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -143,7 +144,7 @@ func resolveTaskWorkspace(start string) (root, lang string, cfg config.Config, e
 	if err != nil {
 		return "", "", cfg, err
 	}
-	_, lang, _ = newWorkspacePool(context.Background(), cfg).Detect(root)
+	_, lang, _ = lsppool.New(context.Background(), cfg).Detect(root)
 	return root, lang, cfg, nil
 }
 

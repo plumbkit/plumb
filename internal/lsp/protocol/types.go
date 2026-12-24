@@ -599,7 +599,7 @@ type WorkspaceSymbolClientCapabilities struct{}
 // implements workspace/diagnostic/refresh — the server-initiated request
 // asking the client to re-pull workspace diagnostics (e.g. after a
 // dependency changed). The refresh request itself IS handled today: the
-// pool's wrapServerRequest (internal/cli/pool_diagnostics.go) answers it for
+// pool's wrapServerRequest (internal/lsppool/diagnostics.go) answers it for
 // every adapter by clearing the pooled entry's pull state so the next query
 // re-pulls rather than reusing a stale previousResultId. RefreshSupport still
 // stays unset on DefaultClientCapabilities regardless — plumb deliberately

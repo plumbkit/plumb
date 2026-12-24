@@ -5,13 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/topology"
 )
 
@@ -40,8 +41,8 @@ func newTrustWatchFixture(t *testing.T) *trustWatchFixture {
 // watch starts the trust-store watcher; it stops with the test.
 func (f *trustWatchFixture) watch() {
 	f.t.Helper()
-	servers := newWorkspacePool(context.Background(), f.store.Current())
-	f.t.Cleanup(servers.close)
+	servers := lsppool.New(context.Background(), f.store.Current())
+	f.t.Cleanup(servers.Close)
 	w := newTrustStoreWatcher(trustReconciler(f.store, f.pool, servers, f.registry))
 	w.debounce = 50 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
@@ -87,20 +88,20 @@ func TestTrustWatcher_GrantAndRevokeReachOpenSessions(t *testing.T) {
 	}
 	f.watch()
 
-	grantExecTrust(t, root)
-	eventually(t, 15*time.Second, "a grant reaching both open sessions and the open index", inForce)
+	testkit.GrantTrust(t, root)
+	testkit.Eventually(t, 15*time.Second, "a grant reaching both open sessions and the open index", inForce)
 
 	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, 15*time.Second, "a revocation reaching both open sessions and the open index", refused)
+	testkit.Eventually(t, 15*time.Second, "a revocation reaching both open sessions and the open index", refused)
 
-	grantExecTrust(t, root)
-	eventually(t, 15*time.Second, "a second grant", inForce)
+	testkit.GrantTrust(t, root)
+	testkit.Eventually(t, 15*time.Second, "a second grant", inForce)
 	if err := os.Remove(config.TrustStorePath()); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, 15*time.Second, "a deleted trust store revoking what it granted", refused)
+	testkit.Eventually(t, 15*time.Second, "a deleted trust store revoking what it granted", refused)
 }
 
 // TestTrustWatcher_ReachesALinkedWorktree: a worktree shares its repository's
@@ -108,7 +109,7 @@ func TestTrustWatcher_GrantAndRevokeReachOpenSessions(t *testing.T) {
 // `plumb trust` ran in would leave the worktree's session behind.
 func TestTrustWatcher_ReachesALinkedWorktree(t *testing.T) {
 	f := newTrustWatchFixture(t)
-	main, wt := worktreeOfTrustedRepo(t)
+	main, wt := testkit.WorktreeOfTrustedRepo(t)
 	main, wt = paths.Canonical(main), paths.Canonical(wt)
 	store := config.NewTrustStore()
 	if err := store.SetTrusted(main, false); err != nil {
@@ -124,8 +125,8 @@ func TestTrustWatcher_ReachesALinkedWorktree(t *testing.T) {
 		t.Fatal("the worktree had the grant before it was given")
 	}
 	f.watch()
-	grantExecTrust(t, main)
-	eventually(t, 15*time.Second, "the repository's grant reaching its worktree's session", func() bool { return s.view().git.AllowPush })
+	testkit.GrantTrust(t, main)
+	testkit.Eventually(t, 15*time.Second, "the repository's grant reaching its worktree's session", func() bool { return s.view().git.AllowPush })
 }
 
 // TestTrustReconciler_CoversRootsNoSessionIsOn: a language server and an index
@@ -135,20 +136,16 @@ func TestTrustWatcher_ReachesALinkedWorktree(t *testing.T) {
 // root at all both still follow the trust store.
 func TestTrustReconciler_CoversRootsNoSessionIsOn(t *testing.T) {
 	f := newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	root := paths.Canonical(markedRoot(t, "go.mod"))
+	servers, cfg := sleepingPool(t)
+	root := paths.Canonical(testkit.MarkedRoot(t, "go.mod"))
 	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n\n[topology]\nexclude_patterns = ['generated/**']\n")
-	grantExecTrust(t, root)
+	testkit.WriteProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n\n[topology]\nexclude_patterns = ['generated/**']\n")
+	testkit.GrantTrust(t, root)
 
-	e, err := servers.acquireLang(context.Background(), root, "go", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
+	acquireSleeping(t, servers, root)
+	if _, c, _ := servers.ServerState(root, "go"); !slices.Equal(c.Args, []string{"77"}) {
 		t.Fatalf("control: the server runs with args %v, want the trusted project's [77]", c.Args)
 	}
 	f.pool.Acquire(root, projectTopologyConfig(f.store.Current(), root))
@@ -171,196 +168,9 @@ func TestTrustReconciler_CoversRootsNoSessionIsOn(t *testing.T) {
 		t.Errorf("the index was re-tuned before the sessions' policy (%d excludes then, want the old 1)", excludesAtPolicy)
 	}
 
-	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
+	waitServerConfig(t, servers, root, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
 	if got := f.pool.openedConfig(root).ExcludePatterns; len(got) != 0 {
 		t.Errorf("the open index still excludes %v after the revocation", got)
-	}
-}
-
-// TestReapplyTrust_RevokesUnderAnUnparsableConfig: a project config that does not
-// parse leaves its running server alone only while a grant could still cover it.
-// Once revoked, the project's own argv must go without waiting for the file to be
-// repaired; the settings that never needed trust stay.
-func TestReapplyTrust_RevokesUnderAnUnparsableConfig(t *testing.T) {
-	newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	root := paths.Canonical(markedRoot(t, "go.mod"))
-	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\ndiagnostics = \"pull\"\n")
-	grantExecTrust(t, root)
-	e, err := servers.acquireLang(context.Background(), root, "go", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
-
-	if n := servers.reapplyTrust(); n != 0 {
-		t.Fatalf("restarts started = %d while the grant stands, want 0", n)
-	}
-	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
-		t.Fatalf("control: the server runs with args %v, want the trusted project's [77]", c.Args)
-	}
-
-	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
-		t.Fatal(err)
-	}
-	servers.reapplyTrust()
-	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool {
-		return slices.Equal(c.Args, cfg.LSP["go"].Args) && c.Diagnostics == "pull"
-	})
-}
-
-// TestReapplyTrust_AnotherGrantDoesNotCoverARevokedWorktree: a linked worktree
-// shares its repository's grant only for the same content, and that holds while
-// its own config cannot be parsed. The repository's grant for a different config
-// must not keep a server the worktree's own, now revoked, grant had allowed.
-func TestReapplyTrust_AnotherGrantDoesNotCoverARevokedWorktree(t *testing.T) {
-	newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	main, wt := worktreeOfTrustedRepo(t)
-	main, wt = paths.Canonical(main), paths.Canonical(wt)
-	writePoolProjectConfig(t, main, "[lsp.go]\nargs = [\"88\"]\n")
-	writePoolProjectConfig(t, wt, "[lsp.go]\nargs = [\"77\"]\n")
-	grantExecTrust(t, main)
-	grantExecTrust(t, wt)
-	e, err := servers.acquireLang(context.Background(), wt, "go", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, []string{"77"}) {
-		t.Fatalf("control: the server runs with args %v, want the worktree's own [77]", c.Args)
-	}
-	writePoolProjectConfig(t, wt, "[lsp.go\nargs = \n")
-	if err := config.NewTrustStore().SetTrusted(wt, false); err != nil {
-		t.Fatal(err)
-	}
-	servers.reapplyTrust()
-	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
-}
-
-// TestReapplyTrust_ANewerGrantForTheSameServerRestartsNothing: approving an
-// unrelated edit changes the grant's hash, not the server's argv. The server keeps
-// running, and from then on it is the newer grant that covers it.
-func TestReapplyTrust_ANewerGrantForTheSameServerRestartsNothing(t *testing.T) {
-	newTrustWatchFixture(t)
-	servers, _ := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	root := paths.Canonical(markedRoot(t, "go.mod"))
-	const lspBlock = "[lsp.go]\nargs = [\"77\"]\n"
-	writePoolProjectConfig(t, root, lspBlock)
-	grantExecTrust(t, root)
-	e, err := servers.acquireLang(context.Background(), root, "go", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sup, before, _ := entryNow(servers, e)
-	writePoolProjectConfig(t, root, lspBlock+"\n[git]\nallow_push = true\n")
-	grantExecTrust(t, root)
-	if n := servers.reapplyTrust(); n != 0 {
-		t.Fatalf("restarts started = %d for an unrelated approval, want 0", n)
-	}
-	now, after, _ := entryNow(servers, e)
-	if now != sup || after.GrantHash == before.GrantHash || !slices.Equal(after.Args, []string{"77"}) {
-		t.Fatalf("same server %v, grant moved on %v, args %v; want true, true, [77]", now == sup, after.GrantHash != before.GrantHash, after.Args)
-	}
-	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
-	if n := servers.reapplyTrust(); n != 0 {
-		t.Errorf("restarts started = %d while the newer grant stands, want 0", n)
-	}
-}
-
-// TestReapplyTrust_ReachesARestartStillWaiting: a granted command can be waiting
-// for a call to end before it is started. Revoked in that window, with the file
-// broken as well, it must never start: the running config has nothing to take
-// back, so only the waiting one tells.
-func TestReapplyTrust_ReachesARestartStillWaiting(t *testing.T) {
-	logs := captureLogs(t)
-	newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	e, root, done := heldAndBusy(t, servers)
-	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
-	grantExecTrust(t, root)
-	if n := servers.reapplyTrust(); n != 1 {
-		t.Fatalf("control: restarts started = %d for the grant, want 1", n)
-	}
-	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
-	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
-		t.Fatal(err)
-	}
-	servers.reapplyTrust()
-	done()
-	waitSettled(t, servers, e)
-	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, cfg.LSP["go"].Args) {
-		t.Fatalf("the server ended on the revoked args %v", c.Args)
-	}
-	if !strings.Contains(logs.String(), "its wake waits for the newer config") {
-		t.Errorf("the revoked command was started; log:\n%s", logs.String())
-	}
-}
-
-// TestReapplyTrust_JudgesTheServerThatIsRunning: the waiting restart can also
-// finish while the server it replaces is being judged. The verdict on the old one
-// says nothing about the new one, which must be judged in turn.
-func TestReapplyTrust_JudgesTheServerThatIsRunning(t *testing.T) {
-	newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	e, root, done := heldAndBusy(t, servers)
-	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
-	grantExecTrust(t, root)
-	if n := servers.reapplyTrust(); n != 1 {
-		t.Fatalf("control: restarts started = %d for the grant, want 1", n)
-	}
-	writePoolProjectConfig(t, root, "[lsp.go\nargs = \n")
-	if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
-		t.Fatal(err)
-	}
-	var once sync.Once
-	servers.reconfigureResolved = func(*poolEntry) {
-		once.Do(func() { // the old server is judged; let the restart finish first
-			done()
-			waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, []string{"77"}) })
-			waitSettled(t, servers, e)
-		})
-	}
-	servers.reapplyTrust()
-	waitReconfigured(t, servers, e, func(c config.LSPConfig) bool { return slices.Equal(c.Args, cfg.LSP["go"].Args) })
-}
-
-// TestStartMissing_ARevocationBeforeTheStartWins: a revocation that lands between
-// reading a project's config and starting its server finds no entry to restart, so
-// the start itself must notice.
-func TestStartMissing_ARevocationBeforeTheStartWins(t *testing.T) {
-	newTrustWatchFixture(t)
-	servers, cfg := reconfigPool(t)
-	servers.baseConfig.LogLevel = "info" // the project-config resolver is active
-	root := paths.Canonical(markedRoot(t, "go.mod"))
-	writePoolProjectConfig(t, root, "[lsp.go]\nargs = [\"77\"]\n")
-	grantExecTrust(t, root)
-	resolves := 0
-	servers.reconfigureResolved = func(*poolEntry) {
-		if resolves++; resolves > 1 {
-			return
-		}
-		if c, _ := servers.cfgForWorkspace(root, "go"); !slices.Equal(c.Args, []string{"77"}) {
-			t.Errorf("control: resolved args %v, want the granted [77]", c.Args)
-		}
-		if err := config.NewTrustStore().SetTrusted(root, false); err != nil {
-			t.Error(err)
-		}
-		servers.reapplyTrust()
-	}
-	e, err := servers.acquireLang(context.Background(), root, "go", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, c, _ := entryNow(servers, e); !slices.Equal(c.Args, cfg.LSP["go"].Args) {
-		t.Errorf("the server was started with the revoked args %v", c.Args)
 	}
 }
 
@@ -444,7 +254,7 @@ func TestCheckAndReloadConfig_ADeletedConfigRetunesTheIndex(t *testing.T) {
 func TestReapplyPolicy_ARePinDuringTheReloadWins(t *testing.T) {
 	f := newTrustWatchFixture(t)
 	trusted, plain := paths.Canonical(projectWithConfig(t, trustGatedProject)), paths.Canonical(t.TempDir())
-	grantExecTrust(t, trusted)
+	testkit.GrantTrust(t, trusted)
 	s := f.attach("s", trusted)
 	if !s.view().git.AllowPush {
 		t.Fatal("control: the trusted project's grant is not in force")

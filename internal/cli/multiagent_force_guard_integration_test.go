@@ -47,13 +47,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestAnonymousForcedRepinIsRefusedOnASharedConnection(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA, wsC := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, wsA)
-	mustGitDir(t, wsC)
+	wsA, wsC := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
+	testkit.GitDir(t, wsC)
 
 	// Two DECLARED agents: the connection is genuinely shared, so the gate is
 	// armed for every other state-changing tool.
@@ -92,8 +94,8 @@ func TestAnonymousForcedRepinIsRefusedOnASharedConnection(t *testing.T) {
 // which is a far worse failure than the one being closed.
 func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA := freshTempDir(t)
-	mustGitDir(t, wsA)
+	wsA := testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -125,9 +127,9 @@ func TestAnonymousDeclarationsStillWorkOnASharedConnection(t *testing.T) {
 // legitimately need to reposition the connection they share.
 func TestIdentifiedAgentCanMoveTheConnectionPin(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA, wsC := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, wsA)
-	mustGitDir(t, wsC)
+	wsA, wsC := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
+	testkit.GitDir(t, wsC)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coordinator", "workspace": wsA}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)

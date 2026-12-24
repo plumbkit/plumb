@@ -36,9 +36,9 @@ Go promotes every exported method of an embedded type into its embedder, and
 plumb resolves optional adapter capabilities **structurally**, not by
 declaration:
 
-- `internal/cli/pool_adapters.go` type-asserts `lsp.PullInitializer`
+- `internal/lsppool/adapters.go` type-asserts `lsp.PullInitializer`
   (`EnablePullDiagnostics`);
-- `internal/cli/routing_proxy_pull.go` and
+- `internal/lsppool/routing_proxy_pull.go` and
   `internal/lsp/conformance/conformance.go` assert the document-pull shape
   (`SupportsPullDiagnostics` + `Diagnostic`) and the workspace-pull shape
   (`WorkspaceDiagnostic`).
@@ -419,7 +419,7 @@ type goplsOptions struct {
 ```
 
 A user-configured `[lsp.<lang>] initialization_options` table replaces these
-defaults verbatim (`internal/cli/pool_adapters.go`, `defaultInitParamsFor`), so
+defaults verbatim (`internal/lsppool/adapters.go`, `defaultInitParamsFor`), so
 keep the adapter's own defaults conservative.
 
 ### 4. Shadow only what your server does differently
@@ -499,7 +499,7 @@ func (a *Adapter) Diagnostic(ctx context.Context, params protocol.DocumentDiagno
 }
 ```
 
-If the adapter implements an interface `internal/cli` resolves structurally, add
+If the adapter implements an interface `internal/lsppool` resolves structurally, add
 a compile-time assertion for that too — gopls asserts
 `_ lsp.PullInitializer = (*Adapter)(nil)` alongside `_ lsp.Client`.
 
@@ -664,7 +664,7 @@ Four places, all mechanical — on top of the two shared guard tables in step 5:
 - `internal/langsupport/langsupport.go` — add a `Language` row with the
   extensions and the `LSPAdapter` binary name. This is the single source of
   truth for extension → language routing (`langsupport.ByPath`).
-- `internal/cli/pool_adapters.go` — add a case to `newAdapter` (constructor) and
+- `internal/lsppool/adapters.go` — add a case to `newAdapter` (constructor) and
   to `adapterInitParams` (`DefaultInitParams`).
 - `internal/cli/conn_attach_language.go` — add a case to `adapterForLanguage`
   for the display name.
@@ -674,7 +674,7 @@ Four places, all mechanical — on top of the two shared guard tables in step 5:
   cascade into `TestFoundationIsSelfContained`.
 
 If the tree-sitter language name differs from the config LSP key, fold it in
-`normaliseLangName` (`internal/cli/pool_detect.go`) — that is how the
+`normaliseLangName` (`internal/lsppool/detect.go`) — that is how the
 `tsx`/`jsx`/`javascript` dialects fold onto the `typescript` adapter.
 
 > **New language vs new server.** The list above assumes the *language* is new
@@ -785,7 +785,7 @@ forced a shadowed method.
   requires a `-data <dir>` process argument pointing to an Eclipse workspace
   storage directory. Plumb computes a per-workspace data directory automatically
   at `~/.cache/plumb/jdtls-data/<root-hash>` — this is handled in
-  `internal/cli/pool_adapters.go argsFor`; no manual configuration is needed.
+  `internal/lsppool/adapters.go argsFor`; no manual configuration is needed.
 - **Init options**: `settings.java.home` is populated from `$JAVA_HOME` when
   set; otherwise jdtls uses its own JDK detection. Leave `JAVA_HOME` unset to
   let jdtls discover the JDK (recommended with SDKMAN).
@@ -912,7 +912,7 @@ forced a shadowed method.
   extension (`typescript`, `typescriptreact`, `javascript`, `javascriptreact`).
 - **Notifications**: emits `textDocument/publishDiagnostics`.
 - **Package-name note**: the adapter package is `typescript`; the daemon imports it
-  aliased as `tsls` in `internal/cli/pool_adapters.go`.
+  aliased as `tsls` in `internal/lsppool/adapters.go`.
 
 ### kotlin-lsp (Kotlin)
 
@@ -940,7 +940,7 @@ forced a shadowed method.
   `TestIntegration_PullDiagnostics` both run green against the real binary on a
   resolvable Gradle project (Gradle 8.13, Kotlin 2.1.0).
 - **Args**: `--stdio`, plus a per-root `--system-path <dir>` appended by
-  `internal/cli/pool_adapters.go argsFor` (the same mechanism as jdtls's `-data`)
+  `internal/lsppool/adapters.go argsFor` (the same mechanism as jdtls's `-data`)
   and pruned by the pool janitor. **`--stdio` is mandatory**: the server defaults
   to a TCP socket on `127.0.0.1:9999` and **ignores unknown flags silently**, so
   a wrong invocation presents as a hang, not an error.
@@ -1015,7 +1015,7 @@ forced a shadowed method.
 ## Common pitfalls
 
 **Do not add an exported method to `base.Adapter`.** It is promoted into all nine
-adapters and can silently opt them into a capability `internal/cli` resolves
+adapters and can silently opt them into a capability `internal/lsppool` resolves
 structurally. Declare it in your own package over the `base.Call*` helpers. See
 *The promotion hazard* above.
 

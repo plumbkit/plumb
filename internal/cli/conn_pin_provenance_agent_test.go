@@ -19,6 +19,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -37,9 +38,9 @@ type provenanceFixture struct {
 func newProvenanceFixture(t *testing.T) *provenanceFixture {
 	t.Helper()
 	store, ss := newOriginStore(t)
-	f := &provenanceFixture{store: store, ss: ss, rootA: freshTempDir(t), rootB: freshTempDir(t), outside: freshTempDir(t)}
-	mustGitDir(t, f.rootA)
-	mustGitDir(t, f.rootB)
+	f := &provenanceFixture{store: store, ss: ss, rootA: testkit.TempDir(t), rootB: testkit.TempDir(t), outside: testkit.TempDir(t)}
+	testkit.GitDir(t, f.rootA)
+	testkit.GitDir(t, f.rootB)
 	f.ctxOwn = mcp.WithLogicalAgent(context.Background(), "follower/own")
 	f.ctxFollower = mcp.WithLogicalAgent(context.Background(), "follower")
 
@@ -145,8 +146,8 @@ func TestBoundaryRefusal_QuotesTheCallersOwnPinProvenance(t *testing.T) {
 // was restored, as the connection's own restored pin does).
 func TestPinProvenanceFor_FollowersTrackTheConnectionAndRestoredShardsSaySo(t *testing.T) {
 	f := newProvenanceFixture(t)
-	rootC := freshTempDir(t)
-	mustGitDir(t, rootC)
+	rootC := testkit.TempDir(t)
+	testkit.GitDir(t, rootC)
 
 	if _, err := f.s.repinConnection(f.ctxOwn, rootC, "", true); err != nil {
 		t.Fatalf("the connection move: %v", err)
@@ -210,8 +211,8 @@ func TestPinProvenanceFor_ConfirmingTheSeededRootUpgradesTheLabelOnly(t *testing
 // force-re-pinned away by another agent — a displacement it did not suffer.
 func TestPinProvenanceFor_AnAgentsForcedMoveDoesNotClaimADisplacement(t *testing.T) {
 	f := newProvenanceFixture(t)
-	rootC := freshTempDir(t)
-	mustGitDir(t, rootC)
+	rootC := testkit.TempDir(t)
+	testkit.GitDir(t, rootC)
 
 	if _, err := f.s.repinWorkspace(f.ctxOwn, rootC, "", true, false); err != nil {
 		t.Fatalf("the agent's forced move off its own pin: %v", err)
@@ -239,9 +240,9 @@ func TestPinProvenanceFor_AnAgentsForcedMoveDoesNotClaimADisplacement(t *testing
 // connection's accessor in place of the per-call one would pass every test above.
 func TestDaemonInfo_RegisteredToolQuotesTheCallersOwnPinProvenance(t *testing.T) {
 	s, srv := buildTestConnSession(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctxOwn := mcp.WithLogicalAgent(context.Background(), "own")
 	s.attachWorkspace(context.Background(), "file://"+rootA) // origin: roots
 	s.recordLogicalAgentAttach("own")

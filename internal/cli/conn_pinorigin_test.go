@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // newOriginStore opens a real session-state store under a temp data dir.
@@ -29,8 +31,8 @@ func newOriginStore(t *testing.T) (*config.Store, *sessionstate.Store) {
 
 func TestPersistPin_RootsOriginRecorded(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+root) // the OnInit roots rung
@@ -46,8 +48,8 @@ func TestPersistPin_RootsOriginRecorded(t *testing.T) {
 
 func TestPersistPin_SessionStartOriginRecorded(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
@@ -68,9 +70,9 @@ func TestPersistPin_RootsChangedIsNotASessionStartPin(t *testing.T) {
 	// its folder, not the caller naming a workspace. Recording it as session_start
 	// would let it outrank a later roots answer on reconnect.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -96,8 +98,8 @@ func TestPersistPin_SameRootSessionStartPromotesRootsOrigin(t *testing.T) {
 	// point elsewhere beats the pin. The persisted-pin channel must be correct on
 	// its own, independent of the proxy replay.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+root) // client roots → origin roots
@@ -124,8 +126,8 @@ func TestPersistPin_SameRootRootsChangeDoesNotDemote(t *testing.T) {
 	// already-attached root must NOT demote a deliberate session_start pin back to
 	// roots. Promotion is one-way.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil { // origin session_start
@@ -145,8 +147,8 @@ func TestPersistPin_SameRootRootsChangeDoesNotDemote(t *testing.T) {
 
 func TestPersistPin_IncidentalToolPathNotPersisted(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceUnknown)
@@ -161,8 +163,8 @@ func TestRehydratePin_PreservesSessionStartSource(t *testing.T) {
 	// the pin. If it stamped PinSourceRoots over a session_start row, the pin would
 	// silently stop outranking client roots and lose the very next reconnect.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	if _, err := before.repinWorkspace(context.Background(), root, "", false, false); err != nil {
@@ -190,9 +192,9 @@ func TestRehydratePin_LegacyRowAttachesWithoutRewriting(t *testing.T) {
 	// be rewritten with an invented origin — its unknown source is what keeps the
 	// upgrade behaviour-neutral until the next deliberate re-pin.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
-	if err := ss.UpsertPin("proxyX", root, LanguageNone, sessionstate.PinSourceUnknown); err != nil {
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
+	if err := ss.UpsertPin("proxyX", root, lsppool.LanguageNone, sessionstate.PinSourceUnknown); err != nil {
 		t.Fatalf("seed legacy pin: %v", err)
 	}
 

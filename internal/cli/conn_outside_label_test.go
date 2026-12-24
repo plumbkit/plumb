@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -17,12 +18,12 @@ func TestOutsideWorkspaceLabel_NamesTheCallersOwnRoots(t *testing.T) {
 	s := newPersistSession(t, store, ss, "proxy-outside-label")
 	t.Cleanup(s.close)
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
 	agentCtx := pinSharedConnection(t, s, rootA, rootB)
 
 	// Each side has a read-only root the other does not: the connection (the
 	// owner's pin) one named for A, the subagent's shard one named for B.
-	depA, depB := freshTempDir(t), freshTempDir(t)
+	depA, depB := testkit.TempDir(t), testkit.TempDir(t)
 	policy := func(root, dep string) *tools.PathPolicy {
 		return tools.NewPathPolicy(root, []tools.AllowedRoot{
 			{Path: root, Access: tools.AccessReadWrite, Label: "workspace"},

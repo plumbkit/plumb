@@ -8,6 +8,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/identity"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
@@ -329,7 +330,7 @@ func (s *connSession) policyRootRefused(v *sessionView, ws string) bool {
 		return true
 	}
 	declared := v.pinOrigin == sessionstate.PinSourceSessionStart && !v.pinUnverifiedReplay
-	if !declared && containsUserHome(paths.Canonical(ws)) {
+	if !declared && lsppool.ContainsUserHome(paths.Canonical(ws)) {
 		s.log().Warn("daemon: refusing to build a path policy — the pinned root now contains a home directory", "root", ws, "origin", string(v.pinOrigin), "unverified_replay", v.pinUnverifiedReplay)
 		s.markBoundaryViolation(fmt.Sprintf("workspace root %s now contains a home directory (issue #306); re-pin deliberately with session_start", ws))
 		return true

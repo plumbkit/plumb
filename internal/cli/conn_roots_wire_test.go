@@ -9,6 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // rootsAnswer is a RequestFn that answers roots/list with the given folders, the
@@ -41,9 +42,9 @@ func rootsAnswer(t *testing.T, folders ...string) func(context.Context, string, 
 // roots/list round-trip, then the re-pin, for a pin the client itself set.
 func TestHandleRootsListChanged_FollowsClientFolder(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	s.markInitSettled()
@@ -64,9 +65,9 @@ func TestHandleRootsListChanged_FollowsClientFolder(t *testing.T) {
 // notification does move a roots-origin pin, so this is not passing vacuously.
 func TestHandleRootsListChanged_ExplicitPinOutranksRoots(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	s.markInitSettled()
@@ -89,9 +90,9 @@ func TestHandleRootsListChanged_ExplicitPinOutranksRoots(t *testing.T) {
 // guards against, reopened by the newly live handler. It must wait.
 func TestHandleRootsListChanged_WaitsForTheAttachLadder(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.attachOnInit(context.Background(), rootsReplying(rootA, &calls))
@@ -129,8 +130,8 @@ func TestHandleRootsListChanged_WaitsForTheAttachLadder(t *testing.T) {
 // take a language-server reference nothing will ever release.
 func TestHandleRootsListChanged_NoAttachAfterClose(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	s.markInitSettled()
 	s.close()
@@ -147,9 +148,9 @@ func TestHandleRootsListChanged_NoAttachAfterClose(t *testing.T) {
 // until disconnect, bringing back "a client's folder change never lands".
 func TestRegisterHooks_RootsHandlerRunsAfterOnInit(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	srv := mcp.New(mcp.ServerInfo{Name: "plumb", Version: "0"})
@@ -181,8 +182,8 @@ func TestRegisterHooks_RootsHandlerRunsAfterOnInit(t *testing.T) {
 // the client is answering roots/list. The handler must not attach afterwards.
 func TestHandleRootsListChanged_CloseDuringRootsList(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	s.markInitSettled()
 	answer := rootsAnswer(t, root)

@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/render"
 	"github.com/plumbkit/plumb/internal/theme"
@@ -287,7 +288,7 @@ func runConfigShow(_ *cobra.Command, _ []string) error {
 		prefix := "lsp." + lang + "."
 		addConfigSection(cfgTable, "lsp."+lang, [][]string{
 			{"enabled", strconv.FormatBool(cfg.Enabled), sourceFor("enabled", defCfg.Enabled, globCfg.Enabled, cfg.Enabled)},
-			{"eligible (this command)", lspActiveStatus(cfg), "merged config + PATH"},
+			{"eligible (this command)", lsppool.ActiveStatus(cfg), "merged config + PATH"},
 			{"command", cfg.Command, policySourceFor(policy, prefix+"command", sourceFor("command", defCfg.Command, globCfg.Command, cfg.Command))},
 			{"args", fmt.Sprintf("%v", cfg.Args), policySourceFor(policy, prefix+"args", sourceFor("args", defCfg.Args, globCfg.Args, cfg.Args))},
 			{"root_markers", fmt.Sprintf("%v", cfg.RootMarkers), policySourceFor(policy, prefix+"root_markers", sourceFor("root_markers", defCfg.RootMarkers, globCfg.RootMarkers, cfg.RootMarkers))},

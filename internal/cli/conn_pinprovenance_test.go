@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -29,9 +30,9 @@ func captureLog(s *connSession) *bytes.Buffer {
 
 func TestRepinLog_CarriesSourceAndTrigger(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -49,9 +50,9 @@ func TestRepinLog_CarriesSourceAndTrigger(t *testing.T) {
 
 func TestRepinLog_RootsChangedSource(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -70,8 +71,8 @@ func TestRepinLog_RestoreTrigger(t *testing.T) {
 	// ladder. The origin is the same as a live call's — only the trigger tells a
 	// reader the caller did not act — so the restore path must not log as live.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -99,8 +100,8 @@ func TestPinProvenance_UnknownOriginSuppressed(t *testing.T) {
 	// provenance worth telling an agent about — "via unknown" is noise. The log's
 	// source field keeps the label; the agent-facing provenance stays zero.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceUnknown)
@@ -111,9 +112,9 @@ func TestPinProvenance_UnknownOriginSuppressed(t *testing.T) {
 
 func TestPinProvenance_RecordedOnRepin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -138,9 +139,9 @@ func TestBoundaryError_CarriesPinProvenance(t *testing.T) {
 	// say who moved the pin and from where. Never assert the age — it reads the
 	// wall clock.
 	store, ss := newOriginStore(t)
-	rootA, rootB, rootC := freshTempDir(t), freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB, rootC := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -163,8 +164,8 @@ func TestPinProvenance_SameRootPromotionUpgradesViaOnly(t *testing.T) {
 	// A session_start naming the already-attached root promotes the recorded
 	// origin without moving the pin: the label upgrades, Previous stays empty.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspace(context.Background(), "file://"+root)

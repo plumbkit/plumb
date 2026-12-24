@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -47,9 +48,9 @@ func (m *multiAgentConn) readFile(t *testing.T, agentID, path string) (string, e
 // in project B.
 func TestNewConversationOnSharedServeStartsUnpinned(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA, wsB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, wsA)
-	mustGitDir(t, wsB)
+	wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
+	testkit.GitDir(t, wsB)
 	const marker = "only-in-project-A"
 	if err := os.WriteFile(filepath.Join(wsA, "notes.txt"), []byte(marker+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -106,8 +107,8 @@ func TestNewConversationOnSharedServeStartsUnpinned(t *testing.T) {
 func TestNewConversationControls(t *testing.T) {
 	t.Run("SubagentOfThePinningConversationIsSeeded", func(t *testing.T) {
 		m := newMultiAgentConn(t)
-		wsA := freshTempDir(t)
-		mustGitDir(t, wsA)
+		wsA := testkit.TempDir(t)
+		testkit.GitDir(t, wsA)
 		if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
 			t.Fatalf("conv-a session_start: %v", err)
 		}
@@ -120,9 +121,9 @@ func TestNewConversationControls(t *testing.T) {
 	})
 	t.Run("SubagentOfTheNewConversationFollowsItsFirstPin", func(t *testing.T) {
 		m := newMultiAgentConn(t)
-		wsA, wsB := freshTempDir(t), freshTempDir(t)
-		mustGitDir(t, wsA)
-		mustGitDir(t, wsB)
+		wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+		testkit.GitDir(t, wsA)
+		testkit.GitDir(t, wsB)
 		if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
 			t.Fatalf("conv-a session_start: %v", err)
 		}
@@ -139,9 +140,9 @@ func TestNewConversationControls(t *testing.T) {
 	})
 	t.Run("AnonymousWriteStaysRefused", func(t *testing.T) {
 		m := newMultiAgentConn(t)
-		wsA, wsB := freshTempDir(t), freshTempDir(t)
-		mustGitDir(t, wsA)
-		mustGitDir(t, wsB)
+		wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+		testkit.GitDir(t, wsA)
+		testkit.GitDir(t, wsB)
 		if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
 			t.Fatalf("conv-a session_start: %v", err)
 		}
@@ -159,10 +160,10 @@ func TestNewConversationControls(t *testing.T) {
 	})
 	t.Run("NewConversationCannotMoveThePinner", func(t *testing.T) {
 		m := newMultiAgentConn(t)
-		wsA, wsB, wsC := freshTempDir(t), freshTempDir(t), freshTempDir(t)
-		mustGitDir(t, wsA)
-		mustGitDir(t, wsB)
-		mustGitDir(t, wsC)
+		wsA, wsB, wsC := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
+		testkit.GitDir(t, wsA)
+		testkit.GitDir(t, wsB)
+		testkit.GitDir(t, wsC)
 		if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
 			t.Fatalf("conv-a session_start: %v", err)
 		}

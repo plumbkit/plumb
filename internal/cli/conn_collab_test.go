@@ -12,6 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/collab"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // newIntentTestSession builds a connSession wired to a real per-temp-workspace
@@ -158,7 +159,7 @@ func TestTargetAllowsCrossProject_ResolvesArbitraryWorkspace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	other := t.TempDir()
 	writeProjectConfig(t, other, "[collab]\ncross_project = true\n")
-	grantExecTrust(t, other)
+	testkit.GrantTrust(t, other)
 
 	// This session is pinned to an unrelated workspace; the question is about
 	// `other`, not about where this session lives.
@@ -183,11 +184,11 @@ func TestDaemonWideConversations_RequiresEveryParticipantToOptIn(t *testing.T) {
 
 	optedIn := t.TempDir()
 	writeProjectConfig(t, optedIn, "[collab]\ncross_project = true\n")
-	grantExecTrust(t, optedIn)
+	testkit.GrantTrust(t, optedIn)
 
 	peerOptedIn := t.TempDir()
 	writeProjectConfig(t, peerOptedIn, "[collab]\ncross_project = true\n")
-	grantExecTrust(t, peerOptedIn)
+	testkit.GrantTrust(t, peerOptedIn)
 
 	silent := t.TempDir() // never opts in
 

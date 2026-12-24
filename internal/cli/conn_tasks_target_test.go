@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/tools"
 	"github.com/plumbkit/plumb/internal/topology"
 	goext "github.com/plumbkit/plumb/internal/topology/extractors/golang"
@@ -301,7 +302,7 @@ func TestConnSessionTestScope(t *testing.T) {
 		},
 		{
 			name:  "LanguageNone yields the zero value",
-			lang:  LanguageNone,
+			lang:  lsppool.LanguageNone,
 			tasks: map[string]config.TasksConfig{"go": goTasks},
 			want:  tools.TestScope{},
 		},

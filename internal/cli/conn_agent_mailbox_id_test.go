@@ -18,6 +18,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/collab"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestOwnerMailboxIDIsTheConnectionsAcrossAShardRepin(t *testing.T) {
@@ -27,7 +28,7 @@ func TestOwnerMailboxIDIsTheConnectionsAcrossAShardRepin(t *testing.T) {
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 	parent, peer := w.conn(""), w.conn("")
 	const conv, sub = "conv-1", "conv-1/agent-7"
 

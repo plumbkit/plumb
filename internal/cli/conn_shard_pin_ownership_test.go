@@ -47,6 +47,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -55,15 +56,15 @@ import (
 // contents.
 func worktreeUnderParent(t *testing.T) (parent, worktree string) {
 	t.Helper()
-	parent = freshTempDir(t)
-	mustGitDir(t, parent)
+	parent = testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree = filepath.Join(parent, ".claude", "worktrees", "feature")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, worktree)
-	mustWrite(t, filepath.Join(parent, "notes.md"), "the parent checkout\n")
-	mustWrite(t, filepath.Join(worktree, "notes.md"), "the worktree, already edited\n")
+	testkit.GitDir(t, worktree)
+	testkit.WriteFile(t, filepath.Join(parent, "notes.md"), "the parent checkout\n")
+	testkit.WriteFile(t, filepath.Join(worktree, "notes.md"), "the worktree, already edited\n")
 	return parent, worktree
 }
 
@@ -130,8 +131,8 @@ func TestSeededShardDoesNotInheritAPeersStickiness(t *testing.T) {
 func TestChosenShardStaysSticky(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxy-chosen")
 	s.attachWorkspace(context.Background(), "file://"+parent)
@@ -352,8 +353,8 @@ func TestConfirmedWorkspaceIsPersisted(t *testing.T) {
 func TestSeededShardStillRefusesAnUnrelatedWorkspace(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, _ := worktreeUnderParent(t)
-	elsewhere := freshTempDir(t)
-	mustGitDir(t, elsewhere)
+	elsewhere := testkit.TempDir(t)
+	testkit.GitDir(t, elsewhere)
 
 	s := newPersistSession(t, store, ss, "proxy-seeded-unrelated")
 	s.attachWorkspace(context.Background(), "file://"+parent)
@@ -397,8 +398,8 @@ func TestSeededShardStillRefusesAnUnrelatedWorkspace(t *testing.T) {
 func TestChosenWorkspaceIsStickyEvenWithinItsOwnTree(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxy-chosen-tree")
 	// The connection sits somewhere else entirely, so the agent's pin below is
@@ -437,8 +438,8 @@ func TestChosenWorkspaceIsStickyEvenWithinItsOwnTree(t *testing.T) {
 func TestRestoredShardStaysStickyAcrossARestart(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	elsewhere := freshTempDir(t)
-	mustGitDir(t, elsewhere)
+	elsewhere := testkit.TempDir(t)
+	testkit.GitDir(t, elsewhere)
 	ctxAgent := mcp.WithLogicalAgent(context.Background(), "agent-A")
 
 	// Before the restart the agent chose the worktree on a shared connection.
@@ -563,7 +564,7 @@ func TestOnlyALiveExplicitPinIsAttributedToItsAgent(t *testing.T) {
 // another; every other case must stay refused, which is what keeps issue #182's
 // cross-workspace guarantee and the fail-closed first contact intact.
 //
-// That boundary rests entirely on withinRoot's root+"/" — swap it for a naive
+// That boundary rests entirely on paths.Within's root+"/" — swap it for a naive
 // strings.HasPrefix and "/tmp/proj-other" becomes "inside" "/tmp/proj", opening
 // the exemption to an unrelated workspace that merely shares a name prefix.
 // Every behavioural test still passed under that mutation: they use temp dirs

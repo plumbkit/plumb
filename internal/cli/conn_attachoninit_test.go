@@ -19,8 +19,10 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -50,9 +52,9 @@ func reconnect(t *testing.T, store *config.Store, ss *sessionstate.Store, rootsR
 // sequence that wrote a file into the wrong repository.
 func TestExplicitRepinSurvivesDaemonRestart(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t) // A = client's launch root
-	mustGitDir(t, rootA)                             // B = deliberately chosen
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t) // A = client's launch root
+	testkit.GitDir(t, rootA)                               // B = deliberately chosen
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -76,9 +78,9 @@ func TestOnInit_RootsAttachDoesNotClobberSessionStartPin(t *testing.T) {
 	// The pin was not merely ignored on reconnect — the roots attach persisted
 	// over it, so even a later rehydrate could not recover the chosen workspace.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -104,9 +106,9 @@ func TestOnInit_SkipsRootsRPCWhenPinned(t *testing.T) {
 	// roots/list is a synchronous round-trip to the client. A deliberate pin
 	// suppresses the roots rung entirely, so it must not be asked at all.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -126,9 +128,9 @@ func TestOnInit_RootsPinDoesNotBeatFreshRoots(t *testing.T) {
 	// A roots-origin pin is only a cached copy of what the client said. If the
 	// client now reports a different folder, the client is the newer authority.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -145,10 +147,10 @@ func TestOnInit_LegacyPinDoesNotBeatRoots(t *testing.T) {
 	// A row written before the source column existed must behave exactly as it
 	// did before this change: roots wins. The upgrade is behaviour-neutral.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
-	if err := ss.UpsertPin("proxyX", rootB, LanguageNone, sessionstate.PinSourceUnknown); err != nil {
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
+	if err := ss.UpsertPin("proxyX", rootB, lsppool.LanguageNone, sessionstate.PinSourceUnknown); err != nil {
 		t.Fatalf("seed legacy pin: %v", err)
 	}
 
@@ -165,9 +167,9 @@ func TestOnInit_ReplayedMetaPinBeatsRoots(t *testing.T) {
 	// client's roots even when the persisted pin is absent (persist_state off, or
 	// the row pruned). This is the channel that does not depend on the DB.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -209,8 +211,8 @@ func wideRootOrSkip(t *testing.T) string {
 func TestOnInit_ReplayedMetaPinCannotClaimHomeContainment(t *testing.T) {
 	wide := wideRootOrSkip(t)
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t) // the client's honest launch root
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t) // the client's honest launch root
+	testkit.GitDir(t, rootA)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -284,14 +286,14 @@ func TestOnInit_ReplayedMetaPinLosesExemptionOnPolicyRebuild(t *testing.T) {
 	store, ss := newOriginStore(t)
 
 	// A perfectly innocent directory: it passes the attach-time containment check.
-	candidate := freshTempDir(t)
-	mustGitDir(t, candidate)
+	candidate := testkit.TempDir(t)
+	testkit.GitDir(t, candidate)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.onPinnedWorkspace(candidate) // as the replayed initialize _meta would
-	s.setClientRequest(rootsReplying(freshTempDir(t), &calls))
-	s.attachOnInit(context.Background(), rootsReplying(freshTempDir(t), &calls))
+	s.setClientRequest(rootsReplying(testkit.TempDir(t), &calls))
+	s.attachOnInit(context.Background(), rootsReplying(testkit.TempDir(t), &calls))
 
 	if got := s.workspace(); got != candidate {
 		t.Fatalf("setup: workspace = %q, want the replayed root %q", got, candidate)
@@ -326,9 +328,9 @@ func TestOnInit_ReplayedMetaPinLosesExemptionOnPolicyRebuild(t *testing.T) {
 // poison the connection's authority for the rest of its life.
 func TestOnInit_LiveRepinClearsTheUnverifiedReplayMark(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -358,8 +360,8 @@ func TestOnInit_LiveRepinClearsTheUnverifiedReplayMark(t *testing.T) {
 func TestOnInit_UnbackedWideClaimMarksTheSessionBlocked(t *testing.T) {
 	wide := wideRootOrSkip(t)
 	store, ss := newOriginStore(t) // no row: nothing vouches for the claim
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -432,11 +434,11 @@ func assertClaimMessage(t *testing.T, msg, root string) {
 func TestOnInit_DeclaredWideRootDoesNotRaiseTheAlarm(t *testing.T) {
 	wide := wideRootOrSkip(t)
 	store, ss := newOriginStore(t)
-	if err := ss.UpsertPin("proxyX", wide, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	if err := ss.UpsertPin("proxyX", wide, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("seed declared wide pin: %v", err)
 	}
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -458,8 +460,8 @@ func TestOnInit_DeclaredWideRootDoesNotRaiseTheAlarm(t *testing.T) {
 // whole suite stays green, which an adversarial review demonstrated.
 func TestOnInit_OrdinarySessionIsNotMarkedBlocked(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -494,7 +496,7 @@ func TestReportUnbackedReplay_ComparesCanonically(t *testing.T) {
 	if err := os.Symlink(realDir, link); err != nil {
 		t.Skipf("symlinks unavailable on this platform: %v", err)
 	}
-	mustGitDir(t, realDir)
+	testkit.GitDir(t, realDir)
 
 	store, ss := newOriginStore(t)
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -512,7 +514,7 @@ func TestReportUnbackedReplay_ComparesCanonically(t *testing.T) {
 
 	// Control: a genuinely different directory still raises it, so the test above
 	// is not passing because the alarm never fires.
-	s.reportUnbackedReplay(freshTempDir(t))
+	s.reportUnbackedReplay(testkit.TempDir(t))
 	if health, _ := sessionHealth(t, s.sessID); health != "blocked" {
 		t.Fatalf("control: an unrelated claimed root left health = %q, want \"blocked\"", health)
 	}
@@ -525,9 +527,9 @@ func TestReportUnbackedReplay_ComparesCanonically(t *testing.T) {
 func TestOnInit_DeclaredWideRootStillRestoresFromDatabase(t *testing.T) {
 	wide := wideRootOrSkip(t)
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
-	if err := ss.UpsertPin("proxyX", wide, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	if err := ss.UpsertPin("proxyX", wide, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("seed declared wide pin: %v", err)
 	}
 
@@ -549,9 +551,9 @@ func TestOnInit_DeclaredWideRootStillRestoresFromDatabase(t *testing.T) {
 // silently demote every replayed pin to the roots rung.
 func TestOnInit_ReplayedMetaPinKeepsRankForOrdinaryRoots(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -572,9 +574,9 @@ func TestOnInit_RootsLessClientFallsBackToPin(t *testing.T) {
 	// The pre-existing behaviour for Claude Desktop and friends: no roots, so the
 	// persisted pin — of any origin — restores the connection.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
-	if err := ss.UpsertPin("proxyX", root, LanguageNone, sessionstate.PinSourceRoots); err != nil {
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
+	if err := ss.UpsertPin("proxyX", root, lsppool.LanguageNone, sessionstate.PinSourceRoots); err != nil {
 		t.Fatalf("seed pin: %v", err)
 	}
 

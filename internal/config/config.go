@@ -56,13 +56,13 @@ type LSPConfig struct {
 	// Enabled is the user's intent for this language server. It defaults to true,
 	// so an installed server is active automatically; the effective state is
 	// Enabled gated on the command being present on PATH (see the cli layer's
-	// lspActive), so a language whose server is not installed stays dormant at
+	// lsppool.Active), so a language whose server is not installed stays dormant at
 	// zero cost. Set false to exclude a language even when its server is
 	// installed.
 	Enabled bool `toml:"enabled"`
 	// IdleTimeout hibernates a language server that has gone this long without a
 	// tool call, reclaiming its process memory even while a session stays
-	// attached. The poolEntry and its warm cache are kept; the next tool call
+	// attached. The lsppool.Entry and its warm cache are kept; the next tool call
 	// transparently restarts the process. Aimed at heavyweight servers (jdtls
 	// reaches ~1.5 GB RSS). 0 disables hibernation. Default 30m for every
 	// language, java 20m. Applied live: a change is adopted by the running

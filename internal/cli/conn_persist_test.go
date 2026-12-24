@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestWorkspaceArgPresent(t *testing.T) {
@@ -47,8 +48,8 @@ func TestPersist_AutoAttachDoesNotPersistPin(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceUnknown) // auto
@@ -76,8 +77,8 @@ func TestPersist_ExplicitAttachPersistsPin(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceSessionStart) // explicit
@@ -103,10 +104,10 @@ func TestOnBeforeTool_IncidentalReadRestoresExplicitPin(t *testing.T) {
 	}
 	defer ss.Close()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	// Explicitly pin rootA, persisting it.
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -222,8 +223,8 @@ func TestPersist_ReadTrackingSurvivesRestart(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	path := filepath.Join(root, "a.go")
 	mtime := time.Unix(1_700_000_000, 444)
 
@@ -404,8 +405,8 @@ func TestPersist_PerSessionIsolation(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	path := filepath.Join(root, "a.go")
 
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -430,10 +431,10 @@ func TestPersist_RepinDoesNotResurrectOtherWorkspace(t *testing.T) {
 	}
 	defer ss.Close()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	pathA := filepath.Join(rootA, "a.go")
 
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -459,8 +460,8 @@ func TestPersist_PinRehydratesUnpinnedConnection(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	// First connection pins the workspace, persisting the pin under proxyX.
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -487,8 +488,8 @@ func TestPersist_DisabledWritesNothing(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	path := filepath.Join(root, "a.go")
 
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -517,8 +518,8 @@ func TestPersist_NoProxyIDWritesNothing(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	path := filepath.Join(root, "a.go")
 
 	// A non-serve client never injects a proxy ID — nothing should be persisted.

@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestStickyPin_SoleAgentMovesItsOwnPinWithoutForce is the DSH regression. A
@@ -31,9 +32,9 @@ import (
 // remedy (run one plumb serve per agent) the client had already applied.
 func TestStickyPin_SoleAgentMovesItsOwnPinWithoutForce(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootLaunch, worktree := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootLaunch)
-	mustGitDir(t, worktree)
+	rootLaunch, worktree := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootLaunch)
+	testkit.GitDir(t, worktree)
 
 	s := newPersistSession(t, store, ss, "proxySole")
 	defer s.close()
@@ -66,9 +67,9 @@ func TestStickyPin_SoleAgentMovesItsOwnPinWithoutForce(t *testing.T) {
 // registers, and the worktree declaration must land and report the move.
 func TestStickyPin_SoleAgentDeclarationThroughToolSurface(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootLaunch, worktree := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootLaunch)
-	mustGitDir(t, worktree)
+	rootLaunch, worktree := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootLaunch)
+	testkit.GitDir(t, worktree)
 
 	s := newPersistSession(t, store, ss, "proxySoleTool")
 	defer s.close()
@@ -94,9 +95,9 @@ func TestStickyPin_SoleAgentDeclarationThroughToolSurface(t *testing.T) {
 // identity on the connection does not make an identity-less caller its owner.
 func TestStickyPin_AnonymousCallerStillCannotMoveASoleAgentsPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootLaunch, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootLaunch)
-	mustGitDir(t, other)
+	rootLaunch, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootLaunch)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyAnon")
 	defer s.close()
@@ -119,9 +120,9 @@ func TestStickyPin_AnonymousCallerStillCannotMoveASoleAgentsPin(t *testing.T) {
 // anonymous pin it never chose.
 func TestStickyPin_CallerThatDidNotChooseTheConnectionPinMovesOnlyItsOwn(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootLaunch, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootLaunch)
-	mustGitDir(t, other)
+	rootLaunch, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootLaunch)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyUnchosen")
 	defer s.close()
@@ -149,9 +150,9 @@ func TestStickyPin_CallerThatDidNotChooseTheConnectionPinMovesOnlyItsOwn(t *test
 // on its own shard and leaves the connection's pin where it was.
 func TestStickyPin_PeerOnASharedConnectionCannotMoveTheConnectionPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootMain, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootMain)
-	mustGitDir(t, other)
+	rootMain, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootMain)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyPeer")
 	defer s.close()
@@ -175,8 +176,8 @@ func TestStickyPin_PeerOnASharedConnectionCannotMoveTheConnectionPin(t *testing.
 // either one left every TestStickyPin_ green).
 func TestPinOwnedBySoleAgent_RequiresOwnershipAndAlone(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 
 	pinned := func(t *testing.T, proxy string) *connSession {
 		t.Helper()

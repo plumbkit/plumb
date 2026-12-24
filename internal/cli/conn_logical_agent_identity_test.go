@@ -10,6 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestLinkageOwnerInheritsConnectionReads: the agent that WAS the connection
@@ -22,8 +23,8 @@ func TestLinkageOwnerInheritsConnectionReads(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
@@ -64,8 +65,8 @@ func TestConnectionReadsSeedOnlyTheLinkageOwner(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
@@ -197,8 +198,8 @@ func TestLinkageOwnerSeededWhenTheLinkageArrivesLast(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
@@ -232,9 +233,9 @@ func TestLinkageOwnerSeededWhenTheLinkageArrivesLast(t *testing.T) {
 // which are only ever valid for the root they were made under.
 func TestConnectionReadsNotSeededOntoAnAgentPinnedElsewhere(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	// Before: the linkage owner pins ITSELF to rootB, which persists a per-agent
 	// pin under (proxy, "conv").
@@ -279,9 +280,9 @@ func TestConnectionReadsNotSeededOntoAnAgentPinnedElsewhere(t *testing.T) {
 // a shard sitting on the agent's own project rather than the connection's.
 func TestSeedOnLinkRespectsTheAgentsOwnRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	before := newPersistSession(t, store, ss, "proxyY")
 	before.recordLogicalAgentAttach("conv")

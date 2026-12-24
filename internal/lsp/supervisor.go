@@ -18,7 +18,7 @@ import (
 // sent SIGTERM (a Stop, or cancellation of the supervisor's context) before the
 // leader is killed outright. It is deliberately short: the pool has already run
 // the LSP shutdown handshake by the time it stops a supervisor, and the pool's
-// per-entry stop budget (supStopGrace in internal/cli) is one second, so a
+// per-entry stop budget (lsppool.StopGrace) is one second, so a
 // longer grace here would be abandoned by the daemon and leave the escalation to
 // the watchdog.
 const groupTermGrace = 500 * time.Millisecond

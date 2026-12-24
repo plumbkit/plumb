@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -29,12 +30,12 @@ func TestAgentRepinIsolation(t *testing.T) {
 	s.recordLogicalAgentAttach("agent-a")
 	s.recordLogicalAgentCall("agent-b")
 
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootB)
-	rootC := freshTempDir(t)
-	mustGitDir(t, rootC)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootB)
+	rootC := testkit.TempDir(t)
+	testkit.GitDir(t, rootC)
 
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-a")
 	ctxB := mcp.WithLogicalAgent(context.Background(), "agent-b")
@@ -86,10 +87,10 @@ func TestAgentTrackerIsolation(t *testing.T) {
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-a")
 	ctxB := mcp.WithLogicalAgent(context.Background(), "agent-b")
 
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootB)
 	if _, err := s.repinWorkspace(ctxA, "file://"+rootA, "", false, false); err != nil {
 		t.Fatalf("agent A re-pin: %v", err)
 	}
@@ -103,8 +104,8 @@ func TestAgentTrackerIsolation(t *testing.T) {
 	s.readTrackerFor(ctxA).Record(path, mtime, "sha-a")
 
 	// Force B to a new root to exercise B's own reset path.
-	rootB2 := freshTempDir(t)
-	mustGitDir(t, rootB2)
+	rootB2 := testkit.TempDir(t)
+	testkit.GitDir(t, rootB2)
 	if _, err := s.repinWorkspace(ctxB, "file://"+rootB2, "", true, false); err != nil {
 		t.Fatalf("agent B forced re-pin: %v", err)
 	}
@@ -184,9 +185,9 @@ func TestAgentRepinRefusalLogsATrace(t *testing.T) {
 	s.recordLogicalAgentCall("agent-b")
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	if _, err := s.repinWorkspace(ctxA, "file://"+rootA, "", false, false); err != nil {
 		t.Fatalf("agent A first pin: %v", err)
 	}
@@ -231,9 +232,9 @@ func TestRefusedRepinCommitsNoIdentity(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	// One agent has attached and pinned; a peer recorded a read against the
 	// connection's tracker, as every call on an unshared connection does.
@@ -292,10 +293,10 @@ func TestAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	rootConn := freshTempDir(t)
-	mustGitDir(t, rootConn)
-	rootPeer := freshTempDir(t)
-	mustGitDir(t, rootPeer)
+	rootConn := testkit.TempDir(t)
+	testkit.GitDir(t, rootConn)
+	rootPeer := testkit.TempDir(t)
+	testkit.GitDir(t, rootPeer)
 
 	// The coordinator attaches and pins the connection's project; the peer
 	// attaches LAST and force-pins its own shard elsewhere — the incident's

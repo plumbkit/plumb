@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // rootsSilent answers roots/list the way a client with no roots capability
@@ -49,8 +50,8 @@ func rootsSilent() mcp.RequestFn {
 // a containment check while widening what the session may write.
 func TestPin_SurvivesDaemonRestartByteIdentical(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	pinnedRep, err := before.repinWorkspace(context.Background(), root, "", false, false)
@@ -92,8 +93,8 @@ func TestPin_SurvivesDaemonRestartByteIdentical(t *testing.T) {
 // of a fallback that could produce it is worth pinning.
 func TestPin_UnsetComesBackUnattachedNotElsewhere(t *testing.T) {
 	store, ss := newOriginStore(t)
-	other := freshTempDir(t) // a project on disk that nothing may drift onto
-	mustGitDir(t, other)
+	other := testkit.TempDir(t) // a project on disk that nothing may drift onto
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyFresh")
 	s.attachOnInit(context.Background(), rootsSilent())
@@ -112,12 +113,12 @@ func TestPin_UnsetComesBackUnattachedNotElsewhere(t *testing.T) {
 // fail-open, and the one the report's hypothesis described.
 func TestPin_RestoreDoesNotResolveAfresh(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
+	parent := testkit.TempDir(t)
 	child := parent + "/nested"
 	if err := os.MkdirAll(child, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, child)
+	testkit.GitDir(t, child)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	pinnedRep, err := before.repinWorkspace(context.Background(), child, "", false, false)
@@ -128,7 +129,7 @@ func TestPin_RestoreDoesNotResolveAfresh(t *testing.T) {
 	before.close()
 
 	// A .git appears ABOVE the pinned root while the daemon is down.
-	mustGitDir(t, parent)
+	testkit.GitDir(t, parent)
 
 	after := newPersistSession(t, store, ss, "proxyX")
 	after.attachOnInit(context.Background(), rootsSilent())

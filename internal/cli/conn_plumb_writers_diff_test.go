@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 const sensitiveMarker = "diff withheld: sensitive path"
@@ -26,8 +28,8 @@ func TestAgentConfigResponseShowsTheConfigDiff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", t.TempDir())
 			store, ss := newOriginStore(t)
-			root := freshTempDir(t)
-			mustGitDir(t, root)
+			root := testkit.TempDir(t)
+			testkit.GitDir(t, root)
 			if tc.projGlobs != "" {
 				if err := os.MkdirAll(filepath.Join(root, ".plumb"), 0o755); err != nil {
 					t.Fatal(err)
@@ -62,8 +64,8 @@ func TestAgentConfigResponseShowsTheConfigDiff(t *testing.T) {
 // REAL registration, so dropping .WithWriteDeps from conn_register.go fails here.
 func TestRegisteredMemoryWritersShowTheirDiff(t *testing.T) {
 	s, srv := buildTestConnSession(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}

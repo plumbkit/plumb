@@ -56,7 +56,7 @@ type workspacePuller interface {
 }
 
 // pullStateSource is the pull-recording surface of the diagnostics source.
-// *cache.Invalidator implements it natively; the session routingInvProxy
+// *cache.Invalidator implements it natively; the session lsppool.RoutingInvProxy
 // implements it with per-URI routing.
 type pullStateSource interface {
 	PullResultID(uri string) (string, bool)
@@ -65,7 +65,7 @@ type pullStateSource interface {
 }
 
 // generationalPullStateSource is the optional generation-guarded record surface.
-// The real sources (*cache.Invalidator, the session routingInvProxy) implement
+// The real sources (*cache.Invalidator, the session lsppool.RoutingInvProxy) implement
 // it; pullAndRecord captures the generation before the request and records under
 // it, so a report whose pull state was cleared mid-flight (a server (re)start or
 // workspace/diagnostic/refresh) is dropped rather than re-seeding a stale result

@@ -7,6 +7,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // run_command and run_task have no workspace argument: their working directory
@@ -23,14 +24,14 @@ func TestRunCommandResolvesTheCallingAgentsRoot(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	parent := t.TempDir()
 	writeExecProject(t, parent, "[[command]]\nname = \"build\"\nexec = [\"go\", \"build\"]\n")
-	grantExecTrust(t, parent)
+	testkit.GrantTrust(t, parent)
 
 	// A worktree carries its own checkout of the project config, and the agent's
 	// commands are read from THAT (#522), under its own trust.
 	worktree := filepath.Join(parent, "worktree")
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 	writeExecProject(t, worktree, "[[command]]\nname = \"build\"\nexec = [\"go\", \"build\"]\n")
-	grantExecTrust(t, worktree)
+	testkit.GrantTrust(t, worktree)
 
 	s := execTrustSession(t, parent)
 
@@ -63,7 +64,7 @@ func TestRunCommandStillResolvesTheConnectionRootForItsOwnCaller(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	parent := t.TempDir()
 	writeExecProject(t, parent, "[[command]]\nname = \"build\"\nexec = [\"go\", \"build\"]\n")
-	grantExecTrust(t, parent)
+	testkit.GrantTrust(t, parent)
 
 	s := execTrustSession(t, parent)
 

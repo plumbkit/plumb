@@ -16,96 +16,21 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
-
-// lockProbeEnv names the file a lock-probe child process inspects.
-const lockProbeEnv = "PLUMB_TEST_FCNTL_PROBE"
 
 // TestHelperFcntlLockProbe is not a test: run as a child process with
 // lockProbeEnv set, it reports whether ANOTHER process holds an fcntl lock on
 // that file. F_GETLK never reports the caller's own locks, which is why the
 // question needs a second process.
-func TestHelperFcntlLockProbe(t *testing.T) {
-	path := os.Getenv(lockProbeEnv)
-	if path == "" {
-		t.Skip("helper process for the lock tests")
-	}
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		fmt.Println("probe-error:", err)
-		return
-	}
-	defer f.Close()
-	lk := syscall.Flock_t{Type: syscall.F_WRLCK}
-	if err := syscall.FcntlFlock(f.Fd(), syscall.F_GETLK, &lk); err != nil {
-		fmt.Println("probe-error:", err)
-		return
-	}
-	if lk.Type == syscall.F_UNLCK {
-		fmt.Println("probe:unlocked")
-	} else {
-		fmt.Println("probe:locked")
-	}
-}
-
-// lockedByUs asks a child process whether this process still holds its fcntl
-// lock on path.
-func lockedByUs(t *testing.T, path string) bool {
-	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperFcntlLockProbe$", "-test.count=1")
-	cmd.Env = append(os.Environ(), lockProbeEnv+"="+path)
-	out, err := cmd.CombinedOutput()
-	switch {
-	case strings.Contains(string(out), "probe:locked"):
-		return true
-	case strings.Contains(string(out), "probe:unlocked"):
-		return false
-	default:
-		t.Fatalf("lock probe gave no answer (err %v): %s", err, out)
-		return false
-	}
-}
-
-// holdFcntlLock takes a whole-file write lock on path, as SQLite does on its
-// database and shared-memory files, and keeps it until the test ends.
-func holdFcntlLock(t *testing.T, path string) {
-	t.Helper()
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.Close() })
-	lk := syscall.Flock_t{Type: syscall.F_WRLCK}
-	if err := syscall.FcntlFlock(f.Fd(), syscall.F_SETLK, &lk); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// writeSQLiteSiblings creates empty files named like a database and its WAL
-// sidecars in dir, and returns their paths.
-func writeSQLiteSiblings(t *testing.T, dir, name string) []string {
-	t.Helper()
-	out := make([]string, 0, 3)
-	for _, p := range []string{name, name + "-wal", name + "-shm"} {
-		path := filepath.Join(dir, p)
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, path)
-	}
-	return out
-}
+func TestHelperFcntlLockProbe(t *testing.T) { testkit.LockProbe(t) }
 
 // TestProjectWatchManager_KeepsSQLiteLocksInPlumbDir is the
 // regression, end to end: a lock this process holds on a database in .plumb
@@ -115,14 +40,14 @@ func TestProjectWatchManager_KeepsSQLiteLocksInPlumbDir(t *testing.T) {
 	m, sig := testWatchManager(t, nil)
 	ws := watchedTempDir(t, m)
 	writeProjectCfg(t, ws, "[edits]\nstrict = true\n")
-	files := writeSQLiteSiblings(t, filepath.Join(ws, ".plumb"), "collab.db")
+	files := testkit.WriteSQLiteSiblings(t, filepath.Join(ws, ".plumb"), "collab.db")
 	db, wal := files[0], files[1]
-	holdFcntlLock(t, db)
+	testkit.HoldLock(t, db)
 	// Positive control: the probe sees a lock that is held. Without it, a
 	// probe that always said "unlocked" would make the assertions below
 	// impossible to fail for the wrong reason, and one that always said
 	// "locked" would make them pass for the wrong reason.
-	if !lockedByUs(t, db) {
+	if !testkit.LockedByUs(t, db) {
 		t.Fatal("the probe does not see a lock this process holds")
 	}
 
@@ -138,7 +63,7 @@ func TestProjectWatchManager_KeepsSQLiteLocksInPlumbDir(t *testing.T) {
 	awaitDispatch(t, sig, paths.Canonical(ws))
 	m.close() // waits for the watch goroutine to close its OS watchers
 
-	if !lockedByUs(t, db) {
+	if !testkit.LockedByUs(t, db) {
 		t.Fatal("the project config watcher released this process's fcntl lock on .plumb/collab.db: it held a descriptor on a file it does not watch")
 	}
 }
@@ -154,15 +79,15 @@ func TestProjectWatchManager_HoldsNoDescriptorOnPlumbSiblings(t *testing.T) {
 	ws := watchedTempDir(t, m)
 	writeProjectCfg(t, ws, "[edits]\nstrict = true\n")
 	plumbDir := filepath.Join(ws, ".plumb")
-	siblings := writeSQLiteSiblings(t, plumbDir, "topology.db")
+	siblings := testkit.WriteSQLiteSiblings(t, plumbDir, "topology.db")
 	m.acquire(ws)
 
-	// Positive control: the watch is attached and descriptorsOn can see it.
-	if n := descriptorsOn(t, filepath.Join(plumbDir, "config.toml")); n < 1 {
+	// Positive control: the watch is attached and testkit.DescriptorsOn can see it.
+	if n := testkit.DescriptorsOn(t, filepath.Join(plumbDir, "config.toml")); n < 1 {
 		t.Fatalf("no descriptor on config.toml after acquire (%d): the file is not watched, so the absence checks below prove nothing", n)
 	}
 	for _, s := range siblings {
-		if n := descriptorsOn(t, s); n != 0 {
+		if n := testkit.DescriptorsOn(t, s); n != 0 {
 			t.Errorf("%d descriptor(s) held on %s: the watcher opened a file in .plumb other than config.toml", n, filepath.Base(s))
 		}
 	}
@@ -180,15 +105,15 @@ func TestGlobalConfigWatcher_HoldsNoDescriptorOnDataFiles(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 	gw := newGlobalConfigWatcher(config.NewStore(config.Defaults()))
-	siblings := writeSQLiteSiblings(t, gw.dir, "stats.db")
-	holdFcntlLock(t, siblings[0])
+	siblings := testkit.WriteSQLiteSiblings(t, gw.dir, "stats.db")
+	testkit.HoldLock(t, siblings[0])
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- gw.Run(ctx) }()
 
 	cfgPath := filepath.Join(gw.dir, gw.base)
-	for deadline := time.Now().Add(10 * time.Second); descriptorsOn(t, cfgPath) < 1; {
+	for deadline := time.Now().Add(10 * time.Second); testkit.DescriptorsOn(t, cfgPath) < 1; {
 		if time.Now().After(deadline) {
 			stopGlobalWatcher(t, cancel, done)
 			t.Fatal("the global watcher never attached config.toml, so the absence checks below prove nothing")
@@ -196,12 +121,12 @@ func TestGlobalConfigWatcher_HoldsNoDescriptorOnDataFiles(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	for i, s := range siblings {
-		// stats.db itself is held open once, by holdFcntlLock.
+		// stats.db itself is held open once, by testkit.HoldLock.
 		want := 0
 		if i == 0 {
 			want = 1
 		}
-		if n := descriptorsOn(t, s); n != want {
+		if n := testkit.DescriptorsOn(t, s); n != want {
 			t.Errorf("%d descriptor(s) held on %s, want %d: the global watcher opened a data file", n, filepath.Base(s), want)
 		}
 	}
@@ -209,7 +134,7 @@ func TestGlobalConfigWatcher_HoldsNoDescriptorOnDataFiles(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !lockedByUs(t, siblings[0]) {
+	if !testkit.LockedByUs(t, siblings[0]) {
 		t.Fatal("the global config watcher released this process's fcntl lock on stats.db")
 	}
 }

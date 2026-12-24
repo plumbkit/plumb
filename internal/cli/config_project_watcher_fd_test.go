@@ -12,13 +12,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // openFDCount reports how many descriptors this process holds, by counting
@@ -44,46 +43,6 @@ func openFDCount(t *testing.T) int {
 	}
 	t.Fatalf("read /dev/fd: %v", err)
 	return 0
-}
-
-// descriptorsOn reports how many of this process's descriptors refer to the
-// file at path, by fstat-ing each descriptor /dev/fd lists and comparing its
-// device and inode with path's. (Statting the /dev/fd entries by name does not
-// work: on macOS that describes the entry, not the open file.) Matching by file rather than counting all descriptors keeps
-// the count blind to everything else the process opens meanwhile, such as the
-// runtime's network poller, which Go starts on the first timer and which the
-// watch loop's own debounce timer can therefore open mid-test. An entry that
-// cannot be statted is skipped: it is the listing's own descriptor, or one
-// another goroutine closed between the listing and the stat, and neither is
-// path. A descriptor number reused for another file in that gap compares
-// unequal, so it can only lower the count.
-func descriptorsOn(t *testing.T, path string) int {
-	t.Helper()
-	var want syscall.Stat_t
-	if err := syscall.Stat(path, &want); err != nil {
-		t.Fatal(err)
-	}
-	dir, err := os.Open("/dev/fd")
-	if err != nil {
-		t.Fatalf("open /dev/fd: %v", err)
-	}
-	names, err := dir.Readdirnames(-1)
-	_ = dir.Close()
-	if err != nil {
-		t.Fatalf("read /dev/fd: %v", err)
-	}
-	n := 0
-	for _, name := range names {
-		fd, err := strconv.Atoi(name)
-		if err != nil {
-			continue
-		}
-		var st syscall.Stat_t
-		if syscall.Fstat(fd, &st) == nil && st.Dev == want.Dev && st.Ino == want.Ino {
-			n++
-		}
-	}
-	return n
 }
 
 // perWatchDescriptors reports whether fsnotify's backend here holds an open
@@ -180,7 +139,7 @@ func TestProjectWatchManager_PlumbDirChurnDoesNotLeakFDs(t *testing.T) {
 		removeProbe()
 		lastProbe = filepath.Join(ws, fmt.Sprintf("probe-%d", cycle))
 		mustDo(os.WriteFile(lastProbe, nil, 0o600))
-		for deadline := time.Now().Add(10 * time.Second); descriptorsOn(t, lastProbe) < 1; {
+		for deadline := time.Now().Add(10 * time.Second); testkit.DescriptorsOn(t, lastProbe) < 1; {
 			if time.Now().After(deadline) {
 				t.Fatalf("cycle %d: the root watcher's reader did not open %s within 10s", cycle, lastProbe)
 			}
@@ -188,13 +147,13 @@ func TestProjectWatchManager_PlumbDirChurnDoesNotLeakFDs(t *testing.T) {
 		}
 	}
 
-	// Positive control for descriptorsOn: a bound it cannot exceed proves
+	// Positive control for testkit.DescriptorsOn: a bound it cannot exceed proves
 	// nothing unless it does see a descriptor that is open.
 	probe := filepath.Join(t.TempDir(), "probe")
 	mustDo(os.WriteFile(probe, nil, 0o600))
 	pf, err := os.Open(probe)
 	mustDo(err)
-	if n := descriptorsOn(t, probe); n != 1 {
+	if n := testkit.DescriptorsOn(t, probe); n != 1 {
 		t.Fatalf("descriptorsOn sees %d descriptors on a file held open once, want 1", n)
 	}
 	_ = pf.Close()
@@ -204,7 +163,7 @@ func TestProjectWatchManager_PlumbDirChurnDoesNotLeakFDs(t *testing.T) {
 		if perWatchDescriptors {
 			rootRegistered(i)
 		}
-		if held := descriptorsOn(t, plumbDir); held > 1 {
+		if held := testkit.DescriptorsOn(t, plumbDir); held > 1 {
 			t.Fatalf("cycle %d: %d descriptors held for the new .plumb directory, want at most 1 (the root watcher's): it was opened twice", i, held)
 		}
 		if got := configWatcher.WatchList(); len(got) != 0 {

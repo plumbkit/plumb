@@ -42,7 +42,7 @@ for arch in arm64 amd64; do
 	echo "test-watcher-as-released: darwin/$arch, CGO_ENABLED=0"
 	: >"$out"
 	run env GOARCH="$arch" go test -count=1 -v ./internal/fswatch/
-	run env GOARCH="$arch" go test -count=1 -v -run 'FSWatcher|LSPFSWatcher|LSPWatch' ./internal/topology/ ./internal/cli/
+	run env GOARCH="$arch" go test -count=1 -v -run 'FSWatcher|LSPFSWatcher|LSPWatch' ./internal/topology/ ./internal/lsppool/ ./internal/cli/
 	grep -E '^(ok|FAIL)[[:space:]]' "$out"
 	for name in $locks; do
 		if ! grep -q -- "^--- PASS: $name " "$out"; then

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/history"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // A copy from project A into project B is one change with two paths. The store
@@ -30,9 +31,9 @@ func TestCrossProjectCopyStoreAndResponseAgree(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", t.TempDir())
 			store, ss := newOriginStore(t)
-			a, b := freshTempDir(t), freshTempDir(t)
-			mustGitDir(t, a)
-			mustGitDir(t, b)
+			a, b := testkit.TempDir(t), testkit.TempDir(t)
+			testkit.GitDir(t, a)
+			testkit.GitDir(t, b)
 			for root, on := range map[string]bool{a: tc.srcGlob, b: tc.dstGlob} {
 				if !on {
 					continue

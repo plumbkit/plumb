@@ -17,6 +17,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -43,7 +44,7 @@ func newMultiAgentConnWith(t *testing.T, global config.Config) *multiAgentConn {
 // the given .plumb/config.toml (none when cfg is "").
 func committedRepo(t *testing.T, cfg string) string {
 	t.Helper()
-	dir := freshTempDir(t)
+	dir := testkit.TempDir(t)
 	run := func(args ...string) {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")

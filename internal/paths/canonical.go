@@ -108,6 +108,15 @@ func WorkspaceRel(workspace, absPath string) (rel string, inside bool) {
 	return relWithin(Canonical(workspace), Canonical(absPath))
 }
 
+// Within reports whether path is root itself or lies below it. It compares the
+// spellings it is given: canonicalise both first where they may differ.
+func Within(path, root string) bool {
+	if root == "" {
+		return false
+	}
+	return path == root || strings.HasPrefix(path, root+"/")
+}
+
 // relWithin is WorkspaceRel's comparison against one pair of spellings.
 func relWithin(base, path string) (string, bool) {
 	rel, err := filepath.Rel(base, path)

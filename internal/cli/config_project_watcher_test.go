@@ -22,6 +22,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // testDebounce is the debounce window every manager test runs with. It is
@@ -577,7 +578,7 @@ func TestProjectConfigWatcher_TwoSessionsReloadLive(t *testing.T) {
 
 	// Trust the current content (what `plumb trust` records) — now the same
 	// file takes effect on the next watcher tick.
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 	writeProjectCfg(t, ws, "[collab]\ncross_project = true\n")
 	awaitDispatch(t, sig, root)
 	for i, s := range []*connSession{s1, s2} {

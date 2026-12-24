@@ -28,7 +28,7 @@ type readDepsTool interface {
 
 // buildTestConnSession constructs a connSession the same way production's
 // handleConn does (newConnSession against a real config.Store and
-// workspacePool) and runs the REAL registerAllTools registration path against
+// lsppool.Pool) and runs the REAL registerAllTools registration path against
 // a fresh mcp.Server. Tests probe the tool OBJECTS THIS PRODUCES via
 // srv.Lookup/ToolNames and s.toolVisible — never a parallel, hand-built
 // stand-in that could silently drift from the real registration (memory

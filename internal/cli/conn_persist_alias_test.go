@@ -9,6 +9,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestPersist_SpelledReadRowRehydratesUnderEverySpelling: a daemon predating
@@ -25,8 +26,8 @@ func TestPersist_SpelledReadRowRehydratesUnderEverySpelling(t *testing.T) {
 	}
 	defer ss.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if err := os.MkdirAll(filepath.Join(root, "real"), 0o755); err != nil {
 		t.Fatal(err)
 	}

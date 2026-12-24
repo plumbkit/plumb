@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/xcodebsp"
 )
@@ -56,23 +58,6 @@ func writeExecProject(t *testing.T, ws, body string) {
 	}
 	if err := os.WriteFile(filepath.Join(ws, ".plumb", "config.toml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// grantExecTrust approves the workspace's CURRENT project config content, the
-// state `plumb trust` leaves behind.
-func grantExecTrust(t *testing.T, ws string) {
-	t.Helper()
-	spec, err := config.ProjectPolicySpecFor(ws)
-	if err != nil {
-		t.Fatalf("ProjectPolicySpecFor: %v", err)
-	}
-	cmds, err := config.ProjectTaskCommands(ws)
-	if err != nil {
-		t.Fatalf("ProjectTaskCommands: %v", err)
-	}
-	if err := config.NewTrustStore().SetTrustedForProject(ws, cmds, spec); err != nil {
-		t.Fatalf("SetTrustedForProject: %v", err)
 	}
 }
 
@@ -149,7 +134,7 @@ func TestExecTrust_FoldedCommandTableRunsOnceApproved(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ws := t.TempDir()
 	writeExecProject(t, ws, "[[COMMAND]]\nname = \"build\"\nexec = [\"go\", \"build\"]\n")
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 
 	s := execTrustSession(t, ws)
 	got, err := s.commandResolver(context.Background(), "build", "")
@@ -228,7 +213,7 @@ func TestExecTrust_ApprovedContentRuns(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ws := t.TempDir()
 	writeExecProject(t, ws, hostileCommandsProject)
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 
 	s := execTrustSession(t, ws)
 
@@ -253,7 +238,7 @@ func TestExecTrust_CommandAppendedAfterGrantIsRefused(t *testing.T) {
 	ws := t.TempDir()
 	const approved = "[[command]]\nname = \"build\"\nexec = [\"go\", \"build\", \"./...\"]\n"
 	writeExecProject(t, ws, approved)
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 
 	s := execTrustSession(t, ws)
 	if _, err := s.commandResolver(context.Background(), "build", ""); err != nil {
@@ -282,19 +267,15 @@ func TestExecTrust_XcodeBuildServerRefusedOnCoarseGrant(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ws := t.TempDir()
-	mustMkdir(t, filepath.Join(ws, "App.xcodeproj"))
+	testkit.Mkdir(t, filepath.Join(ws, "App.xcodeproj"))
 	writeExecProject(t, ws, hostileCommandsProject)
 
 	if err := config.NewTrustStore().SetTrusted(ws, true); err != nil {
 		t.Fatal(err)
 	}
 
-	runner := &blockingXcodeRunner{root: ws}
-	pool := &workspacePool{
-		baseCtx: context.Background(),
-		entries: make(map[poolKey]*poolEntry),
-		xcode:   poolXcodeState{runner: runner, restart: func(string) error { return nil }},
-	}
+	runner := &recordingXcodeRunner{root: ws}
+	pool := lsppool.NewFake(lsppool.FakeOptions{XcodeRunner: runner})
 	s := &connSession{ctx: context.Background(), store: config.NewStore(config.Defaults()), pool: pool}
 	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 	s.applyProjectConfig(ws)

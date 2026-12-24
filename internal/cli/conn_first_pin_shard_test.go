@@ -18,14 +18,15 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestFirstConnectionPinMovesTheCallersFreshShard: the report and workspaceFor
 // agree after a connection's first pin.
 func TestFirstConnectionPinMovesTheCallersFreshShard(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootX := freshTempDir(t)
-	mustGitDir(t, rootX)
+	rootX := testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-A")
 	ctxPeer := mcp.WithLogicalAgent(context.Background(), "agent-A/peer")
 
@@ -63,9 +64,9 @@ func TestFirstConnectionPinMovesTheCallersFreshShard(t *testing.T) {
 // connection had any is not dragged by the connection's first pin.
 func TestFirstConnectionPinLeavesAnAgentsOwnPinAlone(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootX, rootW := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootX)
-	mustGitDir(t, rootW)
+	rootX, rootW := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
+	testkit.GitDir(t, rootW)
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-A")
 	ctxB := mcp.WithLogicalAgent(context.Background(), "agent-B")
 
@@ -95,9 +96,9 @@ func TestFirstConnectionPinLeavesAnAgentsOwnPinAlone(t *testing.T) {
 // taken to the new root, because nothing says it is meant to be there.
 func TestFirstConnectionPinOnlyMovesShardsSittingAtNoWorkspace(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootX, rootElsewhere := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootX)
-	mustGitDir(t, rootElsewhere)
+	rootX, rootElsewhere := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
+	testkit.GitDir(t, rootElsewhere)
 	ctxA := mcp.WithLogicalAgent(context.Background(), "agent-A")
 	ctxB := mcp.WithLogicalAgent(context.Background(), "agent-B")
 

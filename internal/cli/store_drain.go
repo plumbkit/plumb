@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // The per-root topology, memory and collab stores are opened lazily
@@ -50,7 +51,7 @@ type drainSet[S any] struct {
 	mu     *sync.Mutex
 	stores *map[string]S
 	used   *map[string]time.Time
-	flight *keyedFlight
+	flight *syncx.Flight
 	forget func(root string)
 	close  func(root string, s S)
 }
@@ -86,7 +87,7 @@ func drainIdle[S any](d drainSet[S], now time.Time, held func(root string) bool)
 			d.mu.Unlock()
 			continue // gone, or used since the candidates were taken
 		}
-		if _, leader := d.flight.begin(root); !leader {
+		if _, leader := d.flight.Begin(root); !leader {
 			d.mu.Unlock()
 			continue // an open or re-open is in flight; it is not idle
 		}
@@ -101,7 +102,7 @@ func drainIdle[S any](d drainSet[S], now time.Time, held func(root string) bool)
 			defer close(closed)
 			defer func() {
 				d.mu.Lock()
-				d.flight.end(root)
+				d.flight.End(root)
 				d.mu.Unlock()
 			}()
 			d.close(root, s)

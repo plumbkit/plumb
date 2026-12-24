@@ -9,6 +9,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -39,7 +40,7 @@ func TestProjectView_RepinWindowDoesNotPairNewRootWithOldConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := t.TempDir()
 	writeExecProject(t, a, connProjectA)
-	grantExecTrust(t, a)
+	testkit.GrantTrust(t, a)
 	s := execTrustSession(t, a)
 	if _, err := s.commandResolver(context.Background(), "gen", ""); err != nil {
 		t.Fatalf("precondition: A's trusted gen must resolve on A: %v", err)
@@ -76,9 +77,9 @@ func TestAgentBoundary_GrantedRootsFollowTheAgentsRoot(t *testing.T) {
 	s, _, ctx := agentProjectSession(t, func(connRoot string) string {
 		a = connRoot
 		writeExecProject(t, a, connCfg)
-		grantExecTrust(t, a)
+		testkit.GrantTrust(t, a)
 		b := t.TempDir()
-		mustGitDir(t, b)
+		testkit.GitDir(t, b)
 		roots := config.NewWorkspaceRootsStore()
 		if err := roots.SetExtraRoots(a, []string{grantedA}); err != nil {
 			t.Fatal(err)
@@ -161,7 +162,7 @@ func TestAgentConfig_ApplyDroppedWhenARepinSettlesBeforeTheCommit(t *testing.T) 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := t.TempDir()
 	writeExecProject(t, a, connProjectA)
-	grantExecTrust(t, a)
+	testkit.GrantTrust(t, a)
 	s := execTrustSession(t, a)
 	b := t.TempDir() // no project config: B's view is the shipped defaults
 	ctx := context.Background()

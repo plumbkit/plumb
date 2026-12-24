@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -61,8 +62,8 @@ func servedText(t *testing.T, s *connSession, srv *mcp.Server, args map[string]a
 func servedFixture(t *testing.T, chatBudget, messages int) (s *connSession, srv *mcp.Server, enrichment int) {
 	t.Helper()
 	s, srv = buildTestConnSession(t)
-	root := freshTempDir(t)
-	mustWrite(t, root+"/main.go", "package main\n\nfunc main() {}\n")
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, root+"/main.go", "package main\n\nfunc main() {}\n")
 	s.collabPool = newCollabPool()
 	t.Cleanup(s.collabPool.closeAll)
 	s.mutate(func(v *sessionView) {

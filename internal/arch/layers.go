@@ -91,6 +91,7 @@ var Layers = map[string]Layer{
 	"internal/ignore":               LayerFoundation, // gitignore matching, shared by every walk
 	"internal/fsync":                LayerFoundation,
 	"internal/fswatch":              LayerFoundation, // recursive OS file watching that never opens watched files
+	"internal/syncx":                LayerFoundation, // small waiting primitives the pools share
 	"internal/sqlitex":              LayerFoundation, // the one place a SQLite DSN is built
 	"internal/tokenise":             LayerFoundation,
 	"internal/textfmt":              LayerFoundation, // stdlib-only text primitives, no lipgloss
@@ -133,6 +134,7 @@ var Layers = map[string]Layer{
 	"internal/contexthints": LayerDomain, // bounded hint observation ledger + allowance
 	"internal/daemons":      LayerDomain, // read-only census of this account's plumb daemons
 	"internal/history":      LayerDomain, // write-diff history store
+	"internal/testkit":      LayerDomain, // helpers for tests; no production package imports it
 	"internal/identity":     LayerDomain, // the agents that share one connection: who they are, who may be attributed
 	"internal/session":      LayerDomain,
 	"internal/sessionstate": LayerDomain,
@@ -154,6 +156,7 @@ var Layers = map[string]Layer{
 
 	// ── Application ──
 	"internal/coord":       LayerApplication, // write-to-symbol mapping over the topology index
+	"internal/lsppool":     LayerApplication, // running language servers: detection, sharing, routing
 	"internal/tools":       LayerApplication,
 	"internal/tools/txlog": LayerApplication,
 

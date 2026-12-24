@@ -18,6 +18,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/fswatch"
 	"github.com/plumbkit/plumb/internal/lsp"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/monitor"
 	"github.com/plumbkit/plumb/internal/sessionstate"
@@ -54,7 +55,7 @@ func materialisePlumbDir(root string) error {
 	// on the machine. That is the same argument deliberatePlumbMarker makes for
 	// refusing config.toml, one rung up. No origin carve-out: even a declared
 	// pin must not mint a PERMANENT marker at a wide root (issue #306).
-	if containsUserHome(root) {
+	if lsppool.ContainsUserHome(root) {
 		return fmt.Errorf("refusing to create %s: a directory that is, or contains, a home directory must not become a plumb workspace as a side effect; run `plumb init` there if you genuinely mean it", filepath.Join(root, ".plumb"))
 	}
 	return os.MkdirAll(filepath.Join(root, ".plumb"), 0o755)
@@ -113,8 +114,8 @@ const gitWriteDrainGrace = 2 * time.Second
 //	acceptDrainGrace       (2s)   — connection drain          (accept loop)
 //	gitWriteDrainGrace     (2s)   — in-flight git write drain  (accept loop)
 //	topoStopAllGrace       (2s)   — topology indexer stops     (topologyPool.StopAll)
-//	poolCloseGrace         (2s)   — LSP shutdown handshake     (workspacePool.close)
-//	supStopGrace           (1s)   — supervisor stops           (workspacePool.close)
+//	lsppool.CloseGrace         (2s)   — LSP shutdown handshake     (lsppool.Pool.Close)
+//	lsppool.StopGrace           (1s)   — supervisor stops           (lsppool.Pool.Close)
 //	projectWatchCloseGrace (0.5s) — project config watchers    (projectConfigWatchManager.close)
 //	                       ------
 //	                       9.5s   < shutdownHardDeadline (10s) — 0.5s slack
@@ -122,11 +123,11 @@ const gitWriteDrainGrace = 2 * time.Second
 // The topology-indexer and LSP-supervisor stops used to be unbounded — a wedged
 // indexer or supervisor made the watchdog the only way out, and a slow-but-normal
 // shutdown could trip it and truncate a topology resync (WAL-safe, but lost).
-// They are now wrapped in waitWithTimeout at their shutdown call sites, so an
+// They are now wrapped in syncx.WaitTimeout at their shutdown call sites, so an
 // abandoned-but-logged component at process exit replaces the silent infinite
 // wait. The project watchers' close is bounded alike (a goroutine can wedge in
 // dispatch). TestShutdownHardDeadlineExceedsInnerGraces pins the sum below.
-const shutdownHardDeadline = acceptDrainGrace + gitWriteDrainGrace + poolCloseGrace + 4*time.Second
+const shutdownHardDeadline = acceptDrainGrace + gitWriteDrainGrace + lsppool.CloseGrace + 4*time.Second
 
 // armShutdownWatchdog forces process exit shutdownHardDeadline after ctx is
 // cancelled — a last-resort backstop behind the bounded graceful teardown. exit
@@ -180,39 +181,18 @@ func drainConnections(wg *sync.WaitGroup, d time.Duration) bool {
 	}
 }
 
-// waitWithTimeout blocks until done is closed or d elapses, returning true when
-// the component stopped in time and false — after logging a warn that names it —
-// when it did not. It is the bounded-teardown primitive the orderly-shutdown
-// call sites (topologyPool.StopAll, workspacePool.close) wrap around an
-// otherwise-unbounded component stop, so a wedged indexer or supervisor is
-// abandoned at its budget instead of blocking until the shutdown watchdog forces
-// a hard exit. Abandoning is safe only because the process is exiting: the
-// leaked goroutine (and any child process the supervisor still owns) is reclaimed
-// by process exit, which the watchdog guarantees. A healthy component closes done
-// in microseconds, so the warn only ever fires on a genuine wedge — never on a
-// normal stop.
-func waitWithTimeout(done <-chan struct{}, d time.Duration, what string) bool {
-	select {
-	case <-done:
-		return true
-	case <-time.After(d):
-		slog.Warn("daemon: shutdown step did not finish within its budget; abandoning it (process is exiting)", "step", what, "budget", d)
-		return false
-	}
-}
-
 // workspaceDiagnostics merges diagnostics across every language server bound to
 // workspace and formats them for the control-socket dump. A root may host
 // several servers (e.g. Go + HTML); each contributes the diagnostics for the
 // files it owns.
-func workspaceDiagnostics(pool *workspacePool, workspace string) string {
-	entries := pool.entriesUnderRoot(workspace)
+func workspaceDiagnostics(pool *lsppool.Pool, workspace string) string {
+	entries := pool.EntriesUnderRoot(workspace)
 	if len(entries) == 0 {
 		return ""
 	}
-	merged := entries[0].inv.AllDiagnostics()
+	merged := entries[0].Diagnostics.AllDiagnostics()
 	for _, e := range entries[1:] {
-		maps.Copy(merged, e.inv.AllDiagnostics())
+		maps.Copy(merged, e.Diagnostics.AllDiagnostics())
 	}
 	return tools.FormatDiagnostics(merged)
 }
@@ -286,12 +266,12 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	applyParseMemoryBudget()
 
 	// Languages are enabled by default and activate automatically when their
-	// server is installed (lspActive). A daemon with no installed server is still
+	// server is installed (lsppool.Active). A daemon with no installed server is still
 	// useful — topology, filesystem, git, and memory tools all work — so this is
 	// a warning, not a fatal error.
 	hasActive := false
 	for _, lspCfg := range cfg.LSP {
-		if lspActive(lspCfg) {
+		if lsppool.Active(lspCfg) {
 			hasActive = true
 			break
 		}
@@ -369,18 +349,18 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 	// with connected sessions exempt (issue #525).
 	maintainSessionStateAtStart(sessState)
 
-	// Registered before pool.close so it runs after it (defers are LIFO): whatever
+	// Registered before Pool.Close so it runs after it (defers are LIFO): whatever
 	// the orderly close abandoned at its budget is killed before the process exits.
 	defer killLSPGroups()
-	pool := newWorkspacePool(ctx, cfg)
-	defer pool.close()
-	pool.startJanitor(ctx)
+	pool := lsppool.New(ctx, cfg)
+	defer pool.Close()
+	pool.StartJanitor(ctx)
 
 	topoPool := newTopologyPool(cfg.Topology)
 	// One OS file watcher per root, shared by its topology index and its
 	// language servers.
 	watchHub := fswatch.NewHub()
-	pool.watchHub = watchHub
+	pool.WatchHub = watchHub
 	topoPool.watchHub = watchHub
 	defer topoPool.StopAll()
 
@@ -477,10 +457,10 @@ func runDaemon(_ *cobra.Command, _ []string) error {
 		handlers := registryCtrlHandlers(registry)
 		handlers.diags = diagsFn
 		handlers.reload = forcedReload(store, reapplyTrust)
-		handlers.lspStatus = pool.lspStatusReport
-		handlers.lspStatusV2 = pool.lspStatusReportV2
-		handlers.enableLSP = pool.enableLanguageCtrl
-		handlers.xcodeStatus = pool.xcodeStatusJSON
+		handlers.lspStatus = pool.StatusReport
+		handlers.lspStatusV2 = pool.StatusReportV2
+		handlers.enableLSP = pool.EnableLanguageCtrl
+		handlers.xcodeStatus = pool.XcodeStatusJSON
 		handlers.webStart, handlers.webStatus, handlers.webStop = webServer.Start, webServer.Status, webServer.Stop
 		handlers = withSubsystemUse(handlers, statsStore)
 		handlers.contextHint = contextHint
@@ -548,7 +528,7 @@ func newConnHandle(s *connSession) connHandle {
 
 // handleConn runs a complete MCP session over conn. All per-connection state
 // and behaviour live in connSession (see conn.go).
-func handleConn(ctx context.Context, conn net.Conn, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
+func handleConn(ctx context.Context, conn net.Conn, pool *lsppool.Pool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
 	defer conn.Close()
 	s := newConnSession(ctx, pool, topoPool, store, statsStore, sessState, budgets)
 	s.historyStore = historyStore

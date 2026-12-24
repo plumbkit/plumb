@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -26,9 +27,9 @@ import (
 // connection contested.
 func TestForcedRepin_MarksProvenanceAndContests(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctx := context.Background()
 
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -83,9 +84,9 @@ func TestForcedRepin_MarksProvenanceAndContests(t *testing.T) {
 // on the same sequence.
 func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	ctx := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -120,9 +121,9 @@ func TestForcedRepin_OneDeclaredAgentDoesNotContest(t *testing.T) {
 // nothing left to contest.
 func TestForcedRepin_DeclaredAgentCannotTakeAnUndeclaredPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	anonymous := context.Background()
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
@@ -153,9 +154,9 @@ func TestForcedRepin_DeclaredAgentCannotTakeAnUndeclaredPin(t *testing.T) {
 // even though the first agent set r0 itself.
 func TestForcedRepin_UndeclaredJoinerMakesThePinShared(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -181,9 +182,9 @@ func TestForcedRepin_UndeclaredJoinerMakesThePinShared(t *testing.T) {
 // its own worktrees still do not contest.
 func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -209,9 +210,9 @@ func TestForcedRepin_OwnerRedeclaringKeepsOwnership(t *testing.T) {
 // override there is refused: the language server is bound per connection.
 func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -243,9 +244,9 @@ func TestForcedRepin_SameRootLanguageChangeDoesNotClaim(t *testing.T) {
 // that caller now relies on it too; the owner's later forced moves contest.
 func TestForcedRepin_UndeclaredLanguageChangeEndsOwnership(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -271,9 +272,9 @@ func TestForcedRepin_UndeclaredLanguageChangeEndsOwnership(t *testing.T) {
 // later moves between its own roots do not contest.
 func TestForcedRepin_MoveOffARootsPinIsOwn(t *testing.T) {
 	store, ss := newOriginStore(t)
-	roots := []string{freshTempDir(t), freshTempDir(t), freshTempDir(t)}
+	roots := []string{testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)}
 	for _, r := range roots {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	declared := mcp.WithLogicalAgent(context.Background(), "agent-a")
 
@@ -297,9 +298,9 @@ func TestForcedRepin_MoveOffARootsPinIsOwn(t *testing.T) {
 // often, is not contending with anyone.
 func TestUnforcedRepin_DoesNotContest(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctx := context.Background()
 
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -323,9 +324,9 @@ func TestUnforcedRepin_DoesNotContest(t *testing.T) {
 // that sentence is what both agents were following.
 func TestContestedPin_RemedyStopsLeadingWithForce(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB, rootC := freshTempDir(t), freshTempDir(t), freshTempDir(t)
+	rootA, rootB, rootC := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
 	for _, r := range []string{rootA, rootB, rootC} {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	ctx := context.Background()
 
@@ -382,9 +383,9 @@ func TestContestedPin_RemedyStopsLeadingWithForce(t *testing.T) {
 // incident read as a daemon-restart bug.
 func TestContestedPin_DisplacedAgentIsTold(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctx := context.Background()
 
 	s := newPersistSession(t, store, ss, "proxyX")

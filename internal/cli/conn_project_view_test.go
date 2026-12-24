@@ -11,6 +11,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -42,12 +43,12 @@ func agentProjectSession(t *testing.T, agentRoot func(connRoot string) string) (
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := t.TempDir()
-	mustGitDir(t, a)
+	testkit.GitDir(t, a)
 	writeExecProject(t, a, connProjectA)
 	if err := os.MkdirAll(filepath.Join(a, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	grantExecTrust(t, a)
+	testkit.GrantTrust(t, a)
 
 	s := execTrustSession(t, a)
 	s.mutate(func(v *sessionView) { v.acquiredLanguage = "go" })
@@ -69,7 +70,7 @@ func separateProject(t *testing.T, body string) func(string) string {
 	t.Helper()
 	return func(string) string {
 		b := t.TempDir()
-		mustGitDir(t, b)
+		testkit.GitDir(t, b)
 		if body != "" {
 			writeExecProject(t, b, body)
 		}
@@ -123,7 +124,7 @@ func TestRunTask_AgentPinnedElsewhereUsesItsOwnProjectsCommandAndTrust(t *testin
 	if _, err := s.taskResolver(ctx, tools.TaskRequest{Slot: "build"}); err == nil || !strings.Contains(err.Error(), "not trusted") {
 		t.Fatalf("an untrusted agent project must be refused whatever the connection's trust, got %v", err)
 	}
-	grantExecTrust(t, b)
+	testkit.GrantTrust(t, b)
 	got, err := s.taskResolver(ctx, tools.TaskRequest{Slot: "build"})
 	if err != nil {
 		t.Fatalf("resolving build once B is trusted: %v", err)
@@ -150,7 +151,7 @@ func TestRunCommand_AgentPinnedElsewhereReadsItsOwnAllowList(t *testing.T) {
 	if _, err := s.commandResolver(ctx, "gen", ""); err == nil || !strings.Contains(err.Error(), "not trusted") {
 		t.Fatalf("B's untrusted [[command]] must be refused on B's trust, not A's; got %v", err)
 	}
-	grantExecTrust(t, b)
+	testkit.GrantTrust(t, b)
 	got, err := s.commandResolver(ctx, "gen", "")
 	if err != nil {
 		t.Fatalf("resolving B's trusted command: %v", err)
@@ -227,7 +228,7 @@ func TestRunTask_WorkingDirSourceNamesTheSetting(t *testing.T) {
 		b = separateProject(t, "[tasks.go]\nworking_dir = \"plumb\"\n")(a)
 		return b
 	})
-	grantExecTrust(t, b)
+	testkit.GrantTrust(t, b)
 	got, err := s.taskResolver(ctx, tools.TaskRequest{Slot: "build"})
 	if err != nil {
 		t.Fatalf("resolving build: %v", err)

@@ -25,6 +25,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -166,7 +167,7 @@ func sessionLine(text string) string {
 // identityRepo is a throwaway git repository, canonicalised like a pin.
 func identityRepo(t *testing.T) string {
 	t.Helper()
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	for _, argv := range [][]string{
 		{"init", "-q", ws},
 		{"-C", ws, "config", "user.email", "t@example.com"},

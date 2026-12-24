@@ -58,6 +58,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -181,9 +182,9 @@ func TestMultiAgentPin(t *testing.T) {
 // being handed the force advice that caused the taking.
 func testUndeclaredAgentsForcePingPongIsContested(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA, wsB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, wsA)
-	mustGitDir(t, wsB)
+	wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
+	testkit.GitDir(t, wsB)
 
 	// Agent A takes the connection. No session_id — that is the whole point.
 	if err := m.sessionStart(t, map[string]any{"workspace": wsA}); err != nil {
@@ -266,8 +267,8 @@ func testUndeclaredAgentsForcePingPongIsContested(t *testing.T) {
 // abandonment: a coordinator that tells six subagents not to touch plumb.
 func testSubagentSameCallIdentity(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 
 	// The coordinator pins the shared workspace first — the ordinary case, and
 	// the pin every subagent below must inherit rather than fight.
@@ -303,8 +304,8 @@ func testSubagentSameCallIdentity(t *testing.T) {
 // land — concurrently, with no serialisation-dependent refusal.
 func testConcurrentSubagentsZeroRefusals(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 	sub := filepath.Join(ws, "internal", "pkg")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatalf("mkdir subdir: %v", err)
@@ -367,10 +368,10 @@ func testConcurrentSubagentsZeroRefusals(t *testing.T) {
 // this is the #181/#182 fail-open class staying closed.
 func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "coordinator"}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -488,8 +489,8 @@ func testAnonymousStateChangeStillRefused(t *testing.T) {
 // workspace it is pinned to.
 func testEveryAgentWriteVisible(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "coordinator"}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
 	}
@@ -578,8 +579,8 @@ func testEveryAgentWriteVisible(t *testing.T) {
 // old subtest asserted the inheritance as a known gap; that gap is now closed.
 func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "coordinator"}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -635,10 +636,10 @@ func testAnonymousCallOnSharedConnectionFailsClosed(t *testing.T) {
 // write out.
 func testAnonymousWriteIntoPeerProjectRefused(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
-	peer := freshTempDir(t)
-	mustGitDir(t, peer)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
+	peer := testkit.TempDir(t)
+	testkit.GitDir(t, peer)
 
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "coordinator"}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -682,9 +683,9 @@ func testAnonymousWriteIntoPeerProjectRefused(t *testing.T) {
 // while the agent believed it had moved.
 func testSingleAgentConnectionStillPinsTheConnection(t *testing.T) {
 	m := newMultiAgentConn(t)
-	first, second := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, first)
-	mustGitDir(t, second)
+	first, second := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, first)
+	testkit.GitDir(t, second)
 
 	if err := m.sessionStart(t, map[string]any{"workspace": first, "session_id": "solo"}); err != nil {
 		t.Fatalf("first session_start: %v", err)
@@ -729,9 +730,9 @@ func testSingleAgentConnectionStillPinsTheConnection(t *testing.T) {
 // PER-AGENT diagnosis instead of the connection-level one.
 func testDeclaredFirstContactDefersToExecute(t *testing.T) {
 	m := newMultiAgentConn(t)
-	wsA, wsB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, wsA)
-	mustGitDir(t, wsB)
+	wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, wsA)
+	testkit.GitDir(t, wsB)
 
 	for _, args := range []map[string]any{
 		{"workspace": wsA, "session_id": "agent-a"},
@@ -805,9 +806,9 @@ func testDeclaredFirstContactPairsNeverShareAPin(t *testing.T) {
 	}
 	for i := range pairs {
 		m := newMultiAgentConn(t)
-		wsA, wsB := freshTempDir(t), freshTempDir(t)
-		mustGitDir(t, wsA)
-		mustGitDir(t, wsB)
+		wsA, wsB := testkit.TempDir(t), testkit.TempDir(t)
+		testkit.GitDir(t, wsA)
+		testkit.GitDir(t, wsB)
 
 		type outcome struct {
 			agent string
@@ -876,8 +877,8 @@ func testDeclaredFirstContactPairsNeverShareAPin(t *testing.T) {
 // all agents on the connection.
 func testHealthNoteSurvivesPeerDeclarations(t *testing.T) {
 	m := newMultiAgentConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 
 	if err := m.sessionStart(t, map[string]any{"workspace": ws, "session_id": "coordinator"}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)

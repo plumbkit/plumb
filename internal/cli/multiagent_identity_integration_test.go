@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -110,8 +111,8 @@ func TestHookStampedIdentity(t *testing.T) {
 // was refused as unattributable for the connection's whole life.
 func testHookStampedParentAndSubagentWrite(t *testing.T) {
 	c := newStampedConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 	const conv, sub = "conv-1", "conv-1/agent-7"
 
 	if text, isErr := c.call(t, conv, "session_start", map[string]any{"workspace": ws, "session_id": conv}); isErr {
@@ -156,9 +157,9 @@ func testHookStampedParentAndSubagentWrite(t *testing.T) {
 // and the parent's pin is untouched.
 func testHookStampedSubagentCannotStealPin(t *testing.T) {
 	c := newStampedConn(t)
-	ws, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, ws)
-	mustGitDir(t, other)
+	ws, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, ws)
+	testkit.GitDir(t, other)
 	const conv, sub = "conv-2", "conv-2/agent-1"
 
 	if text, isErr := c.call(t, conv, "session_start", map[string]any{"workspace": ws, "session_id": conv}); isErr {
@@ -183,8 +184,8 @@ func testHookStampedSubagentCannotStealPin(t *testing.T) {
 // is still its own once a subagent turns the connection shared.
 func testHookStampedParentReadsSurvive(t *testing.T) {
 	c := newStampedConn(t)
-	ws := freshTempDir(t)
-	mustGitDir(t, ws)
+	ws := testkit.TempDir(t)
+	testkit.GitDir(t, ws)
 	const conv, sub = "conv-3", "conv-3/agent-1"
 	path := filepath.Join(ws, "main.go")
 	if err := os.WriteFile(path, []byte("package main\n"), 0o600); err != nil {

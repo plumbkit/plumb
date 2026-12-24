@@ -13,6 +13,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestRunStats_ShowsRows(t *testing.T) {
@@ -23,7 +24,7 @@ func TestRunStats_ShowsRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open DB: %v", err)
 	}
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	if err := db.Record(stats.Call{
 		SessionID: "sess-1",
 		Workspace: ws,
@@ -112,7 +113,7 @@ func TestResolveCLIWorkspace_NestedDirectoryUsesProjectRoot(t *testing.T) {
 }
 
 func TestResolveCLIWorkspace_NonProjectDirectoryPreserved(t *testing.T) {
-	dir := freshTempDir(t)
+	dir := testkit.TempDir(t)
 	got, err := resolveCLIWorkspace(dir, config.Defaults())
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +129,7 @@ func TestResolveCLIWorkspace_NonProjectDirectoryPreserved(t *testing.T) {
 // still returned (inspection use-case preserved); only attachable diverges.
 func TestResolveCLIWorkspaceDetailed_Attachability(t *testing.T) {
 	// A markerless, non-git dir: echoed back but NOT attachable by default.
-	markerless := freshTempDir(t)
+	markerless := testkit.TempDir(t)
 
 	root, attachable, err := resolveCLIWorkspaceDetailed(markerless, config.Defaults())
 	if err != nil {
@@ -151,7 +152,7 @@ func TestResolveCLIWorkspaceDetailed_Attachability(t *testing.T) {
 	}
 
 	// A .git/ directory is an unambiguous project boundary: attachable.
-	gitDir := freshTempDir(t)
+	gitDir := testkit.TempDir(t)
 	if err := os.MkdirAll(filepath.Join(gitDir, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}

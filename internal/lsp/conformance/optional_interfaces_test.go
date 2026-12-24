@@ -21,18 +21,18 @@ import (
 // conformance.go. Asserting against local copies would let the copies drift
 // from the shapes actually resolved at runtime, and a drifted copy fails open.
 //
-// internal/cli keeps its own copies of both shapes (routing_proxy_pull.go's
+// internal/lsppool keeps its own copies of both shapes (routing_proxy_pull.go's
 // pullCapableClient / workspacePullCapableClient). Those cannot be reached from
-// here — internal/cli sits above internal/lsp in the layer stack — so this test
+// here — internal/lsppool sits above internal/lsp in the layer stack — so this test
 // pins two of the three structural call sites, not all three.
 
 // TestAdapters_OptionalInterfaceSurface pins which adapters expose which
 // optional capability, in both directions.
 //
 // Adapter capabilities are resolved STRUCTURALLY — by type assertion, never by
-// declaration — at three sites: internal/cli/pool_adapters.go (asserts
+// declaration — at three sites: internal/lsppool/adapters.go (asserts
 // lsp.PullInitializer to call EnablePullDiagnostics, else applies the generic
-// capability swap), internal/cli/routing_proxy_pull.go (routes diagnostics via
+// capability swap), internal/lsppool/routing_proxy_pull.go (routes diagnostics via
 // pullCapableClient / workspacePullCapableClient), and
 // internal/lsp/conformance/conformance.go (the same two shapes). Nothing in an
 // adapter declares its participation, so a capability can be switched on with

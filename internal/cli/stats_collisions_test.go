@@ -19,6 +19,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/toolerror"
 )
 
@@ -39,7 +40,7 @@ type collisionDBs struct {
 func writeCollisionDBs(t *testing.T, withHistory bool) collisionDBs {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	file := func(name string) string { return filepath.Join(root, name) }
 
 	db, err := stats.Open()

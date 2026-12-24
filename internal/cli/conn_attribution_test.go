@@ -12,6 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestAfterToolAttributionIsWired guards the wiring rather than the behaviour,
@@ -41,8 +42,8 @@ func TestAfterToolAttributionIsWired(t *testing.T) {
 // a single-agent connection stores nothing even when the calls are stamped.
 func TestAfterToolFromCtxRecordsTheCallersAgent(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-attrib")
 	s.statsStore = newStatsStore()
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
@@ -166,10 +167,10 @@ func fileFromArgs(t *testing.T, inputJSON string) string {
 // session that made it. Three subsystems, three answers about one commit.
 func TestAfterToolFilesTheRowUnderTheAgentsOwnWorkspace(t *testing.T) {
 	store, ss := newOriginStore(t)
-	connRoot := freshTempDir(t)
-	mustGitDir(t, connRoot)
-	agentRoot := freshTempDir(t)
-	mustGitDir(t, agentRoot)
+	connRoot := testkit.TempDir(t)
+	testkit.GitDir(t, connRoot)
+	agentRoot := testkit.TempDir(t)
+	testkit.GitDir(t, agentRoot)
 
 	s := newPersistSession(t, store, ss, "proxy-audit-ws")
 	s.statsStore = newStatsStore()
@@ -233,12 +234,12 @@ func TestAfterToolFilesTheRowUnderTheAgentsOwnWorkspace(t *testing.T) {
 // workspace, leaving the project it touched with no record of it.
 func TestAfterToolPrefersThePathArgumentOverTheAgentsRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
-	connRoot := freshTempDir(t)
-	mustGitDir(t, connRoot)
-	agentRoot := freshTempDir(t)
-	mustGitDir(t, agentRoot)
-	reachedInto := freshTempDir(t)
-	mustGitDir(t, reachedInto)
+	connRoot := testkit.TempDir(t)
+	testkit.GitDir(t, connRoot)
+	agentRoot := testkit.TempDir(t)
+	testkit.GitDir(t, agentRoot)
+	reachedInto := testkit.TempDir(t)
+	testkit.GitDir(t, reachedInto)
 
 	s := newPersistSession(t, store, ss, "proxy-audit-order")
 	s.statsStore = newStatsStore()
@@ -297,17 +298,17 @@ func TestAfterToolPrefersThePathArgumentOverTheAgentsRoot(t *testing.T) {
 // connection's pin and not the daemon's cwd.
 func TestAfterToolFilesAGitCallUnderItsRepo(t *testing.T) {
 	store, ss := newOriginStore(t)
-	connRoot := freshTempDir(t)
-	mustGitDir(t, connRoot)
-	agentRoot := freshTempDir(t)
-	mustGitDir(t, agentRoot)
+	connRoot := testkit.TempDir(t)
+	testkit.GitDir(t, connRoot)
+	agentRoot := testkit.TempDir(t)
+	testkit.GitDir(t, agentRoot)
 	nested := agentRoot + "/sub"
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatalf("mkdir nested: %v", err)
 	}
-	mustGitDir(t, nested)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	testkit.GitDir(t, nested)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxy-audit-repo")
 	s.statsStore = newStatsStore()
