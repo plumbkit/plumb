@@ -44,7 +44,7 @@ Grouped by layer, lowest first.
 | `internal/fswatch` | Recursive OS file watching for the topology and LSP watchers; picks a backend that never opens watched files (FSEvents via purego on macOS, inotify on Linux, none on kqueue-only platforms) so `.plumb`'s SQLite locks survive a watcher stopping |
 | `internal/procgroup` | Process-group primitives for child processes: lead a group, signal it as a unit, and (Linux) die with the parent. Shared by the LSP supervisor and the command and git child runners in `internal/tools` |
 | `internal/tokenise` | Identifier tokenisation shared by the topology and memory FTS indexes |
-| `internal/textfmt`, `internal/textdiff` | Stdlib-only text primitives; Myers line diffs rendered and applied as unified diffs (used by write responses and the history store) |
+| `internal/textfmt`, `internal/textdiff` | Stdlib-only text primitives; Myers line diffs rendered and applied as unified diffs (used by write responses and the history store), and a three-way merge (used by `change_set`) |
 | `internal/toolerror`, `internal/callphase` | The structured tool-failure `kind` contract; per-call phase timing (lock wait, render, diagnostics wait, …) carried in a context |
 | `internal/redact` | Strips likely secrets from anything persisted (memories, history diffs, mail) |
 | `internal/separateenv` | Whether a test harness runs somewhere it may start a daemon of its own |

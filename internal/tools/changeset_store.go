@@ -71,12 +71,13 @@ type changeSet struct {
 }
 
 // stagedFile is one file of a set. Its draft and the content it started from are kept
-// beside the manifest, under N.
+// beside the manifest, under N and Rev.
 type stagedFile struct {
 	Path string      `json:"path"`
 	N    int         `json:"n"`
 	Base string      `json:"base,omitempty"` // SHA-256 of the file when it was first staged; "" when it did not exist
 	Perm os.FileMode `json:"perm"`
+	Rev  int         `json:"rev,omitempty"` // counts the times the draft was rebuilt on a newer Base
 }
 
 func shortHash(s string) string {
@@ -183,11 +184,18 @@ func (cs *changeSet) remove() error {
 // draftPath is the staged copy the edit tools work on. It keeps the file's own name, for
 // whatever they decide by extension.
 func (cs *changeSet) draftPath(f *stagedFile) string {
-	return filepath.Join(cs.dir, "draft", strconv.Itoa(f.N), filepath.Base(f.Path))
+	return filepath.Join(cs.dir, "draft", f.copyName(), filepath.Base(f.Path))
 }
 
 func (cs *changeSet) basePath(f *stagedFile) string {
-	return filepath.Join(cs.dir, "base", strconv.Itoa(f.N))
+	return filepath.Join(cs.dir, "base", f.copyName())
+}
+
+func (f *stagedFile) copyName() string {
+	if f.Rev == 0 {
+		return strconv.Itoa(f.N)
+	}
+	return fmt.Sprintf("%d.%d", f.N, f.Rev)
 }
 
 func (cs *changeSet) file(path string) *stagedFile {
@@ -200,8 +208,7 @@ func (cs *changeSet) file(path string) *stagedFile {
 
 func (cs *changeSet) drop(f *stagedFile) {
 	cs.Files = slices.DeleteFunc(cs.Files, func(g *stagedFile) bool { return g == f })
-	_ = os.RemoveAll(filepath.Dir(cs.draftPath(f)))
-	_ = os.Remove(cs.basePath(f))
+	_ = cs.removeCopies(f)
 	records, _ := filepath.Glob(filepath.Join(cs.waitersDir(), strconv.Itoa(f.N)+"-*.json"))
 	for _, r := range records {
 		_ = os.Remove(r)

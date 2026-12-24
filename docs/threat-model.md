@@ -581,7 +581,8 @@ the **global** stats DB shared across every workspace on the machine. Capping is
 not redaction.
 
 **Drafts and compile overlays are not redacted either.** While a `change_set` is open, each
-staged file is kept twice in plumb's state directory: as it was, and as drafted. That
+staged file is kept twice in plumb's state directory: as it was, and as drafted. Both are
+replaced when the draft is combined with a newer version of the file. That
 includes a gitignored or sensitive file (a `.env`), whose content write history would
 withhold. The copies are in 0700 directories, so no other user can read them whatever the file's
 own mode, which the commit restores. They go on commit or discard, after 14 days without use, or once the

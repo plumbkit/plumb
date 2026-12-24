@@ -10,8 +10,8 @@ package tools
 // Nothing has to be released. The hold ends with the set, with its owner's session, or
 // when the set has been idle for the window. It never protects the drafts themselves,
 // which is why it can be this loose: commit compares every file with what it was staged
-// from, so an override, a lapsed hold or a writer outside plumb costs the holder a refused
-// commit and never an overwritten change.
+// from and refuses two changes to one function, so an override, a lapsed hold or a writer
+// outside plumb costs the holder a refused commit and never an overwritten change.
 //
 // Imports and everything else outside a function or type are not held: agents edit them
 // constantly and harmlessly.
