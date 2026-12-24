@@ -54,7 +54,7 @@ type postWriteDiagResult struct {
 // would never wake. Push mode (and any client without mode awareness) keeps the
 // wait-based behaviour below.
 //
-// Every non-empty block carries one of the four fixed labels, and the delta says
+// Every non-empty block carries one of the five fixed labels, and the delta says
 // per scope how the answer was obtained. Three ways to get NO confirmation are
 // distinguished rather than blurred, because they call for different responses:
 // no diagnostics source at all, a failed post-write notification, and a wait
@@ -151,10 +151,7 @@ func staleDiagResult(diags []protocol.Diagnostic, opt postWriteDiagOpts, disable
 // freshDiagResult builds the confirmed-fresh answer: the differential block, the
 // cross-file sweep, the standing pre-existing note, and the structured delta.
 func (d WriteDeps) freshDiagResult(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline, diags []protocol.Diagnostic) postWriteDiagResult {
-	var pre []protocol.Diagnostic
-	if baseline != nil {
-		pre = baseline.editedPre
-	}
+	pre := editedPre(baseline)
 	lo, hi, touched := changedLineRange(before, content)
 	freshNew, likelyStale := diffFileDiagnostics(pre, diags, lo, hi, touched, goMissingImport(paths.URIToPath(uri), content))
 	errs, warns, stale := splitDifferential(freshNew, likelyStale, lineCount(content))
@@ -181,10 +178,18 @@ func (d WriteDeps) freshDiagResult(ctx context.Context, uri, before, content str
 	if out == "" {
 		return r
 	}
-	// fresh is true on every path that reaches here, so the block reflects a
-	// genuine post-write re-analysis: label it authoritative.
-	r.text = postWriteDiagLabel(postWriteDiagLabelAuthoritative) + out
+	// fresh is true on every path that reaches here: the server published after the
+	// write. That the publish is about the write is inferred, and the label says so.
+	r.text = postWriteDiagLabel(postWriteDiagLabelInferred) + out
 	return r
+}
+
+// editedPre is the edited file's diagnostics just before the write, if known.
+func editedPre(baseline *diagBaseline) []protocol.Diagnostic {
+	if baseline == nil {
+		return nil
+	}
+	return baseline.editedPre
 }
 
 // buildDelta assembles the structured delta from the same classification the

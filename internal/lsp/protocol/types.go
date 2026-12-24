@@ -190,10 +190,23 @@ type PublishDiagnosticsParams struct {
 }
 
 // DocumentEventParams is the payload of MethodPlumbDocumentOpened and
-// MethodPlumbDocumentClosed: the document an adapter has just sent didOpen or
-// didClose for.
+// MethodPlumbDocumentClosed: the document the event is about.
 type DocumentEventParams struct {
 	URI string `json:"uri"`
+}
+
+// DocumentTouchedParams is the payload of MethodPlumbDocumentTouched. NotTakenIn is how
+// many of the MethodPlumbFilesChanged announced so far the server may not have taken in
+// yet: the latest ones, sent while the document was being touched.
+type DocumentTouchedParams struct {
+	URI        string `json:"uri"`
+	NotTakenIn uint32 `json:"notTakenIn,omitempty"`
+}
+
+// FilesChangedParams is the payload of MethodPlumbFilesChanged: the files an adapter
+// has just told its server have changed on disk.
+type FilesChangedParams struct {
+	URIs []string `json:"uris"`
 }
 
 // ─── Pull diagnostics (textDocument/diagnostic) ──────────────────────────────
@@ -235,6 +248,14 @@ type DocumentDiagnosticReport struct {
 	ResultID         string                              `json:"resultId,omitempty"`
 	Items            []Diagnostic                        `json:"items,omitempty"`
 	RelatedDocuments map[string]DocumentDiagnosticReport `json:"relatedDocuments,omitempty"`
+
+	// Complete is plumb's own mark, never on the wire: an adapter sets it when
+	// its server checks a document for a pull as thoroughly as for a push, and
+	// pushes for every document it is told has changed. The report then stands in
+	// for whatever was pushed before the latest change; a push that comes after
+	// that change adds to it. Left false, the two are always kept side by side:
+	// some servers (rust-analyzer) push findings a pull does not carry.
+	Complete bool `json:"-"`
 }
 
 // DiagnosticOptions is the server-capability detail for pull diagnostics.

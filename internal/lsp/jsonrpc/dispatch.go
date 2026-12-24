@@ -1,6 +1,9 @@
 package jsonrpc
 
-import "log/slog"
+import (
+	"context"
+	"log/slog"
+)
 
 // dispatch routes one message the read loop decoded: a response to the pending
 // call it answers, a server request to the handler, or a server notification to
@@ -72,4 +75,27 @@ func (c *Conn) deliverResponse(msg wireMessage) bool {
 	case <-c.done:
 	}
 	return true
+}
+
+// NotificationsDelivered waits until the handler is done with every notification received
+// so far. A response goes straight to its caller, while notifications queue for one
+// goroutine, so a caller that has its answer can still be ahead of notifications the
+// server sent before it.
+func (c *Conn) NotificationsDelivered(ctx context.Context) error {
+	reached := make(chan struct{})
+	select {
+	case c.notifyQ <- notifyItem{reached: reached}:
+	case <-c.done:
+		return errClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-reached:
+		return nil
+	case <-c.done:
+		return errClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

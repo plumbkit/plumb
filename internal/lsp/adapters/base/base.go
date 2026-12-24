@@ -141,6 +141,32 @@ func CallRaw(ctx context.Context, a *Adapter, label, method string, params any) 
 	return raw, nil
 }
 
+// AnnounceFilesChanged tells a's subscribers that the server has been sent changes to
+// files on disk (protocol.MethodPlumbFilesChanged). Call it after they are sent: a pull
+// asked for before this returns is then never taken to have seen them.
+func AnnounceFilesChanged(a *Adapter, changes []protocol.FileEvent) {
+	uris := make([]string, len(changes))
+	for i, c := range changes {
+		uris[i] = c.URI
+	}
+	a.announce(protocol.MethodPlumbFilesChanged, protocol.FilesChangedParams{URIs: uris})
+}
+
+// AnnounceTouched tells a's subscribers that the server has handled the touch of uri
+// (see Touch) and with it all but the latest notTakenIn file changes announced
+// (protocol.MethodPlumbDocumentTouched).
+func AnnounceTouched(a *Adapter, uri string, notTakenIn uint32) {
+	a.announce(protocol.MethodPlumbDocumentTouched, protocol.DocumentTouchedParams{URI: uri, NotTakenIn: notTakenIn})
+}
+
+// AnnounceNotAnalysed tells a's subscribers that what the server publishes for uri next
+// says nothing about the file, as after a didClose on a server that forgets closed
+// documents (protocol.MethodPlumbDocumentClosed): the server has just said that it
+// does not analyse it.
+func AnnounceNotAnalysed(a *Adapter, uri string) {
+	a.announce(protocol.MethodPlumbDocumentClosed, protocol.DocumentEventParams{URI: uri})
+}
+
 // Notify sends a notification, wrapping any transport failure with label.
 func Notify(ctx context.Context, a *Adapter, label, method string, params any) error {
 	return a.wrap(label, a.conn.Notify(ctx, method, params))
@@ -265,14 +291,14 @@ func (a *Adapter) dispatch(method string, params json.RawMessage) {
 	}
 }
 
-// announce tells the subscribers that this adapter is sending didOpen or didClose
-// for uri, as the plumb notification method names (protocol.MethodPlumbDocumentOpened
-// and MethodPlumbDocumentClosed). It runs on the caller's goroutine, so a subscriber
+// announce tells the subscribers what this adapter has told the server, as one of
+// plumb's own notification methods (protocol.MethodPlumbDocumentOpened and the ones
+// after it) with event as its payload. It runs on the caller's goroutine, so a subscriber
 // must be quick and must not call back into the adapter.
-func (a *Adapter) announce(method, uri string) {
-	params, err := json.Marshal(protocol.DocumentEventParams{URI: uri})
+func (a *Adapter) announce(method string, event any) {
+	params, err := json.Marshal(event)
 	if err != nil {
-		return // a string cannot fail to marshal
+		return // strings cannot fail to marshal
 	}
 	a.dispatch(method, params)
 }

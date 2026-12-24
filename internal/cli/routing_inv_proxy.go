@@ -196,6 +196,18 @@ func (r *routingInvProxy) Diagnostics(uri string) []protocol.Diagnostic {
 	return inv.Diagnostics(uri)
 }
 
+// PushedSince is the owning workspace's cache.Invalidator.PushedSince.
+func (r *routingInvProxy) PushedSince(uri string, stamp uint64) ([]protocol.Diagnostic, bool) {
+	if err := r.checkURI(uri); err != nil {
+		return nil, false
+	}
+	inv := r.resolveInv(uri)
+	if inv == nil {
+		return nil, false
+	}
+	return inv.PushedSince(uri, stamp)
+}
+
 func (r *routingInvProxy) AllDiagnostics() map[string][]protocol.Diagnostic {
 	r.mu.RLock()
 	p := r.primary
@@ -321,7 +333,29 @@ func (r *routingInvProxy) AllDiagnosticsFor(ctx context.Context) map[string][]pr
 	case root == "":
 		return nil
 	}
-	return aggregateDiagnosticsUnder(r.pool.entriesUnderRoot(root), root)
+	return aggregateDiagnosticsUnder(r.pool.entriesUnderRoot(root), root, (*cache.Invalidator).AllDiagnostics)
+}
+
+// PublishedFor is cache.Invalidator.Published over the workspace AllDiagnosticsFor
+// covers, and for uri when another one owns it.
+func (r *routingInvProxy) PublishedFor(ctx context.Context, uri string) map[string][]protocol.Diagnostic {
+	root, wired := r.callerRoot(ctx)
+	if !wired {
+		root = r.connectionRoot()
+	}
+	out := make(map[string][]protocol.Diagnostic)
+	if root != "" {
+		out = aggregateDiagnosticsUnder(r.pool.entriesUnderRoot(root), root, (*cache.Invalidator).Published)
+	}
+	if _, ok := out[uri]; ok || r.checkURIFor(ctx, uri) != nil {
+		return out
+	}
+	if inv := r.resolveInv(uri); inv != nil {
+		if ds, ok := inv.Published()[uri]; ok {
+			out[uri] = ds
+		}
+	}
+	return out
 }
 
 // AllDiagnosticTimesFor is the timestamp half of AllDiagnosticsFor.
@@ -354,15 +388,15 @@ func (r *routingInvProxy) callerRoot(ctx context.Context) (root string, wired bo
 	return fn(ctx), true
 }
 
-// aggregateDiagnosticsUnder merges the diagnostics of every server attached
+// aggregateDiagnosticsUnder merges what read returns for every server attached
 // under root and keeps only URIs inside it.
-func aggregateDiagnosticsUnder(entries []*poolEntry, root string) map[string][]protocol.Diagnostic {
+func aggregateDiagnosticsUnder(entries []*poolEntry, root string, read func(*cache.Invalidator) map[string][]protocol.Diagnostic) map[string][]protocol.Diagnostic {
 	merged := make(map[string][]protocol.Diagnostic)
 	for _, e := range entries {
 		if e == nil || e.inv == nil {
 			continue
 		}
-		maps.Copy(merged, e.inv.AllDiagnostics())
+		maps.Copy(merged, read(e.inv))
 	}
 	out := make(map[string][]protocol.Diagnostic, len(merged))
 	for uri, diags := range merged {

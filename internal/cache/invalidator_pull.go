@@ -55,6 +55,7 @@ func (inv *Invalidator) RecordPullFull(uri, resultID string, diags []protocol.Di
 // recordPullFullLocked is the write body of RecordPullFull. The caller must hold
 // diagsMu (write) and must have already rejected an empty uri.
 func (inv *Invalidator) recordPullFullLocked(uri, resultID string, diags []protocol.Diagnostic) {
+	delete(inv.completeAt, uri)
 	inv.pullDiags[uri] = cloneDiags(diags)
 	inv.pullTimes[uri] = time.Now()
 	if resultID != "" {
@@ -111,6 +112,13 @@ func (inv *Invalidator) RecordPullResult(uri string, report protocol.DocumentDia
 // (a stale ID could later elicit a false "unchanged", and with it a false clean).
 // The URIs are returned unresolved rather than silently swallowed so a caller
 // never renders a dropped file as clean.
+//
+// A file change announced meanwhile is a lesser matter. A complete report is then
+// kept only if a push is still to come that will replace it (keepCompleteLocked), but
+// uri is returned as applied either way: the report is a real answer about at least the
+// state the caller asked about, and the caller reads it from the report itself. Without
+// that, one agent's write would turn another's answer into "unverified" whenever the
+// two overlap. A related document's is read from here, so one not kept is unresolved.
 func (inv *Invalidator) RecordPullResultAt(uri string, report protocol.DocumentDiagnosticReport, gen uint64) (applied, unresolved []string) {
 	return inv.recordPullResult(uri, report, true, gen)
 }
@@ -124,22 +132,38 @@ func (inv *Invalidator) recordPullResult(uri string, report protocol.DocumentDia
 	inv.diagsMu.Lock()
 	defer inv.diagsMu.Unlock()
 
-	if checkGen && gen != inv.pullGen {
+	askedGen, askedAt := splitPullStamp(gen)
+	if !checkGen {
+		askedGen, askedAt = inv.pullGen, inv.changeSeq
+	}
+	if askedGen != inv.pullGen {
 		return nil, droppedReportURIs(uri, report)
 	}
 
 	appliedSet := make(map[string]struct{})
 	unresolvedSet := make(map[string]struct{})
-	record := func(uri, kind, resultID string, items []protocol.Diagnostic) {
+	primary := uri
+	record := func(uri string, rep protocol.DocumentDiagnosticReport) {
 		if uri == "" {
 			return
 		}
-		switch kind {
+		switch rep.Kind {
 		case protocol.DiagnosticReportFull:
-			inv.recordPullFullLocked(uri, resultID, items)
+			if rep.Complete && !inv.keepCompleteLocked(uri, askedAt) {
+				if uri == primary {
+					appliedSet[uri] = struct{}{}
+				} else {
+					unresolvedSet[uri] = struct{}{}
+				}
+				return
+			}
 			appliedSet[uri] = struct{}{}
+			inv.recordPullFullLocked(uri, rep.ResultID, rep.Items)
+			if rep.Complete {
+				inv.completeAt[uri] = askedAt
+			}
 		case protocol.DiagnosticReportUnchanged:
-			if inv.recordPullUnchangedLocked(uri, resultID) {
+			if inv.recordPullUnchangedLocked(uri, rep.ResultID) {
 				appliedSet[uri] = struct{}{}
 			} else {
 				unresolvedSet[uri] = struct{}{}
@@ -149,15 +173,14 @@ func (inv *Invalidator) recordPullResult(uri string, report protocol.DocumentDia
 		}
 	}
 
-	record(uri, report.Kind, report.ResultID, report.Items)
+	record(uri, report)
 	related := make([]string, 0, len(report.RelatedDocuments))
 	for relURI := range report.RelatedDocuments {
 		related = append(related, relURI)
 	}
 	sort.Strings(related)
 	for _, relURI := range related {
-		rel := report.RelatedDocuments[relURI]
-		record(relURI, rel.Kind, rel.ResultID, rel.Items)
+		record(relURI, report.RelatedDocuments[relURI])
 	}
 	for unresolvedURI := range unresolvedSet {
 		delete(appliedSet, unresolvedURI)
@@ -181,15 +204,22 @@ func droppedReportURIs(uri string, report protocol.DocumentDiagnosticReport) []s
 	return sortedPullURIs(set)
 }
 
-// PullGeneration returns the current pull-state generation. A pull caller
-// captures it before issuing the request and passes it to RecordPullResultAt so
-// a report computed against a since-cleared generation is dropped. The uri
+// splitPullStamp undoes PullGeneration.
+func splitPullStamp(stamp uint64) (gen, changeSeq uint32) {
+	return uint32(stamp >> 32), uint32(stamp) //nolint:gosec // the two halves of one word
+}
+
+// PullGeneration returns an opaque stamp of the pull state: its generation and the
+// count of announced file changes. A pull caller captures it before issuing the
+// request and passes it to RecordPullResultAt, which drops a report computed
+// against a since-cleared generation and knows a complete one that a file change has
+// overtaken. The uri
 // argument is accepted for interface uniformity with the session routing proxy
 // (which routes per URI); the cache's generation is invalidator-global.
 func (inv *Invalidator) PullGeneration(string) uint64 {
 	inv.diagsMu.RLock()
 	defer inv.diagsMu.RUnlock()
-	return inv.pullGen
+	return uint64(inv.pullGen)<<32 | uint64(inv.changeSeq)
 }
 
 func sortedPullURIs(set map[string]struct{}) []string {
@@ -236,9 +266,28 @@ func (inv *Invalidator) AllPullResultIDs() []protocol.PreviousResultID {
 func (inv *Invalidator) ClearPullState() {
 	inv.diagsMu.Lock()
 	defer inv.diagsMu.Unlock()
+	inv.discardPullsLocked()
+	inv.publishesDue = make(map[string]time.Time)
+	inv.pushedAt = make(map[string]uint32)
+	inv.takenIn = inv.changeSeq
+}
+
+// DiscardPulls drops every pull snapshot, result ID, and pull timestamp because the
+// server has asked for its documents to be pulled again. The same process goes on, so
+// what it has published, and what it was last told of, stay as they are.
+func (inv *Invalidator) DiscardPulls() {
+	inv.diagsMu.Lock()
+	defer inv.diagsMu.Unlock()
+	inv.discardPullsLocked()
+}
+
+// discardPullsLocked forgets all that was pulled, and refuses the reports of pulls still
+// in flight. The caller must hold diagsMu.
+func (inv *Invalidator) discardPullsLocked() {
 	inv.pullDiags = make(map[string][]protocol.Diagnostic)
 	inv.pullResultIDs = make(map[string]string)
 	inv.pullTimes = make(map[string]time.Time)
+	inv.completeAt = make(map[string]uint32)
 	inv.pullGen++
 }
 
@@ -264,9 +313,15 @@ func (inv *Invalidator) DiagnosticSources(uri string) []string {
 // source has an entry, and preserves the exact single-source behaviour (an
 // identical copy of the one present snapshot) when only one source has data —
 // deduplication runs only when both push and pull data exist for the URI.
+//
+// A complete pull snapshot is merged only with a push about the same state of the files
+// or a later one (see invalidator_complete.go).
 func (inv *Invalidator) mergedLocked(uri string) []protocol.Diagnostic {
 	push, hasPush := inv.diags[uri]
 	pull, hasPull := inv.pullDiags[uri]
+	if at, complete := inv.completeAt[uri]; complete && !inv.pushedSinceLocked(uri, at) {
+		return cloneDiags(pull)
+	}
 	switch {
 	case !hasPush && !hasPull:
 		return nil

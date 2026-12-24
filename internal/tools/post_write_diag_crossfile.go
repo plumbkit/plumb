@@ -84,10 +84,11 @@ type diagBaseline struct {
 	published bool
 }
 
-// newDiagBaseline snapshots the current workspace error state. Returns nil (a
-// cheap no-op the sweep skips) when the source cannot serve a whole-workspace
-// snapshot — e.g. a narrow test double.
-func newDiagBaseline(ctx context.Context, src postWriteDiagSource) *diagBaseline {
+// newDiagBaseline snapshots the current workspace error state, counting in what the
+// server last published (lastPublished), which is all there is on a file closed a moment
+// ago. Returns nil (a cheap no-op the sweep skips) when the source cannot serve a
+// whole-workspace snapshot — e.g. a narrow test double.
+func newDiagBaseline(ctx context.Context, src postWriteDiagSource, published map[string][]protocol.Diagnostic) *diagBaseline {
 	all, _, ok := crossFileSnapshot(ctx, src)
 	if !ok {
 		return nil
@@ -97,7 +98,7 @@ func newDiagBaseline(ctx context.Context, src postWriteDiagSource) *diagBaseline
 		errCount: make(map[string]int, len(all)),
 		messages: make(map[string]map[string]bool, len(all)),
 	}
-	for uri, ds := range all {
+	count := func(uri string, ds []protocol.Diagnostic) {
 		for _, d := range ds {
 			if d.Severity != protocol.SevError {
 				continue
@@ -107,6 +108,14 @@ func newDiagBaseline(ctx context.Context, src postWriteDiagSource) *diagBaseline
 				b.messages[uri] = map[string]bool{}
 			}
 			b.messages[uri][d.Message] = true
+		}
+	}
+	for uri, ds := range all {
+		count(uri, withPublished(ds, published[uri]))
+	}
+	for uri, ds := range published {
+		if _, counted := all[uri]; !counted {
+			count(uri, ds)
 		}
 	}
 	return b

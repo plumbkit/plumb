@@ -47,11 +47,25 @@ type closeGuard struct {
 	open    bool      // the document has been opened again since that close
 }
 
-// handleDocumentEvent applies one of the adapter's own notifications about a
-// document it has just sent didOpen or didClose for. It reports whether method was
+// handleDocumentEvent applies one of the adapter's own notifications about the
+// documents it has told the server of. It reports whether method was
 // one.
 func (inv *Invalidator) handleDocumentEvent(method string, params json.RawMessage) bool {
-	if method != protocol.MethodPlumbDocumentOpened && method != protocol.MethodPlumbDocumentClosed {
+	switch method {
+	case protocol.MethodPlumbFilesChanged:
+		var p protocol.FilesChangedParams
+		if json.Unmarshal(params, &p) == nil {
+			inv.filesChanged(p.URIs)
+		}
+		return true
+	case protocol.MethodPlumbDocumentTouched:
+		var p protocol.DocumentTouchedParams
+		if json.Unmarshal(params, &p) == nil && p.URI != "" {
+			inv.documentTouched(p.URI, p.NotTakenIn)
+		}
+		return true
+	case protocol.MethodPlumbDocumentOpened, protocol.MethodPlumbDocumentClosed:
+	default:
 		return false
 	}
 	var p protocol.DocumentEventParams
@@ -137,6 +151,7 @@ func (inv *Invalidator) DocumentClosed(uri string) {
 	inv.sweepClosesLocked()
 	delete(inv.diags, uri)
 	delete(inv.diagTimes, uri)
+	delete(inv.pushedAt, uri)
 	delete(inv.ambiguousSince, uri)
 	g := inv.closes[uri]
 	inv.closes[uri] = closeGuard{pending: g.pending + 1, at: inv.now()}
@@ -185,6 +200,7 @@ func (inv *Invalidator) answersCloseLocked(p protocol.PublishDiagnosticsParams) 
 	switch {
 	case !g.open:
 		delete(inv.diags, p.URI)
+		delete(inv.findings, p.URI) // it may as well say that the file is clean now
 		delete(inv.diagTimes, p.URI)
 		return true
 	case inv.versioned || len(inv.diags[p.URI]) > 0:
@@ -211,8 +227,9 @@ func (inv *Invalidator) staleLocked(g closeGuard) bool {
 // analyses (gopls) would leave a publish time for each, for the life of the process.
 // A document whose last publish is older than the TTL has been quiet for far longer
 // than any settling period, so forgetting it changes no verdict (see
-// quietWaitLocked). It runs at most once in a tenth of the TTL, on the next open or
-// close. A publish does not run it: a close's answer that arrives long after the close
+// quietWaitLocked). A publish still due after the TTL is for a file the server does not
+// analyse. It runs at most once in a tenth of the TTL, on the next open, close or file
+// change. A publish does not run it: a close's answer that arrives long after the close
 // must still find the guard it answers (see answersCloseLocked). The caller must hold
 // diagsMu.
 func (inv *Invalidator) sweepClosesLocked() {
@@ -234,6 +251,11 @@ func (inv *Invalidator) sweepClosesLocked() {
 	for uri, at := range inv.lastPush {
 		if now.Sub(at) > closeGuardTTL {
 			delete(inv.lastPush, uri)
+		}
+	}
+	for uri, at := range inv.publishesDue {
+		if now.Sub(at) > closeGuardTTL {
+			delete(inv.publishesDue, uri)
 		}
 	}
 }

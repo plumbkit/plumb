@@ -63,13 +63,25 @@ func (r *routingProxy) owningKey(uri string) (root, language string) {
 // pull-requested-but-unavailable) of the pooled entry owning uri, or "" when no
 // entry exists or its mode is not yet resolved. An empty uri reports the
 // primary's mode. The mode is the negotiation outcome recorded at Initialize —
-// never inferred from cache contents.
+// never inferred from cache contents — except that a file its server does not
+// answer pulls for is reported as push.
 func (r *routingProxy) DiagnosticsMode(uri string) string {
 	root, language := r.owningKey(uri)
 	if root == "" || language == "" {
 		return ""
 	}
-	return r.pool.diagModeFor(root, language)
+	mode := r.pool.diagModeFor(root, language)
+	if (mode == diagModePull || mode == diagModeHybrid) && !answersPullFor(language, uri) {
+		return diagModePush
+	}
+	return mode
+}
+
+// PushesWhilePulling reports whether the server owning uri answers pulls and is known to
+// push everything it finds in the workspace as well.
+func (r *routingProxy) PushesWhilePulling(uri string) bool {
+	_, language := r.owningKey(uri)
+	return r.DiagnosticsMode(uri) == diagModeHybrid && pushesWhilePulling(language)
 }
 
 // SupportsPullDiagnostics reports whether the connection's primary adapter

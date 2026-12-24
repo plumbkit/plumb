@@ -178,7 +178,7 @@ func TestTransactionApplyAwait_ReportsWithoutTheFlag(t *testing.T) {
 		t.Fatalf("await_diagnostics alone must not fail the transaction: %v", err)
 	}
 	e.assertAll(t, txAfter)
-	if !strings.Contains(out, postWriteDiagLabelAuthoritative) {
+	if !strings.Contains(out, postWriteDiagLabelInferred) {
 		t.Errorf("expected a labelled per-file block, got:\n%s", out)
 	}
 	if strings.Count(out, diagDeltaPrefix) != 2 {

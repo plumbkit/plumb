@@ -25,36 +25,40 @@ func pullCaps() *protocol.ServerCapabilities {
 }
 
 // resolveRequestedDiagnosticsMode maps the config value to the mode plumb
-// REQUESTS at initialize: empty/auto defer to the adapter policy (push today),
-// explicit push/pull are honoured verbatim.
+// REQUESTS at initialize: empty/auto defer to the adapter policy, explicit
+// push/pull are honoured verbatim, Go's pull default included.
 func TestResolveRequestedDiagnosticsMode(t *testing.T) {
 	cases := []struct {
 		configured string
+		language   string
 		want       string
 	}{
-		{"", diagModePush},
-		{"auto", diagModePush},
-		{"push", diagModePush},
-		{"pull", diagModePull},
+		{"", "python", diagModePush},
+		{"auto", "python", diagModePush},
+		{"push", "python", diagModePush},
+		{"pull", "python", diagModePull},
+		{"", "go", diagModePull},
+		{"auto", "go", diagModePull},
+		{"push", "go", diagModePush},
 	}
 	for _, c := range cases {
-		if got := resolveRequestedDiagnosticsMode(c.configured, "go"); got != c.want {
-			t.Errorf("resolveRequestedDiagnosticsMode(%q) = %q, want %q", c.configured, got, c.want)
+		if got := resolveRequestedDiagnosticsMode(c.configured, c.language); got != c.want {
+			t.Errorf("resolveRequestedDiagnosticsMode(%q, %s) = %q, want %q", c.configured, c.language, got, c.want)
 		}
 	}
 }
 
-// autoDiagnosticsMode returns push for every language whose server pushes — all
-// of them but Kotlin (evidence-gated changes live in this one function).
-func TestAutoDiagnosticsMode_PushForEveryPushingLanguage(t *testing.T) {
-	for _, lang := range []string{"go", "python", "rust", "swift", "zig", "typescript", "html", "java"} {
+// autoDiagnosticsMode returns push for every language without evidence that its
+// server is better pulled (evidence-gated changes live in this one function).
+func TestAutoDiagnosticsMode_PushWithoutEvidenceForPull(t *testing.T) {
+	for _, lang := range []string{"python", "rust", "swift", "zig", "typescript", "html", "java"} {
 		if got := autoDiagnosticsMode(lang); got != diagModePush {
 			t.Errorf("autoDiagnosticsMode(%q) = %q, want push", lang, got)
 		}
 	}
 }
 
-// TestAutoDiagnosticsMode_KotlinIsPull pins the one exception, and it is load
+// TestAutoDiagnosticsMode_KotlinIsPull pins an exception, and it is load
 // bearing rather than cosmetic: kotlin-lsp never sends publishDiagnostics, so a
 // push default means every diagnostics call on a Kotlin file waits out the push
 // timeout and returns nothing — with the adapter still advertising itself as
@@ -85,19 +89,21 @@ func TestAutoDiagnosticsMode_KotlinIsPull(t *testing.T) {
 func TestResolveDiagMode_Outcomes(t *testing.T) {
 	cases := []struct {
 		name      string
+		language  string
 		requested string
 		caps      *protocol.ServerCapabilities
 		want      string
 	}{
-		{"push requested stays push regardless of caps", diagModePush, pullCaps(), diagModePush},
-		{"pull requested + server advertises provider", diagModePull, pullCaps(), diagModePull},
-		{"pull requested + no provider degrades", diagModePull, &protocol.ServerCapabilities{}, diagModePullUnavailable},
-		{"pull requested + nil caps degrades", diagModePull, nil, diagModePullUnavailable},
+		{"push requested stays push regardless of caps", "go", diagModePush, pullCaps(), diagModePush},
+		{"pull requested + server advertises provider", "kotlin", diagModePull, pullCaps(), diagModePull},
+		{"pull requested + a server known to push as well", "go", diagModePull, pullCaps(), diagModeHybrid},
+		{"pull requested + no provider degrades", "go", diagModePull, &protocol.ServerCapabilities{}, diagModePullUnavailable},
+		{"pull requested + nil caps degrades", "go", diagModePull, nil, diagModePullUnavailable},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := &workspacePool{entries: make(map[poolKey]*poolEntry)}
-			e := &poolEntry{root: "/x", language: "go"}
+			e := &poolEntry{root: "/x", language: c.language}
 			ad := &capsClient{stubClient: &stubClient{}, caps: c.caps}
 			p.resolveDiagMode(e, ad, c.requested)
 			if e.diagMode != c.want {
@@ -114,7 +120,7 @@ func TestResolveDiagMode_Outcomes(t *testing.T) {
 // restart builds a fresh entry, which re-negotiates from config.
 func TestResolveDiagMode_DowngradeStickyAcrossWake(t *testing.T) {
 	p := &workspacePool{entries: make(map[poolKey]*poolEntry)}
-	root, lang := "/x", "go"
+	root, lang := "/x", "kotlin"
 	e := &poolEntry{root: root, language: lang}
 	p.entries[poolKey{root, lang}] = e
 	ad := &capsClient{stubClient: &stubClient{}, caps: pullCaps()}

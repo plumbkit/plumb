@@ -800,16 +800,19 @@ getting compile truth, and telling a broken tool from a server that has not
 warmed up.
 
 Mode-aware: on a connection negotiated for `pull`/`hybrid`
-(`[lsp.<lang>] diagnostics = "pull"`, see
+(the default for Go and Kotlin, else `[lsp.<lang>] diagnostics = "pull"`, see
 [Configuration](configuration.md#lsplanguage--language-servers)), the tool
 pulls on demand via LSP 3.17 `textDocument/diagnostic` — reusing result IDs
 and unchanged reports, folding in related documents, and pulling multiple
 URIs at bounded concurrency; a `push`-mode connection keeps the existing
 open-and-wait behaviour. A pull that fails never reports a false "No
 issues" — it surfaces the error plus the last-known cached diagnostics,
-explicitly marked stale or unverified. The no-URI (whole-workspace) query
+explicitly marked stale or unverified. A file the server does not answer pulls
+for (`go.mod`, or a Go file the build leaves out) is answered from its pushes.
+The no-URI (whole-workspace) query
 runs a `workspace/diagnostic` sweep only when the server advertises that
-capability; otherwise it returns the cached view plus an honest note that
+capability; a `hybrid` server without it is answered from what it pushes, as in
+`push` mode, and a `pull`-only one returns the cached view plus an honest note that
 only already-analysed or already-pulled files are covered — pass `uris` to
 check specific files.
 

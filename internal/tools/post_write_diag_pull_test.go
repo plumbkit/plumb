@@ -36,6 +36,9 @@ type pullModeLSP struct {
 
 func (p *pullModeLSP) DiagnosticsMode(string) string { return p.mode }
 
+// PushesWhilePulling: hybrid here means a server like gopls.
+func (p *pullModeLSP) PushesWhilePulling(string) bool { return p.mode == "hybrid" }
+
 func (p *pullModeLSP) Diagnostic(_ context.Context, params protocol.DocumentDiagnosticParams) (*protocol.DocumentDiagnosticReport, error) {
 	p.calls = append(p.calls, params)
 	if p.respond == nil {

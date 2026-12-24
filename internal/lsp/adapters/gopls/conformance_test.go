@@ -25,9 +25,7 @@ func TestConformance_PushBaseline(t *testing.T) {
 // result-ID negotiation, related documents) through the gopls adapter's
 // Diagnostic()/WorkspaceDiagnostic() plumbing. This is a GENERIC exercise of
 // the protocol surface, not a claim about gopls's own real-world behaviour:
-// gopls is validated as push-first (see TestConformance_PushBaseline); real
-// per-server pull validation is a real-binary concern (see
-// pull_integration_test.go / task 7). The scenario previously lived in the
+// that is a real-binary concern (see pull_integration_test.go). The scenario previously lived in the
 // zig adapter's conformance test, mislabelled "zig pull baseline" — zig's
 // actual validated behaviour is push (see
 // internal/lsp/adapters/zig/doc.go), so the pull-mechanics exercise is

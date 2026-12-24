@@ -42,3 +42,10 @@ func (inv *Invalidator) GuardsHeld() (closes, ambiguous int) {
 	defer inv.diagsMu.Unlock()
 	return len(inv.closes), len(inv.ambiguousSince)
 }
+
+// PublishesDue is how many documents the Invalidator awaits a publish for.
+func (inv *Invalidator) PublishesDue() int {
+	inv.diagsMu.Lock()
+	defer inv.diagsMu.Unlock()
+	return len(inv.publishesDue)
+}
