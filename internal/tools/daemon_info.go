@@ -27,8 +27,7 @@ type LSPStatus struct {
 	Elapsed  time.Duration // how long the warm-up has been running; 0 when unknown
 	// DiagnosticsMode is the resolved negotiation mode (push / pull / hybrid /
 	// pull-requested-but-unavailable), or "" when unresolved. Surfaced on the
-	// ready row only when it is a non-default value (anything but push), so a
-	// default push setup stays quiet.
+	// ready row when it is anything but push, which is what most servers do.
 	DiagnosticsMode string
 	// Routed lists the non-primary languages whose servers have actually served
 	// this session. It is a SEPARATE fact from Language, not a fallback for it: a

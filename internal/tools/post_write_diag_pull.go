@@ -10,8 +10,9 @@ package tools
 // attribution (diffFileDiagnostics) on the pulled results. Related documents
 // the pull carries are folded into the cache, and the cross-file sweep uses a
 // bounded workspace pull ONLY when the server advertises both
-// interFileDependencies and workspaceDiagnostics; otherwise the sweep is
-// honestly labelled non-exhaustive.
+// interFileDependencies and workspaceDiagnostics. Without that, a hybrid
+// connection whose server pushes all it finds sweeps those pushes
+// (post_write_diag_settle.go); any other is honestly labelled non-exhaustive.
 //
 // SAFETY INVARIANT: a failed pull never reads as a clean pass — the ✓ line is
 // only emitted after a successful pull, and failures surface an explicit
@@ -23,6 +24,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
 )
@@ -68,16 +70,28 @@ func (d WriteDeps) pullPostWriteDiagnostics(ctx context.Context, uri, before, co
 	wctx, cancel := context.WithTimeout(ctx, ceiling)
 	defer cancel()
 
-	pulled, unresolved, err := d.pullEdited(wctx, pp, uri)
+	result, err := d.pullEdited(wctx, pp, uri)
 	if err != nil {
+		if errors.Is(err, lsp.ErrNoPullAnswer) {
+			// The server has just said that it analyses no such file. It can still
+			// publish an empty list for it, which must not be read as a clean pass.
+			return notAnalysedResult(opt, diagScopeNoSource,
+				"diagnostics: not analysed — the language server has no package for this file: its build constraints leave it out on this platform, or the workspace did not load; call diagnostics() for the reason"), true
+		}
 		if !pullModeActive(pp.DiagnosticsMode(uri)) {
 			// Downgraded (-32601 on a negotiated pull): this is a push
 			// connection now — let the push machinery finish this call.
 			return postWriteDiagResult{}, false
 		}
+		if pushesWhilePulling(d.Client, uri) && errors.Is(err, context.DeadlineExceeded) {
+			// The window ran out, not the pull: the server is still working on this
+			// write and pushes what it finds, so the answer is pending, exactly as
+			// when a push is late.
+			return staleDiagResult(editedPre(baseline), opt, false), true
+		}
 		return pullFailureResult(opt, err), true
 	}
-	return d.pullDifferentialResult(wctx, uri, before, content, opt, baseline, pulled, unresolved), true
+	return d.pullDifferentialResult(wctx, uri, before, content, opt, baseline, result), true
 }
 
 // pullFailureResult renders a failed post-write pull.
@@ -101,22 +115,28 @@ func pullFailureResult(opt postWriteDiagOpts, err error) postWriteDiagResult {
 // pullDifferentialResult differences a successful pull against the pre-write
 // baseline and renders the block plus the structured delta — the pull-mode twin
 // of freshDiagResult.
-func (d WriteDeps) pullDifferentialResult(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline, pulled []protocol.Diagnostic, unresolved []string) postWriteDiagResult {
-	var pre []protocol.Diagnostic
-	if baseline != nil {
-		pre = baseline.editedPre
+func (d WriteDeps) pullDifferentialResult(ctx context.Context, uri, before, content string, opt postWriteDiagOpts, baseline *diagBaseline, result pullRecordResult) postWriteDiagResult {
+	others := pushesNone
+	if result.hasComplete && baseline != nil && d.crossFileEnabled(ctx) {
+		result.published, others = d.settlePushes(ctx, uri, result.stamp)
 	}
+	// Read after the wait: what the server has pushed for this file by now counts too.
+	pulled, unresolved := result.answer(uri, d.Diag), result.unresolved
+	pre := editedPre(baseline)
 	lo, hi, touched := changedLineRange(before, content)
 	freshNew, likelyStale := diffFileDiagnostics(pre, pulled, lo, hi, touched, goMissingImport(paths.URIToPath(uri), content))
 	errs, warns, stale := splitDifferential(freshNew, likelyStale, lineCount(content))
+	if result.hasComplete {
+		errs, warns, stale = exactDifferential(before, content, freshNew, likelyStale)
+	}
 	text := renderDifferential(errs, warns, stale)
-	crossText, breaks, crossScope := d.pullCrossFileDiagnostics(ctx, uri, baseline)
+	crossText, breaks, crossScope := d.pullCrossFileDiagnostics(ctx, uri, baseline, others)
 	text += crossText
 	if len(unresolved) > 0 {
 		text += "\n" + unverifiedPullNote(unresolved)
 	}
-	if opt.awaitFresh && text == "" {
-		text = "\n✓ fresh diagnostics pass — this edit introduced no new errors or warnings"
+	if opt.awaitFresh {
+		text = passLine(text, others)
 	}
 	preExisting := standingPreExistingErrors(pre, pulled, lo, hi, touched)
 	owed := owedErrors(baseline, pulled, lo, hi, touched)
@@ -145,17 +165,49 @@ func (d WriteDeps) pullDifferentialResult(ctx context.Context, uri, before, cont
 	return r
 }
 
-// pullEdited pulls the edited URI (previousResultId from the cache, unknown-ID
-// retry rule applied, results — related documents included — recorded) and
-// returns the diagnostics that now apply to it. A validated "unchanged" answer
-// serves the cached snapshot, which the validation just proved current.
-func (d WriteDeps) pullEdited(ctx context.Context, pp postWritePuller, uri string) ([]protocol.Diagnostic, []string, error) {
-	rec, _ := d.Diag.(pullStateSource)
-	result, err := pullAndRecord(ctx, pp, rec, uri)
-	if err != nil {
-		return nil, nil, err
+// passLine is text, or the clean-pass line when there is none. The ✓ covers the other
+// files as well, so it is not given while the server is still checking them.
+func passLine(text string, others pushState) string {
+	if others == pushesLate {
+		if text == "" {
+			text = "\nno new errors or warnings in this file"
+		}
+		return text + "\n(other files not confirmed: the language server was still checking them when the wait ended — call diagnostics() for them)"
 	}
-	return d.Diag.Diagnostics(uri), result.unresolved, nil
+	if text == "" {
+		return "\n✓ fresh diagnostics pass — this edit introduced no new errors or warnings"
+	}
+	return text
+}
+
+// exactDifferential sorts the differential for a complete report, which is about the
+// files exactly as the write left them. An error on a written line of the kind a server
+// that lags behind reports is then real, and is not put down to lag.
+//
+// A warning on a line the write did not touch was there before: gopls runs its analysers
+// for a pull and not for a push of a closed file, so a baseline that came from a push
+// has none of the file's old warnings, and each would be reported as this write's. With
+// no earlier content to compare with (a new file, or one too large to keep a copy of)
+// every warning is shown.
+func exactDifferential(before, content string, fresh, likelyStale []protocol.Diagnostic) (errs, warns, stale []protocol.Diagnostic) {
+	errs, warns, stale = splitDifferential(append(fresh, likelyStale...), nil, lineCount(content))
+	if before == "" {
+		return errs, warns, stale
+	}
+	lo, hi, touched := changedLineRange(before, content)
+	warns = slices.DeleteFunc(warns, func(w protocol.Diagnostic) bool {
+		return !touched || !lineWithin(int(w.Range.Start.Line), lo, hi)
+	})
+	return errs, warns, stale
+}
+
+// pullEdited pulls the edited URI (previousResultId from the cache, unknown-ID
+// retry rule applied, results — related documents included — recorded). The
+// result's answer is the diagnostics that now apply to it. A validated "unchanged"
+// answer serves the cached snapshot, which the validation just proved current.
+func (d WriteDeps) pullEdited(ctx context.Context, pp postWritePuller, uri string) (pullRecordResult, error) {
+	rec, _ := d.Diag.(pullStateSource)
+	return pullAndRecord(ctx, pp, rec, uri)
 }
 
 // pullCrossFileDiagnostics is the pull-mode cross-file sweep. Gated exactly
@@ -168,7 +220,7 @@ func (d WriteDeps) pullEdited(ctx context.Context, pp postWritePuller, uri strin
 // nothing to report, so the non-exhaustive caveat would be pure noise (and
 // would wrongly make the caller's out non-empty, suppressing the
 // awaitFresh ✓ clean-pass line for every gopls-class server).
-func (d WriteDeps) pullCrossFileDiagnostics(ctx context.Context, editedURI string, baseline *diagBaseline) (string, []crossFileBreak, string) {
+func (d WriteDeps) pullCrossFileDiagnostics(ctx context.Context, editedURI string, baseline *diagBaseline, others pushState) (string, []crossFileBreak, string) {
 	if baseline == nil || !d.crossFileEnabled(ctx) {
 		return "", nil, diagScopeNotChecked
 	}
@@ -180,17 +232,7 @@ func (d WriteDeps) pullCrossFileDiagnostics(ctx context.Context, editedURI strin
 	if _, ok := d.Diag.(crossFileDiagSource); !ok {
 		return "", nil, diagScopeNotChecked
 	}
-	exhaustive := false
-	failNote := ""
-	if wp, ok := d.Client.(postWriteWorkspacePuller); ok {
-		if interFile, wsPull := wp.DiagnosticCapabilities(editedURI); interFile && wsPull {
-			if err := d.workspacePullInto(ctx, wp, editedURI); err != nil {
-				failNote = fmt.Sprintf("\n(cross-file sweep incomplete: workspace pull failed (%v) — other files were NOT re-checked)", err)
-			} else {
-				exhaustive = true
-			}
-		}
-	}
+	exhaustive, failNote := d.refreshByWorkspacePull(ctx, editedURI)
 	post, postTimes, ok := crossFileSnapshot(ctx, d.Diag)
 	if !ok {
 		return "", nil, diagScopeNotChecked
@@ -198,16 +240,36 @@ func (d WriteDeps) pullCrossFileDiagnostics(ctx context.Context, editedURI strin
 	breaks := computeCrossFileDelta(baseline, post, postTimes, editedURI)
 	out := formatCrossFileDiagnostics(breaks, d.workspaceRoot())
 	scope := diagScopeIncomplete
-	if exhaustive {
+	switch {
+	case exhaustive:
 		scope = diagScopeFresh
+	case others == pushesLate:
+		scope = diagScopeUnconfirmed
 	}
 	if failNote != "" {
 		return out + failNote, breaks, diagScopeIncomplete
 	}
-	if !exhaustive && out != "" {
+	if !exhaustive && others == pushesNone && out != "" {
 		out += "\n(cross-file check limited to files this pull reported on — not exhaustive in pull mode)"
 	}
 	return out, breaks, scope
+}
+
+// refreshByWorkspacePull refreshes the cache for the whole workspace when the
+// server answers a pull for it: exhaustive says it did, failNote why it failed.
+// Both are zero for a server that does not offer one.
+func (d WriteDeps) refreshByWorkspacePull(ctx context.Context, editedURI string) (exhaustive bool, failNote string) {
+	wp, ok := d.Client.(postWriteWorkspacePuller)
+	if !ok {
+		return false, ""
+	}
+	if interFile, wsPull := wp.DiagnosticCapabilities(editedURI); !interFile || !wsPull {
+		return false, ""
+	}
+	if err := d.workspacePullInto(ctx, wp, editedURI); err != nil {
+		return false, fmt.Sprintf("\n(cross-file sweep incomplete: workspace pull failed (%v) — other files were NOT re-checked)", err)
+	}
+	return true, ""
 }
 
 // workspacePullInto issues one bounded workspace/diagnostic request (previous

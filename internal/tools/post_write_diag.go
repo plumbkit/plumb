@@ -20,12 +20,12 @@ import (
 // is zero (i.e. not explicitly configured). Empirically ~150-250ms for gopls on incremental edits.
 const defaultPostWriteDiagWindow = 300 * time.Millisecond
 
-// The four fixed, machine-parseable labels every non-empty post-write
+// The five fixed, machine-parseable labels every non-empty post-write
 // diagnostics block carries. Before this, a stale snapshot (the language server
 // had not re-published since the write), or a failed pull, could be printed with
 // the same confidence as a genuinely fresh result — "agents learned to ignore
 // the block, which defeats its purpose".
-// Never print diagnostic content without one of these four labels.
+// Never print diagnostic content without one of these five labels.
 //
 // SCOPE OF THE CLAIM: the labels cover every block plumb PRINTS. A file with no
 // diagnostics source at all (no language server for its type, or none attached)
@@ -34,13 +34,14 @@ const defaultPostWriteDiagWindow = 300 * time.Millisecond
 // confirmed answer (await_diagnostics / fail_on_new_errors) is told so
 // explicitly under postWriteDiagLabelNotAnalysed rather than left to infer it.
 const (
-	// postWriteDiagLabelAuthoritative marks a block whose diagnostics were
-	// confirmed to reflect this write: the language server re-published
-	// after the write, whether because the caller explicitly waited
-	// (await_diagnostics:true) or the default adaptive window happened to
-	// catch a fast publish — or, in pull/hybrid mode, any successful pull
-	// (always synchronous with the write).
+	// postWriteDiagLabelAuthoritative marks a block whose diagnostics are certain
+	// to reflect this write: the answer to a pull asked for after the server was
+	// told of it.
 	postWriteDiagLabelAuthoritative = "authoritative post-write pass"
+	// postWriteDiagLabelInferred marks a block whose diagnostics the server pushed
+	// after the write. The push names no version, so it is taken to be about this
+	// write; it can be about the one before, when two follow each other closely.
+	postWriteDiagLabelInferred = "post-write pass, inferred from the server's next publish"
 	// postWriteDiagLabelSnapshot marks a block whose diagnostics were NOT
 	// confirmed to reflect this write: no publish arrived within the (fast,
 	// default) adaptive window, so the data may predate the edit.

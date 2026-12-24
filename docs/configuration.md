@@ -1629,7 +1629,7 @@ resolves the policy from scratch.
 | `enabled` | bool | Whether plumb starts this server and detects this language. |
 | `idle_timeout` | duration | Hibernate the server (stop its process, keep the warm cache) after this long without a tool call; the next call restarts it. `0` disables. Default `30m` for every language, except `java` = `20m`. A server hibernated for 4 h is trimmed: removed when no session holds it, otherwise its warm cache is dropped. Live (no restart). |
 | `max_workspaces` | int | Cap on concurrently-running servers of this language, applied when a server starts or wakes: an idle one is hibernated to make room — one no session holds first, then the least recently used. A server a call is using is never stopped: when every one is busy, the newcomer is admitted over the cap, logged, and `daemon_info` reports the language over `max_workspaces` until it is back under. `0` = unlimited. Default `0`, except `java` = `2`. Live (no restart). |
-| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **pull for Kotlin, whose server never pushes, and push for every other adapter**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
+| `diagnostics` | string | How plumb negotiates this language's diagnostics: `auto` (default; an absent/empty value is treated the same) defers to plumb's per-adapter policy — **pull for Go and Kotlin, push for every other adapter**; `push` consumes pushed `publishDiagnostics` only; `pull` advertises the LSP 3.17 `textDocument/diagnostic` client capability and negotiates the pull model when the server advertises `diagnosticProvider` (otherwise the connection degrades to `pull-requested-but-unavailable`). See *Diagnostics mode* below. Live: restarts that language's affected servers. |
 | `initialization_options` | table | Free-form table sent verbatim as the LSP `initializationOptions` at `initialize`. Absent/empty sends nothing (the default). Advanced escape hatch — keys are server-specific and unvalidated by plumb. See *Server initialization options* below. Live: restarts that language's affected servers. |
 
 Built-in defaults (all `enabled = true`; the *effective* set is whichever of
@@ -1659,9 +1659,9 @@ If your `jdtls` launcher is not named `jdtls` on `PATH` (e.g. `jdtls.sh`,
 
 ### Diagnostics mode: push vs pull (LSP 3.17)
 
-By default, for every language but Kotlin, the language server pushes `publishDiagnostics` notifications as it re-analyses files, and
-plumb's cache holds the latest snapshot per file. Setting
-`[lsp.<lang>] diagnostics = "pull"` additionally advertises the LSP 3.17
+By default, for every language but Go and Kotlin, the language server pushes `publishDiagnostics` notifications as it re-analyses files, and
+plumb's cache holds the latest snapshot per file. Go and Kotlin pull by default. Pulling, by default or with
+`[lsp.<lang>] diagnostics = "pull"`, additionally advertises the LSP 3.17
 `textDocument/diagnostic` client capability, so a server that implements the
 pull model answers on-demand diagnostic requests — result IDs, unchanged
 reports, and related documents included — instead of (or, commonly, alongside)
@@ -1677,26 +1677,55 @@ requested and what the server advertised:
 
 | Resolved mode | Meaning |
 |---|---|
-| `push` | Requested `push` (or `auto`, for every adapter but Kotlin), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
+| `push` | Requested `push` (or `auto`, for every adapter but Go and Kotlin), or a `pull`/`hybrid` connection that downgraded after a method-not-found response (see below). |
 | `pull` | Requested `pull` (or `auto`, for Kotlin), and the server advertised `diagnosticProvider`. |
-| `hybrid` | Requested `pull`, negotiated pull, and the server also kept sending `publishDiagnostics` — e.g. gopls v0.23 forced into pull answers `textDocument/diagnostic` correctly and keeps pushing, so it resolves to hybrid. |
-| `pull-requested-but-unavailable` | Requested `pull`, but the server never advertised `diagnosticProvider` (e.g. typescript-language-server, zls) — plumb logs one warning and the connection behaves as push. |
+| `hybrid` | Requested `pull`, negotiated pull, and the server also sends `publishDiagnostics`. gopls is known to do both, so Go is hybrid from the start; any other server is once it has pushed. |
+| `pull-requested-but-unavailable` | Requested `pull` (or `auto`, for Go and Kotlin), but the server never advertised `diagnosticProvider` (e.g. typescript-language-server, zls, or gopls with `pullDiagnostics = false` in its options) — plumb logs one warning and the connection behaves as push. |
 
 See [Troubleshooting → diagnostics mode](troubleshooting.md#how-do-i-read-the-resolved-diagnostics-mode)
 for where the resolved mode is surfaced (`plumb doctor`, `lsp-status`,
 `daemon_info`, `session_start`) and what the `-32601` downgrade looks like.
 
-**Evidence-gated `auto` policy.** `auto` resolves to `pull` for Kotlin, because
-kotlin-lsp never pushes, and to `push` for every other adapter. Real-binary testing
-(gopls v0.23.0, macOS arm64) found that forcing pull negotiates cleanly: gopls
-answers pulls correctly and keeps pushing (hybrid). It does not, however, implement `workspace/diagnostic`, so a whole-workspace query under pull
-covers only files already analysed or explicitly pulled, whereas push delivers
-workspace-wide diagnostics as gopls analyses the module — so `auto` stays
-`push`. `pull` remains available as an explicit per-language opt-in for
-on-demand single-file answers, with push continuing underneath on a
-hybrid-capable server. typescript-language-server and zls do not currently
-advertise `diagnosticProvider` under pull, so requesting `pull` for either
-degrades to `pull-requested-but-unavailable` and behaves as push.
+**What Go gets from it.** After a write, plumb asks gopls about the file and gets
+an answer that is certain to be about that write, which the result labels
+`authoritative post-write pass`. A push names no version for a file that is not
+open, so plumb can only take the next one to be about the write
+(`post-write pass, inferred from the server's next publish`). Everything else still
+arrives by push: the errors a write causes in other files, the whole-workspace view,
+and the diagnostics of `go.mod`, `go.work` and templates, which gopls does not answer
+pulls for. A Go file the build leaves out is reported as not analysed.
+
+gopls checks the files that depend on the edited one after it has answered for that
+one, and publishes them together. Plumb waits for that until
+`[edits] post_write_diagnostics_ms` has passed since the write, 5 seconds with
+`await_diagnostics`. If it takes longer, an awaited result says that the other files
+are not confirmed and gives no clean pass. When gopls has not even answered for the
+edited file by then, the result says the diagnostics are pending, as it does when a
+push is late.
+
+The `diagnostics` tool waits for the same thing when it is asked about a file, because
+gopls answers a pull without the package's `_test.go` files and publishes with them: a
+name declared in both is an error only the publish has. On plumb's own source that takes
+about 0.3 to 1 s for the first question about a file after any change, 1 to 2 s for 40
+files (longer while gopls is still loading), and milliseconds from then on. If gopls has not published for a file within
+5 seconds, because the project is very large or files keep changing several times a
+second, the answer lists what the pull found and names the file as unverified instead of
+calling it clean.
+
+**Evidence-gated `auto` policy.** `auto` resolves to `pull` where there is evidence
+for it and to `push` everywhere else. kotlin-lsp never pushes. For gopls (v0.25.0,
+macOS arm64) it was measured with `write_file` on two files of plumb's own source, a
+low-level package and a large one, with content not seen before on every write. In the
+default 300 ms window the answer to a write that introduced an error lacked it in
+28 of 32 cases under push and in none under pull; after a write that fixed the error it
+was still listed in 2 of 32 against none. With `await_diagnostics` both found the error
+every time, and the median call took 644 and 545 ms under push against 436 and 355 ms
+under pull. A renamed function that broke 57 other files was reported with all of them
+under both when awaited (644 against 432 ms), and under neither within the default
+window, which is shorter than gopls needs for that many. typescript-language-server and
+zls do not currently advertise `diagnosticProvider` under pull, so requesting `pull` for
+either degrades to `pull-requested-but-unavailable` and behaves as push.
+Set `[lsp.go] diagnostics = "push"` to go back to pushes only.
 
 ### Server initialization options (advanced)
 
@@ -1707,7 +1736,7 @@ When absent or empty, plumb sends no options, so the init handshake is byte-for-
 unchanged from the default. It is a restart-bound, per-language escape hatch for
 server-specific tuning plumb does not model with a dedicated field.
 
-Interaction with `diagnostics = "pull"` (gopls): a configured options table
+Interaction with pull diagnostics (gopls): a configured options table
 replaces gopls's typed defaults, but pull mode still injects the experimental
 `pullDiagnostics: true` flag into the sent table unless you set that key
 yourself — an explicit user value (either way) always wins.

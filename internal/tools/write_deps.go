@@ -300,15 +300,16 @@ func (d WriteDeps) capturePreWriteBaseline(ctx context.Context, uri string) *dia
 		return nil
 	}
 	defer callphase.Begin(ctx, callphase.DiagBaseline)()
+	published := lastPublished(ctx, d.Diag, uri)
 	var b *diagBaseline
 	if d.crossFileEnabled(ctx) {
-		b = newDiagBaseline(ctx, d.Diag) // nil when the source cannot serve a whole-workspace snapshot
+		b = newDiagBaseline(ctx, d.Diag, published) // nil when the source cannot serve a whole-workspace snapshot
 	}
 	if b == nil {
 		b = &diagBaseline{at: time.Now()}
 	}
 	b.editedURI = uri
-	b.editedPre = d.Diag.Diagnostics(uri)
+	b.editedPre = withPublished(d.Diag.Diagnostics(uri), published[uri])
 	if l := d.owedLedger(ctx); l != nil {
 		if verified, writes, ok := l.pending(uri, stampOf(uri)); ok {
 			b.verifiedPre, b.owedWrites = verified, writes

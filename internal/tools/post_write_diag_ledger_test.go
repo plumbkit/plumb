@@ -246,7 +246,7 @@ func TestOwedDiagnostics_PullModeNamesTheOwedError(t *testing.T) {
 	baseline := &diagBaseline{editedPre: []protocol.Diagnostic{errBroken}, owedWrites: 1}
 	r := h.deps(true).pullDifferentialResult(context.Background(), h.uri,
 		"a\nBROKEN\nc\nd", "a\nBROKEN\nc\nD", postWriteDiagOpts{}, baseline,
-		[]protocol.Diagnostic{errBroken}, nil)
+		pullRecordResult{hasComplete: true, complete: []protocol.Diagnostic{errBroken}})
 	if !strings.Contains(r.text, "L2: missing return") || !strings.Contains(r.text, "from your previous write") {
 		t.Fatalf("pull mode must name the owed error, got:\n%s", r.text)
 	}

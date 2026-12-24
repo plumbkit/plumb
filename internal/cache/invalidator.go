@@ -59,10 +59,24 @@ type Invalidator struct {
 	ambiguity      time.Duration
 	lastSweep      time.Time // when sweepClosesLocked last ran
 
+	findings map[string][]protocol.Diagnostic // what Published returns; also guarded by diagsMu
+
 	// Pull-diagnostics state (see invalidator_pull.go), also guarded by diagsMu.
 	pullDiags     map[string][]protocol.Diagnostic // pull snapshot per URI
 	pullResultIDs map[string]string                // last non-empty result ID per URI
 	pullTimes     map[string]time.Time             // last pull update time per URI
+
+	// What tells a complete pull report from the pushes around it (see
+	// invalidator_complete.go). changeSeq counts the file changes the adapter has
+	// announced, and takenIn is the latest of them the server is known to have taken in.
+	// The maps hold the value of changeSeq when a complete report was asked for, that of
+	// takenIn when the latest push arrived, and the documents the server has yet to
+	// publish for.
+	changeSeq    uint32
+	takenIn      uint32
+	completeAt   map[string]uint32
+	pushedAt     map[string]uint32
+	publishesDue map[string]time.Time
 
 	// pullGen is the pull-state generation counter. ClearPullState bumps it (a
 	// server (re)start or workspace/diagnostic/refresh invalidates every result
@@ -71,7 +85,7 @@ type Invalidator struct {
 	// longer matches is dropped rather than re-seeded, closing the window where an
 	// in-flight pull completing just after a clear re-seeds a stale result ID from
 	// the previous server generation.
-	pullGen uint64
+	pullGen uint32
 }
 
 // NewInvalidator creates an Invalidator backed by c.
@@ -81,6 +95,7 @@ func NewInvalidator(c *Cache) *Invalidator {
 		cache:          c,
 		diags:          make(map[string][]protocol.Diagnostic),
 		diagTimes:      make(map[string]time.Time),
+		findings:       make(map[string][]protocol.Diagnostic),
 		closes:         make(map[string]closeGuard),
 		now:            time.Now,
 		lastPush:       make(map[string]time.Time),
@@ -90,6 +105,9 @@ func NewInvalidator(c *Cache) *Invalidator {
 		pullDiags:      make(map[string][]protocol.Diagnostic),
 		pullResultIDs:  make(map[string]string),
 		pullTimes:      make(map[string]time.Time),
+		completeAt:     make(map[string]uint32),
+		pushedAt:       make(map[string]uint32),
+		publishesDue:   make(map[string]time.Time),
 	}
 }
 
@@ -118,7 +136,13 @@ func (inv *Invalidator) Handle(method string, params json.RawMessage) {
 	if !inv.answersCloseLocked(p) {
 		inv.diags[p.URI] = p.Diagnostics
 		inv.diagTimes[p.URI] = time.Now()
+		if len(p.Diagnostics) > 0 {
+			inv.findings[p.URI] = p.Diagnostics
+		} else {
+			delete(inv.findings, p.URI)
+		}
 	}
+	inv.pushedLocked(p.URI)
 	inv.wakeLocked(p.URI)
 }
 
@@ -148,7 +172,8 @@ func (inv *Invalidator) wakeSubscribersLocked(key string) {
 }
 
 // Diagnostics returns a copy of the latest diagnostics for the given URI: the
-// deduplicated union of its push and pull snapshots. Returns nil if neither
+// deduplicated union of its push and pull snapshots, or the pull snapshot alone when
+// it supersedes the push one (see mergedLocked). Returns nil if neither
 // channel has reported on that URI yet.
 func (inv *Invalidator) Diagnostics(uri string) []protocol.Diagnostic {
 	inv.diagsMu.RLock()

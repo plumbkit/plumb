@@ -445,7 +445,7 @@ var registryData = []Field{
 	{
 		Key: "lsp.<lang>.diagnostics", Type: FieldEnum, ReloadTier: ReloadLive, PerLanguage: true,
 		AllowedValues: DiagnosticsModes,
-		Description:   "How plumb negotiates <lang> diagnostics: auto (adapter policy — push today) | push (pushed publishDiagnostics only) | pull (LSP 3.17 textDocument/diagnostic when the server advertises it).",
+		Description:   "How plumb negotiates <lang> diagnostics: auto (adapter policy — pull for Go and Kotlin, push for the rest) | push (pushed publishDiagnostics only) | pull (LSP 3.17 textDocument/diagnostic when the server advertises it).",
 	},
 	{
 		Key: "lsp.<lang>.idle_timeout", Type: FieldDuration, ReloadTier: ReloadLive, PerLanguage: true,

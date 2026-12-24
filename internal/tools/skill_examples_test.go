@@ -57,7 +57,7 @@ var skillContentCounts = map[string]skillCounts{
 	// 7, not 6: a `diagnostics()` call-form example was added, teaching the
 	// plain diagnostics() tool's separate INCOMPLETE label, alongside the
 	// existing await_diagnostics pair.
-	"plumb-diagnose": {calls: 7, bullets: 2},
+	"plumb-diagnose": {calls: 8, bullets: 2},
 	// 1, not 0: a session_start({detail:"brief"}) worked example was added
 	// for cheap subagent re-orientation, on top of the existing 14 discovery-
 	// ladder roster bullets.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,8 +18,8 @@ import (
 )
 
 // hookCaller wraps the recording mock the way the real connection behaves where
-// it matters here: a notification sent on a cancelled context is not sent. It can
-// also fail chosen notifications and run a hook after one has been recorded.
+// it matters here: a notification sent on a cancelled context reaches the server all
+// the same, though its sender is told of the cancellation. It can also fail chosen notifications and run a hook after one has been recorded.
 type hookCaller struct {
 	*jsonrpc.MockCaller
 	failNotify map[string]error
@@ -27,9 +28,6 @@ type hookCaller struct {
 }
 
 func (h *hookCaller) Notify(ctx context.Context, method string, params any) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if err := h.failNotify[method]; err != nil {
 		return err
 	}
@@ -40,6 +38,9 @@ func (h *hookCaller) Notify(ctx context.Context, method string, params any) erro
 	if h.after != nil {
 		h.after(method)
 	}
+	if err == nil {
+		err = ctx.Err()
+	}
 	return err
 }
 
@@ -49,6 +50,7 @@ func newWatchedAdapter(t *testing.T) (*gopls.Adapter, *hookCaller) {
 	t.Helper()
 	mock := jsonrpc.NewMockCaller()
 	mock.HandleOK(protocol.MethodDiagnostic, protocol.DocumentDiagnosticReport{Kind: protocol.DiagnosticReportFull})
+	mock.HandleErr(protocol.MethodPlumbBarrier, &jsonrpc.MethodNotFoundError{Method: protocol.MethodPlumbBarrier})
 	h := &hookCaller{MockCaller: mock, failNotify: map[string]error{}}
 	return gopls.New(h), h
 }
@@ -111,18 +113,36 @@ const (
 	mOpen  = protocol.MethodDidOpen
 	mClose = protocol.MethodDidClose
 	mPull  = protocol.MethodDiagnostic
+
+	mBarrier = protocol.MethodPlumbBarrier
 )
 
-// With nothing outstanding the pull is the only message: the flush costs nothing
-// on the common path, and a read-only pull of an untouched file is unchanged.
-func TestDiagnostic_NothingOutstanding_PullsDirectly(t *testing.T) {
+// gopls says nothing more about a document whose findings stay the same, so it is made to
+// look at each one that is pulled: once before its first pull, and once after any change,
+// that of another file included. Between those a pull is the only message.
+func TestDiagnostic_EachDocumentIsLookedAtOncePerChange(t *testing.T) {
 	ad, h := newWatchedAdapter(t)
-	_, uri := goFile(t, "a.go", "package a\n")
-
-	if err := pull(t, ad, uri); err != nil {
-		t.Fatalf("pull: %v", err)
+	_, a := goFile(t, "a.go", "package a\n")
+	_, b := goFile(t, "b.go", "package b\n")
+	pulls := func(uris ...string) {
+		t.Helper()
+		for _, uri := range uris {
+			if err := pull(t, ad, uri); err != nil {
+				t.Fatalf("pull: %v", err)
+			}
+		}
 	}
-	assertMethods(t, h.MockCaller, mPull)
+	flushed := []string{mOpen, mBarrier, mClose, mPull}
+	pulls(a, a, b, b)
+	want := slices.Concat(flushed, []string{mPull}, flushed, []string{mPull})
+	assertMethods(t, h.MockCaller, want...)
+
+	if err := ad.DidChangeWatchedFiles(context.Background(), watchedChange(b)); err != nil {
+		t.Fatal(err)
+	}
+	pulls(a, b, a, b)
+	want = slices.Concat(want, []string{mDWF}, flushed, flushed, []string{mPull, mPull})
+	assertMethods(t, h.MockCaller, want...)
 }
 
 // gopls v0.25 applies didChangeWatchedFiles from a debounce timer, so a pull
@@ -140,7 +160,7 @@ func TestDiagnostic_FlushesOutstandingChangesBeforePull(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatalf("pull: %v", err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mOpen, mBarrier, mClose, mPull)
 
 	calls := h.Calls()
 	var open protocol.DidOpenTextDocumentParams
@@ -150,8 +170,11 @@ func TestDiagnostic_FlushesOutstandingChangesBeforePull(t *testing.T) {
 	if open.TextDocument.URI != uri || open.TextDocument.Text != src || open.TextDocument.LanguageID != "go" {
 		t.Errorf("didOpen = %+v, want the file's uri, current content and languageId go", open.TextDocument)
 	}
+	if open.TextDocument.Version != 0 {
+		t.Errorf("didOpen version = %d, want that of a file on disk: gopls keeps its findings by version", open.TextDocument.Version)
+	}
 	var closed protocol.DidCloseTextDocumentParams
-	if err := json.Unmarshal(calls[2].Params, &closed); err != nil {
+	if err := json.Unmarshal(calls[3].Params, &closed); err != nil {
 		t.Fatal(err)
 	}
 	if closed.TextDocument.URI != uri {
@@ -176,7 +199,7 @@ func TestDiagnostic_FlushesOncePerBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	assertMethods(t, h.MockCaller, mDWF, mDWF, mDWF, mOpen, mClose, mPull, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mDWF, mDWF, mOpen, mBarrier, mClose, mPull, mPull)
 
 	if err := ad.DidChangeWatchedFiles(ctx, watchedChange(uri)); err != nil {
 		t.Fatal(err)
@@ -184,7 +207,7 @@ func TestDiagnostic_FlushesOncePerBatch(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mDWF, mDWF, mOpen, mClose, mPull, mPull, mDWF, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mDWF, mDWF, mOpen, mBarrier, mClose, mPull, mPull, mDWF, mOpen, mBarrier, mClose, mPull)
 }
 
 // A notification that never reached gopls leaves nothing for it to apply, so a
@@ -192,6 +215,9 @@ func TestDiagnostic_FlushesOncePerBatch(t *testing.T) {
 func TestDiagnostic_FailedNotificationIsNotOutstanding(t *testing.T) {
 	ad, h := newWatchedAdapter(t)
 	_, uri := goFile(t, "a.go", "package a\n")
+	if err := pull(t, ad, uri); err != nil {
+		t.Fatal(err)
+	}
 	h.failNotify[mDWF] = errors.New("pipe closed")
 
 	if err := ad.DidChangeWatchedFiles(context.Background(), watchedChange(uri)); err == nil {
@@ -200,13 +226,16 @@ func TestDiagnostic_FailedNotificationIsNotOutstanding(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatalf("pull: %v", err)
 	}
-	assertMethods(t, h.MockCaller, mPull)
+	assertMethods(t, h.MockCaller, mOpen, mBarrier, mClose, mPull, mPull)
 }
 
 // An empty change list is not a notification and must not be recorded as one.
 func TestDiagnostic_EmptyNotificationIsNotOutstanding(t *testing.T) {
 	ad, h := newWatchedAdapter(t)
 	_, uri := goFile(t, "a.go", "package a\n")
+	if err := pull(t, ad, uri); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := ad.DidChangeWatchedFiles(context.Background(), protocol.DidChangeWatchedFilesParams{}); err != nil {
 		t.Fatal(err)
@@ -214,7 +243,7 @@ func TestDiagnostic_EmptyNotificationIsNotOutstanding(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mPull)
+	assertMethods(t, h.MockCaller, mOpen, mBarrier, mClose, mPull, mPull)
 }
 
 // A permanent "no package metadata" refusal (a file the build excludes) is passed
@@ -238,12 +267,12 @@ func TestDiagnostic_PermanentRefusalIsNotRetried(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Errorf("a permanent refusal took %v; the pull must not wait", elapsed)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mOpen, mBarrier, mClose, mPull)
 
 	if err := pull(t, ad, uri); err == nil {
 		t.Fatal("second pull: expected the refusal again")
 	}
-	assertMethods(t, h.MockCaller, mDWF, mOpen, mClose, mPull, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mOpen, mBarrier, mClose, mPull, mPull)
 }
 
 // A file that cannot be read cannot be opened. The pull still goes out, as it
@@ -267,7 +296,7 @@ func TestDiagnostic_UnreadableFileSkipsFlushAndKeepsItOutstanding(t *testing.T) 
 	if err := pull(t, ad, present); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mPull, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mPull, mOpen, mBarrier, mClose, mPull)
 }
 
 // gopls pulls Go files only, and a didOpen needs a language ID: a non-Go URI is
@@ -289,7 +318,7 @@ func TestDiagnostic_NonGoFileSkipsFlush(t *testing.T) {
 	if err := pull(t, ad, src); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mPull, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mPull, mOpen, mBarrier, mClose, mPull)
 }
 
 // A failed didOpen leaves the pull to go out unflushed and the notification
@@ -314,7 +343,7 @@ func TestDiagnostic_FailedOpenKeepsNotificationOutstanding(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mClose, mPull, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mClose, mPull, mOpen, mBarrier, mClose, mPull)
 }
 
 // The didClose is what stops an open document shadowing the next on-disk write,
@@ -374,7 +403,7 @@ func TestDiagnostic_NotificationDuringFlushStaysOutstanding(t *testing.T) {
 	if err := pull(t, ad, uri); err != nil {
 		t.Fatal(err)
 	}
-	assertMethods(t, h.MockCaller, mDWF, mOpen, mDWF, mClose, mPull, mOpen, mClose, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mOpen, mDWF, mBarrier, mClose, mPull, mOpen, mBarrier, mClose, mPull)
 }
 
 // A pull that arrives while another pull's flush is still in flight (here, while
@@ -414,7 +443,7 @@ func TestDiagnostic_PullDuringAFlushWaitsForItsClose(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the pull that arrived during the flush never finished")
 	}
-	assertMethods(t, h.MockCaller, mDWF, mOpen, mClose, mPull, mPull)
+	assertMethods(t, h.MockCaller, mDWF, mOpen, mBarrier, mClose, mPull, mPull)
 }
 
 // Pulls that arrive together after one write share a single flush, and every one

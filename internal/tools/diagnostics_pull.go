@@ -18,10 +18,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 	"github.com/plumbkit/plumb/internal/paths"
 )
@@ -153,6 +156,31 @@ type documentPuller interface {
 type pullRecordResult struct {
 	applied    []string
 	unresolved []string
+	// complete is the primary document's diagnostics when the report was full and
+	// complete (protocol.DocumentDiagnosticReport.Complete); hasComplete says so.
+	// They are the answer: the cache may already have let go of the report, because
+	// a file changed meanwhile, and a push it holds may be about an earlier write.
+	complete    []protocol.Diagnostic
+	hasComplete bool
+	// stamp is the cache's PullGeneration when the pull was asked for: it tells a push
+	// about the same state of the files from one about an earlier state.
+	stamp uint64
+	// published is the publish for the primary document that was waited for. It is kept
+	// because the cache lets go of it when another agent asks about the same file.
+	published []protocol.Diagnostic
+}
+
+// answer is what is now known of the primary document uri: the report itself when it was
+// complete, with what the server has pushed about the same state of the files, else
+// what src holds now that the report is recorded.
+func (r pullRecordResult) answer(uri string, src interface {
+	Diagnostics(uri string) []protocol.Diagnostic
+},
+) []protocol.Diagnostic {
+	if !r.hasComplete {
+		return src.Diagnostics(uri)
+	}
+	return slices.Concat(r.complete, pushedBesides(uri, r, src))
 }
 
 func (r pullRecordResult) related(primary string) []string {
@@ -217,9 +245,12 @@ func pullAndRecord(ctx context.Context, pd documentPuller, rec pullStateSource, 
 // recordPullReport records one report through the ctx-aware surface when rec
 // has one (see ctxPullStateSource), so the caller's policy decides the record.
 func recordPullReport(ctx context.Context, rec pullStateSource, uri string, rep *protocol.DocumentDiagnosticReport, gen uint64, genOK bool) pullRecordResult {
-	var result pullRecordResult
+	result := pullRecordResult{stamp: gen}
 	if rec != nil {
 		result.applied, result.unresolved = recordPullResult(ctx, rec, uri, *rep, gen, genOK)
+		if rep.Complete && rep.Kind == protocol.DiagnosticReportFull && containsURI(result.applied, uri) {
+			result.complete, result.hasComplete = rep.Items, true
+		}
 		return result
 	}
 	if rep.Kind == protocol.DiagnosticReportFull {
@@ -240,38 +271,62 @@ func containsURI(uris []string, target string) bool {
 	return i < len(uris) && uris[i] == target
 }
 
-// pullDocument pulls diagnostics for uri and returns only related URIs that
+// pullDocument pulls diagnostics for uri. The result names only related URIs that
 // passed this connection's cache/routing boundary, plus any accepted reports
-// whose unchanged result ID could not be validated.
-func (t *Diagnostics) pullDocument(ctx context.Context, uri string) (related, unresolved []string, err error) {
+// whose unchanged result ID could not be validated. On a server that publishes what a
+// pull leaves out (gopls) it waits for that, and names uri itself as not validated when
+// it does not come.
+func (t *Diagnostics) pullDocument(ctx context.Context, uri string) (pullRecordResult, error) {
 	pd, ok := t.opener.(pullDiagnoser)
 	if !ok {
-		return nil, nil, errors.New("pull diagnostics unavailable on this connection")
+		return pullRecordResult{}, errors.New("pull diagnostics unavailable on this connection")
 	}
 	rec, _ := t.inv.(pullStateSource)
 	result, err := pullAndRecord(ctx, pd, rec, uri)
-	if err != nil {
-		return nil, nil, err
+	if err == nil && result.hasComplete && pushesWhilePulling(t.opener, uri) {
+		var ok bool
+		if result.published, ok = t.awaitPublish(ctx, uri, result.stamp); !ok {
+			// The report misses what only the publish has, so it is no clean verdict.
+			result.unresolved = uniqueSortedURIs(append(result.unresolved, uri))
+		}
 	}
-	return result.related(uri), result.unresolved, nil
+	return result, err
+}
+
+// awaitPublish waits, at most settleBound, until the server has published for uri about
+// the files as they were when stamp was issued. The adapter sees to it that it will.
+func (t *Diagnostics) awaitPublish(ctx context.Context, uri string, stamp uint64) ([]protocol.Diagnostic, bool) {
+	src, okSrc := t.inv.(pushedSinceSource)
+	waiter, okWait := t.inv.(anyDiagnosticsWaiter)
+	if !okSrc || !okWait {
+		return nil, true
+	}
+	return awaitPublish(ctx, src, waiter, uri, stamp, time.Now().Add(settleBound))
+}
+
+// pullNotForThisFile reports whether a failed pull of uri should be answered from
+// push instead: the connection has been downgraded, or the server does not answer
+// pulls for this document.
+func (t *Diagnostics) pullNotForThisFile(uri string, err error) bool {
+	return errors.Is(err, lsp.ErrNoPullAnswer) || t.modeFor(uri) == diagModePush
 }
 
 // singleURIPull pulls immediately and serves the merged cache view for the
 // primary plus every accepted related document.
 func (t *Diagnostics) singleURIPull(ctx context.Context, uri string) string {
-	related, unresolved, err := t.pullDocument(ctx, uri)
+	result, err := t.pullDocument(ctx, uri)
 	if err != nil {
-		if t.modeFor(uri) == diagModePush {
+		if t.pullNotForThisFile(uri, err) {
 			return t.singleURIPush(ctx, uri)
 		}
 		return t.pullDegraded(uri, err)
 	}
-	byURI := map[string][]protocol.Diagnostic{uri: t.inv.Diagnostics(uri)}
-	for _, relatedURI := range related {
+	byURI := map[string][]protocol.Diagnostic{uri: result.answer(uri, t.inv)}
+	for _, relatedURI := range result.related(uri) {
 		byURI[relatedURI] = t.inv.Diagnostics(relatedURI)
 	}
-	if len(unresolved) > 0 {
-		return formatPullIncomplete(byURI, nil, unresolved)
+	if len(result.unresolved) > 0 {
+		return formatPullIncomplete(byURI, nil, result.unresolved)
 	}
 	total := 0
 	for _, ds := range byURI {
@@ -343,8 +398,9 @@ type pullEntry struct {
 	related    []string
 	unresolved []string
 	note       string
-	// verified is set when the entry was verified by open-and-wait rather than
-	// pulled; diags is then what that obtained.
+	// verified is set when the entry's answer is fixed here rather than read from
+	// the cache at the end: it was verified by open-and-wait, or a complete pull
+	// report answered for it. diags is then that answer.
 	verified bool
 	diags    []protocol.Diagnostic
 }
@@ -434,18 +490,22 @@ func (t *Diagnostics) pullOrVerify(ctx context.Context, uri string, pull bool) p
 		}
 		return pullEntry{verified: true, diags: diags}
 	}
-	related, unresolved, err := t.pullDocument(ctx, uri)
+	result, err := t.pullDocument(ctx, uri)
 	if err == nil {
-		return pullEntry{related: related, unresolved: unresolved}
+		return pullEntry{
+			related: result.related(uri), unresolved: result.unresolved,
+			verified: result.hasComplete, diags: result.answer(uri, t.inv),
+		}
 	}
-	if t.modeFor(uri) == diagModePush {
-		// The error downgraded this URI to push mid-batch (or a shared-server peer's
-		// -32601 did). Re-verify via the same open-and-wait the single-URI path uses
-		// instead of only marking it unverified; keep the UNVERIFIED note only when
-		// that verification itself cannot complete (safety invariant above).
+	if t.pullNotForThisFile(uri, err) {
+		// The server does not answer pulls for this file, or the error downgraded
+		// this URI to push mid-batch (or a shared-server peer's -32601 did). Re-verify
+		// via the same open-and-wait the single-URI path uses instead of only marking
+		// it unverified; keep the UNVERIFIED note only when that verification itself
+		// cannot complete (safety invariant above).
 		diags, verr := t.openAndWaitVerify(ctx, uri)
 		if verr != nil {
-			return pullEntry{note: fmt.Sprintf("%s: pull downgraded to push mid-batch (%v); re-verification failed: %v", path, err, verr)}
+			return pullEntry{note: fmt.Sprintf("%s: not answered by a pull (%v); verification through push failed: %v", path, err, verr)}
 		}
 		return pullEntry{verified: true, diags: diags}
 	}
@@ -502,83 +562,4 @@ func unverifiedPullNote(uris []string) string {
 		sb.WriteString(paths.URIToPath(uri))
 	}
 	return sb.String()
-}
-
-// allFiles is the no-URI (whole-workspace) path.
-func (t *Diagnostics) allFiles(ctx context.Context) string {
-	if pullModeActive(t.modeFor("")) {
-		return t.allFilesPull(ctx)
-	}
-	return t.allFilesCached(ctx)
-}
-
-// allFilesCached is the push-mode no-URI body. It takes ctx because the
-// whole-workspace aggregate is per-agent: a shared connection's URI-less query
-// must answer from the CALLING agent's workspace, not the connection's primary.
-func (t *Diagnostics) allFilesCached(ctx context.Context) string {
-	if _, ok := t.inv.(timedDiagnosticsSource); ok {
-		return formatDiagnosticsWithTimes(allDiagnosticsAt(ctx, t.inv), allDiagnosticTimesAt(ctx, t.inv), t.routed)
-	}
-	return formatDiagnostics(allDiagnosticsAt(ctx, t.inv), t.routed)
-}
-
-// allFilesPull serves the whole-workspace query under pull/hybrid mode. A
-// workspace/diagnostic pull is issued ONLY when the owning (primary) server
-// advertises workspaceDiagnostics; otherwise the cached view is served with
-// one honest note — the tool never scans the repository and never claims
-// completeness it cannot back.
-func (t *Diagnostics) allFilesPull(ctx context.Context) string {
-	wp, ok := t.opener.(workspacePuller)
-	rec, okRec := t.inv.(pullStateSource)
-	if !ok || !okRec {
-		return t.allFilesCachedHonest(ctx)
-	}
-	if _, wsPull := wp.DiagnosticCapabilities(""); !wsPull {
-		return t.allFilesCachedHonest(ctx)
-	}
-	rep, err := wp.WorkspaceDiagnostic(ctx, "", protocol.WorkspaceDiagnosticParams{
-		PreviousResultIDs: rec.AllPullResultIDs(),
-	})
-	if err != nil {
-		if t.modeFor("") == diagModePush {
-			return t.allFilesCached(ctx)
-		}
-		return "workspace diagnostics pull failed: " + err.Error() +
-			"\nShowing cached diagnostics — POSSIBLY INCOMPLETE; files not listed are NOT verified.\n" +
-			t.allFilesCached(ctx)
-	}
-	if rep == nil {
-		return "workspace diagnostics pull failed: language server returned an empty response" +
-			"\nShowing cached diagnostics — POSSIBLY INCOMPLETE; files not listed are NOT verified.\n" +
-			t.allFilesCached(ctx)
-	}
-	var unresolved []string
-	for _, item := range rep.Items {
-		// ctx-carrying record: a workspace pull for a shared connection answers
-		// from the primary server, but the items still land only where the
-		// CALLING agent's policy admits them (see ctxPullStateSource).
-		_, itemUnresolved := recordPullResult(ctx, rec, item.URI, protocol.DocumentDiagnosticReport{
-			Kind:     item.Kind,
-			ResultID: item.ResultID,
-			Items:    item.Items,
-		}, 0, false)
-		unresolved = append(unresolved, itemUnresolved...)
-	}
-	unresolved = uniqueSortedURIs(unresolved)
-	if len(unresolved) > 0 {
-		return formatPullIncomplete(allDiagnosticsAt(ctx, t.inv), nil, unresolved) +
-			"\n(workspace pull incomplete)"
-	}
-	out := t.allFilesCached(ctx)
-	if strings.HasPrefix(out, "No diagnostics received yet") {
-		return "No issues found — a workspace pull returned no diagnostics."
-	}
-	return out + "\n(refreshed via workspace pull)"
-}
-
-// allFilesCachedHonest is the cached view plus the one honest note for a
-// pull-mode connection whose server cannot answer workspace-wide queries.
-func (t *Diagnostics) allFilesCachedHonest(ctx context.Context) string {
-	return t.allFilesCached(ctx) +
-		"\nnote: this language server provides diagnostics per file on demand (pull mode) and does not support workspace-wide queries — results above cover only files already analysed or pulled; files not listed are NOT verified. Pass uris to check specific files."
 }

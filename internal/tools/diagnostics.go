@@ -179,8 +179,8 @@ func (t *Diagnostics) Description() string {
 	return "Return LSP errors, warnings, and hints for one file, several files, or the whole workspace. " +
 		"Pass uris (a list of file:// URIs) to check specific files — omit or pass [] to query all files. " +
 		"A single call with multiple URIs replaces multiple single-file calls. " +
-		"Results are pushed by the language server as it analyses code; they may be empty " +
-		"if the server has not yet sent any diagnostics — a report taken while the server is " +
+		"Some language servers are asked, others push as they analyse; results may be empty " +
+		"if the server has not yet sent any — a report taken while the server is " +
 		"still warming is labelled INCOMPLETE, so a clean result then is not proof the code compiles."
 }
 

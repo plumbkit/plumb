@@ -78,7 +78,7 @@ type LSPConfig struct {
 	MaxWorkspaces int `toml:"max_workspaces"`
 	// Diagnostics selects how plumb negotiates this language server's
 	// diagnostics: "auto" (or empty) defers to plumb's per-adapter policy —
-	// pull for Kotlin, push for the rest; "push" consumes pushed publishDiagnostics
+	// pull for Go and Kotlin, push for the rest; "push" consumes pushed publishDiagnostics
 	// only; "pull" advertises the LSP 3.17 textDocument/diagnostic client
 	// capability and, when the server advertises diagnosticProvider, negotiates
 	// the pull model (otherwise it degrades to pull-requested-but-unavailable).

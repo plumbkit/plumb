@@ -4,9 +4,15 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
 )
+
+// ErrNoPullAnswer is wrapped by an adapter's Diagnostic when the server cannot
+// answer a pull for that document at all, though it may still push diagnostics for
+// it. A caller falls back to push; the connection's mode is not in question.
+var ErrNoPullAnswer = errors.New("the server does not answer a diagnostics pull for this file")
 
 // NotificationHandler is invoked for each server-initiated notification.
 // It must not block; spawn a goroutine if processing takes time.

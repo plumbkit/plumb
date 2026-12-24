@@ -22,6 +22,7 @@ import (
 const (
 	snapshotLabelLine      = "\n[diagnostics: pre-write snapshot — not yet re-analysed]"
 	authoritativeLabelLine = "\n[diagnostics: authoritative post-write pass]"
+	inferredLabelLine      = "\n[diagnostics: post-write pass, inferred from the server's next publish]"
 	unverifiedLabelLine    = "\n[diagnostics: unverified — post-write pull failed]"
 )
 
@@ -44,11 +45,12 @@ func TestPostWriteDiagLabel_StalePathCarriesSnapshotLabel(t *testing.T) {
 	}
 }
 
-// TestPostWriteDiagLabel_FreshPathCarriesAuthoritativeLabel covers acceptance
+// TestPostWriteDiagLabel_FreshPathCarriesInferredLabel covers acceptance
 // case: a publish that arrives during the wait (fresh=true) — whether via an
 // explicit await_diagnostics wait or an incidentally fast default-window
-// publish — is labelled authoritative, and reports the new finding.
-func TestPostWriteDiagLabel_FreshPathCarriesAuthoritativeLabel(t *testing.T) {
+// publish — is labelled inferred, never authoritative (nothing in the publish says
+// which write it is about), and reports the new finding.
+func TestPostWriteDiagLabel_FreshPathCarriesInferredLabel(t *testing.T) {
 	edited := "file:///foo.go"
 	f := &fakeCrossDiag{all: map[string][]protocol.Diagnostic{edited: {}}, times: map[string]time.Time{}}
 	d := WriteDeps{Diag: f}
@@ -60,8 +62,8 @@ func TestPostWriteDiagLabel_FreshPathCarriesAuthoritativeLabel(t *testing.T) {
 
 	out := d.postWriteDiagnostics(context.Background(), edited, "a\nb", "a\nB", postWriteDiagOpts{}, baseline).text
 
-	if !strings.HasPrefix(out, authoritativeLabelLine) {
-		t.Fatalf("expected the block to start with the fixed authoritative label, got:\n%q", out)
+	if !strings.HasPrefix(out, inferredLabelLine) || strings.Contains(out, authoritativeLabelLine) {
+		t.Fatalf("expected the block to start with the fixed inferred label, got:\n%q", out)
 	}
 	if strings.Contains(out, snapshotLabelLine) {
 		t.Fatalf("a confirmed-fresh block must never carry the snapshot label:\n%q", out)
@@ -71,10 +73,10 @@ func TestPostWriteDiagLabel_FreshPathCarriesAuthoritativeLabel(t *testing.T) {
 	}
 }
 
-// TestPostWriteDiagLabel_FreshCleanPassCarriesAuthoritativeLabel covers the
+// TestPostWriteDiagLabel_FreshCleanPassCarriesInferredLabel covers the
 // explicit await_diagnostics:true clean-pass case: the "✓ fresh diagnostics
 // pass" line is itself a diagnostics block and must carry the label too.
-func TestPostWriteDiagLabel_FreshCleanPassCarriesAuthoritativeLabel(t *testing.T) {
+func TestPostWriteDiagLabel_FreshCleanPassCarriesInferredLabel(t *testing.T) {
 	edited := "file:///foo.go"
 	f := &fakeCrossDiag{all: map[string][]protocol.Diagnostic{}, times: map[string]time.Time{}}
 	d := WriteDeps{Diag: f}
@@ -82,8 +84,8 @@ func TestPostWriteDiagLabel_FreshCleanPassCarriesAuthoritativeLabel(t *testing.T
 
 	out := d.postWriteDiagnostics(context.Background(), edited, "a\nb", "a\nB", postWriteDiagOpts{awaitFresh: true}, baseline).text
 
-	if !strings.HasPrefix(out, authoritativeLabelLine) {
-		t.Fatalf("expected the clean-pass block to start with the fixed authoritative label, got:\n%q", out)
+	if !strings.HasPrefix(out, inferredLabelLine) || strings.Contains(out, authoritativeLabelLine) {
+		t.Fatalf("expected the clean-pass block to start with the fixed inferred label, got:\n%q", out)
 	}
 	if !strings.Contains(out, "fresh diagnostics pass") {
 		t.Fatalf("expected the clean-pass line, got:\n%q", out)

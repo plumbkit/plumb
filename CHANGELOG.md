@@ -2,6 +2,28 @@
 
 ## 0.42.2 (unreleased)
 
+### Changed
+
+- **Diagnostics after a Go edit are gopls's own answer about that edit.** Plumb now asks
+  gopls about the file it has just written instead of taking the next thing gopls
+  publishes to be about it. Measured on plumb's source: in the default 300 ms window a
+  write that introduced an error was reported without it in 28 of 32 cases before and in
+  none now, and with `await_diagnostics` the median call took 436 ms instead of 644 for a
+  low-level package. Errors caused in other files are still found; an awaited result says
+  so when gopls had not finished with them, instead of giving a clean pass.
+  `session_start` and `plumb doctor` now show `diagnostics: hybrid` for Go.
+  `[lsp.go] diagnostics = "push"` restores the old behaviour.
+- **`authoritative post-write pass` is said only of an answer that is certain to be about
+  the write.** That is now the usual label for Go. Where a language server only
+  publishes, it is `post-write pass, inferred from the server's next publish`. Match on
+  both if you parse the label.
+- **An authoritative answer no longer puts errors down to `stale?`.** An `undefined: x` on
+  a line the write touched used to be set aside as probable re-index lag. When the answer
+  is about this very write it is an error like any other, also for `fail_on_new_errors`.
+- **`diagnostics` on a Go file waits until gopls has checked the package with its tests.**
+  A name declared in the file and again in a `_test.go` file is found that way. When gopls
+  takes longer than 5 seconds the file is named as unverified, not as clean.
+
 ### Fixed
 
 - **`change_set commit` keeps two changes made under one README heading.** It took the
@@ -14,6 +36,13 @@
   starts with the package recorded as installed, and fails by name if OpenCode asks npm for
   anything. A timeout reports the end of the client's log and its CPU time. Plumb itself
   is unchanged.
+- **`fail_on_new_errors` no longer rolls a write back for an error the file already had.**
+  That happened when another agent looked up references in the file, or asked for its
+  diagnostics, just before the write: 16 of 100 harmless writes in a test, none now.
+- **Messages to a language server go out in the order they were sent.** One whose caller
+  had run out of time was still written, but possibly behind the caller's next message, so
+  a server could be told to close a document before being told to open it, and then kept it
+  open for good.
 
 ## 0.42.1 (2026-12-24)
 

@@ -99,6 +99,10 @@ type Conn struct {
 	wrMu   sync.Mutex
 	writer io.Writer
 
+	// lastSend is closed once the message queued last has been written (see queueSend).
+	sendMu   sync.Mutex
+	lastSend chan struct{}
+
 	nextID  atomic.Int64
 	pending sync.Map // int64 → *pending
 
@@ -130,10 +134,16 @@ type Conn struct {
 	notifyWarnArmed atomic.Bool
 }
 
+// errClosed is the error of a call made on, or cut short by, a closed Conn.
+var errClosed = errors.New("jsonrpc: connection closed")
+
 // notifyItem is one server notification queued for in-order delivery.
 type notifyItem struct {
 	method string
 	params json.RawMessage
+	// reached marks a place in the queue instead of carrying a notification: it is
+	// closed once all before it are delivered (see NotificationsDelivered).
+	reached chan struct{}
 }
 
 // notifyQueueSize bounds buffered server notifications. The handler (e.g. the
@@ -274,7 +284,7 @@ func (c *Conn) Call(ctx context.Context, method string, params, result any) erro
 		c.cancelRequest(rawID)
 		return ctx.Err()
 	case <-c.done:
-		return errors.New("jsonrpc: connection closed")
+		return errClosed
 	case resp := <-ch:
 		if resp.Error != nil {
 			return resp.Error
@@ -352,7 +362,7 @@ var writeStallTimeout = 15 * time.Second
 func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) error {
 	select {
 	case <-c.done:
-		return errors.New("jsonrpc: connection closed")
+		return errClosed
 	default:
 	}
 	// Read once, before the write can complete: a caller that sees the write land
@@ -360,11 +370,14 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 	// the value the timer used.
 	stall := writeStallTimeout
 	errc := make(chan error, 1)
+	turn, sent := c.queueSend()
 	go func() {
+		defer close(sent)
 		if trackNotify {
 			c.notifyInFlightStart(msg.Method)
 			defer c.notifyInFlightDone()
 		}
+		<-turn
 		errc <- c.send(msg)
 	}()
 	timer := time.NewTimer(stall)
@@ -375,12 +388,30 @@ func (c *Conn) sendCtx(ctx context.Context, msg wireMessage, trackNotify bool) e
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.done:
-		return errors.New("jsonrpc: connection closed")
+		return errClosed
 	case <-timer.C:
 		slog.Warn("jsonrpc: write stalled — closing connection", "method", msg.Method, "timeout", stall)
 		_ = c.Close()
 		return fmt.Errorf("jsonrpc: write stalled after %s, connection closed", stall)
 	}
+}
+
+// queueSend takes a place in the order in which messages go out: the caller writes once
+// turn is closed, and closes sent when it has written. Without it a message whose sender
+// had given up on it could go out behind the sender's next one, because each is written
+// by its own goroutine: a didClose ahead of its didOpen leaves the document open for
+// good.
+func (c *Conn) queueSend() (turn <-chan struct{}, sent chan<- struct{}) {
+	mine := make(chan struct{})
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	before := c.lastSend
+	if before == nil { // the first message
+		before = make(chan struct{})
+		close(before)
+	}
+	c.lastSend = mine
+	return before, mine
 }
 
 // notifyInFlightStart records that a background Notify-send goroutine has
@@ -465,6 +496,10 @@ func (c *Conn) notifyLoop() {
 		case <-c.done:
 			return
 		case it := <-c.notifyQ:
+			if it.reached != nil {
+				close(it.reached)
+				continue
+			}
 			c.notifyMu.RLock()
 			fn := c.onNotify
 			c.notifyMu.RUnlock()

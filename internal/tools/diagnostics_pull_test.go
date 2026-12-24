@@ -31,6 +31,7 @@ type modeOpener struct {
 	// defaultMode applies to URIs not in the map.
 	modes       map[string]string
 	defaultMode string
+	pushesAll   bool // a hybrid server that pushes everything it finds, like gopls
 
 	// respond scripts Diagnostic. calls records every request in order.
 	respond func(params protocol.DocumentDiagnosticParams) (*protocol.DocumentDiagnosticReport, error)
@@ -63,6 +64,8 @@ func (m *modeOpener) DidOpen(_ context.Context, params protocol.DidOpenTextDocum
 func (m *modeOpener) DidClose(context.Context, protocol.DidCloseTextDocumentParams) error { return nil }
 
 func (m *modeOpener) SupportsPullDiagnostics() bool { return true }
+
+func (m *modeOpener) PushesWhilePulling(string) bool { return m.pushesAll }
 
 func (m *modeOpener) DiagnosticsMode(uri string) string {
 	m.mu.Lock()

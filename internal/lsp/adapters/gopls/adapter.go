@@ -2,12 +2,17 @@ package gopls
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/adapters/base"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/paths"
 )
 
 // goplsOptions holds gopls-specific initialization options.
@@ -18,9 +23,8 @@ type goplsOptions struct {
 	Hints         map[string]bool `json:"hints,omitempty"`
 	VerboseOutput bool            `json:"verboseOutput,omitempty"`
 	// PullDiagnostics enables gopls's experimental LSP 3.17 pull model
-	// (textDocument/diagnostic). Off by default (gopls is push-first); set only
-	// when the resolved [lsp.go] diagnostics mode is "pull" via
-	// EnablePullDiagnostics.
+	// (textDocument/diagnostic). Set via EnablePullDiagnostics when the resolved
+	// [lsp.go] diagnostics mode is "pull", which is what "auto" means for Go.
 	PullDiagnostics bool `json:"pullDiagnostics,omitempty"`
 	// DiagnosticsDelay is how long gopls waits after the latest change before it
 	// computes its diagnostics. plumb's writes reach gopls as
@@ -77,7 +81,25 @@ var (
 // New creates an Adapter wired to conn. The caller must call Initialize before
 // any query method.
 func New(conn jsonrpc.Caller) *Adapter {
-	return &Adapter{Adapter: base.New(conn, "gopls")}
+	return &Adapter{Adapter: base.New(conn, "gopls"), watched: watchedSync{flushing: make(chan struct{}, 1), current: make(map[string]struct{})}}
+}
+
+// unusedFuncAnalyser is the source gopls gives a finding of its unusedfunc analyser.
+const unusedFuncAnalyser = "unusedfunc"
+
+// dropUncertainUnused removes from a pull report the findings that a function, type or
+// constant is unused, when the file's directory holds tests. gopls answers a pull from
+// the package without its tests, so a helper only they use is reported as unused, and an
+// agent that believes it deletes code that is needed.
+func dropUncertainUnused(uri string, report *protocol.DocumentDiagnosticReport) {
+	isUnused := func(d protocol.Diagnostic) bool { return d.Source == unusedFuncAnalyser }
+	if report == nil || !slices.ContainsFunc(report.Items, isUnused) {
+		return
+	}
+	tests, err := filepath.Glob(filepath.Join(filepath.Dir(paths.URIToPath(uri)), "*_test.go"))
+	if err != nil || len(tests) > 0 {
+		report.Items = slices.DeleteFunc(report.Items, isUnused)
+	}
 }
 
 // EnablePullDiagnostics reconfigures params for the LSP 3.17 pull-diagnostics
@@ -132,13 +154,8 @@ func DefaultInitParams(rootURI string) protocol.InitializeParams {
 // ── Diagnostics (pull) ───────────────────────────────────────────────────────
 
 // SupportsPullDiagnostics reports whether gopls advertised the
-// textDocument/diagnostic pull model at initialize. gopls is push-first — it
-// reports diagnostics through textDocument/publishDiagnostics and does not
-// advertise diagnosticProvider under plumb's negotiated capabilities — so this
-// returns false in practice and the diagnostics tool stays on the push path for
-// Go. The method exists so the session proxy can route pull uniformly across
-// adapters; it is gated on the advertised capability, never on a guess. Returns
-// false before Initialize. Mirrors the zls adapter.
+// textDocument/diagnostic pull model at initialize, which it does when asked to
+// (EnablePullDiagnostics). Returns false before Initialize.
 func (a *Adapter) SupportsPullDiagnostics() bool {
 	caps := a.Capabilities()
 	return caps != nil && caps.PullDiagnosticsEnabled()
@@ -147,9 +164,8 @@ func (a *Adapter) SupportsPullDiagnostics() bool {
 // Diagnostic requests diagnostics for a single document via the LSP 3.17 pull
 // model (textDocument/diagnostic). Callers should gate this on
 // SupportsPullDiagnostics: gopls only advertises (and answers) it when the
-// resolved [lsp.go] diagnostics mode is "pull" (EnablePullDiagnostics); under
-// the default push negotiation this path stays dormant. Mirrors the zls
-// adapter.
+// resolved [lsp.go] diagnostics mode is "pull" (EnablePullDiagnostics). A file it
+// has no package for is refused with lsp.ErrNoPullAnswer.
 //
 // A pull that follows a write must see the write, so any didChangeWatchedFiles
 // gopls has not applied yet is flushed first; see watched_sync.go for why gopls
@@ -158,19 +174,43 @@ func (a *Adapter) Diagnostic(ctx context.Context, params protocol.DocumentDiagno
 	a.flushWatchedFiles(ctx, params.TextDocument.URI)
 	result, err := base.CallPtr[protocol.DocumentDiagnosticReport](ctx, a.Adapter, "diagnostic", protocol.MethodDiagnostic, params)
 	if err != nil {
+		if strings.Contains(err.Error(), noPackageMetadata) {
+			base.AnnounceNotAnalysed(a.Adapter, params.TextDocument.URI)
+			return nil, fmt.Errorf("%w: %w", lsp.ErrNoPullAnswer, err)
+		}
 		return nil, err
 	}
 	normaliseDiagnosticReport(result)
+	dropUncertainUnused(params.TextDocument.URI, result)
 	return result, nil
 }
 
-// normaliseDiagnosticReport contains a verified gopls wire quirk at the adapter
-// boundary. gopls v0.23 omits kind on an otherwise-valid clean full report; the
-// generic pull cache intentionally rejects unknown kinds because it cannot
-// safely infer them for arbitrary servers.
+// noPackageMetadata is how gopls refuses to pull a Go file that no package it has
+// loaded contains, such as one excluded by its build constraints.
+const noPackageMetadata = "no package metadata"
+
+// normaliseDiagnosticReport settles two gopls facts at the adapter boundary.
+//
+// gopls v0.23 omits kind on an otherwise-valid clean full report; the generic pull
+// cache intentionally rejects unknown kinds because it cannot safely infer them for
+// arbitrary servers.
+//
+// Its reports are also complete (protocol.DocumentDiagnosticReport.Complete). A pull
+// type-checks the document's package and runs the analysers (vet) on it. A push for a
+// document that is not open runs no analysers, but checks the package together with its
+// tests, so it can carry an error the pull does not: a name declared both in the file
+// and in a _test.go file.
 func normaliseDiagnosticReport(result *protocol.DocumentDiagnosticReport) {
-	if result != nil && result.Kind == "" {
+	if result == nil {
+		return
+	}
+	if result.Kind == "" {
 		result.Kind = protocol.DiagnosticReportFull
+	}
+	result.Complete = true
+	for uri, related := range result.RelatedDocuments {
+		related.Complete = true
+		result.RelatedDocuments[uri] = related
 	}
 }
 

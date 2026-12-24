@@ -15,6 +15,25 @@ package protocol
 const (
 	MethodPlumbDocumentOpened = "$/plumb/documentOpened"
 	MethodPlumbDocumentClosed = "$/plumb/documentClosed"
+
+	// MethodPlumbFilesChanged says that the adapter has told its server that files
+	// changed on disk, and that the server will publish diagnostics for each of them
+	// whether or not they differ. A complete pull report
+	// (DocumentDiagnosticReport.Complete) obtained before it may no longer hold.
+	// Only an adapter that marks its reports complete sends it.
+	MethodPlumbFilesChanged = "$/plumb/filesChanged"
+
+	// MethodPlumbDocumentTouched says that the adapter is making its server look at a
+	// document afresh, and that the server has taken in the file changes it was told of
+	// before (DocumentTouchedParams says which). Nothing it publishes from here on is
+	// about the files as they were before those, and it will publish for the document,
+	// as it does for a changed file.
+	MethodPlumbDocumentTouched = "$/plumb/documentTouched"
+
+	// MethodPlumbBarrier names no method of any server. A server that handles messages
+	// in order answers a request for it, with "method not found", as soon as it has
+	// handled everything sent before.
+	MethodPlumbBarrier = "$/plumb/barrier"
 )
 
 // Method name constants for the LSP methods Plumb uses.

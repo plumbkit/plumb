@@ -194,8 +194,8 @@ gopls may emit "not in your go.mod file" — run `go mod tidy`.
 
 ## How do I read the resolved diagnostics mode?
 
-`[lsp.<lang>] diagnostics` defaults to `auto` (pull for Kotlin, push for
-every other adapter);
+`[lsp.<lang>] diagnostics` defaults to `auto` (pull for Go and Kotlin,
+push for every other adapter);
 setting it to `pull` negotiates the LSP 3.17 `textDocument/diagnostic` model
 when the server supports it (see
 [Configuration → Diagnostics mode](configuration.md#lsplanguage--language-servers)).
@@ -203,18 +203,18 @@ plumb never infers the connection's mode from cache contents — it's the
 recorded negotiation outcome, surfaced in four places:
 
 - `plumb doctor` — the live-server detail line appends `diagnostics: <mode>`
-  only when it isn't the default `push`.
+  only when it isn't `push`.
 - `plumb debug lsp` (the `lsp-status` line) — the `diag=<mode>` field on each
   server row.
 - `daemon_info` — the `lsp:` row appends `, diagnostics: <mode>` for a
   non-push mode. (The row also appends `; routed: <langs>` when per-file
   routing has reached a language server other than the primary — including on
   a workspace that has no primary at all.)
-- `session_start` — the same non-default-only annotation on the LSP identity
-  line.
+- `session_start` — the same annotation, for any mode but `push`, on the LSP
+  identity line.
 
 The four resolved values are `push`, `pull`, `hybrid` (the server answers
-pulls AND keeps pushing — e.g. gopls forced into pull), and
+pulls AND keeps pushing — gopls, by default), and
 `pull-requested-but-unavailable` (you asked for `pull` but the server never
 advertised `diagnosticProvider` — e.g. typescript-language-server, zls; plumb
 logs one warning and the connection behaves as push).

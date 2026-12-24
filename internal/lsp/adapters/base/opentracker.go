@@ -3,6 +3,7 @@ package base
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
 	"os"
 	"sync"
 
@@ -73,6 +74,10 @@ type OpenTracker struct {
 	mu   sync.Mutex
 	open map[string]bool // documents the server holds open, by plumb's account
 
+	// sent holds the digest of the text each open document was last sent with (see
+	// OutdatedDocuments).
+	sent map[string][sha256.Size]byte
+
 	// holds counts, per document, the callers that opened it through Open and have
 	// not yet closed it. Documents the tracker opened itself (Ensure) hold nothing.
 	holds map[string]int
@@ -93,6 +98,7 @@ func newOpenTracker(a *Adapter) *OpenTracker {
 	return &OpenTracker{
 		base:     a,
 		open:     make(map[string]bool),
+		sent:     make(map[string][sha256.Size]byte),
 		holds:    make(map[string]int),
 		requests: make(map[string]int),
 		own:      make(map[string]*ownedDoc),
@@ -128,12 +134,12 @@ func NewOpenTrackerFor(a *Adapter, languageID func(uri string) string) *OpenTrac
 type wire struct{ a *Adapter }
 
 func (w wire) DidOpen(ctx context.Context, params protocol.DidOpenTextDocumentParams) error {
-	w.a.announce(protocol.MethodPlumbDocumentOpened, params.TextDocument.URI)
+	w.a.announce(protocol.MethodPlumbDocumentOpened, protocol.DocumentEventParams{URI: params.TextDocument.URI})
 	return Notify(ctx, w.a, "didOpen", protocol.MethodDidOpen, params)
 }
 
 func (w wire) DidClose(ctx context.Context, params protocol.DidCloseTextDocumentParams) error {
-	w.a.announce(protocol.MethodPlumbDocumentClosed, params.TextDocument.URI)
+	w.a.announce(protocol.MethodPlumbDocumentClosed, protocol.DocumentEventParams{URI: params.TextDocument.URI})
 	return Notify(ctx, w.a, "didClose", protocol.MethodDidClose, params)
 }
 
@@ -186,6 +192,7 @@ func (t *OpenTracker) openLocked(ctx context.Context, params protocol.DidOpenTex
 		return err
 	}
 	t.open[params.TextDocument.URI] = true
+	t.sent[params.TextDocument.URI] = sha256.Sum256([]byte(params.TextDocument.Text))
 	return nil
 }
 
@@ -337,6 +344,7 @@ func (t *OpenTracker) Close(ctx context.Context, params protocol.DidCloseTextDoc
 // closed behind its own back. The caller holds t.mu.
 func (t *OpenTracker) closeLocked(ctx context.Context, uri string) error {
 	delete(t.open, uri)
+	delete(t.sent, uri)
 	t.forgetOwnLocked(uri)
 	return wire{t.base}.DidClose(ctx, protocol.DidCloseTextDocumentParams{
 		TextDocument: protocol.TextDocumentIdentifier{URI: uri},

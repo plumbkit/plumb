@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/plumbkit/plumb/internal/lsp"
 	"github.com/plumbkit/plumb/internal/lsp/jsonrpc"
@@ -33,7 +34,15 @@ const (
 // pull requires real-binary evidence recorded on the card. This one function is
 // the single, obvious place to change an adapter's auto policy.
 //
-// Kotlin is the sole exception, and not a preference: kotlin-lsp does not push
+// Go pulls because only a pull is certain to be about the write it follows. Pushes
+// carry no version for a document that is not open, so plumb takes the next one
+// after a write to be about it; measured against gopls v0.25 on this repository, 2
+// of 48 described the write before, and none of 48 pulls did. A pull also answers
+// sooner (median 46 ms against 413 ms for internal/paths, 135-239 ms against
+// 313-317 ms for internal/cli), and gopls keeps pushing under it, so diagnostics for
+// the rest of the workspace arrive as before (see pushesWhilePulling).
+//
+// Kotlin pulls because it has to: kotlin-lsp does not push
 // at all. Measured against the real binary on a file with two genuine errors,
 // with the client's publishDiagnostics capability advertised — zero
 // notifications in 75 s, while textDocument/diagnostic answered in 0.8 s. Left
@@ -43,10 +52,25 @@ const (
 // diagnosticProvider — see internal/tools/diagnostics.go). Evidence:
 // internal/lsp/adapters/kotlin/doc.go.
 func autoDiagnosticsMode(language string) string {
-	if language == "kotlin" {
+	switch language {
+	case "go", "kotlin":
 		return diagModePull
+	default:
+		return diagModePush
 	}
-	return diagModePush
+}
+
+// pushesWhilePulling reports whether language's server is known to keep pushing on a
+// connection that negotiated pull, so that the connection is hybrid from the start.
+// Any other server is taken to be hybrid once it has pushed (diagnosticsHybridFlip);
+// gopls may not push until something breaks, and until then its first slow answer
+// would be reported as a failure instead of as still to come.
+func pushesWhilePulling(language string) bool { return language == "go" }
+
+// answersPullFor reports whether language's server answers a pull for the file at
+// uri: gopls serves go.mod, go.work and templates too, but pulls only Go files.
+func answersPullFor(language, uri string) bool {
+	return language != "go" || uri == "" || strings.HasSuffix(uri, ".go")
 }
 
 // resolveRequestedDiagnosticsMode maps the configured [lsp.<lang>] diagnostics
@@ -91,6 +115,9 @@ func (p *workspacePool) resolveDiagMode(e *poolEntry, ad lsp.Client, requested s
 		caps := ad.Capabilities()
 		if caps != nil && caps.PullDiagnosticsEnabled() {
 			mode = diagModePull
+			if pushesWhilePulling(e.language) {
+				mode = diagModeHybrid
+			}
 		} else {
 			mode = diagModePullUnavailable
 			slog.Warn("pool: pull diagnostics requested but server does not advertise diagnosticProvider — falling back",
@@ -181,7 +208,7 @@ func (p *workspacePool) downgradeDiagMode(root, language string) {
 
 // wrapServerRequest layers workspace/diagnostic/refresh handling in FRONT of an
 // adapter's own server-request handler (inner). On a refresh request it drops
-// the entry's pull result IDs and snapshots (clearEntryPullState) so the NEXT
+// the entry's pull result IDs and snapshots (Invalidator.DiscardPulls) so the NEXT
 // diagnostics query re-pulls without a stale previousResultId, then answers the
 // request PROMPTLY with a null result. It never performs a blocking workspace
 // pull inside the JSON-RPC read loop — the server would deadlock waiting on a
@@ -192,7 +219,9 @@ func (p *workspacePool) downgradeDiagMode(root, language string) {
 func (p *workspacePool) wrapServerRequest(e *poolEntry, inner jsonrpc.RequestHandler) jsonrpc.RequestHandler {
 	return func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 		if method == protocol.MethodWorkspaceDiagnosticRefresh {
-			clearEntryPullState(e) // next query re-pulls; do NOT block the read loop
+			if e.inv != nil {
+				e.inv.DiscardPulls() // next query re-pulls; do NOT block the read loop
+			}
 			return nil, nil
 		}
 		if inner != nil {

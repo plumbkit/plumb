@@ -65,6 +65,10 @@ func TestRoutingProxy_DiagnosticsMode_RoutesPerURI(t *testing.T) {
 	if got := rp.DiagnosticsMode("file://" + filepath.Join(rootB, "main.go")); got != diagModePush {
 		t.Errorf("rootB file mode = %q, want push", got)
 	}
+	// gopls serves go.mod but refuses to pull it, so that one file stays on push.
+	if got := rp.DiagnosticsMode("file://" + filepath.Join(rootA, "go.mod")); got != diagModePush {
+		t.Errorf("rootA go.mod mode = %q, want push", got)
+	}
 	// No URI: the primary's mode.
 	if got := rp.DiagnosticsMode(""); got != diagModePull {
 		t.Errorf("primary mode = %q, want pull", got)
@@ -239,6 +243,11 @@ func TestPool_WrapServerRequest_RefreshClearsPullState(t *testing.T) {
 	defer c.Close()
 	inv := cache.NewInvalidator(c)
 	inv.RecordPullFull("file:///p/a.go", "r1", []protocol.Diagnostic{{Severity: protocol.SevError, Message: "x"}})
+	stamp := inv.PullGeneration("file:///p/a.go")
+	inv.Handle(protocol.MethodPublishDiagnostics, json.RawMessage(`{"uri":"file:///p/a.go","diagnostics":[]}`))
+	if _, ok := inv.PushedSince("file:///p/a.go", stamp); !ok {
+		t.Fatal("the publish does not count even before the refresh")
+	}
 
 	pool := newTestPool()
 	e := &poolEntry{root: "/p", language: "go", inv: inv}
@@ -257,6 +266,9 @@ func TestPool_WrapServerRequest_RefreshClearsPullState(t *testing.T) {
 	}
 	if _, ok := inv.PullResultID("file:///p/a.go"); ok {
 		t.Error("refresh must clear the stored pull result IDs")
+	}
+	if _, ok := inv.PushedSince("file:///p/a.go", stamp); !ok {
+		t.Error("refresh is not a restart: what the server published must still count")
 	}
 	if innerCalled != "" {
 		t.Errorf("refresh must not reach the adapter handler, reached %q", innerCalled)
@@ -361,5 +373,45 @@ func TestRoutingInvProxy_AllPullResultIDs_NoPrimary(t *testing.T) {
 	ri := newRoutingInvProxy(newTestPool())
 	if ids := ri.AllPullResultIDs(); ids == nil || len(ids) != 0 {
 		t.Errorf("expected an empty non-nil slice, got %#v", ids)
+	}
+}
+
+// WriteDeps.Client and WriteDeps.Diag are always these two proxies in a session, and
+// internal/tools looks for the methods below on them through optional interfaces.
+func TestRoutingProxies_WhatSettlesTheOtherFilesAfterAPull(t *testing.T) {
+	rootA, rootB := setupTwoProjects(t)
+	pool := newTestPool()
+	installEntry(pool, rootA, &stubClient{id: "A"})
+	installEntry(pool, rootB, &stubClient{id: "B"})
+	setEntryDiagMode(pool, rootA, diagModeHybrid)
+	setEntryDiagMode(pool, rootB, diagModePush)
+	fileA, fileB := "file://"+filepath.Join(rootA, "main.go"), "file://"+filepath.Join(rootB, "main.go")
+
+	rp := newRoutingProxy(pool)
+	rp.setPrimary(rootA, "go", pool.entries[poolKey{rootA, "go"}].proxy)
+	for uri, want := range map[string]bool{"": true, fileA: true, fileB: false, "file://" + filepath.Join(rootA, "go.mod"): false} {
+		if got := rp.PushesWhilePulling(uri); got != want {
+			t.Errorf("PushesWhilePulling(%q) = %v, want %v", uri, got, want)
+		}
+	}
+	setEntryDiagMode(pool, rootA, diagModePull) // a server that has not pushed
+	if rp.PushesWhilePulling(fileA) {
+		t.Error("a server that only answers pulls is taken to push")
+	}
+
+	inv := cache.NewInvalidator(cache.New(0, 0))
+	proxy := newRoutingInvProxy(pool)
+	proxy.setPrimary(rootA, "go", inv)
+	stamp := proxy.PullGeneration(fileA)
+	if _, ok := proxy.PushedSince(fileA, stamp); ok {
+		t.Error("a file nothing was published for has a push")
+	}
+	inv.Handle(protocol.MethodPublishDiagnostics, []byte(`{"uri":"`+fileA+`","diagnostics":[{"message":"m"}]}`))
+	if got, ok := proxy.PushedSince(fileA, stamp); !ok || len(got) != 1 {
+		t.Errorf("PushedSince = %v, %v; want the push", got, ok)
+	}
+	proxy.setBoundaryGuard(func(context.Context, string) error { return errors.New("outside") })
+	if _, ok := proxy.PushedSince(fileA, stamp); ok {
+		t.Error("PushedSince answered for a file outside the session's boundary")
 	}
 }

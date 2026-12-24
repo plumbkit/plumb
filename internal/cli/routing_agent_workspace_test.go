@@ -72,6 +72,48 @@ func TestRoutingProxy_WorkspaceSymbolsUsesTheAgentsRoot(t *testing.T) {
 	}
 }
 
+// What was last published is the calling agent's, and that of the owner of the file asked
+// about when it is another project's.
+func TestRoutingInvProxy_PublishedFor_IsTheAgentsAndTheFilesOwners(t *testing.T) {
+	connRoot, agentRoot := setupTwoProjects(t)
+	pool := newTestPool()
+	installEntry(pool, connRoot, &stubClient{id: "conn"})
+	installEntry(pool, agentRoot, &stubClient{id: "agent"})
+	invConn, invAgent := newInv(t), newInv(t)
+	pool.entries[poolKey{connRoot, "go"}].inv = invConn
+	pool.entries[poolKey{agentRoot, "go"}].inv = invAgent
+	connURI, agentURI := "file://"+filepath.Join(connRoot, "c.go"), "file://"+filepath.Join(agentRoot, "a.go")
+	connOther := "file://" + filepath.Join(connRoot, "other.go")
+	pushDiag(t, invConn, connURI, []protocol.Diagnostic{{Message: "conn err"}})
+	pushDiag(t, invConn, connOther, []protocol.Diagnostic{{Message: "conn err"}})
+	pushDiag(t, invAgent, agentURI, []protocol.Diagnostic{{Message: "agent err"}})
+	ri := newRoutingInvProxy(pool)
+	ri.setPrimary(connRoot, "go", invConn)
+	ri.setWorkspaceFn(agentScopedWorkspace(connRoot, agentRoot))
+	agentCtx := mcp.WithLogicalAgent(context.Background(), workspaceTestAgent)
+
+	for _, c := range []struct {
+		name        string
+		ctx         context.Context
+		uri         string
+		conn, agent bool
+	}{
+		{"the agent on its own file", agentCtx, agentURI, false, true},
+		{"the agent on the other project's file", agentCtx, connURI, true, true},
+		{"an unattributed call", context.Background(), connURI, true, false},
+	} {
+		published := ri.PublishedFor(c.ctx, c.uri)
+		_, conn := published[connURI]
+		_, agent := published[agentURI]
+		if _, other := published[connOther]; other && c.ctx == agentCtx {
+			t.Errorf("%s: PublishedFor leaked a file of the connection's project", c.name)
+		}
+		if conn != c.conn || agent != c.agent {
+			t.Errorf("%s: PublishedFor has conn=%v agent=%v, want %v and %v", c.name, conn, agent, c.conn, c.agent)
+		}
+	}
+}
+
 // TestRoutingInvProxy_AllDiagnosticsFor_UsesTheAgentsRoot: the whole-workspace
 // diagnostics aggregate is scoped the same way, and an unattributed call still
 // answers from the connection.
