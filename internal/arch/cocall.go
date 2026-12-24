@@ -94,6 +94,8 @@ var CoCallRules = []CoCallRule{{
 		"internal/tools.changeSet.save":           "the draft store's own manifest",
 		"internal/tools.changeSet.remove":         "deletes a draft set from the store",
 		"internal/tools.changeSet.drop":           "deletes one draft from the store",
+		"internal/tools.changeSet.writeCopies":    "a draft rebuilt on the file as it is now, in the store",
+		"internal/tools.changeSet.removeCopies":   "deletes one draft from the store",
 		"internal/tools.ownCommit.stage":          "removes the temporary directory of a commit's private index",
 		"internal/tools.stagedOwn.copyIndex":      "copies the git index to that directory",
 		"internal/tools.stagedOwn.settle":         "removes that directory",

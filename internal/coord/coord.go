@@ -86,30 +86,30 @@ func (r Result) Symbols() []string {
 // Map reports what changing path from pre to post touches. path is relative to
 // the index's workspace.
 func Map(ctx context.Context, idx Index, path string, pre, post []byte) Result {
-	return mapBlocks(ctx, idx, path, pre, scriptBlocks(textdiff.ComputeExact(string(pre), string(post))))
+	return mapEdits(ctx, idx, path, pre, textdiff.Edits(textdiff.ComputeExact(string(pre), string(post))))
 }
 
 // MapDiff is Map for a caller holding a unified diff of the change. A diff whose
 // context or removed lines are not those of pre is an error: its line numbers
 // would describe other bytes.
 func MapDiff(ctx context.Context, idx Index, path string, pre []byte, unified string) (Result, error) {
-	blocks, err := diffBlocks(textdiff.SplitLines(string(pre)), unified)
+	edits, err := diffEdits(textdiff.SplitLines(string(pre)), unified)
 	if err != nil {
 		return Result{}, err
 	}
-	return mapBlocks(ctx, idx, path, pre, blocks), nil
+	return mapEdits(ctx, idx, path, pre, edits), nil
 }
 
-func mapBlocks(ctx context.Context, idx Index, path string, pre []byte, blocks []block) Result {
+func mapEdits(ctx context.Context, idx Index, path string, pre []byte, edits []textdiff.Edit) Result {
 	sum := sha256.Sum256(pre)
 	res := Result{Path: path, PreSHA: hex.EncodeToString(sum[:])}
 	spans, why := symbolSpans(ctx, idx, path, res.PreSHA)
 	res.Degraded = why
 	lines := textdiff.SplitLines(string(pre))
-	for _, b := range blocks {
-		// With no spans every placement costs the same, so a block stays put.
+	for _, b := range edits {
+		// With no spans every placement costs the same, so an edit stays put.
 		b = settle(b, lines, spans)
-		res.Ranges = append(res.Ranges, b.lineRange())
+		res.Ranges = append(res.Ranges, lineRange(b))
 		if why == "" {
 			res.Selectors = appendSelectors(res.Selectors, path, spans.touched(b))
 		}
@@ -216,14 +216,14 @@ func (s spanSet) innermost(first, last int) []string {
 	return names
 }
 
-// touched names what one block changes. An insertion belongs to a symbol only
+// touched names what one edit changes. An insertion belongs to a symbol only
 // when the lines on both sides of it do.
-func (s spanSet) touched(b block) []string {
-	if b.del == 0 {
-		return s.innermost(b.at, b.at+1)
+func (s spanSet) touched(b textdiff.Edit) []string {
+	if b.Del == 0 {
+		return s.innermost(b.At, b.At+1)
 	}
 	var names []string
-	for line := b.at + 1; line <= b.at+b.del; line++ {
+	for line := b.At + 1; line <= b.End(); line++ {
 		for _, n := range s.innermost(line, line) {
 			if !slices.Contains(names, n) {
 				names = append(names, n)

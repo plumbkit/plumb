@@ -144,10 +144,15 @@ func (d WriteDeps) stageInstead(ctx context.Context, tool string, raw json.RawMe
 	if err != nil {
 		return "", true, err
 	}
+	restore := func() {}
+	if tool != "write_file" { // whose result is all the agent's own
+		restore = s.keepUnread(ctx)
+	}
 	out, err = build(s.draftDeps(ctx)).Execute(ctx, args)
 	if err != nil {
 		return "", true, realPathsErr{err: err, real: s.real}
 	}
+	restore()
 	if err := s.keep(ctx); err != nil {
 		return "", true, fmt.Errorf("%s: the edit was not staged: %w", tool, err)
 	}

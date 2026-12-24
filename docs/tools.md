@@ -1277,9 +1277,9 @@ set, but only Go is checked.
 | `action` | What it does |
 |---|---|
 | `begin` | Opens your set. One per agent and workspace; a second `begin` reports the first. |
-| `status` (default) | Lists the staged files, marks any that changed on disk since, and names the files peers are drafting. `path` shows one file's diff. |
-| `check` | Compiles the tree with your drafts laid over it: the changed packages with their tests, and every package of the module that imports them. Runs no test. |
-| `commit` | Checks again, then writes all files as one crash-safe transaction. |
+| `status` (default) | Lists the staged files, says for each that changed on disk since what `commit` will do about it, and names the files peers are drafting. `path` shows one file's diff. |
+| `check` | Brings the drafts up to date with the disk (below), then compiles the tree with them laid over it: the changed packages with their tests, and every package of the module that imports them. Runs no test. |
+| `commit` | Does the same again, then writes all files as one crash-safe transaction. |
 | `discard` | Drops the set, or with `path` one file of it, whose diff it prints. |
 | `override` | Lifts, for you, the hold on `path` that refused your write. Needs no set of your own. |
 
@@ -1288,10 +1288,18 @@ set, but only Go is checked.
   start with a line saying your drafts are not in the result. Other tools that change
   files (`delete_file`, `rename_symbol`, `find_replace`, …) are refused, and so are the
   `git` subcommands that rewrite working files.
+- **When a staged file changes on disk meanwhile.** `check` and `commit` rebuild your
+  draft on the file as it is now, so both changes are kept, and compile the result. The
+  answer names the file and the functions that changed on disk. You have not seen those
+  lines yet: read the file again before you edit it further.
 - **What refuses a commit.** An error the tree does not already have, wherever it is; a
-  check that could not be made (`verdict UNKNOWN`, with the reason); or a **conflict**: a
-  staged file changed on disk since you staged it. `force: true` skips the check, never
-  the conflict. For a conflict, `discard` that `path`, read the file and re-apply.
+  check that could not be made (`verdict UNKNOWN`, with the reason); or a **conflict**. Two
+  changes conflict when they change the same or neighbouring lines, when they change the
+  same function or type on different lines (which could compile and still be wrong), or
+  when the file was deleted, or created by both. A Go file plumb has no symbols for
+  always conflicts; other files are compared by line only. While one file conflicts, no
+  draft is rebuilt and nothing is written. `force: true` skips the check, never the conflict. For a conflict,
+  `discard` that `path`, read the file and re-apply.
 - **Where drafts live.** In plumb's state directory, outside the workspace, so they
   survive a daemon restart. A set untouched for 14 days is removed. A set belongs to the
   agent that opened it; no other agent can read or commit it through plumb.

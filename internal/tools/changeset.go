@@ -51,7 +51,7 @@ func (*ChangeSetTool) Description() string {
 	return "Draft a multi-file change privately before it touches disk (Go workspaces). begin: from then on your edit_file, " +
 		"write_file and transaction_apply stage their result instead of writing it, and read_file shows your draft. " +
 		"check compiles the tree with your drafts, importers included, and reports only what they broke. " +
-		"commit re-checks, then lands every file at once, or refuses if a file changed underneath. discard drops the drafts. " +
+		"commit re-checks, then lands every file at once. If a file changed on disk meanwhile, it keeps both changes, or refuses when they meet. discard drops the drafts. " +
 		"One open set per agent; peers see only what you commit."
 }
 
@@ -101,16 +101,30 @@ func (t *ChangeSetTool) Execute(ctx context.Context, raw json.RawMessage) (strin
 	case "", "status":
 		return t.status(ctx, who, cs, a.Path)
 	case "check":
-		if err := cs.save(); err != nil { // working on the set keeps its holds
-			return "", fmt.Errorf("change_set check: %w", err)
-		}
-		return cs.headline() + checkChangeSet(ctx, cs, a.timeout()).render() + "nothing is on disk yet: change_set commit lands the set.", nil
+		return t.check(ctx, cs, a)
 	case "commit":
 		return t.commit(ctx, cs, a)
 	case "discard":
 		return t.discard(ctx, cs, a.Path)
 	}
 	return "", badArgument(fmt.Errorf("change_set: unknown action %q; use begin, status, check, commit, discard or override", a.Action))
+}
+
+// check compiles the set as commit would land it. With a conflict it still compiles the
+// drafts as they are, and says that commit would refuse.
+func (t *ChangeSetTool) check(ctx context.Context, cs *changeSet, a changeSetArgs) (string, error) {
+	merged, conflicts, err := t.catchUp(ctx, cs)
+	if err == nil {
+		err = cs.save() // working on the set keeps its holds
+	}
+	if err != nil {
+		return "", fmt.Errorf("change_set check: %w", err)
+	}
+	out := cs.headline() + cs.mergedNote(merged) + checkChangeSet(ctx, cs, a.timeout()).render()
+	if len(conflicts) > 0 {
+		return out + "nothing is on disk yet, and change_set commit would refuse: " + conflictText(conflicts) + ".", nil
+	}
+	return out + "nothing is on disk yet: change_set commit lands the set.", nil
 }
 
 func (t *ChangeSetTool) begin(who ChangeSetCaller) (string, error) {
@@ -162,7 +176,8 @@ type diskState int
 const (
 	diskAtBase  diskState = iota // the disk still holds what the draft started from
 	diskLanded                   // the disk already holds the draft
-	diskDrifted                  // somebody else changed it
+	diskDrifted                  // somebody else changed or created it
+	diskDeleted                  // somebody else deleted it
 )
 
 // onDisk compares f with the disk, and returns what the disk holds.
@@ -179,6 +194,8 @@ func (cs *changeSet) onDisk(f *stagedFile) (diskState, string, error) {
 	switch {
 	case !exists && f.Base == "":
 		return diskAtBase, "", nil
+	case !exists:
+		return diskDeleted, "", nil
 	case exists && string(data) == draft:
 		return diskLanded, string(data), nil
 	case exists && f.Base != "" && sha256OfString(string(data)) == f.Base:
@@ -199,36 +216,44 @@ func (t *ChangeSetTool) status(ctx context.Context, who ChangeSetCaller, cs *cha
 	var sb strings.Builder
 	sb.WriteString(cs.headline())
 	for _, f := range cs.Files {
-		state, _, err := cs.onDisk(f)
+		state, disk, err := cs.onDisk(f)
 		if err != nil {
 			return "", fmt.Errorf("change_set status: %q: %w", f.Path, err)
 		}
-		fmt.Fprintf(&sb, "  %s%s\n", relTo(cs.Workspace, f.Path), cs.describe(f, state))
+		fmt.Fprintf(&sb, "  %s%s%s\n", relTo(cs.Workspace, f.Path), cs.describe(f), t.deps.describeDisk(ctx, cs, f, state, disk))
 	}
 	sb.WriteString(cs.waitingLine() + peerSets(who, cs))
 	return sb.String(), nil
 }
 
-func (cs *changeSet) describe(f *stagedFile, state diskState) string {
+func (cs *changeSet) describe(f *stagedFile) string {
 	base, baseErr := cs.base(f)
 	draft, draftErr := cs.draft(f)
-	var out string
 	switch {
 	case baseErr != nil || draftErr != nil:
-		out = " — unreadable draft"
+		return " — unreadable draft"
 	case f.Base == "":
-		out = " — new file"
-	default:
-		out = " — " + summariseLineChanges(base, draft)
+		return " — new file"
 	}
+	return " — " + summariseLineChanges(base, draft)
+}
+
+// describeDisk says what became of f's file on disk, and what commit will do about it.
+func (d WriteDeps) describeDisk(ctx context.Context, cs *changeSet, f *stagedFile, state diskState, disk string) string {
 	switch state {
 	case diskAtBase:
+		return ""
 	case diskLanded:
-		out += "; already on disk"
-	case diskDrifted:
-		out += "; CHANGED ON DISK since you staged it, so commit will refuse: discard it with path, re-read and re-apply"
+		return "; already on disk"
 	}
-	return out
+	_, clash, err := d.mergeDraft(ctx, cs, f, state, disk)
+	switch {
+	case err != nil:
+		return "; changed on disk since you staged it"
+	case clash != "":
+		return "; CHANGED ON DISK since you staged it, so commit will refuse (" + clash + "): discard it with path, re-read and re-apply"
+	}
+	return "; also changed on disk since you staged it: check and commit combine the two changes"
 }
 
 func (t *ChangeSetTool) diff(ctx context.Context, cs *changeSet, f *stagedFile) (string, error) {
