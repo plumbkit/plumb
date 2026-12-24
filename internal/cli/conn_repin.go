@@ -267,9 +267,9 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 // (issue #468).
 //
 // The pin lands on the connection whenever the caller is the only identity the
-// connection has seen (sharedWith counts one, so repinShard declines), and
+// connection has seen (SharedWith counts one, so repinShard declines), and
 // persistPin then files it under the connection-level agent id alone: nothing
-// remembers WHO made it. logicalAgentState.seen lives on the connection, so a
+// remembers WHO made it. identity.Set.seen lives on the connection, so a
 // proxy reconnect empties it while proxySessionID — and every persisted
 // per-agent row — survives. The moment a peer declares itself, shardFor seeds
 // this agent's new shard from loadPinForAgent: a row left from before the
@@ -376,7 +376,7 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		if root == prev {
 			// Only the language changed: the pin stays where another caller may
 			// have set it, so this is a join, not a claim.
-			s.pinContest.share(by)
+			s.pinContest.Share(by)
 		} else {
 			s.claimConnectionPin(origin, by)
 		}

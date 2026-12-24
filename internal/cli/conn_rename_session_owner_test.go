@@ -101,7 +101,7 @@ func TestSessionStartPurpose_AnUnstampedCallIsJudgedOnWhoItTypedAndWhoItCarried(
 		root := identityRepo(t)
 		conn := w.conn("")
 		conn.start(owner, root, owner, map[string]any{"purpose": "owner-task"})
-		if conn.s.logicalAgents.sharedWith("") {
+		if conn.s.logicalAgents.SharedWith("") {
 			t.Fatal("control: the connection is already shared, so this is not a first contact")
 		}
 

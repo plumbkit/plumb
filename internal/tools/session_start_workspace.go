@@ -128,7 +128,7 @@ func (t *SessionStart) resolveSessionWorkspace(ctx context.Context, raw json.Raw
 // for calls that declare an identity, so this is the path that attaches them,
 // after withDeclaredAgent has put the declared identity on the ctx and
 // repinWorkspaceFrom can route it to the right layer (the agent's shard when
-// sharedWith counts this caller as a second agent, the connection itself when
+// SharedWith counts this caller as a second agent, the connection itself when
 // the caller is the only one known). The old code routed through the callback
 // only for a language override and otherwise returned the raw argument,
 // relying entirely on the pre-pin — precisely the wrong-layer stamp the

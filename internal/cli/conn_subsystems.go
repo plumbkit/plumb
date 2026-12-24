@@ -485,7 +485,7 @@ func (s *connSession) afterToolFromCtx(ctx context.Context, toolName string, arg
 // rendered: a control character would forge a row, and an uncapped id is one
 // unbounded write per call.
 func (s *connSession) attributedAgent(logicalAgent string) string {
-	if logicalAgent == "" || !s.logicalAgents.sharedWith("") {
+	if logicalAgent == "" || !s.logicalAgents.SharedWith("") {
 		return ""
 	}
 	return stats.SanitiseAgentID(logicalAgent)

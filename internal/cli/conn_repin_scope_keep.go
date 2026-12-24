@@ -25,6 +25,7 @@ package cli
 import (
 	"context"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
@@ -32,13 +33,13 @@ import (
 // conversation of the agent that authorised a scope: "connection" move, or ""
 // for any other move of the connection.
 func connScopeMover(ctx context.Context) string {
-	return linkageIDOf(connScopeAgent(ctx))
+	return identity.Linkage(connScopeAgent(ctx))
 }
 
 // keepsOutOfMove reports whether a move made for mover leaves agent id where it
 // is: the move is a conversation's, and id is of another one.
 func keepsOutOfMove(mover, id string) bool {
-	return mover != "" && linkageIDOf(id) != mover
+	return mover != "" && identity.Linkage(id) != mover
 }
 
 // shardOtherConversations gives every agent of another conversation than mover
@@ -48,7 +49,7 @@ func (s *connSession) shardOtherConversations(mover string) {
 	if mover == "" {
 		return
 	}
-	for _, id := range s.logicalAgents.seenIDs() {
+	for _, id := range s.logicalAgents.IDs() {
 		if keepsOutOfMove(mover, id) {
 			s.shardOf(id)
 		}
@@ -76,17 +77,6 @@ func (s *connSession) keepShardLocked(sh *agentShard) {
 // conversation's, so the shard takes it as any shard of that conversation would.
 // Caller holds sh.mu.
 func rejoinsMoverLocked(sh *agentShard, mover string) bool {
-	return mover != "" && linkageIDOf(sh.id) == mover && sh.detached && sh.root == "" &&
+	return mover != "" && identity.Linkage(sh.id) == mover && sh.detached && sh.root == "" &&
 		!sh.selfPinned && !sh.restored && !sh.parentSeeded
-}
-
-// seenIDs is every identity committed on the connection.
-func (l *logicalAgentState) seenIDs() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	ids := make([]string, 0, len(l.seen))
-	for id := range l.seen {
-		ids = append(ids, id)
-	}
-	return ids
 }

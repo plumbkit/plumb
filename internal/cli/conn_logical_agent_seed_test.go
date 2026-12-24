@@ -8,7 +8,7 @@ import (
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
-// logicalAgentState.seen used to live only in memory, so a daemon restart made a
+// identity.Set.seen used to live only in memory, so a daemon restart made a
 // shared connection read as UNSHARED until two identities happened to re-declare,
 // and the anonymous-write gate was open in between. It is now rebuilt from the
 // connection's rows (restoreRoutingState) before any call arrives, and a restart
@@ -54,7 +54,7 @@ func TestReconnectWithOneAgentStillAdmitsAnonymousWrites(t *testing.T) {
 
 	s := newPersistSession(t, store, ss, proxyID)
 
-	if got := s.logicalAgents.count(); got != 1 {
+	if got := s.logicalAgents.Count(); got != 1 {
 		t.Fatalf("restored %d identities, want the one agent with a pin row", got)
 	}
 	if err := s.refuseSharedStateChange(context.Background(), "write_file", ""); err != nil {
@@ -134,37 +134,5 @@ func TestRestartArmsTheGateExactlyAsTheLiveConnectionDid(t *testing.T) {
 	}
 	if restartRefused != liveRefused {
 		t.Errorf("after a restart the gate refuses = %v; the live connection refused = %v", restartRefused, liveRefused)
-	}
-}
-
-// The restore only ADDS: a connection that has already observed more than its
-// rows say keeps what it observed, and blank ids are never a second identity.
-func TestRestoreRowsCannotUnseeOrInventAnIdentity(t *testing.T) {
-	var l logicalAgentState
-	l.recordCall("a")
-	l.recordCall("b")
-	l.restoreRows(sessionstate.RoutingState{Agents: map[string]sessionstate.AgentRouting{"a": {Committed: true}}})
-	if got := l.count(); got != 2 {
-		t.Errorf("restoring a narrower view left %d identities, want 2: seen must only grow", got)
-	}
-
-	var one logicalAgentState
-	one.recordCall("a")
-	one.restoreRows(sessionstate.RoutingState{Agents: map[string]sessionstate.AgentRouting{
-		"":   {Committed: true},
-		"  ": {Committed: true},
-	}})
-	if got := one.count(); got != 1 {
-		t.Errorf("blank rows were restored as identities: %d, want 1", got)
-	}
-	if one.refuse("") {
-		t.Error("restoring nothing real armed the gate")
-	}
-
-	// A row without the committed flag (an older binary wrote it, or it carries
-	// only a roster name) is still an agent the connection saw.
-	one.restoreRows(sessionstate.RoutingState{Agents: map[string]sessionstate.AgentRouting{"r": {}}})
-	if got := one.count(); got != 2 {
-		t.Errorf("a recorded agent without the committed flag was not restored: %d identities, want 2", got)
 	}
 }

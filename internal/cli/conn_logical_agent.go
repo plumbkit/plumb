@@ -16,80 +16,13 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/stats"
 	"github.com/plumbkit/plumb/internal/tools"
 )
-
-// logicalAgentState tracks the distinct logical-agent IDs observed on one
-// connection. Guarded by mu because a multiplexing client issues tool calls
-// concurrently; observing a new ID must be safe to interleave with any other
-// read of the set.
-type logicalAgentState struct {
-	mu sync.Mutex
-	// seen is the set of distinct IDs declared so far (attach-time session_id
-	// and per-call _meta alike). It only grows: an ID a client has declared stays
-	// declared for the connection's life, so a later re-check cannot un-see it
-	// and flip the shared flag back off.
-	seen map[string]struct{}
-	// first is the first identity seen; from and sharedAt are when it and the second one
-	// were. Between the two, history rows carry no id and are all by first (blankRow).
-	first          string
-	from, sharedAt time.Time
-	// declared is the set of LINKAGES (linkageIDOf) that declared themselves
-	// through session_start on this connection — its session_id argument, or
-	// the per-call identity a successful session_start ran under. It is the
-	// evidence refuse asks for before it lets a per-call identity route a
-	// state-changing call to a per-agent shard (issue #513): an identity nobody
-	// declared would otherwise get a fresh shard seeded from the connection's
-	// root, and a relative write would land in whatever workspace the connection
-	// holds. Keyed on the linkage so a hook-stamped subagent `<conv>/<agent>`,
-	// which usually never calls session_start itself, rides its parent's
-	// declaration. Like seen, it only grows, and it caches the declared_linkage
-	// rows (restoreRoutingState).
-	declared map[string]struct{}
-	// choseRoot caches logical_agent.chose_root: the agents that chose a root of
-	// their own, so a shard whose chosen root no row restores is refused rather
-	// than seeded with someone else's (refuseLostChoiceLocked).
-	choseRoot map[string]struct{}
-	// multiplexed is set when this connection's serve forced the
-	// shared-connection rules on (`plumb serve --multiplexed`, PLUMB_MULTIPLEXED),
-	// whatever its client is called; see multiplexesConversations. Never cleared.
-	// Also set when the connection's rows cannot be read (restoreRoutingState).
-	multiplexed atomic.Bool
-}
-
-// record commits an identity and reports the connection's shared STATE and,
-// separately, whether THIS record produced it — the transition from fewer than
-// two committed identities to two.
-//
-// Two returns, not one, because the two consumers need different questions
-// answered. The announcement is an EVENT: the operator needs telling
-// once, so re-announcing on every declaration was the noise this card set out to
-// remove. The health note is a STATE: it describes a condition that stays true
-// for the connection's life, and conn_repin clears Health on ordinary successes
-// (the same-root promotion at :279 and the re-pin at :348), so a note that can
-// only be written on the transition is gone for good after the first re-pin —
-// while the connection is still shared and still refusing anonymous
-// state-changing calls with no diagnostic left to explain why. Collapsing both
-// onto the transition bool made "announce once" eat "keep the state true".
-func (l *logicalAgentState) record(id string) (shared, transition bool) {
-	if id == "" {
-		return false, false
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	wasShared := len(l.seen) > 1
-	l.seenLocked(id)
-	shared = len(l.seen) > 1
-	return shared, shared && !wasShared
-}
 
 // seedsConnectionReads decides which agent's new shard inherits the reads the
 // connection made before it turned shared: the agent whose id IS the
@@ -139,164 +72,6 @@ func (s *connSession) seedsOnLink(linkage string) bool {
 	return !s.multiplexesConversations() || s.isConnectionsConversation(linkage)
 }
 
-// linkageIDOf returns the conversation half of a logical-agent id. A Claude
-// Code subagent is stamped `<conversation>/<agent>` by the PreToolUse hook;
-// the session RECORD (external id, name inheritance, `plumb mail
-// --external-id`, the Stop-hook wake) is linked to the conversation, so a
-// subagent declaring itself never rewrites the linkage its parent owns, while
-// the shard machinery keeps the full id. A plain id is its own linkage.
-func linkageIDOf(id string) string {
-	if i := strings.IndexByte(id, '/'); i >= 0 {
-		return id[:i]
-	}
-	return id
-}
-
-// logicalAgentLabel renders a logical-agent id for logs and status lines:
-// the first eight characters of the conversation half, plus `/agent-<first
-// eight of the agent half>` for a hook-stamped subagent. Nothing is stored;
-// the label is derived from the id's shape on every render.
-func logicalAgentLabel(id string) string {
-	conv, agent := id, ""
-	if i := strings.IndexByte(id, '/'); i >= 0 {
-		conv, agent = id[:i], id[i+1:]
-	}
-	label := shortIDPrefix(conv)
-	if agent != "" {
-		label += "/agent-" + shortIDPrefix(agent)
-	}
-	return label
-}
-
-func shortIDPrefix(s string) string {
-	if len(s) > 8 {
-		return s[:8]
-	}
-	return s
-}
-
-// sharedWith reports whether the connection is shared once the caller of THIS
-// request is counted — the observed set plus id. It is THE gate for per-agent
-// keying: below it the connection itself is the identity and no shard is created.
-//
-// It counts the caller because a routing decision must not require a commitment.
-//
-// A subagent's first session_start declares an identity the connection has never
-// seen. Recording it up front would make the plain "len(seen) > 1" reading true,
-// but `seen` only grows, so a call that is then REFUSED would have flipped the
-// connection into per-agent keying for every peer — each peer's next call landing
-// on a fresh shard with an empty read tracker, and strict mode rejecting its edits
-// with "has not been read". Asking the question hypothetically instead lets the
-// refusal leave no trace in the identity set: the commitment happens on the
-// success path, through session_start's external-ID linker.
-//
-// An anonymous call (id == "") has no caller to count, so it asks the plain
-// question: are two or more identities already committed.
-func (l *logicalAgentState) sharedWith(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.sharedWithLocked(id)
-}
-
-// sharedWithLocked is sharedWith for a caller already holding l.mu.
-func (l *logicalAgentState) sharedWithLocked(id string) bool {
-	if len(l.seen) > 1 {
-		return true
-	}
-	if id == "" {
-		return false
-	}
-	if _, ok := l.seen[id]; ok {
-		return false
-	}
-	return len(l.seen) == 1
-}
-
-// armed reports whether the ceiling would refuse an unattributable call on this
-// connection right now: it is shared. It is the question the orientation note
-// asks, and refuse's own predicate minus the caller's id, so the two cannot
-// describe different worlds.
-func (l *logicalAgentState) armed(id string) bool {
-	return l.sharedWith(id)
-}
-
-// refusalKind is why the ceiling refuses a call, or refusalNone.
-type refusalKind int
-
-const (
-	refusalNone refusalKind = iota
-	// refusalAnonymous: a shared connection and no per-call identity.
-	refusalAnonymous
-	// refusalUndeclared: a per-call identity whose linkage never declared
-	// itself through session_start on this connection (issue #513).
-	refusalUndeclared
-)
-
-// refuse reports whether a call declaring callID must be refused on this
-// connection. See refusal for the rule.
-func (l *logicalAgentState) refuse(callID string) bool {
-	return l.refusal(callID) != refusalNone
-}
-
-// refusal decides the fail-closed ceiling for a call declaring callID.
-//
-// Anonymous: refused once the connection is shared (two or more distinct IDs
-// observed). A non-shared connection needs no ID — the connection itself is the
-// identity.
-//
-// The attach-time fallback was removed from this decision. Before that, an
-// anonymous call was admitted whenever ANY session_start had attached — and
-// shardFor then attributed the call to the agent that attached LAST, so an
-// unattributable write landed in a peer's trackers and, after that peer's
-// force-pin, in the peer's project. Admitting a call on the strength of an
-// identity it did not present is attribution by guesswork; on a shared
-// connection only a presented ID admits a state-changing call.
-//
-// Identified: refused when the connection is shared COUNTING THE CALLER — the
-// exact predicate shardFor routes on, so this refuses precisely the calls that
-// would be served a per-agent shard — and the id's linkage was never declared
-// through session_start (issue #513). Presenting an id is not the same as
-// having declared one: an id nothing declared (a model typing `plumb_agent`,
-// a client sending _meta it never announced) got a fresh shard seeded from the
-// connection's root, so its relative write landed in whichever workspace the
-// connection held — the misroute an anonymous call is refused for. The linkage,
-// not the full id, is what must be declared, because a hook-stamped subagent
-// `<conv>/<agent>` rarely calls session_start and is vouched for by `<conv>`.
-// session_start itself is not state-changing, so the remedy stays reachable.
-// Exempt: a connection where every observed identity, the caller's included,
-// shares one linkage (see oneConversationLocked's call site).
-func (l *logicalAgentState) refusal(callID string) refusalKind {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !l.sharedWithLocked(callID) {
-		return refusalNone
-	}
-	// No exemption for a connection where no caller has stamped yet. That
-	// exemption let every anonymous write through on Claude
-	// desktop's connector, whose stamp was being dropped in transit, and a
-	// worktree edit landed in another agent's checkout (2026-09-30). An
-	// unattributable write is refused; the refusal names the remedy.
-	if callID == "" {
-		return refusalAnonymous
-	}
-	linkage := linkageIDOf(callID)
-	if _, ok := l.declared[linkage]; ok {
-		return refusalNone
-	}
-	// One conversation is not a shared connection in the sense the gate
-	// guards: a main thread that never called session_start and its own
-	// hook-stamped subagents all answer to the same linkage, so there is no
-	// OTHER conversation's workspace a call could be misrouted into. This is
-	// the Claude Code CLI's everyday topology; refusing it would lock the main
-	// thread out the moment its first subagent made any call. An identity with
-	// a different linkage — an invented one included — breaks the condition,
-	// and from then on every undeclared linkage is refused.
-	if l.oneConversationLocked(linkage) {
-		return refusalNone
-	}
-	return refusalUndeclared
-}
-
 // recordLogicalAgentAttach records a session_start.session_id identity, which
 // is also a declaration of its linkage.
 func (s *connSession) recordLogicalAgentAttach(id string) {
@@ -308,20 +83,6 @@ func (s *connSession) recordLogicalAgentAttach(id string) {
 // argument).
 func (s *connSession) recordLogicalAgentCall(id string) {
 	s.recordLogicalAgent(id)
-}
-
-// recordCall commits an identity that arrived on the PER-CALL channel;
-// recordAttach one that arrived at attach time. Both commit it to seen the same
-// way; only the attach channel is session_start, so only it also declares the
-// linkage (issue #513).
-func (l *logicalAgentState) recordCall(id string) (shared, transition bool) {
-	return l.record(id)
-}
-
-// recordAttach commits an attach-time identity. See recordCall.
-func (l *logicalAgentState) recordAttach(id string) (shared, transition bool) {
-	l.declare(id)
-	return l.record(id)
 }
 
 // declaredAgentCtx is the third identity channel: the `session_id` a caller
@@ -340,7 +101,7 @@ func (l *logicalAgentState) recordAttach(id string) (shared, transition bool) {
 // call rather than per attach), always wins.
 //
 // Nothing is RECORDED here. Putting the id on the ctx is enough for shardFor and
-// repinShard to route this call to its own agent (they ask sharedWith, which
+// repinShard to route this call to its own agent (they ask SharedWith, which
 // counts the caller hypothetically), and it leaves the identity set untouched if
 // the call is then refused. The commitment — the observed set, the attach-time
 // fallback identity, the external-ID registration — happens on session_start's
@@ -369,7 +130,7 @@ func (s *connSession) declaredAgentCtx(ctx context.Context, id string) context.C
 // that is still shared, and still refusing anonymous state-changing calls, with
 // nothing on the session record to explain the refusal.
 func (s *connSession) recordLogicalAgent(id string) {
-	shared, transition := s.logicalAgents.record(id)
+	shared, transition := s.logicalAgents.Record(id)
 	// Durable before the shared check, and for the FIRST identity too: the
 	// connection that must come back armed is one where two agents declared
 	// themselves, and the first declaration is half that evidence. Recording it
@@ -384,7 +145,7 @@ func (s *connSession) recordLogicalAgent(id string) {
 	}
 	if transition {
 		s.log().Warn("daemon: shared connection detected — multiple logical agents multiplexed over one serve; per-agent state is isolated, anonymous state-changing calls are refused",
-			"agent", logicalAgentLabel(id))
+			"agent", identity.Label(id))
 	}
 	s.markSharedConnectionDetected()
 }
@@ -428,10 +189,10 @@ func (s *connSession) refuseSharedStateChange(_ context.Context, name, logicalAg
 	if !slices.Contains(tools.StateChangingToolNames(), name) {
 		return nil
 	}
-	switch s.logicalAgents.refusal(logicalAgent) {
-	case refusalNone:
+	switch s.logicalAgents.Refusal(logicalAgent) {
+	case identity.RefusalNone:
 		return nil
-	case refusalUndeclared:
+	case identity.RefusalUndeclared:
 		return undeclaredIdentityErr(name, logicalAgent)
 	}
 	return fmt.Errorf("shared connection: %s is a state-changing call with no logical-agent identity, so it cannot be attributed to one of the agents multiplexing this connection, and plumb will not guess whose workspace it belongs to — %s. If the Claude Code hook is already installed, one call can still miss its stamp under load: retry once, which usually succeeds", name, sharedIdentityRemedy)
@@ -448,7 +209,7 @@ func (s *connSession) refuseSharedStateChange(_ context.Context, name, logicalAg
 // would then admit exactly the misrouted write this refusal stopped.
 func undeclaredIdentityErr(name, logicalAgent string) error {
 	stamp := stats.SanitiseAgentID(logicalAgent)
-	linkage := linkageIDOf(logicalAgent)
+	linkage := identity.Linkage(logicalAgent)
 	which := "the identity you are stamping"
 	if linkage != logicalAgent {
 		which = "your conversation's id, the part of your stamp before `/`; a subagent is covered once its conversation has declared itself"
@@ -470,10 +231,10 @@ const sharedIdentityRemedy = "every call must carry its agent's identity. On Cla
 // which is why it can be reported at orientation instead of at the first refused
 // write.
 //
-// Shared is read through sharedWith rather than restated, so the note and the
+// Shared is read through SharedWith rather than restated, so the note and the
 // gate cannot drift apart: when no identity is carried — the only case where
 // Shared is consulted at all, since a stamped call short-circuits before it —
-// sharedWith("") reduces to len(seen) > 1, which is exactly refuse's own
+// SharedWith("") reduces to len(seen) > 1, which is exactly Refusal's own
 // predicate. A named method rather than a closure so the parity is testable;
 // the standing lesson is that a gate nobody derives a test from
 // is a gate that silently loses coverage.
@@ -481,7 +242,7 @@ func (s *connSession) stampChannelState(ctx context.Context) tools.StampChannelS
 	id := mcp.LogicalAgentFromCtx(ctx)
 	// Shared means "the ceiling is ARMED for this call": two or more identities
 	// are here, so an unstamped state-changing call is refused.
-	return tools.StampChannelState{Shared: s.logicalAgents.armed(id), PerCallStamped: id != "", HookClient: s.isHookClient()}
+	return tools.StampChannelState{Shared: s.logicalAgents.SharedWith(id), PerCallStamped: id != "", HookClient: s.isHookClient()}
 }
 
 // persistLogicalAgent writes an observed identity to the durable per-connection
@@ -501,6 +262,6 @@ func (s *connSession) persistLogicalAgent(id string) {
 		return
 	}
 	if err := s.sessionState.RecordLogicalAgent(v.proxySessionID, id); err != nil {
-		s.log().Warn("daemon: recording the logical-agent identity failed", "agent", logicalAgentLabel(id), "err", err)
+		s.log().Warn("daemon: recording the logical-agent identity failed", "agent", identity.Label(id), "err", err)
 	}
 }

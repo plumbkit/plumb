@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/toolerror"
 	"github.com/plumbkit/plumb/internal/tools"
@@ -83,10 +84,10 @@ func (s *connSession) persistChosenPinForAgent(id, root, language string, origin
 	}
 	pin := sessionstate.PinRow{Workspace: root, Language: language, Source: origin}
 	if err := s.sessionState.UpsertChosenPinForAgent(v.proxySessionID, id, pin); err != nil {
-		s.log().Warn("daemon: recording an agent's chosen workspace failed; not moving it", "agent", logicalAgentLabel(id), "root", root, "err", err)
+		s.log().Warn("daemon: recording an agent's chosen workspace failed; not moving it", "agent", identity.Label(id), "root", root, "err", err)
 		return pinNotRecordedErr("agent", err)
 	}
-	s.logicalAgents.noteChoseRoot(id)
+	s.logicalAgents.NoteChoseRoot(id)
 	return nil
 }
 
@@ -121,32 +122,6 @@ func (s *connSession) markServeGone() {
 	}
 }
 
-// noteChoseRoot caches that agent id chose a root of its own.
-func (l *logicalAgentState) noteChoseRoot(id string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.noteChoseRootLocked(id)
-}
-
-// noteChoseRootLocked is noteChoseRoot for a caller holding l.mu.
-func (l *logicalAgentState) noteChoseRootLocked(id string) {
-	if id == "" {
-		return
-	}
-	if l.choseRoot == nil {
-		l.choseRoot = make(map[string]struct{})
-	}
-	l.choseRoot[id] = struct{}{}
-}
-
-// choseRootOf reports whether agent id chose a root of its own.
-func (l *logicalAgentState) choseRootOf(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.choseRoot[id]
-	return ok
-}
-
 // refuseLostChoiceLocked leaves a NEW shard sh with no workspace, so its
 // path-bearing calls are refused with the remedy (unpinnedAgentErr), when its
 // agent, or the conversation a subagent belongs to, chose a root that no row now
@@ -161,9 +136,9 @@ func (s *connSession) refuseLostChoiceLocked(sh *agentShard) {
 	if sh.restored || sh.parentSeeded || (sh.detached && sh.root == "") || !s.namePersistEnabled(s.view()) {
 		return
 	}
-	lost := s.logicalAgents.choseRootOf(sh.id)
-	if linkage := linkageIDOf(sh.id); !lost && linkage != sh.id {
-		lost = s.logicalAgents.choseRootOf(linkage) && !s.parentHoldsChoiceLocked(linkage)
+	lost := s.logicalAgents.ChoseRoot(sh.id)
+	if linkage := identity.Linkage(sh.id); !lost && linkage != sh.id {
+		lost = s.logicalAgents.ChoseRoot(linkage) && !s.parentHoldsChoiceLocked(linkage)
 	}
 	if !lost {
 		return

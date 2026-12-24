@@ -8,60 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
 )
-
-func TestLogicalAgentStateRefuse(t *testing.T) {
-	var l logicalAgentState
-	if l.refuse("") {
-		t.Fatal("a single-agent connection must never refuse")
-	}
-	l.recordAttach("A") // attach-time session_id channel
-	// One committed identity: the connection IS the agent, so nothing is
-	// refused. Note what does NOT explain this — there is no attach-time
-	// fallback identity any more (it was deleted); the call is admitted
-	// purely because len(seen) <= 1.
-	if l.refuse("") {
-		t.Fatal("a single-identity connection must not refuse an anonymous call")
-	}
-	if l.refuse("A") {
-		t.Fatal("an explicit call ID must not refuse")
-	}
-	l.recordCall("B") // a second agent arrives per-call
-	// Issue #513: presenting an id is not declaring one. B only ever stamped a
-	// call, so on a shared connection it is refused until session_start
-	// declares it; A declared at attach and is admitted.
-	if !l.refuse("B") {
-		t.Fatal("an identity no session_start declared must refuse on a shared connection")
-	}
-	if l.refuse("A") {
-		t.Fatal("an identity declared at attach must not refuse")
-	}
-	l.declare("B")
-	if l.refuse("B") {
-		t.Fatal("a declared ID on a shared connection must not refuse")
-	}
-	// Once the connection is shared the attach-time id is whichever
-	// peer attached LAST, not the caller — attributing on its strength was the
-	// fail-open, so an anonymous call must refuse no matter how many attached.
-	if !l.refuse("") {
-		t.Fatal("an anonymous call on a shared connection must refuse; the attach-time id is a peer's, not the caller's")
-	}
-}
-
-func TestLogicalAgentStateRefuseNoAttach(t *testing.T) {
-	var l logicalAgentState
-	l.recordCall("A")
-	l.recordCall("B") // shared, via per-call identities
-	if !l.refuse("") {
-		t.Fatal("an anonymous call on a shared, no-attach connection must refuse")
-	}
-	l.declare("A") // session_start ran under A's per-call identity
-	if l.refuse("A") {
-		t.Fatal("a declared call ID on a shared connection must not refuse")
-	}
-}
 
 func TestRefuseSharedStateChange(t *testing.T) {
 	var s connSession
@@ -106,31 +56,6 @@ func TestRefuseSharedStateChange(t *testing.T) {
 	}
 }
 
-// TestRecordLatchesSharedTransition pins the first half: record reports
-// the TRANSITION to shared separately from the shared STATE. The transition
-// drives the announcement, which the operator needs once; the state drives the
-// health note, which must stay true for as long as the condition holds. Before
-// the split, record returned only len(seen) > 1 and the announcement re-fired
-// on every peer call carrying an identity.
-func TestRecordLatchesSharedTransition(t *testing.T) {
-	var l logicalAgentState
-	if shared, transition := l.record("A"); shared || transition {
-		t.Fatalf("the first identity must be neither shared nor a transition: shared=%v transition=%v", shared, transition)
-	}
-	if shared, transition := l.record("B"); !shared || !transition {
-		t.Fatalf("the second distinct identity is the transition into shared: shared=%v transition=%v", shared, transition)
-	}
-	// Every later declaration still reports SHARED — that is what keeps the
-	// health note re-assertable — but never again a transition, which is what
-	// keeps the announcement to one.
-	if shared, transition := l.record("C"); !shared || transition {
-		t.Errorf("a third identity: shared=%v transition=%v, want shared with no transition", shared, transition)
-	}
-	if shared, transition := l.record("B"); !shared || transition {
-		t.Errorf("a repeated identity: shared=%v transition=%v, want shared with no transition", shared, transition)
-	}
-}
-
 // TestSharedMarkSurvivesAHealthClearingRepin is the regression this file was
 // missing. conn_repin clears Health on ordinary successes — the same-root
 // promotion (conn_repin.go:279) and the re-pin that moves the root
@@ -161,7 +86,7 @@ func TestSharedMarkSurvivesAHealthClearingRepin(t *testing.T) {
 	// declaring themselves; this test is about the health mark surviving a
 	// re-pin.
 	s.recordLogicalAgentCall("C")
-	if !s.logicalAgents.refuse("") {
+	if s.logicalAgents.Refusal("") == identity.RefusalNone {
 		t.Fatal("sanity: the connection must still be shared, so anonymous state-changing calls are still refused")
 	}
 	health, msg := sessionHealth(t, s.sessID)

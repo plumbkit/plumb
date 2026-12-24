@@ -227,7 +227,7 @@ func TestDesktopConnector(t *testing.T) {
 		if isErr {
 			t.Fatalf("precondition: the declared agent's write was refused: %s", text)
 		}
-		observed := c.s.logicalAgents.count()
+		observed := c.s.logicalAgents.Count()
 
 		text, isErr = c.call(t, "my-session", "write_file", map[string]any{"file_path": "INVENTED.md", "content": "who\n"})
 		if !isErr {
@@ -241,7 +241,7 @@ func TestDesktopConnector(t *testing.T) {
 				t.Errorf("the refused write landed in %s", dir)
 			}
 		}
-		if got := c.s.logicalAgents.count(); got != observed {
+		if got := c.s.logicalAgents.Count(); got != observed {
 			t.Errorf("the refused call registered an identity: %d observed, want %d", got, observed)
 		}
 
@@ -273,7 +273,7 @@ func TestDesktopConnector(t *testing.T) {
 			t.Errorf("the subagent's workspace (git's default repository) is %q, want %q", got, worktree)
 		}
 		// The count above is not vacuous: an admitted new identity IS recorded.
-		if got := c.s.logicalAgents.count(); got != observed+1 {
+		if got := c.s.logicalAgents.Count(); got != observed+1 {
 			t.Errorf("an admitted subagent was not recorded: %d observed, want %d", got, observed+1)
 		}
 

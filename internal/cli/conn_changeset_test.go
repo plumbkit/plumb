@@ -68,7 +68,7 @@ func TestChangeSetCaller_AgentsOnOneConnectionKeepTheirOwnDrafts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.logicalAgents.declare("conv")
+	s.logicalAgents.Declare("conv")
 	beginAndDraft(t, stampedCtx("conv"), s, root)
 	for id, want := range map[string]bool{"conv": true, "conv/agent-1": false, "conv-2": false, "": false} {
 		if got := seesDraft(t, stampedCtx(id), s, root); got != want {

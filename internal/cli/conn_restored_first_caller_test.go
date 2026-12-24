@@ -5,7 +5,7 @@ package cli
 //
 // The set of identities a connection has seen lives in memory, so a restart
 // empties it, and the first stamped call is, to the connection, a lone agent:
-// sharedWith counts it as the only identity, shardFor declines, and the call ran
+// SharedWith counts it as the only identity, shardFor declines, and the call ran
 // on the CONNECTION's pin and read tracker. In the house pattern the parent is
 // parked on the Agent tool while a subagent works, so the subagent is routinely
 // that first caller. TestRestoredShardStaysStickyAcrossARestart cannot see it:
@@ -66,7 +66,7 @@ func TestFirstCallerAfterARestartRunsOnItsOwnRestoredShard(t *testing.T) {
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "sub")
 
 	// What the server's OnBeforeTool does for a stamped call: the connection now
-	// knows ONE identity, which is exactly why sharedWith says "not shared".
+	// knows ONE identity, which is exactly why SharedWith says "not shared".
 	second.recordLogicalAgentCall("sub")
 
 	if got := second.workspaceFor(ctxSub); got != worktree {
@@ -112,7 +112,7 @@ func TestRestoredRoutingRearmsTheAnonymousWriteGate(t *testing.T) {
 	if err := second.refuseSharedStateChange(context.Background(), "write_file", ""); err == nil {
 		t.Error("the restart relaxed the anonymous-write gate the live connection had armed")
 	}
-	if !second.logicalAgents.sharedWith("") {
+	if !second.logicalAgents.SharedWith("") {
 		t.Error("the restarted connection does not read as shared; both identities were committed before the restart")
 	}
 }

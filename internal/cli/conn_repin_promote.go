@@ -49,7 +49,7 @@ func (s *connSession) promoteSameRootLocked(ctx context.Context, v *sessionView,
 	// A second caller declaring the same root now relies on it too, so the pin
 	// is no longer one agent's own: a later forced move by its first owner would
 	// otherwise count as displacing nobody.
-	s.pinContest.share(mcp.LogicalAgentFromCtx(ctx))
+	s.pinContest.Share(mcp.LogicalAgentFromCtx(ctx))
 	return nil
 }
 

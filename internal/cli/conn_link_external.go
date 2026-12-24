@@ -46,6 +46,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/tools"
@@ -82,7 +83,7 @@ type resumeState struct {
 // subagent attaching) has nothing to resume, and re-running the rename against a
 // name the session already holds is at best a no-op.
 func (s *connSession) linkExternalID(ctx context.Context, externalID string) tools.LinkResult {
-	linkage := linkageIDOf(externalID)
+	linkage := identity.Linkage(externalID)
 	if s.keepsLinkageFor(ctx, linkage) {
 		// Declared, so its state-changing calls are admitted (#513), and recorded
 		// as an identity on the connection. Nothing of the connection's moves.
@@ -134,7 +135,7 @@ func (s *connSession) keepsLinkageFor(ctx context.Context, linkage string) bool 
 // does (conn_clear_handover.go); the resume it finds is left pending, for the
 // session_start that tells its owner.
 func (s *connSession) relinkTo(externalID string) {
-	linkage := linkageIDOf(externalID)
+	linkage := identity.Linkage(externalID)
 	prev := s.externalID()
 	alreadyLinked := linkage != "" && prev == linkage
 	session.SetExternalID(s.sessionID(), linkage)
@@ -217,7 +218,7 @@ func (s *connSession) callerIsOwner(stamp, linkage string) bool {
 	if stamp != "" {
 		return stamp == linkage
 	}
-	return !s.logicalAgents.sharedWith("")
+	return !s.logicalAgents.SharedWith("")
 }
 
 // takeResume claims the pending resume of the conversation linkage, once. A resume

@@ -58,6 +58,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 )
 
@@ -125,7 +126,7 @@ func parseSessionStartCall(frame []byte) (sessionStartCall, bool) {
 	}
 	call := sessionStartCall{
 		id:           idKey(req.ID),
-		conversation: linkageIDOf(rawString(req.Params.Arguments, "session_id")),
+		conversation: identity.Linkage(rawString(req.Params.Arguments, "session_id")),
 		stamp:        rawString(req.Params.Meta, mcp.MetaLogicalAgentKey),
 	}
 	if call.stamp == "" {
@@ -184,7 +185,7 @@ func (p *reconnectingProxy) presentResumeCredential(frame []byte) []byte {
 // proof. The key is read only for a call that carries a proof.
 func (rc *resumeCreds) verifies(call sessionStartCall) bool {
 	if rc.proofKey == nil || call.proof == "" || call.stamp == "" || call.conversation == "" ||
-		linkageIDOf(call.stamp) != call.conversation {
+		identity.Linkage(call.stamp) != call.conversation {
 		return false
 	}
 	key, err := rc.proofKey()
@@ -293,7 +294,7 @@ func (rc *resumeCreds) observe(secrets []string, start resumeStart, linked bool)
 		slog.Warn("serve: could not store the resume credential; a serve replacement will resume by name only", "err", err)
 		return
 	}
-	slog.Debug("serve: resume credential recorded", "conversation", shortIDPrefix(conv), "generation", e.Generation)
+	slog.Debug("serve: resume credential recorded", "conversation", identity.ShortPrefix(conv), "generation", e.Generation)
 }
 
 // setRequestMeta sets (or, with a nil value, removes) one key of a request frame's

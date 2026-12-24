@@ -36,7 +36,7 @@ func (s *connSession) clientStripsUndeclaredArgs() bool {
 // It only tightens: nothing turns it off. tools/list's declared identity key stays
 // on clientStripsUndeclaredArgs, which is a fact about the client, not a policy.
 func (s *connSession) multiplexesConversations() bool {
-	return s.clientStripsUndeclaredArgs() || s.logicalAgents.multiplexed.Load()
+	return s.clientStripsUndeclaredArgs() || s.logicalAgents.Multiplexed()
 }
 
 // onMultiplexedHint records a serve's forced shared-connection rules, transported
@@ -46,7 +46,7 @@ func (s *connSession) onMultiplexedHint(v string) {
 	if v != "true" {
 		return
 	}
-	s.logicalAgents.multiplexed.Store(true)
+	s.logicalAgents.SetMultiplexed()
 	slog.Info("daemon: this serve forces the shared-connection rules on", "client", s.clientNameStr())
 }
 

@@ -58,7 +58,7 @@ func (s *connSession) fileWrites(ctx context.Context, paths []string) (map[strin
 //
 // A row carries an agent's id only once its connection has two agents (attributedAgent),
 // so a row without one, on the caller's connection, is by the agent that was alone there
-// at the time (blankRow). After that it is by a call that carried no identity, and nobody
+// at the time (BlankRow). After that it is by a call that carried no identity, and nobody
 // can say whose.
 type rowReader struct {
 	sessionID string
@@ -79,7 +79,7 @@ func (s *connSession) historyReader(ctx context.Context, r *history.Reader) (row
 		add(s.externalID())
 	}
 	first, err := r.FirstIdentified(out.sessionID)
-	out.blank = func(at time.Time) (bool, bool) { return s.logicalAgents.blankRow(at, first, out.ids, owner) }
+	out.blank = func(at time.Time) (bool, bool) { return s.logicalAgents.BlankRow(at, first, out.ids, owner) }
 	return out, err
 }
 

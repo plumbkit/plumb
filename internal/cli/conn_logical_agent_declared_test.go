@@ -103,7 +103,7 @@ func TestUndeclaredIdentityOnSingleAgentConnectionIsAdmitted(t *testing.T) {
 func TestUndeclaredSecondIdentityIsRefusedFromItsFirstWrite(t *testing.T) {
 	var s connSession
 	s.recordLogicalAgentAttach("conv-a")
-	if !s.logicalAgents.sharedWith("made-up") {
+	if !s.logicalAgents.SharedWith("made-up") {
 		t.Fatal("precondition: shardFor would give made-up a shard of its own")
 	}
 	if err := s.refuseSharedStateChange(context.Background(), "write_file", "made-up"); err == nil {
@@ -113,7 +113,7 @@ func TestUndeclaredSecondIdentityIsRefusedFromItsFirstWrite(t *testing.T) {
 		t.Errorf("positive control: a subagent of the declared conversation must be admitted: %v", err)
 	}
 	// A refusal commits nothing: the connection is still single-agent.
-	if got := s.logicalAgents.count(); got != 1 {
+	if got := s.logicalAgents.Count(); got != 1 {
 		t.Errorf("the gate recorded an identity: %d observed, want 1", got)
 	}
 }

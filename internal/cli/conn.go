@@ -26,6 +26,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/quality"
 	"github.com/plumbkit/plumb/internal/session"
@@ -319,16 +320,16 @@ type connSession struct {
 	// mechanism, as before.
 	projectWatches *projectConfigWatchManager
 
-	// logicalAgents observes the distinct logical-agent identities this
-	// connection declares (session_start.session_id and per-call _meta), so a
-	// multiplexing client can be detected before it shares state.
-	logicalAgents logicalAgentState
+	// logicalAgents is the set of logical-agent identities this connection has
+	// declared (session_start.session_id and per-call _meta), so a multiplexing
+	// client can be detected before it shares state.
+	logicalAgents identity.Set
 
 	// pinContest is the connection's recent forced-pin-displacement history. It
 	// is how a multiplexing client that declares NO identity is detected —
 	// logicalAgents cannot see one, so the only evidence is the behaviour: a pin
 	// force-taken between projects, repeatedly. See conn_pin_contest.go.
-	pinContest pinContestState
+	pinContest identity.PinContest
 
 	// shards holds the per-logical-agent copies of the mutable facts, keyed by
 	// logical-agent ID. Populated only once the connection is shared; guarded by
@@ -336,17 +337,10 @@ type connSession struct {
 	shardsMu sync.Mutex
 	shards   map[string]*agentShard
 
-	// pendingDecl records, per logical-agent ID, a workspace the agent named in
-	// an explicit session_start that the daemon REFUSED, while its shard still
-	// sat on a root the agent never chose. Until the declaration is settled the
-	// agent's path-bearing calls are refused by name rather than resolved into
-	// that root; see declarationRefusedErr.
-	//
-	// pendingDeclMu is a LEAF lock: nothing else is acquired while it is held,
-	// because repinAgent takes it underneath sh.mu. Anything needing a shard
-	// fact must therefore carry it in the value (sittingOn), not look it up.
-	pendingDeclMu sync.Mutex
-	pendingDecl   map[string]pendingDeclaration
+	// pendingDecl holds the workspace declarations the daemon refused, per
+	// logical-agent ID; see declarationRefusedErr. Its lock is a leaf: repinAgent
+	// uses it underneath sh.mu.
+	pendingDecl identity.Refused
 
 	ctx context.Context
 	// restoreRetryBackoff is the injectable wait schedule for the bounded

@@ -170,7 +170,7 @@ func TestMultiAgentPin(t *testing.T) {
 // its session record carries no external_id — and it is the case every other
 // subtest here is blind to, because each of them passes a session_id and so gets
 // per-agent shards. With no identity on either channel,
-// logicalAgentState.seen stays EMPTY: sharedWith is false, no shard is created,
+// identity.Set.seen stays EMPTY: SharedWith is false, no shard is created,
 // no shared-connection warning fires, and the anonymous-write ceiling never
 // engages (it needs two observed identities). Every #182 defence is inert, and
 // the two agents fight over the connection-level pin.
@@ -422,12 +422,12 @@ func testCrossWorkspaceRefusedWithRemedy(t *testing.T) {
 	}
 
 	// A refused agent never ATTACHED, so its identity was never committed to the
-	// observed set — the set sharedWith and refuse route on. Declaring an
+	// observed set — the set SharedWith and Refusal route on. Declaring an
 	// identity inside a call is a per-call claim; only a call that succeeded
 	// commits it. (This used to be pinned against the attach-time
 	// fallback identity; the fallback is gone, and the commitment rule is the
 	// part that has to keep holding.)
-	if _, committed := m.s.logicalAgents.seen[drifter]; committed {
+	if m.s.logicalAgents.Has(drifter) {
 		t.Error("a REFUSED re-pin committed the drifter's identity — the connection would route and refuse on a peer that never attached")
 	}
 	if got := m.s.workspace(); got != ws {

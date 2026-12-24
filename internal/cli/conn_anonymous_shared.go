@@ -28,7 +28,7 @@ func (s *connSession) anonymousOnSharedConnection(ctx context.Context) bool {
 	if mcp.LogicalAgentFromCtx(ctx) != "" {
 		return false
 	}
-	return s.logicalAgents.sharedWith("") ||
+	return s.logicalAgents.SharedWith("") ||
 		(s.multiplexesConversations() && chosenByAConversation(s.view().pinChooser))
 }
 

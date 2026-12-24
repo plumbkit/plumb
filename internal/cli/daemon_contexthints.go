@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/contexthints"
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -237,7 +238,7 @@ func (s *connSession) hookHintRoot(external string) (root string, inherited, ok 
 	if inbox, known := s.hookInbox(external); known {
 		return inbox.Root, false, inbox.Root != ""
 	}
-	linkage := linkageIDOf(external)
+	linkage := identity.Linkage(external)
 	if linkage == external || linkage == "" {
 		return "", false, false
 	}

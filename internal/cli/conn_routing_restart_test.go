@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/sqlitex"
 )
@@ -372,7 +373,7 @@ func TestRoutingRebuildsFromTheRowsAlone(t *testing.T) {
 	before := observeRouting(first, callers)
 	liveChose := map[string]bool{}
 	for _, id := range callers {
-		liveChose[id] = first.logicalAgents.choseRootOf(id)
+		liveChose[id] = first.logicalAgents.ChoseRoot(id)
 	}
 	first.close()
 	ss.Close()
@@ -404,7 +405,7 @@ func TestRoutingRebuildsFromTheRowsAlone(t *testing.T) {
 	// Memory is a cache of the rows: what the live connection held must be
 	// exactly what the rows rebuild.
 	for _, id := range callers {
-		if got := second.logicalAgents.choseRootOf(id); got != liveChose[id] {
+		if got := second.logicalAgents.ChoseRoot(id); got != liveChose[id] {
 			t.Errorf("%q chose a root: live cache %v, rebuilt from rows %v", id, liveChose[id], got)
 		}
 	}
@@ -501,10 +502,9 @@ func TestAFailedRoutingWriteNeverLeavesMemoryAhead(t *testing.T) {
 		s := newPersistSession(t, store, ss, matrixProxy)
 		ss.Close()
 		s.declareLogicalAgent("conv-x")
-		s.logicalAgents.mu.Lock()
-		_, declared := s.logicalAgents.declared["conv-x"]
-		s.logicalAgents.mu.Unlock()
-		if declared {
+		s.logicalAgents.Record("conv-a")
+		s.logicalAgents.Record("conv-b") // shared, so only a declared identity is admitted
+		if s.logicalAgents.Refusal("conv-x") != identity.RefusalUndeclared {
 			t.Error("conv-x was declared in memory with no row recording it")
 		}
 	})
@@ -512,12 +512,12 @@ func TestAFailedRoutingWriteNeverLeavesMemoryAhead(t *testing.T) {
 		store, ss := newOriginStore(t)
 		s := newPersistSession(t, store, ss, matrixProxy)
 		s.markDeclarationRefused("conv-x", "/requested", "/sitting-on")
-		if _, ok := s.pendingDeclarationFor("conv-x"); !ok {
+		if _, ok := s.pendingDecl.For("conv-x"); !ok {
 			t.Fatal("precondition: the refusal should be recorded")
 		}
 		ss.Close()
 		s.clearDeclarationRefused("conv-x")
-		if _, ok := s.pendingDeclarationFor("conv-x"); !ok {
+		if _, ok := s.pendingDecl.For("conv-x"); !ok {
 			t.Error("the refusal was cleared in memory while its row still holds it")
 		}
 	})
@@ -536,7 +536,7 @@ func TestAFailedRoutingWriteNeverLeavesMemoryAhead(t *testing.T) {
 		s := newPersistSession(t, store, ss, matrixProxy)
 		ss.Close()
 		s.restoreRoutingState(matrixProxy)
-		if !s.logicalAgents.multiplexed.Load() {
+		if !s.logicalAgents.Multiplexed() {
 			t.Error("a connection whose routing state could not be read kept the one-conversation rules")
 		}
 	})

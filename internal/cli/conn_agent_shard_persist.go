@@ -19,6 +19,7 @@ package cli
 import (
 	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -36,7 +37,7 @@ func (s *connSession) persistPinForAgentID(id, root, language string, origin ses
 		return
 	}
 	if err := s.sessionState.UpsertPinForAgent(v.proxySessionID, id, root, language, origin); err != nil {
-		s.log().Warn("daemon: persist agent pin failed", "agent", logicalAgentLabel(id), "err", err)
+		s.log().Warn("daemon: persist agent pin failed", "agent", identity.Label(id), "err", err)
 	}
 }
 

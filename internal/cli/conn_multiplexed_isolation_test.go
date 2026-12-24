@@ -115,7 +115,7 @@ func TestAnonymousCallerOnASharedConnectionCannotReachThePinByAbsolutePath(t *te
 		t.Fatalf("control: before the connection is shared an anonymous absolute read is judged by the pin: %.200s", out)
 	}
 	c.start("conv-b", wsB, "conv-b", nil)
-	if !c.s.logicalAgents.sharedWith("") {
+	if !c.s.logicalAgents.SharedWith("") {
 		t.Fatal("precondition: the connection should be shared")
 	}
 
