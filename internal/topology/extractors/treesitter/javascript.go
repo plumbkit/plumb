@@ -47,7 +47,7 @@ func (e *JavaScriptExtractor) ExtractWithCallSites(ctx context.Context, relPath 
 	lang := e.lang.get()
 	var sites []topology.CallSite
 	nodes, edges, err := extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &jsWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, js: newJSSites(lang, src)}
+		w := &jsWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, js: newJSSites(lang, src)}
 		w.walk(root)
 		w.scanTests(root)
 		w.callEdges(root)
@@ -58,14 +58,13 @@ func (e *JavaScriptExtractor) ExtractWithCallSites(ctx context.Context, relPath 
 }
 
 type jsWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // function/method name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
-	js         *jsSites         // call sites and import bindings, scopes by position
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // function/method name → node index, for call edges
+	js      *jsSites  // call sites and import bindings, scopes by position
 }
 
 // walk scans the program's direct children. Declarations are top-level by
@@ -131,7 +130,7 @@ func (w *jsWalk) appendFunc(name string, rng *tsg.Node, enclosingType int64) {
 	setSpan(&node, rng)
 	node.DocStartByte, node.DocEndByte = jsDocSpan(rng, w.lang, w.src)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.js.register(rng, idx)
 	if enclosingType >= 0 {
 		// Qualified by its class, as TypeScript's members are (tsWalk.containment).
@@ -436,47 +435,18 @@ func jsDocSpan(decl *tsg.Node, lang *tsg.Language, src []byte) (start, end int) 
 // the file. The call site is syntactically certain but the callee is resolved
 // by name within the file, so confidence is 0.8 (heuristic).
 func (w *jsWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	// JavaScript scopes are not a flat type switch (an arrow function bound to a
-	// const opens one), and two classes may share a method name, so scopes are
-	// found by declaration position (jsSites.enclosing).
-	walkCallSites(root, w.js.enclosing,
-		func(n *tsg.Node, curFunc int64) {
-			switch n.Type(w.lang) {
-			case "call_expression":
-				w.maybeCallEdge(n, curFunc, seen)
-				w.js.addCall(n, curFunc)
-			case "new_expression":
-				w.js.addCall(n, curFunc)
-			}
-		})
-}
-
-func (w *jsWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	callee := firstNamedChild(call)
-	if callee == nil {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(callee)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, jsCallRules)
+	w.js.linkCalls(root, l, w.calleeName)
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName resolves the called name from a call expression's callee: a bare
 // identifier directly, or the trailing property of a member expression
 // (`obj.method()` → "method").
 func (w *jsWalk) calleeName(callee *tsg.Node) string {
+	if callee == nil {
+		return ""
+	}
 	switch callee.Type(w.lang) {
 	case "identifier":
 		return callee.Text(w.src)

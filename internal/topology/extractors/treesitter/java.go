@@ -39,7 +39,7 @@ func (e *JavaExtractor) Extensions() []string { return []string{".java"} }
 func (e *JavaExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &javaWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &javaWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walk(root, -1, false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -47,13 +47,12 @@ func (e *JavaExtractor) Extract(ctx context.Context, relPath string, src []byte)
 }
 
 type javaWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // method/constructor name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // method/constructor name → node index, for call edges
 }
 
 // walk descends the tree. enclosing is the node index of the lexically enclosing
@@ -118,7 +117,7 @@ func (w *javaWalk) addMethod(n *tsg.Node, enclosing int64) {
 		kind = topology.KindTest
 	}
 	idx := w.addNode(n, kind, name, enclosing, true)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 }
 
 // addFields records each variable declared in a field_declaration. A field with
@@ -263,35 +262,13 @@ func (w *javaWalk) isTest(n *tsg.Node) bool {
 // file. The call site is syntactically certain but the callee is resolved by
 // name within the file, so confidence is 0.8 (heuristic).
 func (w *javaWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.declName, "method_declaration", "constructor_declaration"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "method_invocation" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *javaWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	nm := call.ChildByFieldName("name", w.lang)
-	if nm == nil {
-		return
-	}
-	to, ok := w.funcIdx[nm.Text(w.src)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{upperIsType: true})
+	walkCallSites(root, l.scope(w.declName, "method_declaration", "constructor_declaration"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "method_invocation" {
+			l.link(n, cur, w.declName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // lastJavaIdentifier returns the deepest-rightmost identifier under n, so a

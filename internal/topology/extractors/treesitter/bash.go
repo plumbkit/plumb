@@ -35,7 +35,7 @@ func (e *BashExtractor) Extensions() []string { return []string{".sh", ".bash"} 
 func (e *BashExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &bashWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &bashWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walk(root)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -43,13 +43,12 @@ func (e *BashExtractor) Extract(ctx context.Context, relPath string, src []byte)
 }
 
 type bashWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // function name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // function name → node index, for call edges
 }
 
 // walk scans the program's direct children: shell declarations are top-level by
@@ -87,7 +86,7 @@ func (w *bashWalk) addFunc(n *tsg.Node) {
 	}
 	setSpan(&node, n)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 }
 
 func (w *bashWalk) funcName(n *tsg.Node) string {
@@ -182,33 +181,14 @@ func (w *bashWalk) importTarget(cmd *tsg.Node) string {
 // the file. The call site is certain but the callee is resolved by name within
 // the file, so confidence is 0.8 (heuristic).
 func (w *bashWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.funcName, "function_definition"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "command" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *bashWalk) maybeCallEdge(cmd *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	cn := childByType(cmd, "command_name", w.lang)
-	if cn == nil {
-		return
-	}
-	to, ok := w.funcIdx[strings.TrimSpace(cn.Text(w.src))]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{})
+	walkCallSites(root, l.scope(w.funcName, "function_definition"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) != "command" {
+			return
+		}
+		if cn := childByType(n, "command_name", w.lang); cn != nil {
+			l.linkOn("", "", cur, strings.TrimSpace(cn.Text(w.src)))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }

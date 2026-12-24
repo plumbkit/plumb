@@ -166,7 +166,7 @@ production for a language is a deliberate per-language choice
 | Extractor | Status |
 |---|---|
 | `golang` | Go, via `go/parser`+`go/ast` (no CGo) |
-| `treesitter` | gotreesitter (pure Go), pinned in `go.mod`, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here since the v0.48.0 per-language flip — 435/435 corpus extraction parity. Swift is primary here since the WASM bundle retired (1,709/1,720 corpus extraction parity) |
+| `treesitter` | gotreesitter (pure Go), pinned in `go.mod`, embeds the `grammars` package (~+26 MB). Python, Ruby, C, C#, Elixir, Scala, PHP, JSON, CSS, SCSS, XML, Lua, C++, Objective-C, Dart, JavaScript, Rust, Zig, Kotlin, Swift, Java, Bash, HCL, SQL, Dockerfile, TOML, YAML, Markdown, HTML. JavaScript (`.js`/`.mjs`/`.cjs`) and TypeScript/TSX/JSX (`.ts`/`.tsx`/`.jsx`) are primary here, and so is Swift. `callresolve.go` holds the one set of rules by which all of them match a call to its callee |
 
 Config/IaC/markup grammars extract named declarations; TOML/YAML/Markdown/HTML
 also index nesting via containment edges, and HTML and Markdown are flagged

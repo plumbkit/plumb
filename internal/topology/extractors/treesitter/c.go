@@ -37,8 +37,9 @@ func (e *CExtractor) Extensions() []string { return []string{".c", ".h"} }
 func (e *CExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &cWalk{lang: lang, src: src, path: relPath, langName: "c", funcIdx: map[string]int64{}, defined: map[string]bool{}}
+		w := &cWalk{lang: lang, src: src, path: relPath, langName: "c", funcIdx: callNames{}, defined: map[string]bool{}}
 		w.walk(root)
+		w.endRecovered()
 		w.flushPrototypes()
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -56,19 +57,27 @@ type cWalk struct {
 	langName string
 	nodes    []topology.Node
 	edges    []topology.Edge
-	funcIdx  map[string]int64
+	funcIdx  callNames
 	// defined records which functions have a body in this file, so a prototype
 	// for one of them is dropped rather than emitted as a second symbol.
 	defined map[string]bool
 	// prototypes are held back until the walk finishes, because whether to keep
 	// one depends on a definition that may appear later in the file.
 	prototypes []topology.Node
-	nameCounts map[string]int
+	// loose holds the functions put together from the pieces of a header the
+	// parser could not assemble (addLoose); no tree node covers their bodies.
+	loose []int64
+	// recovered holds those and the functions that swallowed others: the ones
+	// whose end is not the parser's (endRecovered).
+	recovered []int64
 }
 
 func (w *cWalk) walk(root *tsg.Node) {
-	for _, n := range root.Children() {
-		w.top(n)
+	kids := root.Children()
+	for i, n := range kids {
+		if !w.addLoose(kids, i) {
+			w.top(n)
+		}
 	}
 }
 
@@ -88,7 +97,11 @@ func (w *cWalk) top(n *tsg.Node) {
 	case "struct_specifier", "union_specifier", "enum_specifier":
 		w.addAggregate(n, "")
 	case "function_definition":
-		w.addFunction(n)
+		if idx := w.addFunction(n); idx >= 0 {
+			w.addSwallowed(n, idx)
+		} else {
+			w.recoverUnder(n) // `namespace x {`, which holds the file's functions
+		}
 	case "declaration":
 		w.addDeclaration(n)
 	case "preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif", "linkage_specification", "declaration_list":
@@ -98,6 +111,10 @@ func (w *cWalk) top(n *tsg.Node) {
 		for _, c := range n.Children() {
 			w.top(c)
 		}
+	default:
+		// An ERROR, or a statement: after an unbalanced brace the parser may read
+		// the rest of the file as either.
+		w.recoverUnder(n)
 	}
 }
 
@@ -318,15 +335,22 @@ func (w *cWalk) addEnumerators(spec *tsg.Node, parent int64) {
 	}
 }
 
-func (w *cWalk) addFunction(n *tsg.Node) {
+// addFunction records a definition and returns its index, or -1 for one whose
+// name the parser could not place.
+func (w *cWalk) addFunction(n *tsg.Node) int64 {
 	decl := w.findDeclarator(n)
 	if decl == nil {
-		return
+		return -1
 	}
 	name := w.declaratorName(decl)
 	if name == "" {
-		return
+		return -1
 	}
+	return w.addDefinition(name, n, decl)
+}
+
+// addDefinition emits the function name whose definition starts at n.
+func (w *cWalk) addDefinition(name string, n, decl *tsg.Node) int64 {
 	w.defined[name] = true
 	idx := int64(len(w.nodes))
 	node := topology.Node{
@@ -343,12 +367,13 @@ func (w *cWalk) addFunction(n *tsg.Node) {
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, isCComment)
 	w.nodes = append(w.nodes, node)
 	w.noteFunc(name, idx)
+	return idx
 }
 
 // addDeclaration covers file-scope `declaration` nodes, which C uses for two
 // unrelated things: a function prototype and a variable/constant definition.
 func (w *cWalk) addDeclaration(n *tsg.Node) {
-	if decl := childByType(n, "function_declarator", w.lang); decl != nil {
+	if decl := w.findDeclarator(n); decl != nil && !w.isFunctionPointer(decl) {
 		w.addPrototype(n, decl)
 		return
 	}
@@ -434,13 +459,43 @@ func (w *cWalk) findDeclarator(n *tsg.Node) *tsg.Node {
 	return nil
 }
 
-// declaratorName digs out the identifier a declarator eventually names.
+// isFunctionPointer reports whether a function_declarator declares a variable
+// that points at a function, `int (*hook)(void)`, rather than a function.
+func (w *cWalk) isFunctionPointer(decl *tsg.Node) bool {
+	p := childByType(decl, "parenthesized_declarator", w.lang)
+	if p == nil {
+		return false
+	}
+	ptr := childByType(p, "pointer_declarator", w.lang)
+	if ptr == nil {
+		return false
+	}
+	// `int (*get(void))(int)` is a function that returns such a pointer.
+	inner := w.findDeclarator(ptr)
+	return inner == nil || w.isFunctionPointer(inner)
+}
+
+// declaratorName is the name a declarator declares, "" when there is none. A
+// reserved word is none: `else if (x) {` on its own reads as a function `if`, and
+// `EXPORT void NOTHROW *f()` as a variable `void` before the rest.
+func (w *cWalk) declaratorName(n *tsg.Node) string {
+	name := w.declaredIdentifier(n)
+	switch name {
+	case "if", "else", "for", "while", "do", "switch", "case", "return", "goto", "sizeof":
+		return ""
+	case "void", "int", "char", "short", "long", "float", "double", "signed", "unsigned":
+		return w.nameAfterType(n)
+	}
+	return name
+}
+
+// declaredIdentifier digs out the identifier a declarator eventually names.
 //
 // C wraps the name in one node per piece of type syntax, so `char *argv[]`
 // arrives as array_declarator(pointer_declarator(identifier)). Matching only the
 // outermost node would miss every pointer and array declaration — which in
 // practice is most of the interesting ones.
-func (w *cWalk) declaratorName(n *tsg.Node) string {
+func (w *cWalk) declaredIdentifier(n *tsg.Node) string {
 	switch n.Type(w.lang) {
 	case "identifier", "field_identifier", "type_identifier":
 		return n.Text(w.src)
@@ -451,7 +506,7 @@ func (w *cWalk) declaratorName(n *tsg.Node) string {
 			return c.Text(w.src)
 		case "pointer_declarator", "array_declarator", "function_declarator",
 			"parenthesized_declarator", "init_declarator", "reference_declarator":
-			if name := w.declaratorName(c); name != "" {
+			if name := w.declaredIdentifier(c); name != "" {
 				return name
 			}
 		}
@@ -478,9 +533,7 @@ func (w *cWalk) qualify(parent int64, name string) string {
 }
 
 func (w *cWalk) noteFunc(name string, idx int64) {
-	if _, seen := w.funcIdx[name]; !seen {
-		w.funcIdx[name] = idx
-	}
+	w.funcIdx.add(name, idx)
 }
 
 func (w *cWalk) link(parent, child int64) {
@@ -499,40 +552,27 @@ func (w *cWalk) link(parent, child int64) {
 // callEdges attributes each call expression to the function whose body contains
 // it.
 func (w *cWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	enclosing := func(n *tsg.Node, cur int64) int64 {
-		if n.Type(w.lang) != "function_definition" {
-			return cur
-		}
-		decl := w.findDeclarator(n)
-		if decl == nil {
-			return cur
-		}
-		if idx, ok := w.funcIdx[w.declaratorName(decl)]; ok {
-			return idx
-		}
-		return cur
-	}
-	walkCallSites(root, enclosing, func(n *tsg.Node, cur int64) {
-		if cur < 0 || n.Type(w.lang) != "call_expression" {
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{bareIsFree: true})
+	walkCallSites(root, l.scope(w.definedName, "function_definition"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) != "call_expression" {
 			return
 		}
-		callee := firstNamedChild(n)
-		if callee == nil {
-			return
+		if at := w.looseAround(n); at >= 0 {
+			cur = at
 		}
-		target, ok := w.funcIdx[callee.Text(w.src)]
-		if !ok || target == cur {
-			return
+		if callee := firstNamedChild(n); callee != nil {
+			l.linkOn("", "", cur, callee.Text(w.src))
 		}
-		key := [2]int64{cur, target}
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
 	})
+	w.edges = append(w.edges, l.edges...)
+}
+
+// definedName is the name a function_definition was indexed under.
+func (w *cWalk) definedName(n *tsg.Node) string {
+	if decl := w.findDeclarator(n); decl != nil {
+		return w.declaratorName(decl)
+	}
+	return ""
 }
 
 // isCComment covers both spellings the C-family grammars emit.

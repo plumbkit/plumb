@@ -296,29 +296,6 @@ func walkCallSites(root *tsg.Node, enclosing func(n *tsg.Node, cur int64) int64,
 	rec(root, -1)
 }
 
-// scopeByType builds an `enclosing` function for the common case: a language
-// whose callable scopes are a flat set of node types, each carrying its name
-// where nameOf can read it. funcIdx maps that name to the emitted node index.
-//
-// Languages whose scopes are not a flat type switch (JavaScript and TypeScript,
-// where an arrow function bound to a const opens a scope) pass their own
-// enclosing function to walkCallSites instead.
-func scopeByType(lang *tsg.Language, funcIdx map[string]int64, nameOf func(n *tsg.Node) string, types ...string) func(*tsg.Node, int64) int64 {
-	return func(n *tsg.Node, cur int64) int64 {
-		typ := n.Type(lang)
-		for _, t := range types {
-			if typ != t {
-				continue
-			}
-			if idx, ok := funcIdx[nameOf(n)]; ok {
-				return idx
-			}
-			break
-		}
-		return cur
-	}
-}
-
 // span returns the byte-precise declaration span (0-based byte offsets) and the
 // 0-based start/end columns of n, ready to assign onto a topology.Node. The
 // gotreesitter Point columns are already 0-based, matching topology.Node's
@@ -496,48 +473,4 @@ func lastSegment(path string) string {
 		return path[i+2:]
 	}
 	return path
-}
-
-// callableNameCounts counts how many function / method nodes in nodes share
-// each Name. The tree-sitter extractors resolve call edges by callee name alone
-// — they carry no type information — and funcIdx keeps only one index per name,
-// so this is the only way to tell that a name is shared. Built once per file,
-// after every node has been collected.
-//
-// KindTest is deliberately excluded: in describe/it/test-style suites a test
-// node's Name is its description string (e.g. describe('greet', …)), not a
-// callable identifier, so counting it would falsely mark a real same-named
-// function as ambiguous.
-func callableNameCounts(nodes []topology.Node) map[string]int {
-	counts := make(map[string]int)
-	for i := range nodes {
-		switch nodes[i].Kind {
-		case topology.KindFunction, topology.KindMethod:
-			counts[nodes[i].Name]++
-		}
-	}
-	return counts
-}
-
-// heuristicCallEdge builds a name-resolved EdgeCalls from → to. The call site is
-// syntactically certain but the callee is resolved by name alone (no type
-// information), so it is a 0.8 heuristic. When more than one callable shares the
-// target's name in the same file the match is ambiguous — a receiver-blind
-// `recv.name()` could mean any of them — so the edge is down-weighted to 0.5 and
-// flagged source="heuristic-ambiguous" rather than asserting a confident edge to
-// an arbitrary same-named target. See issue #30. nameCounts comes from
-// callableNameCounts; nodes lets the target name be recovered from its index.
-func heuristicCallEdge(from, to int64, nodes []topology.Node, nameCounts map[string]int) topology.Edge {
-	e := topology.Edge{
-		FromID:     from,
-		ToID:       to,
-		Kind:       topology.EdgeCalls,
-		Confidence: 0.8,
-		Source:     "heuristic",
-	}
-	if to >= 0 && int(to) < len(nodes) && nameCounts[nodes[to].Name] > 1 {
-		e.Confidence = 0.5
-		e.Source = "heuristic-ambiguous"
-	}
-	return e
 }

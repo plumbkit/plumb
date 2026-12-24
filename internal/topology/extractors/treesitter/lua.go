@@ -50,7 +50,7 @@ func (e *LuaExtractor) Extensions() []string { return []string{".lua"} }
 func (e *LuaExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &luaWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, seenImport: map[string]bool{}}
+		w := &luaWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, seenImport: map[string]bool{}}
 		w.walk(root, -1, false)
 		w.imports(root)
 		w.callEdges(root)
@@ -64,8 +64,7 @@ type luaWalk struct {
 	path       string
 	nodes      []topology.Node
 	edges      []topology.Edge
-	funcIdx    map[string]int64
-	nameCounts map[string]int
+	funcIdx    callNames
 	seenImport map[string]bool
 }
 
@@ -309,32 +308,19 @@ func (w *luaWalk) requireArg(call *tsg.Node) string {
 // callEdges links a call site to the function it names, once the whole file has
 // been walked and every name is known.
 func (w *luaWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.scopeName, "function_declaration", "function_definition"),
-		func(n *tsg.Node, cur int64) {
-			if cur < 0 || n.Type(w.lang) != "function_call" {
-				return
-			}
-			name := w.callName(n)
-			if name == "" || name == "require" {
-				return
-			}
-			target, ok := w.funcIdx[lastLuaSegment(name)]
-			if !ok || target == cur {
-				return
-			}
-			key := [2]int64{cur, target}
-			if seen[key] {
-				return
-			}
-			seen[key] = true
-			w.edges = append(w.edges, heuristicCallEdge(cur, target, w.nodes, w.nameCounts))
-		})
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{namedOnly: true})
+	walkCallSites(root, l.scope(w.scopeName, "function_declaration", "function_definition"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) != "function_call" {
+			return
+		}
+		if name := w.callName(n); name != "" && name != "require" {
+			l.link(n, cur, lastLuaSegment(name))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
-// scopeName names the function a call site sits inside, so scopeByType can map
+// scopeName names the function a call site sits inside, so callLinker.scope can map
 // it back to the node this walk already emitted.
 func (w *luaWalk) scopeName(n *tsg.Node) string {
 	if n.Type(w.lang) == "function_declaration" {
@@ -393,8 +379,8 @@ func (w *luaWalk) emit(n *tsg.Node, parent int64, kind topology.NodeKind, name, 
 	// First definition wins, matching the other extractors: funcIdx keeps one
 	// index per name so an ambiguous call can be down-weighted rather than
 	// pointed at an arbitrary redefinition.
-	if _, seen := w.funcIdx[name]; !seen && (kind == topology.KindFunction || kind == topology.KindMethod) {
-		w.funcIdx[name] = idx
+	if kind == topology.KindFunction || kind == topology.KindMethod {
+		w.funcIdx.add(name, idx)
 	}
 	return idx
 }

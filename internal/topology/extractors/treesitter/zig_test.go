@@ -119,7 +119,7 @@ func TestZig_CallEdgeIntraFile(t *testing.T) {
 
 // TestZig_AmbiguousCallEdgeDownWeighted is the regression for #30: when more
 // than one callable in the file shares the callee's name,
-// a name-only (receiver-blind) call resolution is ambiguous, so the edge is
+// a call on a receiver whose type the file does not say is ambiguous, so the edge is
 // down-weighted to 0.5/heuristic-ambiguous rather than asserting a confident
 // 0.8 edge to an arbitrary same-named target. A uniquely-named call in the same
 // file is unaffected.
@@ -129,8 +129,8 @@ func TestZig_AmbiguousCallEdgeDownWeighted(t *testing.T) {
 };
 const B = struct {
     fn deinit(self: *B) void {}
-    fn release(self: *B) void {
-        self.deinit();
+    fn release(self: *B, other: anytype) void {
+        other.deinit();
         cleanup();
     }
 };

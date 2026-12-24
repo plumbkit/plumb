@@ -13,16 +13,7 @@ import (
 // TypeScriptExtractor extracts TypeScript/TSX symbols using the gotreesitter
 // TypeScript and TSX grammars.
 //
-// WIRED as the primary TS/TSX path: extractorCtors builds this extractor for
-// "typescript" and "tsx". It is the only TS/TSX implementation since the WASM
-// bundles were retired.
-// gotreesitter v0.20.x cascaded ERROR nodes on typed arrow parameters
-// (`(a: number) => a`) and default-valued arrow params (`(a = 5) => a`), which
-// is what originally forced TS/TSX onto WASM; on v0.48.0 — which ships the
-// fixes for all twelve filed parser issues (#539-#544, #556-#561) — the
-// 492-file corpus sweep is fully clean for TS/TSX: 435/435 files at extraction
-// parity with the wasm path, zero parse failures. The WASM bundles and the
-// parity harness were retired with the Swift flip, so this extractor is now the
+// extractorCtors builds this extractor for "typescript" and "tsx"; it is the
 // only TS/TSX implementation.
 //
 // TSX nodes are labelled language "typescript" (not "tsx") so .ts and .tsx
@@ -69,7 +60,7 @@ func (e *TypeScriptExtractor) ExtractWithCallSites(ctx context.Context, relPath 
 	lang := e.lang.get()
 	var sites []topology.CallSite
 	nodes, edges, err := extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &tsWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, js: newJSSites(lang, src)}
+		w := &tsWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, js: newJSSites(lang, src)}
 		for _, n := range root.Children() {
 			w.dispatch(n)
 		}
@@ -87,7 +78,8 @@ type tsWalk struct {
 	path    string
 	nodes   []topology.Node
 	edges   []topology.Edge
-	funcIdx map[string]int64
+	modules []moduleSpan // the namespace blocks, for `N.f()`
+	funcIdx callNames
 	js      *jsSites // call sites and import bindings, scopes by position
 }
 
@@ -133,6 +125,9 @@ func (w *tsWalk) walkNamespace(n *tsg.Node) {
 	if body == nil {
 		return
 	}
+	if name := n.ChildByFieldName("name", w.lang); name != nil {
+		w.modules = append(w.modules, moduleSpanOf(n, name.Text(w.src)))
+	}
 	for _, c := range body.Children() {
 		w.dispatch(c)
 	}
@@ -152,7 +147,7 @@ func (w *tsWalk) appendFunc(name string, rng *tsg.Node, enclosing int64) {
 		kind = topology.KindMethod
 	}
 	idx := w.appendNode(kind, name, rng)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.js.register(rng, idx)
 	if enclosing >= 0 {
 		w.containment(enclosing, idx)
@@ -464,49 +459,16 @@ func (w *tsWalk) maybeTest(call *tsg.Node) {
 
 // callEdges emits EdgeCalls between functions defined in the file (0.8/heuristic).
 func (w *tsWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	// As in JavaScript, scopes are found by declaration position
-	// (jsSites.enclosing): an arrow function bound to a const opens one, and two
-	// classes may share a method name.
-	walkCallSites(root, w.js.enclosing,
-		func(n *tsg.Node, curFunc int64) {
-			switch n.Type(w.lang) {
-			case "call_expression":
-				w.maybeCallEdge(n, curFunc, seen)
-				w.js.addCall(n, curFunc)
-			case "new_expression":
-				w.js.addCall(n, curFunc)
-			}
-		})
-}
-
-func (w *tsWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	callee := firstNamedChild(call)
-	if callee == nil {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(callee)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, topology.Edge{
-		FromID:     curFunc,
-		ToID:       to,
-		Kind:       topology.EdgeCalls,
-		Confidence: 0.8,
-		Source:     "heuristic",
-	})
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, jsCallRules)
+	l.modules = w.modules
+	w.js.linkCalls(root, l, w.calleeName)
+	w.edges = append(w.edges, l.edges...)
 }
 
 func (w *tsWalk) calleeName(callee *tsg.Node) string {
+	if callee == nil {
+		return ""
+	}
 	switch callee.Type(w.lang) {
 	case "identifier":
 		return callee.Text(w.src)

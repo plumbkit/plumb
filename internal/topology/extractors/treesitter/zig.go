@@ -37,7 +37,7 @@ func (e *ZigExtractor) Extensions() []string { return []string{".zig"} }
 func (e *ZigExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &zigWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &zigWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walk(root, -1, false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -45,13 +45,12 @@ func (e *ZigExtractor) Extract(ctx context.Context, relPath string, src []byte) 
 }
 
 type zigWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // function/method name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames // function/method name → node index, for call edges
 }
 
 // containerTypes are the value node types that make a `const X = <value>`
@@ -290,7 +289,7 @@ func (w *zigWalk) addFunc(n *tsg.Node, enclosingType int64) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = zigDocSpan(n, w.lang, w.src)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	if enclosingType >= 0 {
 		w.edges = append(w.edges, topology.Edge{
 			FromID:     enclosingType,
@@ -367,44 +366,25 @@ func (w *zigWalk) addTest(n *tsg.Node) {
 // the file. The call site is syntactically certain but the callee is resolved
 // by name within the file, so confidence is 0.8 (heuristic).
 func (w *zigWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{anyIsMethod: true})
 	declName := func(n *tsg.Node) string {
 		if id := n.ChildByFieldName("name", w.lang); id != nil {
 			return id.Text(w.src)
 		}
 		return ""
 	}
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, declName, "function_declaration"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "call_expression" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *zigWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	callee := firstNamedChild(call)
-	if callee == nil {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(callee)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	walkCallSites(root, l.scope(declName, "function_declaration"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			l.link(n, cur, w.calleeName(firstNamedChild(n)))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 func (w *zigWalk) calleeName(callee *tsg.Node) string {
+	if callee == nil {
+		return ""
+	}
 	switch callee.Type(w.lang) {
 	case "identifier":
 		return callee.Text(w.src)

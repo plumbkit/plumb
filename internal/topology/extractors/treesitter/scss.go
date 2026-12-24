@@ -49,7 +49,7 @@ func (e *SCSSExtractor) Extract(ctx context.Context, relPath string, src []byte)
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
 		w := &scssWalk{
 			cssWalk:   cssWalk{lang: lang, src: src, path: relPath, langName: "scss"},
-			callables: map[string]int64{},
+			callables: callNames{},
 		}
 		w.walk(root, -1, "", true)
 		return w.finish()
@@ -69,7 +69,7 @@ type scssWalk struct {
 	cssWalk
 	// callables maps a mixin or function name to its node index, so an
 	// `@include` seen anywhere in the file can be resolved after the walk.
-	callables map[string]int64
+	callables callNames
 	pending   []pendingInclude
 }
 
@@ -160,9 +160,7 @@ func (w *scssWalk) addCallable(n *tsg.Node, parent int64, prefix, keyword string
 	// First definition wins, matching how the other extractors keep one index
 	// per name; a redefinition is rare and the later one is usually a variant
 	// guarded by a control directive.
-	if _, seen := w.callables[name]; !seen {
-		w.callables[name] = idx
-	}
+	w.callables.add(name, idx)
 	if block := childByType(n, "block", w.lang); block != nil {
 		w.addCustomProperties(block, idx, node.Qualified)
 		w.walk(block, idx, node.Qualified, false)
@@ -291,15 +289,11 @@ func (w *scssWalk) paramsOf(n *tsg.Node) string {
 // is dropped rather than guessed at: the topology call graph is intra-file, and
 // a fabricated edge is worse than a missing one.
 func (w *scssWalk) finish() ([]topology.Node, []topology.Edge) {
-	counts := callableNameCounts(w.nodes)
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.callables, callRules{})
 	for _, p := range w.pending {
-		to, ok := w.callables[p.name]
-		if !ok || p.from == to {
-			continue
-		}
-		w.edges = append(w.edges, heuristicCallEdge(p.from, to, w.nodes, counts))
+		l.linkOn("", "", p.from, p.name)
 	}
-	return w.nodes, w.edges
+	return w.nodes, append(w.edges, l.edges...)
 }
 
 // leadingSassVariable returns the `$name` a declaration assigns, or "" when the

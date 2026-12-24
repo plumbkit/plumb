@@ -170,3 +170,24 @@ func (s *jsSites) addBinding(at *tsg.Node, local, spec, imported string) {
 		FirstStringArg: imported, HasStringArg: imported != "",
 	})
 }
+
+// jsCallRules are how a call in JavaScript or TypeScript reaches its callee.
+var jsCallRules = callRules{bareIsFree: true, bareMayBeBound: true, upperIsType: true}
+
+// linkCalls records every call beneath root, both as an edge within the file and
+// as a site for the cross-file resolver.
+//
+// JavaScript scopes are not a flat type switch (an arrow function bound to a
+// const opens one), and two classes may share a method name, so scopes are found
+// by declaration position (enclosing).
+func (s *jsSites) linkCalls(root *tsg.Node, l *callLinker, calleeName func(callee *tsg.Node) string) {
+	walkCallSites(root, s.enclosing, func(n *tsg.Node, cur int64) {
+		switch n.Type(l.lang) {
+		case "call_expression":
+			l.link(n, cur, calleeName(firstNamedChild(n)))
+			s.addCall(n, cur)
+		case "new_expression":
+			s.addCall(n, cur)
+		}
+	})
+}

@@ -52,7 +52,7 @@ func (e *ScalaExtractor) Extract(ctx context.Context, relPath string, src []byte
 		if root == nil {
 			return nil, nil
 		}
-		w := &scalaWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, recover: true}
+		w := &scalaWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, recover: true}
 		w.walkBody(root, -1, "")
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -60,13 +60,12 @@ func (e *ScalaExtractor) Extract(ctx context.Context, relPath string, src []byte
 }
 
 type scalaWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64
-	nameCounts map[string]int
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames
 	// recover controls the descent into ERROR nodes and the hidden nodes beneath
 	// them; a field only so a corpus A/B can turn it off. Production runs it on.
 	recover bool
@@ -286,8 +285,8 @@ func (w *scalaWalk) emit(n *tsg.Node, parent int64, prefix string, kind topology
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, isScalaComment)
 	w.nodes = append(w.nodes, node)
-	if _, seen := w.funcIdx[name]; !seen && (kind == topology.KindFunction || kind == topology.KindMethod) {
-		w.funcIdx[name] = idx
+	if kind == topology.KindFunction || kind == topology.KindMethod {
+		w.funcIdx.add(name, idx)
 	}
 	if parent >= 0 {
 		w.edges = append(w.edges, topology.Edge{
@@ -518,35 +517,15 @@ func (w *scalaWalk) isBlock(n *tsg.Node) bool {
 	return typ == "block" || typ == "indented_block"
 }
 
-// callEdges emits EdgeCalls between the callables defined in this file. The call
-// site is certain but the callee is resolved by name alone, so the edge is
-// heuristic (0.8), down-weighted when the name is ambiguous in the file.
+// callEdges emits EdgeCalls between the callables defined in this file.
 func (w *scalaWalk) callEdges(root *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.declName, "function_definition"),
-		func(n *tsg.Node, cur int64) {
-			if n.Type(w.lang) == "call_expression" {
-				w.maybeCallEdge(n, cur, seen)
-			}
-		})
-}
-
-func (w *scalaWalk) maybeCallEdge(call *tsg.Node, cur int64, seen map[[2]int64]bool) {
-	if cur < 0 {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(call)]
-	if !ok || to == cur {
-		return
-	}
-	key := [2]int64{cur, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(cur, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{upperIsType: true})
+	walkCallSites(root, l.scope(w.declName, "function_definition"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			l.link(n, cur, w.calleeName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 // calleeName reads the called name off a call expression, following a field

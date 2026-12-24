@@ -50,7 +50,7 @@ func (e *DartExtractor) Extract(ctx context.Context, relPath string, src []byte)
 		if root == nil {
 			return nil, nil
 		}
-		w := &dartWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}}
+		w := &dartWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}}
 		w.walkTop(root, -1, "")
 		w.testCases()
 		w.callEdges(root)
@@ -59,15 +59,14 @@ func (e *DartExtractor) Extract(ctx context.Context, relPath string, src []byte)
 }
 
 type dartWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64
-	nameCounts map[string]int
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames
 	// bodies pairs each callable's body with its node index. The shared
-	// walkCallSites/scopeByType pair cannot be used here: it decides which
+	// walkCallSites and callLinker.scope pair cannot be used here: it decides which
 	// function a call sits inside by descending the signature's subtree, and in
 	// this grammar the body is the signature's SIBLING — so every body is
 	// outside its own function's scope and no call would ever be attributed.
@@ -409,11 +408,9 @@ func (w *dartWalk) emit(start, end *tsg.Node, parent int64, prefix string, kind 
 			Source:     "extractor",
 		})
 	}
-	if _, seen := w.funcIdx[name]; !seen {
-		switch kind {
-		case topology.KindFunction, topology.KindMethod:
-			w.funcIdx[name] = idx
-		}
+	switch kind {
+	case topology.KindFunction, topology.KindMethod:
+		w.funcIdx.add(name, idx)
 	}
 	return idx
 }
@@ -513,36 +510,6 @@ func dartTestCall(callee string) (topology.NodeKind, bool) {
 		return topology.KindTest, true
 	}
 	return "", false
-}
-
-// callEdges links a call site to the function it names, walking the bodies
-// collected during extraction rather than re-descending the tree — see the
-// bodies field for why the shared scope helper cannot do this.
-func (w *dartWalk) callEdges(_ *tsg.Node) {
-	w.nameCounts = callableNameCounts(w.nodes)
-	seen := map[[2]int64]bool{}
-	for _, b := range w.bodies {
-		w.callsIn(b.node, b.owner, seen)
-	}
-}
-
-// callsIn attributes every call in one body to the function that owns it. An
-// identifier is only treated as a call when it is followed by an argument list,
-// which is what keeps a bare variable reference from inventing an edge.
-func (w *dartWalk) callsIn(n *tsg.Node, owner int64, seen map[[2]int64]bool) {
-	kids := n.Children()
-	for i, c := range kids {
-		if c.Type(w.lang) == "identifier" && i+1 < len(kids) && isDartCallSelector(kids[i+1], w.lang) {
-			if target, ok := w.funcIdx[c.Text(w.src)]; ok && target != owner {
-				key := [2]int64{owner, target}
-				if !seen[key] {
-					seen[key] = true
-					w.edges = append(w.edges, heuristicCallEdge(owner, target, w.nodes, w.nameCounts))
-				}
-			}
-		}
-		w.callsIn(c, owner, seen)
-	}
 }
 
 // isDartCallSelector reports whether a node is the argument list that turns the

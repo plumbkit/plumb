@@ -12,15 +12,6 @@ import (
 
 // SwiftExtractor extracts Swift symbols using the gotreesitter Swift grammar.
 //
-// This is the production Swift path: the WASM bundle built on the canonical
-// grammar was retired once gotreesitter pinned the same grammar
-// (tree-sitter-swift 0.7.4) and the extracted symbol sets agreed on 1,709 of a
-// 1,720-file corpus.
-// The recoverIUOBangs workaround for the implicitly-unwrapped-optional
-// (`var x: T!`) parse collapse was retired when gotreesitter v0.47.1 fixed the
-// underlying GLR bug — the pinned grammar now parses IUO types natively
-// (guarded by TestSwift_IUO_GotreesitterParsesCleanly).
-//
 // Concurrency: stateless after construction and safe for concurrent use; each
 // Extract call borrows a parser from the shared per-grammar pool and returns it,
 // because gotreesitter parsers are not safe for concurrent reuse.
@@ -52,7 +43,7 @@ func (e *SwiftExtractor) Extensions() []string { return []string{".swift"} }
 func (e *SwiftExtractor) Extract(ctx context.Context, relPath string, src []byte) ([]topology.Node, []topology.Edge, error) {
 	lang := e.lang.get()
 	return extractWith(ctx, lang, src, func(root *tsg.Node) ([]topology.Node, []topology.Edge) {
-		w := &swiftWalk{lang: lang, src: src, path: relPath, funcIdx: map[string]int64{}, conf: map[int64]string{}}
+		w := &swiftWalk{lang: lang, src: src, path: relPath, funcIdx: callNames{}, conf: map[int64]string{}}
 		w.walk(root, -1, false, false)
 		w.callEdges(root)
 		return w.nodes, w.edges
@@ -60,14 +51,13 @@ func (e *SwiftExtractor) Extract(ctx context.Context, relPath string, src []byte
 }
 
 type swiftWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64 // function/method/test name → node index, for call edges
-	nameCounts map[string]int   // callable Name → count, for ambiguous-call down-weight (#30)
-	conf       map[int64]string // type node index → its conformance list text, for method signatures
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	funcIdx callNames        // function/method/test name → node index, for call edges
+	conf    map[int64]string // type node index → its conformance list text, for method signatures
 }
 
 // walk descends the tree. enclosing is the node index of the lexically enclosing
@@ -120,35 +110,35 @@ func (w *swiftWalk) walkChildren(n *tsg.Node, enclosing int64, inFunc, testCtx b
 // handleType adds a struct/class/enum/actor/extension node (all KindClass) and
 // walks its body. A class inheriting XCTestCase marks its body as a test context.
 func (w *swiftWalk) handleType(n *tsg.Node, enclosing int64) {
-	name := w.typeName(n)
+	name, qualified := w.typeName(n)
 	if name == "" {
 		w.walkChildren(n, enclosing, false, false)
 		return
 	}
-	idx := w.addType(n, name, topology.KindClass, enclosing)
+	idx := w.addType(n, name, qualified, topology.KindClass, enclosing)
 	if body := w.typeBody(n); body != nil {
 		w.walkChildren(body, idx, false, w.isTestClass(n))
 	}
 }
 
 func (w *swiftWalk) handleProtocol(n *tsg.Node, enclosing int64) {
-	name := w.typeName(n)
+	name, qualified := w.typeName(n)
 	if name == "" {
 		w.walkChildren(n, enclosing, false, false)
 		return
 	}
-	idx := w.addType(n, name, topology.KindType, enclosing)
+	idx := w.addType(n, name, qualified, topology.KindType, enclosing)
 	if body := childByType(n, "protocol_body", w.lang); body != nil {
 		w.walkChildren(body, idx, false, false)
 	}
 }
 
-func (w *swiftWalk) addType(n *tsg.Node, name string, kind topology.NodeKind, enclosing int64) int64 {
+func (w *swiftWalk) addType(n *tsg.Node, name, qualified string, kind topology.NodeKind, enclosing int64) int64 {
 	idx := int64(len(w.nodes))
 	node := topology.Node{
 		Kind:      kind,
 		Name:      name,
-		Qualified: name,
+		Qualified: qualified,
 		StartLine: line(n.StartPoint()),
 		EndLine:   line(n.EndPoint()),
 		Language:  "swift",
@@ -193,7 +183,7 @@ func (w *swiftWalk) addFunc(n *tsg.Node, enclosing int64, testCtx bool) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, swiftIsComment)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.containedBy(enclosing, idx)
 }
 
@@ -222,7 +212,7 @@ func (w *swiftWalk) addNamedMember(n *tsg.Node, enclosing int64, name string) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, swiftIsComment)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	w.containedBy(enclosing, idx)
 }
 
@@ -364,19 +354,26 @@ func (w *swiftWalk) containedBy(enclosing, child int64) {
 	})
 }
 
-// typeName returns a declaration's name: the direct type_identifier for
-// struct/class/enum/actor/protocol, or the user_type's identifier for an
-// extension (whose subject is wrapped in user_type, not a bare type_identifier).
-func (w *swiftWalk) typeName(n *tsg.Node) string {
+// typeName returns a declaration's name and qualified name: the direct
+// type_identifier for struct/class/enum/actor/protocol, or for an extension the
+// type it extends, which sits in a user_type. `extension Rope.Node` adds to Node,
+// not to Rope.
+func (w *swiftWalk) typeName(n *tsg.Node) (name, qualified string) {
 	if id := childByType(n, "type_identifier", w.lang); id != nil {
-		return id.Text(w.src)
+		return id.Text(w.src), id.Text(w.src)
 	}
-	if ut := childByType(n, "user_type", w.lang); ut != nil {
-		if id := childByType(ut, "type_identifier", w.lang); id != nil {
-			return id.Text(w.src)
+	ut := childByType(n, "user_type", w.lang)
+	if ut == nil {
+		return "", ""
+	}
+	var path []string
+	for _, c := range ut.Children() {
+		if c.Type(w.lang) == "type_identifier" {
+			name = c.Text(w.src)
+			path = append(path, name)
 		}
 	}
-	return ""
+	return name, strings.Join(path, ".")
 }
 
 func (w *swiftWalk) typeBody(n *tsg.Node) *tsg.Node {
@@ -478,31 +475,18 @@ func (w *swiftWalk) typeConformance(n *tsg.Node) string {
 // the file. The call site is syntactically certain but the callee is resolved by
 // name within the file, so confidence is 0.8 (heuristic).
 func (w *swiftWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, w.funcName, "function_declaration", "protocol_function_declaration"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "call_expression" {
-				w.maybeCallEdge(n, curFunc, seen)
-			}
-		})
-}
-
-func (w *swiftWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(call)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{
+		upperIsType: true,
+		// A file that does not parse cleanly loses the headers of its extensions,
+		// which leaves their methods looking like free functions.
+		anyIsMethod: root.HasError(),
+	})
+	walkCallSites(root, l.scope(w.funcName, "function_declaration", "protocol_function_declaration"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			l.link(n, cur, w.calleeName(n))
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
 func (w *swiftWalk) calleeName(call *tsg.Node) string {

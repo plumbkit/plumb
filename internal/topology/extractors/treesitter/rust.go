@@ -40,7 +40,7 @@ func (e *RustExtractor) Extract(ctx context.Context, relPath string, src []byte)
 			lang:    lang,
 			src:     src,
 			path:    relPath,
-			funcIdx: map[string]int64{},
+			funcIdx: callNames{},
 			typeIdx: map[string]int64{},
 		}
 		w.walk(root, -1, false)
@@ -51,15 +51,15 @@ func (e *RustExtractor) Extract(ctx context.Context, relPath string, src []byte)
 }
 
 type rustWalk struct {
-	lang       *tsg.Language
-	src        []byte
-	path       string
-	nodes      []topology.Node
-	edges      []topology.Edge
-	funcIdx    map[string]int64   // function/method/test name → node index, for call edges
-	nameCounts map[string]int     // callable Name → count, for ambiguous-call down-weight (#30)
-	typeIdx    map[string]int64   // type name → node index, for impl-method linking
-	pending    []rustImplContains // impl-method → type name, resolved after the walk
+	lang    *tsg.Language
+	src     []byte
+	path    string
+	nodes   []topology.Node
+	edges   []topology.Edge
+	modules []moduleSpan       // the `mod` blocks, for calls through a path
+	funcIdx callNames          // function/method/test name → node index, for call edges
+	typeIdx map[string]int64   // type name → node index, for impl-method linking
+	pending []rustImplContains // impl-method → type name, resolved after the walk
 }
 
 type rustImplContains struct {
@@ -120,6 +120,7 @@ func (w *rustWalk) walkItem(n *tsg.Node, enclosingType int64) {
 		w.walkImpl(n)
 	case "mod_item":
 		if body := n.ChildByFieldName("body", w.lang); body != nil {
+			w.modules = append(w.modules, moduleSpanOf(n, w.fieldText(n, "name")))
 			w.walkChildren(body, -1, false)
 		}
 	default:
@@ -180,7 +181,7 @@ func (w *rustWalk) addFunc(n *tsg.Node, enclosingType int64) {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, rustIsComment)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	if enclosingType >= 0 {
 		// Lexically contained (trait default/signature method): certain.
 		w.edges = append(w.edges, topology.Edge{
@@ -320,7 +321,7 @@ func (w *rustWalk) addMethod(n *tsg.Node) int64 {
 	setSpan(&node, n)
 	node.DocStartByte, node.DocEndByte = docSpanBefore(n, w.lang, w.src, rustIsComment)
 	w.nodes = append(w.nodes, node)
-	w.funcIdx[name] = idx
+	w.funcIdx.add(name, idx)
 	return idx
 }
 
@@ -424,39 +425,37 @@ func (w *rustWalk) attrIsTest(item *tsg.Node) bool {
 // the file. The call site is syntactically certain but the callee is resolved
 // by name within the file, so confidence is 0.8 (heuristic).
 func (w *rustWalk) callEdges(root *tsg.Node) {
-	seen := map[[2]int64]bool{}
-	w.nameCounts = callableNameCounts(w.nodes)
+	l := newCallLinker(w.lang, w.src, w.nodes, w.edges, w.funcIdx, callRules{bareIsFree: true})
+	l.modules = w.modules
 	declName := func(n *tsg.Node) string { return w.fieldText(n, "name") }
-	walkCallSites(root,
-		scopeByType(w.lang, w.funcIdx, declName, "function_item", "function_signature_item"),
-		func(n *tsg.Node, curFunc int64) {
-			if n.Type(w.lang) == "call_expression" {
-				w.maybeCallEdge(n, curFunc, seen)
+	walkCallSites(root, l.scope(declName, "function_item", "function_signature_item"), func(n *tsg.Node, cur int64) {
+		if n.Type(w.lang) == "call_expression" {
+			name := w.calleeName(n.ChildByFieldName("function", w.lang))
+			recv, op := l.receiver(n, name)
+			if op == "::" && isRustOwnPath(recv) {
+				recv, op = "", ""
 			}
-		})
+			l.linkOn(recv, op, cur, name)
+		}
+	})
+	w.edges = append(w.edges, l.edges...)
 }
 
-func (w *rustWalk) maybeCallEdge(call *tsg.Node, curFunc int64, seen map[[2]int64]bool) {
-	if curFunc < 0 {
-		return
+// isRustOwnPath reports whether a path only climbs modules (`super::super`), so
+// that what follows it is a free function: here `super` is no parent type.
+func isRustOwnPath(path string) bool {
+	for _, seg := range strings.Split(path, "::") {
+		if seg != "super" && seg != "self" && seg != "crate" {
+			return false
+		}
 	}
-	fn := call.ChildByFieldName("function", w.lang)
-	if fn == nil {
-		return
-	}
-	to, ok := w.funcIdx[w.calleeName(fn)]
-	if !ok || to == curFunc {
-		return
-	}
-	key := [2]int64{curFunc, to}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	w.edges = append(w.edges, heuristicCallEdge(curFunc, to, w.nodes, w.nameCounts))
+	return true
 }
 
 func (w *rustWalk) calleeName(fn *tsg.Node) string {
+	if fn == nil {
+		return ""
+	}
 	switch fn.Type(w.lang) {
 	case "identifier":
 		return fn.Text(w.src)

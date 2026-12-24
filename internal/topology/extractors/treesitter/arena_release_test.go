@@ -11,10 +11,10 @@ import (
 
 // releasedParseAllocCeiling is the most an Extract may allocate, on average,
 // once its parser and the page pool are warm. A parse that takes its pages from
-// the Go heap costs roughly 320-384 KB for the smallest source, so the ceiling
-// sits between that and what a recycled parse costs (2-25 KB across every
-// extractor here, walk included).
-const releasedParseAllocCeiling = 128 << 10
+// the Go heap costs roughly 120 KB for the smallest source, so the ceiling sits
+// between that and what a recycled parse costs (2-25 KB across every extractor
+// here, walk included).
+const releasedParseAllocCeiling = 48 << 10
 
 // totalAlloc is the cumulative bytes the process has allocated. It only grows,
 // so a delta around a loop is exact however the collector behaves.
