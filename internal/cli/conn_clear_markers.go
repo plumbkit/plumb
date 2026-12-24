@@ -40,6 +40,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/identity"
 )
 
 const (
@@ -188,7 +190,7 @@ func handleClearCommand(conn net.Conn, line string, h ctrlHandlers) bool {
 		return true
 	}
 	h.conversationCleared(namespacedID(namespace, id))
-	slog.Debug("daemon: conversation started by /clear announced over the control socket", "conversation", logicalAgentLabel(id))
+	slog.Debug("daemon: conversation started by /clear announced over the control socket", "conversation", identity.Label(id))
 	fmt.Fprint(conn, "ok\n")
 	return true
 }

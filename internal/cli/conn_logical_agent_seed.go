@@ -16,15 +16,6 @@ package cli
 // connection read as unshared, and the working conversation's calls were routed
 // onto the idle one's pin. No routing decision now depends on a row's age.
 
-import (
-	"slices"
-	"strings"
-	"time"
-
-	"github.com/plumbkit/plumb/internal/sessionstate"
-	"github.com/plumbkit/plumb/internal/stats"
-)
-
 // restoreRoutingState rebuilds this connection's routing from the rows recorded
 // under proxySessionID: the identities committed to it (so a connection that was
 // shared is shared again from its first call, the anonymous-write gate included),
@@ -55,7 +46,7 @@ func (s *connSession) restoreRoutingState(proxySessionID string) {
 	}
 	if s.sessionState == nil {
 		s.log().Warn("daemon: the session state database is not open, so this connection's routing cannot be restored; applying the shared-connection rules, so every agent must name its own workspace")
-		s.logicalAgents.multiplexed.Store(true)
+		s.logicalAgents.SetMultiplexed()
 		return
 	}
 	if !s.namePersistEnabled(s.view()) {
@@ -65,94 +56,24 @@ func (s *connSession) restoreRoutingState(proxySessionID string) {
 	st, err := s.sessionState.LoadRoutingState(proxySessionID)
 	if err != nil {
 		s.log().Warn("daemon: the connection's routing state could not be read; applying the shared-connection rules, so every agent must name its own workspace", "err", err)
-		s.logicalAgents.multiplexed.Store(true)
+		s.logicalAgents.SetMultiplexed()
 		return
 	}
-	s.logicalAgents.restoreRows(st)
+	s.logicalAgents.Restore(st)
 	// The identity record's linkage is a declaration too: the record is never
 	// pruned, and the connection was linked to that conversation by a session_start.
 	if ext := s.view().persistedIdentity.ExternalID; ext != "" {
-		s.logicalAgents.declare(ext)
+		s.logicalAgents.Declare(ext)
 	}
 	for id, a := range st.Agents {
 		if a.Refusal != nil {
-			s.cacheDeclarationRefused(id, a.Refusal.Requested, a.Refusal.SittingOn)
+			s.pendingDecl.Set(id, *a.Refusal)
 		}
 	}
 	if st.Contested {
-		s.pinContest.restoreContested()
+		s.pinContest.Restore()
 	}
-	if s.logicalAgents.count() > 1 {
+	if s.logicalAgents.Count() > 1 {
 		s.markSharedConnectionDetected()
 	}
-}
-
-// restoreRows caches the identity facts of st: every agent the rows record is
-// seen, every declared linkage is declared,
-// and every agent that chose its own root is remembered as having chosen.
-//
-// It only ADDS, preserving the documented monotonicity of seen and declared:
-// this connection may already have observed more than the rows say (an identity
-// committed while the write was failing), and a narrower view must never shrink
-// what is holding. Blank ids are dropped, so the connection-level agent cannot
-// pose as a second identity and make a single-agent connection read as shared.
-func (l *logicalAgentState) restoreRows(st sessionstate.RoutingState) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for id, a := range st.Agents {
-		if strings.TrimSpace(id) == "" {
-			continue
-		}
-		// Every agent the rows know of is an identity this connection saw, the
-		// committed flag or not: an older binary writing to this database records
-		// an identity without it, and under-counting would route one agent onto
-		// another's pin where over-counting only isolates.
-		l.seenLocked(id)
-		if a.ChoseRoot {
-			l.noteChoseRootLocked(id)
-		}
-	}
-	for _, linkage := range st.Declared {
-		l.declareLocked(linkage)
-	}
-}
-
-// seenLocked commits id to seen. Caller holds l.mu.
-func (l *logicalAgentState) seenLocked(id string) {
-	if l.seen == nil {
-		l.seen = make(map[string]struct{})
-	}
-	l.seen[id] = struct{}{}
-	if l.from.IsZero() {
-		l.first, l.from = id, time.Now().Truncate(time.Millisecond) // as history stores times
-	}
-	if l.sharedAt.IsZero() && len(l.seen) > 1 {
-		l.sharedAt = time.Now()
-	}
-}
-
-// blankRow says whose a history row without an agent id is, written on this connection
-// at t: the caller's, another agent's, or unclear. ids are the caller's own, and owner
-// says that the connection is the caller's. firstID is when the first row with an id was
-// recorded, the zero time for never.
-//
-// Being the connection's owner is not enough: a subagent can be the first to write on it.
-func (l *logicalAgentState) blankRow(t, firstID time.Time, ids []string, owner bool) (mine, unclear bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	isFirst := slices.Contains(ids, stats.SanitiseAgentID(l.first))
-	switch {
-	case !l.from.IsZero() && !t.Before(l.from) && (l.sharedAt.IsZero() || t.Before(l.sharedAt)):
-		return isFirst, false
-	case l.sharedAt.IsZero() && firstID.IsZero() && owner && (isFirst || l.first == ""):
-		return true, false // nobody else was ever here
-	}
-	return false, true
-}
-
-// count reports how many distinct identities this connection has committed.
-func (l *logicalAgentState) count() int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.seen)
 }

@@ -220,59 +220,6 @@ func TestRowReader(t *testing.T) {
 	}
 }
 
-func TestLogicalAgentState_BlankRow(t *testing.T) {
-	now := time.Now()
-	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
-	const mine, theirs, unclear = "mine", "theirs", "unclear"
-	for name, tc := range map[string]struct {
-		first                       string
-		from, sharedAt, firstID, at time.Time
-		main, sub                   string // what the connection's owner and its subagent are told
-	}{
-		"I am alone":                       {first: "me", from: at(0), at: at(1), main: mine, sub: theirs},
-		"before the subagent came":         {first: "me", from: at(0), sharedAt: at(5), firstID: at(6), at: at(4), main: mine, sub: theirs},
-		"the subagent came first":          {first: "me/1", from: at(0), sharedAt: at(5), firstID: at(6), at: at(4), main: theirs, sub: mine},
-		"the subagent is the only one":     {first: "me/1", from: at(0), at: at(1), main: theirs, sub: mine},
-		"both are here":                    {first: "me", from: at(0), sharedAt: at(5), at: at(6), main: unclear, sub: unclear},
-		"before I named myself":            {first: "me", from: at(0), at: at(-4), main: mine, sub: unclear},
-		"before the subagent, by whom?":    {first: "me/1", from: at(0), at: at(-4), main: unclear, sub: unclear},
-		"before a restart, shared since":   {first: "me", from: at(0), sharedAt: at(5), at: at(-4), main: unclear, sub: unclear},
-		"before a restart, shared earlier": {first: "me", from: at(0), firstID: at(-5), at: at(-6), main: unclear, sub: unclear},
-		"alone again since the restart":    {first: "me", from: at(0), firstID: at(-5), at: at(1), main: mine, sub: theirs},
-		"nobody ever named themselves":     {at: at(1), main: mine, sub: unclear},
-	} {
-		l := logicalAgentState{first: tc.first, from: tc.from, sharedAt: tc.sharedAt}
-		for _, who := range []struct {
-			id    string
-			owner bool
-			want  string
-		}{{"me", true, tc.main}, {"me/1", false, tc.sub}} {
-			got := theirs
-			if isMine, isUnclear := l.blankRow(tc.at, tc.firstID, []string{who.id}, who.owner); isMine {
-				got = mine
-			} else if isUnclear {
-				got = unclear
-			}
-			if got != who.want {
-				t.Errorf("%s, asked by %s: %s, want %s", name, who.id, got, who.want)
-			}
-		}
-	}
-	var l logicalAgentState
-	l.record("a")
-	l.record("a")
-	if l.first != "a" || l.from.IsZero() || !l.sharedAt.IsZero() {
-		t.Error("one identity, twice: not shared")
-	}
-	from := l.from
-	l.record("b")
-	shared := l.sharedAt
-	l.record("c")
-	if l.first != "a" || l.from != from || shared.IsZero() || l.sharedAt != shared {
-		t.Error("the second identity sets the time, and no later one moves it")
-	}
-}
-
 // A subagent that writes before its main agent's first call is the author of what it wrote.
 func TestOwnChanges_SubagentWritesFirst(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

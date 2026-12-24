@@ -33,6 +33,7 @@ package cli
 import (
 	"context"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
@@ -46,10 +47,10 @@ func pinChooserFor(ctx context.Context, origin sessionstate.PinSource, trigger p
 		return ""
 	}
 	if id := connScopeAgent(ctx); id != "" {
-		return linkageIDOf(id)
+		return identity.Linkage(id)
 	}
 	if id := mcp.LogicalAgentFromCtx(ctx); id != "" {
-		return linkageIDOf(id)
+		return identity.Linkage(id)
 	}
 	return sessionstate.PinChooserAnonymous
 }
@@ -113,7 +114,7 @@ func (s *connSession) adoptsUnchosenPin(linkage string) bool {
 	if linkage == "" || s.multiplexesConversations() {
 		return false
 	}
-	return s.logicalAgents.oneConversation(linkage)
+	return s.logicalAgents.OneConversation(linkage)
 }
 
 // adoptUnchosenPin records the adoption the file comment describes, once there
@@ -123,7 +124,7 @@ func (s *connSession) adoptUnchosenPin() {
 	if v := s.view(); v.acquiredRoot == "" || v.pinChooser != "" {
 		return // the common case, decided without the mutation lane
 	}
-	linkage, ok := s.logicalAgents.soleConversation()
+	linkage, ok := s.logicalAgents.SoleConversation()
 	if !ok || !s.adoptsUnchosenPin(linkage) {
 		return
 	}
@@ -149,26 +150,4 @@ func (s *connSession) handOverPinChooser(from, to string) {
 			s.setPinChooserLocked(v, to)
 		}
 	})
-}
-
-// oneConversation reports whether every identity seen answers to linkage.
-func (l *logicalAgentState) oneConversation(linkage string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.oneConversationLocked(linkage)
-}
-
-// soleConversation is the conversation every identity seen answers to, when
-// there is at least one identity and they all answer to the same one.
-func (l *logicalAgentState) soleConversation() (string, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	linkage := ""
-	for id := range l.seen {
-		if linkageIDOf(id) != linkage && linkage != "" {
-			return "", false
-		}
-		linkage = linkageIDOf(id)
-	}
-	return linkage, linkage != ""
 }

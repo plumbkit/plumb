@@ -10,7 +10,7 @@ import (
 
 // The note session_start emits and the gate that refuses the write must answer
 // the same question. Restating the predicate in the wiring is how they drift:
-// invert it, or swap sharedWith for refuse, and the orientation packet starts
+// invert it, or swap SharedWith for refuse, and the orientation packet starts
 // promising writes that are about to be refused — or worse, stays silent while
 // they are. So this derives the expectation from refuseSharedStateChange rather
 // than hard-coding it, which applies the standing lesson (a gate nobody derives a test from loses coverage) to the

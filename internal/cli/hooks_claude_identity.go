@@ -36,7 +36,7 @@ import (
 // session_start.session_id, so the two channels cannot fork one agent into two
 // shards — and a subagent is `<session_id>/<agent_id>`. `/` never appears in
 // a Claude Code id and is refused by every session name, so the split is
-// unambiguous (see linkageIDOf).
+// unambiguous (see identity.Linkage).
 //
 // Failure policy, as for every hook in this package: fail OPEN. No output and
 // exit 0 leaves the call exactly as the client would have sent it. The one

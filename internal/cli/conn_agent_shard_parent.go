@@ -11,7 +11,9 @@ package cli
 import (
 	"context"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -27,7 +29,7 @@ import (
 // Caller holds s.shardsMu; the parent's mu is taken beneath it, which is the
 // documented lock order (shardsMu before sh.mu).
 func (s *connSession) seedFromParentLocked(sh *agentShard) {
-	linkage := linkageIDOf(sh.id)
+	linkage := identity.Linkage(sh.id)
 	if linkage == sh.id || linkage == "" {
 		return
 	}
@@ -72,7 +74,7 @@ func (s *connSession) seedFromParentLocked(sh *agentShard) {
 // child's mu in turn. No shard's mu is held while another's is taken. Called
 // from repinAgent's post-unlock defer, so the parent's mu is not held here.
 func (s *connSession) followParentShard(parentID string) {
-	if linkageIDOf(parentID) != parentID {
+	if identity.Linkage(parentID) != parentID {
 		return
 	}
 	s.shardsMu.Lock()
@@ -85,7 +87,7 @@ func (s *connSession) followParentShard(parentID string) {
 	root, language, origin, prov := parent.root, parent.language, parent.pinOrigin, parent.prov
 	parent.mu.RUnlock()
 	for id, sh := range s.shards {
-		if id == parentID || linkageIDOf(id) != parentID {
+		if id == parentID || identity.Linkage(id) != parentID {
 			continue
 		}
 		sh.mu.Lock()
@@ -111,7 +113,7 @@ func (s *connSession) followParentShard(parentID string) {
 // in-memory shard chose or restored its root. Caller holds shardsMu and NO
 // shard's mu; the parent's mu is taken and released here.
 func (s *connSession) parentChoseLocked(id string) bool {
-	linkage := linkageIDOf(id)
+	linkage := identity.Linkage(id)
 	if linkage == id {
 		return false
 	}
@@ -124,25 +126,25 @@ func (s *connSession) parentChoseLocked(id string) bool {
 	return parent.selfPinned || parent.restored
 }
 
-// pendingDeclarationForCall is pendingDeclarationFor as a CALL sees it: the
+// pendingDeclarationForCall is pendingDecl.For as a CALL sees it: the
 // agent's own refused declaration, or else — for a subagent that has not chosen
 // a root of its own — its conversation's. Without the fallback a subagent of a
 // refused parent sat on the connection seed, the very root its conversation had
 // just been refused off, and resolved relative paths and git's default
 // repository inside it. The second result reports that the marker is the
 // conversation's, so the refusal can say so.
-func (s *connSession) pendingDeclarationForCall(ctx context.Context) (p pendingDeclaration, inherited, ok bool) {
+func (s *connSession) pendingDeclarationForCall(ctx context.Context) (p sessionstate.DeclarationRefusal, inherited, ok bool) {
 	id := mcp.LogicalAgentFromCtx(ctx)
-	if p, ok := s.pendingDeclarationFor(id); ok {
+	if p, ok := s.pendingDecl.For(id); ok {
 		return p, false, true
 	}
-	linkage := linkageIDOf(id)
+	linkage := identity.Linkage(id)
 	if linkage == id {
-		return pendingDeclaration{}, false, false
+		return sessionstate.DeclarationRefusal{}, false, false
 	}
-	p, ok = s.pendingDeclarationFor(linkage)
+	p, ok = s.pendingDecl.For(linkage)
 	if !ok || s.agentChoseRoot(id) {
-		return pendingDeclaration{}, false, false
+		return sessionstate.DeclarationRefusal{}, false, false
 	}
 	return p, true, true
 }

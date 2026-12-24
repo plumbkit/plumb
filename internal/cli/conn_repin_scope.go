@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/toolerror"
@@ -63,7 +64,7 @@ func connScopeAgent(ctx context.Context) string {
 // and undo state, so it has to be attributable to the agent that asked for it.
 func (s *connSession) repinConnection(ctx context.Context, folder, langOverride string, force bool) (repinOutcome, error) {
 	id := mcp.LogicalAgentFromCtx(ctx)
-	if id == "" && s.logicalAgents.sharedWith("") {
+	if id == "" && s.logicalAgents.SharedWith("") {
 		return repinOutcome{}, toolerror.Wrap(
 			fmt.Errorf(`refusing a connection-scoped re-pin to %s: this connection serves several logical agents and this call carries no identity, so a move that resets every peer's workspace, read tracking and undo state cannot be attributed to the agent that asked for it. Identify yourself — pass session_start.session_id, or a per-call _meta[%s] — and retry with scope: "connection"`, folder, mcp.MetaLogicalAgentKey),
 			toolerror.KindPinRefused,
@@ -73,10 +74,10 @@ func (s *connSession) repinConnection(ctx context.Context, folder, langOverride 
 			toolerror.WithDetail("requested", folder),
 		)
 	}
-	s.log().Info("daemon: connection-scoped re-pin", "agent", logicalAgentLabel(id), "requested", folder, "force", force)
+	s.log().Info("daemon: connection-scoped re-pin", "agent", identity.Label(id), "requested", folder, "force", force)
 	// Another conversation working on the connection is kept where it is, so it
 	// needs a shard to be kept in (conn_repin_scope_keep.go).
-	s.shardOtherConversations(linkageIDOf(id))
+	s.shardOtherConversations(identity.Linkage(id))
 	// Deliberately NOT under the caller's ctx identity: this moves the
 	// CONNECTION, so it must reach attachOrRepinTo rather than being routed to
 	// the caller's shard by repinShard.
@@ -180,7 +181,7 @@ func (s *connSession) refuseAnonymousForcedMove(ctx context.Context, v *sessionV
 		return nil
 	}
 	chosen := v.pinOrigin == sessionstate.PinSourceSessionStart && chosenByAConversation(v.pinChooser)
-	if !chosen && (!force || !s.logicalAgents.sharedWith("")) {
+	if !chosen && (!force || !s.logicalAgents.SharedWith("")) {
 		return nil
 	}
 	pinned := s.pinnedForCaller(ctx, prev) // never another conversation's path to this caller
@@ -269,16 +270,16 @@ func (s *connSession) pinOwnedBySoleAgent(ctx context.Context, v *sessionView) b
 	if id == "" {
 		return false
 	}
-	linkage := linkageIDOf(id)
+	linkage := identity.Linkage(id)
 	if linkage == "" || !chosenByAConversation(v.pinChooser) || v.pinChooser != linkage {
 		return false
 	}
-	// oneConversation is implied whenever this guard is reached: stickyPinHolds
+	// OneConversation is implied whenever this guard is reached: stickyPinHolds
 	// runs only when repinShard returned nil, and shardFor hands any caller a
 	// shard once a second identity has been seen. It is kept at the decision
 	// point as an assertion for a future caller of this predicate; the direct
 	// test pins it.
-	return s.logicalAgents.oneConversation(linkage)
+	return s.logicalAgents.OneConversation(linkage)
 }
 
 // stickyPinHolds answers whether the sticky-pin guard (issue #182) stops this
@@ -304,7 +305,7 @@ func (s *connSession) stickyPinHolds(ctx context.Context, v *sessionView, origin
 			// caller that was resolving against the pin does follow it (G5).
 			if s.pinOwnedBySoleAgent(ctx, v) {
 				s.log().Info("daemon: own-pin re-pin without force allowed — the connection's sole agent moves its own pin",
-					"agent", logicalAgentLabel(mcp.LogicalAgentFromCtx(ctx)), "pinned", prev, "requested", root)
+					"agent", identity.Label(mcp.LogicalAgentFromCtx(ctx)), "pinned", prev, "requested", root)
 				return false, nil
 			}
 			return true, s.refuseStickyRepin(ctx, v, prev, root)

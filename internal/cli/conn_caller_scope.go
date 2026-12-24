@@ -210,7 +210,7 @@ func (s *connSession) shareFindingsDeps() tools.ShareFindingsDeps {
 // connection one conversation holds, and for a request that does carry an
 // identity, it is the caller's workspace exactly as the tools resolve it.
 func (s *connSession) requestWorkspaceFor(ctx context.Context) string {
-	if mcp.LogicalAgentFromCtx(ctx) == "" && s.logicalAgents.sharedWith("") {
+	if mcp.LogicalAgentFromCtx(ctx) == "" && s.logicalAgents.SharedWith("") {
 		return ""
 	}
 	return s.workspaceFor(ctx)

@@ -14,42 +14,9 @@ import (
 	"context"
 	"strings"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 )
-
-// declare commits id's linkage as declared through session_start. A blank id
-// declares nothing.
-func (l *logicalAgentState) declare(id string) {
-	linkage := linkageIDOf(strings.TrimSpace(id))
-	if linkage == "" {
-		return
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.declareLocked(linkage)
-}
-
-// declareLocked commits linkage as declared. Caller holds l.mu.
-func (l *logicalAgentState) declareLocked(linkage string) {
-	if linkage == "" {
-		return
-	}
-	if l.declared == nil {
-		l.declared = make(map[string]struct{})
-	}
-	l.declared[linkage] = struct{}{}
-}
-
-// oneConversationLocked reports whether every identity observed on the
-// connection answers to linkage. Caller holds l.mu.
-func (l *logicalAgentState) oneConversationLocked(linkage string) bool {
-	for id := range l.seen {
-		if linkageIDOf(id) != linkage {
-			return false
-		}
-	}
-	return true
-}
 
 // declareLogicalAgent commits id's linkage as declared through session_start,
 // durably under the proxy session and then in memory. Only session_start's
@@ -61,17 +28,17 @@ func (l *logicalAgentState) oneConversationLocked(linkage string) bool {
 // admitted. The caller is refused as undeclared until a later session_start
 // lands, which names the remedy.
 func (s *connSession) declareLogicalAgent(id string) {
-	linkage := linkageIDOf(strings.TrimSpace(id))
+	linkage := identity.Linkage(strings.TrimSpace(id))
 	if linkage == "" {
 		return
 	}
 	if v := s.view(); s.namePersistEnabled(v) {
 		if err := s.sessionState.RecordDeclaredLinkage(v.proxySessionID, linkage); err != nil {
-			s.log().Warn("daemon: recording the declared linkage failed; not declaring it", "linkage", logicalAgentLabel(linkage), "err", err)
+			s.log().Warn("daemon: recording the declared linkage failed; not declaring it", "linkage", identity.Label(linkage), "err", err)
 			return
 		}
 	}
-	s.logicalAgents.declare(linkage)
+	s.logicalAgents.Declare(linkage)
 }
 
 // declareSessionStartCaller declares the per-call identity a SUCCESSFUL

@@ -282,7 +282,7 @@ func TestConversationIdentity_ClearOnASharedConnectionHandsNothingOver(t *testin
 func TestConversationIdentity_ClearWithASecondConversationKnownOnlyBySubagent(t *testing.T) {
 	f := newConvFixture(t)
 	f.c.call(convB+"/agent-1", "workspace_sessions", nil) // B's main thread has not called
-	if !f.c.s.logicalAgents.has(convB + "/agent-1") {
+	if !f.c.s.logicalAgents.Has(convB + "/agent-1") {
 		t.Fatal("precondition: the connection has not seen the second conversation's subagent")
 	}
 

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/stats"
 )
 
@@ -78,7 +79,7 @@ func (s *connSession) nobodyAuthor() episodicAuthor {
 // the agent that was summarised finds its summary again.
 //
 // agent is a conversation id, not a subagent's: callers fold a subagent into its
-// conversation first (linkageIDOf). The id is the one stored with the call, which
+// conversation first (identity.Linkage). The id is the one stored with the call, which
 // is sanitised, so one that was changed matches nothing here and is nobody's, never
 // a peer's. The error is a record that could not be read: that is not evidence the
 // agent has none, so it is not answered as if it were.
@@ -110,7 +111,7 @@ func (s *connSession) agentAuthor(agent string) (episodicAuthor, error) {
 // A call that carries an agent id belongs to that agent's conversation: a
 // hook-stamped subagent is stamped `<conversation>/<agent>`, and what it did is
 // part of what its conversation did, so it is summarised with the conversation
-// (linkageIDOf), whether or not the subagent ever held an identity of its own.
+// (identity.Linkage), whether or not the subagent ever held an identity of its own.
 //
 // One that carries none was recorded before or after the connection turned shared
 // (sharedSince, zero when it never did): agent ids are stored only while several
@@ -175,7 +176,7 @@ type resolvedAuthor struct {
 func (r *authorResolver) callAuthor(c stats.Call, sharedSince time.Time) (episodicAuthor, error) {
 	switch {
 	case c.LogicalAgent != "":
-		return r.author(linkageIDOf(c.LogicalAgent))
+		return r.author(identity.Linkage(c.LogicalAgent))
 	case sharedSince.IsZero() || c.CalledAt.Before(sharedSince):
 		return r.s.connectionAuthor(), nil
 	default:

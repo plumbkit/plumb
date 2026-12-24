@@ -78,7 +78,7 @@ func (s *connSession) followConnectionShards(prevRoot, mover string) (followed [
 		// The connection landed on the root this agent asked for, so what its
 		// refusal was about is now simply true; holding the gate would refuse
 		// calls that are safe again.
-		if p, ok := s.pendingDeclarationFor(sh.id); ok && p.requested == sh.root {
+		if p, ok := s.pendingDecl.For(sh.id); ok && p.Requested == sh.root {
 			s.clearDeclarationRefused(sh.id)
 		}
 		sh.policy = s.buildAgentPolicy(sh.root, sh.language, sh.prov)

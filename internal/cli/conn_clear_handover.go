@@ -24,7 +24,7 @@ package cli
 //     an identity of its own here, a late marker must not take the connection's
 //     identity from the conversation that has it.
 //   - It acts only when the handover is unambiguous: the linked conversation is the
-//     ONLY conversation the connection has seen (soleConversationIs). The marker
+//     ONLY conversation the connection has seen (SoleConversationIs). The marker
 //     names the conversation that began, not the one it replaced, so on a connection
 //     several conversations share (Claude desktop's Code tab) a /clear in a
 //     conversation that is not the linked one would otherwise take the connection
@@ -37,30 +37,11 @@ package cli
 // conversation then has an identity of its own, and the name and mail stay with the
 // conversation the connection is linked to.
 
-import "strings"
+import (
+	"strings"
 
-// has reports whether id was committed on this connection, by any channel.
-func (l *logicalAgentState) has(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.seen[id]
-	return ok
-}
-
-// soleConversationIs reports whether the only conversation this connection has
-// seen is linkage. A subagent's stamp, `<conversation>/<agent>`, counts for its
-// conversation, so a second conversation that has so far been heard only through a
-// subagent is still a second conversation. The linked conversation must itself have
-// been seen: a connection that has seen no one (a restart with nothing seeded)
-// cannot show that the conversation it is linked to is the one /clear replaced.
-func (l *logicalAgentState) soleConversationIs(linkage string) bool {
-	if linkage == "" {
-		return false
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.seen) > 0 && l.oneConversationLocked(linkage)
-}
+	"github.com/plumbkit/plumb/internal/identity"
+)
 
 // handOverOnClear runs for every tool call, before the call's identity is
 // recorded. If stamp is a conversation's main thread that this connection has not
@@ -81,7 +62,7 @@ func (s *connSession) handOverOnClear(stamp string) {
 		return
 	}
 	clears := s.registry.conversationClears()
-	if !clears.pending() || s.logicalAgents.has(stamp) {
+	if !clears.pending() || s.logicalAgents.Has(stamp) {
 		return
 	}
 	cur := s.externalID()
@@ -92,14 +73,14 @@ func (s *connSession) handOverOnClear(stamp string) {
 			cur = chooser
 		}
 	}
-	if !s.logicalAgents.soleConversationIs(cur) {
+	if !s.logicalAgents.SoleConversationIs(cur) {
 		return
 	}
 	if !clears.take(namespacedID(s.view().namespace, stamp)) {
 		return
 	}
 	s.log().Info("daemon: /clear handed the connection's identity to the conversation it started",
-		"from", logicalAgentLabel(cur), "to", logicalAgentLabel(stamp))
+		"from", identity.Label(cur), "to", identity.Label(stamp))
 	s.relinkTo(stamp)
 	s.handOverPinChooser(cur, stamp)
 }

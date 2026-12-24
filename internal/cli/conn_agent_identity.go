@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/collab"
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -57,7 +58,7 @@ func (s *connSession) callerFor(ctx context.Context) (sh *agentShard, owner bool
 		id := mcp.LogicalAgentFromCtx(ctx)
 		switch {
 		case id == "":
-			return nil, !s.logicalAgents.sharedWith("")
+			return nil, !s.logicalAgents.SharedWith("")
 		case !s.isSubagentOfLinkage(id):
 			return nil, true
 		}
@@ -75,7 +76,7 @@ func (s *connSession) isSubagentOfLinkage(id string) bool {
 		return false
 	}
 	cur := s.externalID()
-	return cur != "" && linkageIDOf(id) == cur
+	return cur != "" && identity.Linkage(id) == cur
 }
 
 // callerIdentity is who a call is, as peers address it.

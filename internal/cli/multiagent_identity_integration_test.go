@@ -138,7 +138,7 @@ func testHookStampedParentAndSubagentWrite(t *testing.T) {
 	if got := c.s.workspace(); got != ws {
 		t.Errorf("connection pin moved to %q", got)
 	}
-	if !c.s.logicalAgents.sharedWith("") {
+	if !c.s.logicalAgents.SharedWith("") {
 		t.Error("two stamped identities must make the connection shared")
 	}
 	if got := c.s.externalID(); got != conv {

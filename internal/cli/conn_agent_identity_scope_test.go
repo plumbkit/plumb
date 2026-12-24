@@ -64,7 +64,7 @@ func TestALoneSubagentOfTheLinkedConversationIsNotTheOwner(t *testing.T) {
 	session.SetExternalID(s.sessionID(), "conv")
 	s.inheritSessionID("pred-1")
 	s.recordLogicalAgentCall("conv/agent-1")
-	if s.logicalAgents.sharedWith("conv/agent-1") {
+	if s.logicalAgents.SharedWith("conv/agent-1") {
 		t.Fatal("precondition: the connection must look unshared, with one identity seen")
 	}
 	sub := stampedCtx("conv/agent-1")

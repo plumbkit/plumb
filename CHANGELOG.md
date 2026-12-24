@@ -26,6 +26,10 @@
 
 - **gotreesitter 1.0.0-rc.4.** With the changes to calls and C below, reading the 28,000
   files of a 30-repository corpus takes 25 s of CPU instead of 31.
+- **What a connection knows about the agents sharing it is a package of its own,**
+  `internal/identity`: the identities seen and declared, who may be attributed, the
+  contested pin and the refused declarations. It was spread over ten files of
+  `internal/cli`. Nothing behaves differently.
 
 ### Fixed
 

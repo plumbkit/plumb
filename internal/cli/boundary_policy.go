@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
@@ -131,16 +132,16 @@ func (s *connSession) declarationRefusedErr(ctx context.Context) error {
 	whose := "its session_start"
 	if inherited {
 		// A subagent inherits its conversation's refused declaration (#513).
-		whose = fmt.Sprintf("its conversation %q's session_start", linkageIDOf(id))
+		whose = fmt.Sprintf("its conversation %q's session_start", identity.Linkage(id))
 	}
 	return toolerror.Wrap(
-		fmt.Errorf("refusing this call for logical agent %q: %s naming %s was refused, so the agent is still on %s — a workspace it never chose, and possibly another conversation's. A path-bearing call here would quietly operate on that project. Re-issue session_start with workspace + session_id + force: true (on a shared connection force moves only THIS agent's shard), then retry", id, whose, p.requested, p.sittingOn),
+		fmt.Errorf("refusing this call for logical agent %q: %s naming %s was refused, so the agent is still on %s — a workspace it never chose, and possibly another conversation's. A path-bearing call here would quietly operate on that project. Re-issue session_start with workspace + session_id + force: true (on a shared connection force moves only THIS agent's shard), then retry", id, whose, p.Requested, p.SittingOn),
 		toolerror.KindWorkspaceBoundary,
 		toolerror.ClassPassForce,
 		toolerror.WithTool("session_start"),
 		toolerror.WithDetail("scope", "agent"),
 		toolerror.WithDetail("reason", "declaration_refused"),
-		toolerror.WithDetail("requested", p.requested),
+		toolerror.WithDetail("requested", p.Requested),
 	)
 }
 

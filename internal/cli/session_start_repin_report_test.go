@@ -335,7 +335,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromRefusedDeclaration(t *testin
 			if _, err := s.repinWorkspace(ctxSub, rootY, "", false, false); err == nil {
 				t.Fatal("precondition: an unforced move of a seeded shard to an unrelated root is refused")
 			}
-			if _, pending := s.pendingDeclarationFor("coord/sub"); !pending {
+			if _, pending := s.pendingDecl.For("coord/sub"); !pending {
 				t.Fatal("precondition: sub's declaration is pending")
 			}
 
@@ -346,7 +346,7 @@ func TestSessionStartRepinReport_ConnectionScopeFromRefusedDeclaration(t *testin
 				"Re-pinned this connection's pin: "+rootX+" → "+rootZ+" (no other agent follows it)\n",
 				"Next relative-path call resolves against: "+rootZ+"\n",
 			)
-			if _, pending := s.pendingDeclarationFor("coord/sub"); pending {
+			if _, pending := s.pendingDecl.For("coord/sub"); pending {
 				t.Error("a successful connection-scoped move left the caller's own refusal marker in place")
 			}
 			if got := s.workspaceFor(ctxSub); got != rootZ {
@@ -381,7 +381,7 @@ func TestSessionStartRepinReport_RefusedConnectionScopeKeepsCallerMarker(t *test
 	if _, err := newSessionStartTool(s).Execute(ctxSub, raw); err == nil {
 		t.Fatal("precondition: an unforced connection-scoped move off a sticky pin is refused")
 	}
-	if _, pending := s.pendingDeclarationFor("coord/sub"); !pending {
+	if _, pending := s.pendingDecl.For("coord/sub"); !pending {
 		t.Error("a REFUSED connection-scoped move cleared the caller's refused-declaration marker")
 	}
 	if got := s.workspace(); got != rootX {

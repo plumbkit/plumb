@@ -52,7 +52,7 @@ func auditExists(path string) bool {
 
 // A1. A chat conversation (no hook, so no identity) pins the connection to
 // project A. The FIRST hook-stamped conversation to arrive is, to the daemon, the
-// only identity there is: sharedWith counts one, shardFor declines, and its calls
+// only identity there is: SharedWith counts one, shardFor declines, and its calls
 // run on the connection's state. A conversation opened in project B therefore
 // writes into project A, with nothing in the response saying so. The origin rule
 // of the shared-connection fix makes this conversation "the connection's own".

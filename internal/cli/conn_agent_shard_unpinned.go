@@ -47,6 +47,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/toolerror"
@@ -56,7 +57,7 @@ import (
 // isConnectionsConversation reports whether agent id belongs to the conversation
 // the connection's pin belongs to. See the file comment.
 func (s *connSession) isConnectionsConversation(id string) bool {
-	linkage := linkageIDOf(id)
+	linkage := identity.Linkage(id)
 	if linkage == "" {
 		return false
 	}
@@ -134,7 +135,7 @@ func (s *connSession) unpinnedAgentErr(ctx context.Context) error {
 		return nil
 	}
 	return toolerror.Wrap(
-		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. %s Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, s.unpinnedWhy(id), linkageIDOf(id)),
+		fmt.Errorf("refusing this call for logical agent %q: it has not chosen a workspace. %s Call session_start with workspace set to the absolute root of the project you are working in (and session_id %q), then retry; an agent's first session_start always lands", id, s.unpinnedWhy(id), identity.Linkage(id)),
 		toolerror.KindWorkspaceBoundary,
 		toolerror.ClassRepinWorkspace,
 		toolerror.WithTool("session_start"),
@@ -158,9 +159,9 @@ func (s *connSession) unpinnedWhy(id string) string {
 	const another = "Another conversation shares this plumb serve and pinned it to its own project, and plumb will not resolve your paths there."
 	chooser := s.view().pinChooser
 	switch {
-	case chosenByAConversation(chooser) && chooser != linkageIDOf(id) && (s.multiplexesConversations() || s.clientNameStr() == ""):
+	case chosenByAConversation(chooser) && chooser != identity.Linkage(id) && (s.multiplexesConversations() || s.clientNameStr() == ""):
 		return another
-	case chosenByAConversation(chooser) && chooser != linkageIDOf(id):
+	case chosenByAConversation(chooser) && chooser != identity.Linkage(id):
 		return fmt.Sprintf("This serve's workspace was chosen by conversation %q, not yours, and plumb will not resolve "+
 			"your paths there.", chooser)
 	case chooser == sessionstate.PinChooserAnonymous && s.multiplexesConversations():

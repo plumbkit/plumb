@@ -12,35 +12,6 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 )
 
-func TestLinkageIDOf(t *testing.T) {
-	cases := map[string]string{
-		"conv":              "conv",
-		"conv/agent-1":      "conv",
-		"conv/agent/nested": "conv",
-		"":                  "",
-		"/agent":            "",
-	}
-	for in, want := range cases {
-		if got := linkageIDOf(in); got != want {
-			t.Errorf("linkageIDOf(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestLogicalAgentLabel(t *testing.T) {
-	cases := map[string]string{
-		"21190478-3026-4589-b8f5-cd23c3f8517f":              "21190478",
-		"21190478-3026-4589-b8f5-cd23c3f8517f/a1b2c3d4e5f6": "21190478/agent-a1b2c3d4",
-		"short/x": "short/agent-x",
-		"":        "",
-	}
-	for in, want := range cases {
-		if got := logicalAgentLabel(in); got != want {
-			t.Errorf("logicalAgentLabel(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 // TestLinkageOwnerInheritsConnectionReads: the agent that WAS the connection
 // before a peer turned it shared keeps the reads it made as the connection;
 // the peer starts empty. Without the seeding, every edit the parent had in
@@ -152,7 +123,7 @@ func TestSubagentLinkageKeepsTheConversation(t *testing.T) {
 	if got := s.externalID(); got != "conv-1" {
 		t.Fatalf("a subagent's attach rewrote the conversation linkage to %q", got)
 	}
-	if !s.logicalAgents.sharedWith("") {
+	if !s.logicalAgents.SharedWith("") {
 		t.Fatal("the subagent's full id must be committed as a second logical agent")
 	}
 	// The subagent attaching FIRST links the same conversation.

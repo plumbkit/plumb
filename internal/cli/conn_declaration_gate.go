@@ -7,29 +7,13 @@ package cli
 // under the ~600-line cap. Three concerns live here: the two RULES that decide
 // whether a seeded shard may be corrected (correctsSeededRoot) or has settled on
 // its root (confirmShardPin), and the MARKER a per-agent refusal leaves behind
-// (pendingDeclaration and its accessors), which is what stops a refused agent
+// (connSession.pendingDecl), which is what stops a refused agent
 // resolving path-bearing calls inside a root it never chose.
 
 import (
+	"github.com/plumbkit/plumb/internal/identity"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
-
-// pendingDeclaration is one logical agent's REFUSED workspace declaration.
-//
-// It exists because the refusal used to leave the agent silently seeded on a
-// root it never chose: shardFor had already cached a shard from the connection's
-// pin, repinAgent then declined to move it, and every later relative-path or
-// implicit-repository call resolved inside someone else's project with nothing
-// in the response saying so. Recording the refusal lets the boundary guard
-// refuse those calls BY NAME and name the one call that clears it.
-//
-// sittingOn is captured at refusal time rather than read back from the shard,
-// because pendingDeclMu is a leaf lock (see conn.go) and must not reach into
-// shardsMu/sh.mu to describe where the agent is stuck.
-type pendingDeclaration struct {
-	requested string // the workspace the agent declared
-	sittingOn string // the root its shard still holds — one it never chose
-}
 
 // markDeclarationRefused records that agentID's explicit declaration of
 // requested was refused while its shard still sat on sittingOn, in memory and in
@@ -39,24 +23,13 @@ func (s *connSession) markDeclarationRefused(agentID, requested, sittingOn strin
 	if agentID == "" || requested == "" {
 		return
 	}
-	s.cacheDeclarationRefused(agentID, requested, sittingOn)
+	r := sessionstate.DeclarationRefusal{Requested: requested, SittingOn: sittingOn}
+	s.pendingDecl.Set(agentID, r)
 	if v := s.view(); s.namePersistEnabled(v) {
-		r := sessionstate.DeclarationRefusal{Requested: requested, SittingOn: sittingOn}
 		if err := s.sessionState.RecordDeclarationRefusal(v.proxySessionID, agentID, r); err != nil {
-			s.log().Warn("daemon: recording a refused declaration failed", "agent", logicalAgentLabel(agentID), "err", err)
+			s.log().Warn("daemon: recording a refused declaration failed", "agent", identity.Label(agentID), "err", err)
 		}
 	}
-}
-
-// cacheDeclarationRefused sets agentID's marker in memory only: the restore of a
-// row, or markDeclarationRefused's own half.
-func (s *connSession) cacheDeclarationRefused(agentID, requested, sittingOn string) {
-	s.pendingDeclMu.Lock()
-	defer s.pendingDeclMu.Unlock()
-	if s.pendingDecl == nil {
-		s.pendingDecl = make(map[string]pendingDeclaration)
-	}
-	s.pendingDecl[agentID] = pendingDeclaration{requested: requested, sittingOn: sittingOn}
 }
 
 // clearDeclarationRefused drops agentID's pending marker. Called wherever the
@@ -69,30 +42,16 @@ func (s *connSession) cacheDeclarationRefused(agentID, requested, sittingOn stri
 // the agent keeps being refused with the remedy, rather than being admitted now
 // and refused again after the next restart by a row nobody cleared.
 func (s *connSession) clearDeclarationRefused(agentID string) {
-	if _, ok := s.pendingDeclarationFor(agentID); !ok {
+	if _, ok := s.pendingDecl.For(agentID); !ok {
 		return
 	}
 	if v := s.view(); s.namePersistEnabled(v) {
 		if err := s.sessionState.ClearDeclarationRefusal(v.proxySessionID, agentID); err != nil {
-			s.log().Warn("daemon: clearing a refused declaration failed; keeping it", "agent", logicalAgentLabel(agentID), "err", err)
+			s.log().Warn("daemon: clearing a refused declaration failed; keeping it", "agent", identity.Label(agentID), "err", err)
 			return
 		}
 	}
-	s.pendingDeclMu.Lock()
-	defer s.pendingDeclMu.Unlock()
-	delete(s.pendingDecl, agentID)
-}
-
-// pendingDeclarationFor returns agentID's refused declaration, if any. Lock
-// order: pendingDeclMu alone, taken last everywhere (see conn.go).
-func (s *connSession) pendingDeclarationFor(agentID string) (pendingDeclaration, bool) {
-	if agentID == "" {
-		return pendingDeclaration{}, false
-	}
-	s.pendingDeclMu.Lock()
-	defer s.pendingDeclMu.Unlock()
-	p, ok := s.pendingDecl[agentID]
-	return p, ok
+	s.pendingDecl.Clear(agentID)
 }
 
 // correctsSeededRoot reports whether a re-pin from prev to root is an agent

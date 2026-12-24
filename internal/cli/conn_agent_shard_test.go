@@ -270,14 +270,14 @@ func TestRefusedRepinCommitsNoIdentity(t *testing.T) {
 }
 
 // committedShared reports the connection's COMMITTED sharing state — two or more
-// identities actually recorded — as distinct from sharedWith's question, which
+// identities actually recorded — as distinct from SharedWith's question, which
 // counts the caller of the request in hand. Tests assert the committed state,
 // because "did this call write an identity down" is exactly what a refused call
 // must answer no to. Spelled out here rather than as a method on connSession: a
-// production gate that reads the committed state instead of sharedWith would
+// production gate that reads the committed state instead of SharedWith would
 // route a lone declaring agent to the connection and a refused one to a shard,
 // which is the bug this file exists to keep closed.
-func committedShared(s *connSession) bool { return s.logicalAgents.sharedWith("") }
+func committedShared(s *connSession) bool { return s.logicalAgents.SharedWith("") }
 
 // TestAnonymousCallOnSharedConnectionFailsClosed pins that once two
 // identities have committed, a call carrying no per-call identity resolves

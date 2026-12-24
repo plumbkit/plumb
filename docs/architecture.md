@@ -79,6 +79,7 @@ Grouped by layer, lowest first.
 | `internal/cache` | Sharded TTL cache + LSP invalidator |
 | `internal/contexthints` | The bounded observation ledger and per-agent allowance behind advisory context hints |
 | `internal/daemons` | A read-only census of this account's `plumb daemon` processes (behind `plumb debug daemons` and the `plumb doctor` Daemon section) |
+| `internal/identity` | What a connection knows about the agents that share it: the identities seen and declared, whether a call can be attributed to its caller, who is fighting over the workspace pin, and which workspace declarations were refused. `internal/cli` persists these facts and acts on them |
 | `internal/fsguard` | Guards filesystem walks against macOS TCC false-positive prompts on protected dirs ($HOME, Desktop, Documents, …) |
 | `internal/langsupport` | The registry of each language's structural engine and LSP adapter: the single source of truth, and the seam for moving a language between engines |
 | `internal/minchange` | The deterministic engine behind `minimal_diff_review` |

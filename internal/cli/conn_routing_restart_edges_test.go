@@ -187,7 +187,7 @@ func TestAnIdentityAnOlderBinaryRecordedIsCountedAfterARestart(t *testing.T) {
 	first.close()
 	deleteRows(t, fmt.Sprintf(`INSERT INTO logical_agent (proxy_session_id, logical_agent_id, updated_at) VALUES ('%s','conv-b',%d)`, edgeProxy, time.Now().UnixMilli()))
 	second := restartOn(t, first, ss, "")
-	if n := second.logicalAgents.count(); n != 2 {
+	if n := second.logicalAgents.Count(); n != 2 {
 		t.Errorf("identities restored = %d, want 2 (conv-a and conv-b)", n)
 	}
 	got := observeRouting(second, []string{""})
