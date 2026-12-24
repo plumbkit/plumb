@@ -13,6 +13,17 @@
 
 ### Fixed
 
+- **`plumb trust` reaches the sessions that are already open.** A grant, or
+  `plumb trust --revoke`, used to land only when a workspace was next attached: open
+  sessions kept the global settings, and after a revocation kept the revoked ones. The
+  daemon now watches the trust store and re-applies every live session within a second or
+  two, linked worktrees that share the grant included, and restarts a language server whose
+  project-supplied command was granted or revoked. A revocation applies even while the
+  project's config does not parse. `[xcode]` is still evaluated when a
+  session starts.
+- **A change to a project's `[topology]` settings reaches the index that is already open.**
+  Editing `.plumb/config.toml` re-applied every other section but left the index on its old
+  excludes and limits until the global config was reloaded or the index was next opened.
 - **The demos and `make docker-cleanroom` run again.** Since plumb started its
   daemon only from a recorded service profile, a throwaway `HOME` no longer gave
   the scripts in `docs/demos/` a daemon of their own, and they failed without

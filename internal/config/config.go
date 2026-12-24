@@ -85,6 +85,9 @@ type LSPConfig struct {
 	// Empty is treated as "auto" in the resolver so user configs stay minimal.
 	// Applied live: a change restarts that language's affected servers.
 	Diagnostics string `toml:"diagnostics"`
+	// GrantHash is not a setting: the policy grant that let a project supply
+	// trust-gated fields here, "" when they are the global ones (UngrantedLSP).
+	GrantHash string `toml:"-" json:"-"`
 	// InitializationOptions is a free-form table passed verbatim to the language
 	// server as the LSP `initializationOptions` at initialize. Empty or absent
 	// sends nothing (the default; init params stay byte-identical). An advanced

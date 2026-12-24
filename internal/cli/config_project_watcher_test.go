@@ -527,7 +527,8 @@ func watchTestSession(t *testing.T, ctx context.Context, store *config.Store, re
 	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 	registry.add(id, connHandle{
 		workspace:     s.workspace,
-		reloadProject: func() { s.applyProjectConfig(s.workspace()) },
+		reloadProject: s.reapplyPolicy,
+		reloadIndex:   s.reapplyIndex,
 	})
 	t.Cleanup(func() { registry.remove(id) })
 	s.applyProjectConfig(ws)

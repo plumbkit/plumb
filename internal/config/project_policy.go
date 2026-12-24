@@ -540,9 +540,41 @@ func forceLSPExecToBase(base, merged map[string]LSPConfig) map[string]LSPConfig 
 		lspCfg.InitializationOptions = maps.Clone(trusted.InitializationOptions)
 		lspCfg.RootMarkers = slices.Clone(trusted.RootMarkers)
 		lspCfg.WeakRootMarkers = slices.Clone(trusted.WeakRootMarkers)
+		lspCfg.GrantHash = ""
 		out[name] = lspCfg
 	}
 	return out
+}
+
+// stampLSPGrant records on each language whose trust-gated fields the project
+// supplied which grant allowed that (LSPConfig.GrantHash). st must be trusted. It
+// matches each name as the file spells it, not by taking the key apart: a language
+// missed here would keep its server after a revocation.
+func stampLSPGrant(lsp map[string]LSPConfig, st ProjectPolicyStatus) {
+	hash := canonicalPolicyHash(st.Spec)
+	for lang, cfg := range lsp {
+		if slices.ContainsFunc(st.Spec, func(e PolicyEntry) bool { return strings.HasPrefix(e.Key, "lsp."+lang+".") }) {
+			cfg.GrantHash = hash
+			lsp[lang] = cfg
+		}
+	}
+}
+
+// UngrantedLSP is what a language server running cfg must fall back to when the
+// grant that allowed its trust-gated fields is gone: those fields return to the
+// global values, and the free ones stay. ok is false when there is nothing to
+// take back. It compares the grant cfg was started under rather than the project's
+// file, so it answers even while that file cannot be parsed; another grant for
+// root, or for the repository root is a worktree of, does not cover cfg.
+func UngrantedLSP(global map[string]LSPConfig, root, lang string, cfg LSPConfig) (_ LSPConfig, ok bool) {
+	if cfg.GrantHash == "" {
+		return cfg, false
+	}
+	if trusted, _ := projectPolicyTrust().policyHashGrant(root, cfg.GrantHash); trusted {
+		return cfg, false
+	}
+	forced, ok := forceLSPExecToBase(global, map[string]LSPConfig{lang: cfg})[lang]
+	return forced, ok
 }
 
 // dropUnknownLSPLanguages removes any [lsp.<lang>] table for a language the

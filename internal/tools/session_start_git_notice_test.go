@@ -124,21 +124,17 @@ func TestFormatProjectGitNotice(t *testing.T) {
 			},
 		},
 		{
-			// B2/B-1. The three routes land at DIFFERENT moments, and one sentence
-			// covering all of them was wrong in both directions. `plumb trust` is
-			// watched by nothing, so it cannot change this session; the GLOBAL config
-			// is watched, so it can; and PLUMB_GIT_* is read from the daemon PROCESS's
-			// environment, so it needs a daemon restart — strictly more than the "new
-			// session, or a re-pin" the old text offered as sufficient.
+			// The routes land at DIFFERENT moments, and one sentence covering all of
+			// them is wrong. The trust store and the GLOBAL config are watched, so
+			// either can change this session; PLUMB_GIT_* is read from the daemon
+			// PROCESS's environment, so it needs a daemon restart — strictly more than
+			// the "new session, or a re-pin" an older text offered as sufficient.
 			name:   "the remediation states the timing per route",
 			st:     ProjectGitStatus{Keys: gitKeys("git.allow_push", true)},
 			policy: closed,
 			wantContain: []string{
 				"--yes",
-				"`plumb trust` writes a file nothing watches",
-				"next attached",
-				"NOT mid-session",
-				"Editing the GLOBAL config DOES take effect mid-session",
+				"`plumb trust` and an edit to the GLOBAL config DO take effect mid-session",
 				"read from the DAEMON's environment",
 				"the daemon has to be restarted with the variable already set",
 			},
@@ -146,7 +142,8 @@ func TestFormatProjectGitNotice(t *testing.T) {
 			// route, and an env remediation that offers a new session or a re-pin as
 			// enough. Both are false; neither may come back.
 			wantAbsent: []string{
-				"Either takes effect when this workspace is next attached",
+				"next attached",
+				"nothing watches",
 			},
 		},
 		{

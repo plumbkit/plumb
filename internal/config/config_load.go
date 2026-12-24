@@ -419,6 +419,9 @@ func projectLayer(base Config, workspace string) (Config, ProjectPolicyStatus, m
 	// never rewritten — only a slot still holding the shipped npm default is.
 	merged.Tasks = applyJSPackageManagerDefaults(cloneTasks(merged.Tasks), workspace)
 	merged.LSP = dropUnknownLSPLanguages(base.LSP, merged.LSP)
+	if st.Trusted {
+		stampLSPGrant(merged.LSP, st)
+	}
 	forceGlobalOnlyToBase(base, &merged)
 	applyOneWayBools(base, &merged)
 	return merged, st, raw, nil

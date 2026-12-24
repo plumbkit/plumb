@@ -125,6 +125,35 @@ func (s *connSession) reconcileProjectConfig() {
 	s.checkAndReloadConfig()
 }
 
+// reapplyProjectConfig re-resolves the project settings of a session that is
+// already open and applies ALL of them: the blocks the session holds
+// (applyProjectConfig) and the [topology] block, which lives in the pool's open
+// index rather than in the session. Every reload runs both halves — here for a
+// change to the global config and the fallback poll, in connRegistry.reloadWhere
+// for the project's file and the trust store — so no route can leave the index on
+// settings the session has dropped. Attach and re-pin do not: they open their
+// index themselves.
+func (s *connSession) reapplyProjectConfig() {
+	s.reapplyPolicy()
+	s.reapplyIndex()
+}
+
+// reapplyPolicy is the first half of reapplyProjectConfig. The registry runs it
+// for every session it reloads before any session's reapplyIndex (reloadWhere).
+// A session that re-pins while its old project is being re-read keeps the policy
+// the re-pin gives it; the old project's grants must not land on the new pin.
+func (s *connSession) reapplyPolicy() {
+	ws := s.workspace()
+	s.applyProjectConfigIf(ws, func(v *sessionView) bool { return v.acquiredRoot == ws })
+}
+
+// reapplyIndex is the second half.
+func (s *connSession) reapplyIndex() {
+	if ws := s.workspace(); ws != "" {
+		s.reconcileTopologyStore(ws)
+	}
+}
+
 // collabChangeNotice renders the one-line agent-facing notice for a change in
 // the [collab] capability switches between the previously applied block and
 // the new one ("" when nothing the agent can act on changed). Only the

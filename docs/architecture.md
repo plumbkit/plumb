@@ -1236,7 +1236,7 @@ daemon cannot apply live — `[cache]`, `log_format` and `[daemon] account_autho
 `Store.RestartNeeded()`: a daemon WARN on the offending reload, a line in the
 `daemon_info` tool, and a "Reload behaviour" legend in `plumb config show`.
 
-Neither config watcher ever watches a directory that holds a database (the project
+No config watcher ever watches a directory that holds a database (the project
 watcher's root watch is non-recursive and never lists `.plumb`). On kqueue (macOS, the BSDs)
 fsnotify opens every file in a watched directory, and closing any descriptor to
 a file releases every fcntl lock the process holds on it — the locks SQLite's
@@ -1244,8 +1244,20 @@ WAL mode depends on. `<workspace>/.plumb` holds `collab.db`, `topology.db` and
 `memory.db`, and the global config directory can be the data directory, so a
 directory watch silently stripped the daemon's database locks; another process
 then checkpointed and unlinked a WAL the daemon was still writing.
-`internal/cli/config_file_watch.go` holds the single-file watch both watchers
-share.
+`internal/cli/config_file_watch.go` holds the single-file watch they share.
+
+A third watcher follows the trust store (`trust.json` in the data directory), the
+same way as the global config. Recording or revoking a grant leaves the project's
+own file untouched, and one grant can move sessions in several directories (the
+repository's linked worktrees, a workspace that inherits its `[git]` tiers), so
+the daemon re-applies every live session. It also re-checks every open index and
+every running language server, whoever holds them (`trustReconciler`): a server
+started from a project's own command must not outlive the grant that allowed it.
+Every reload, whichever watcher or
+command started it, applies the session's settings (`connSession.reapplyPolicy`)
+and re-tunes its open topology index (`reapplyIndex`). A reload that covers several
+sessions does the first for all of them before the second for any, because
+re-opening an index waits for its indexer and must not hold up a revocation.
 
 The recursive workspace watchers (the topology index and the LSP
 `didChangeWatchedFiles` feed) obey the same rule through `internal/fswatch`,

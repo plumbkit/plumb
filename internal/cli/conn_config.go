@@ -68,11 +68,11 @@ func (s *connSession) applyProjectConfigIf(workspace string, stillTarget func(v 
 	// Same bytes again, and for the same reason: session_start's ignored-[git]
 	// notice must describe the request that produced the policy below it, not
 	// whatever a fresh read of the trust store says when the tool is later called.
-	// The trust store is written by `plumb trust` and watched by nothing, so a
-	// re-read would flip the notice to silent while the cached policy stayed
-	// global — leaving `Push/fetch/pull: off.` with no explanation and the tool
-	// still refusing, which is the very bug the notice exists to prevent, reached
-	// by obeying it.
+	// `plumb trust` writes the trust store a moment before this session hears of
+	// it (newTrustStoreWatcher), so a re-read in between would flip the notice to
+	// silent while the cached policy stayed global — leaving `Push/fetch/pull:
+	// off.` with no explanation and the tool still refusing, which is the very bug
+	// the notice exists to prevent, reached by obeying it.
 	projectGit := projectGitStatusOf(policy)
 	if unreadable {
 		// Record the skip. An unparseable project config is ignored WHOLE — its
@@ -380,7 +380,7 @@ func (s *connSession) checkAndReloadConfig() {
 		if !hadProjectConfig {
 			return
 		}
-		s.applyProjectConfig(workspace)
+		s.reapplyProjectConfig()
 		s.log().Info("daemon: project config removed; reverted to global", "workspace", workspace)
 		return
 	}
@@ -395,7 +395,7 @@ func (s *connSession) checkAndReloadConfig() {
 	if alreadySeen {
 		return
 	}
-	s.applyProjectConfig(workspace)
+	s.reapplyProjectConfig()
 	s.log().Info("daemon: project config hot-reloaded", "workspace", workspace)
 }
 

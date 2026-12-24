@@ -82,8 +82,12 @@ type TaskCommandSpec struct {
 
 // NewTrustStore returns a store backed by <DataDir>/trust.json.
 func NewTrustStore() *TrustStore {
-	return newTrustStoreAt(filepath.Join(DataDir(), "trust.json"))
+	return newTrustStoreAt(TrustStorePath())
 }
+
+// TrustStorePath is the file every grant is recorded in. The daemon watches it,
+// so a grant or its revocation reaches the sessions already open.
+func TrustStorePath() string { return filepath.Join(DataDir(), "trust.json") }
 
 // newTrustStoreAt backs the store with an explicit file — the test seam.
 func newTrustStoreAt(path string) *TrustStore {
@@ -238,13 +242,17 @@ func (s *TrustStore) IsTrustedForPolicy(root string, spec ProjectPolicySpec) boo
 // means revoking it THERE — root has no record of its own to remove — which is
 // why every surface reporting the grant needs the name.
 func (s *TrustStore) PolicyGrant(root string, spec ProjectPolicySpec) (trusted bool, inheritedFrom string) {
+	return s.policyHashGrant(root, canonicalPolicyHash(spec))
+}
+
+// policyHashGrant is PolicyGrant for content already hashed.
+func (s *TrustStore) policyHashGrant(root, want string) (trusted bool, inheritedFrom string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, err := s.load()
 	if err != nil {
 		return false, ""
 	}
-	want := canonicalPolicyHash(spec)
 	return grantFor(m, root, func(rec trustRecord) bool { return rec.PolicyHash != "" && rec.PolicyHash == want })
 }
 

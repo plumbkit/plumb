@@ -80,6 +80,18 @@ func (p *workspacePool) applyGlobalLSP(cfg config.Config) int {
 	return p.reconfigureEntries(func(*poolEntry) bool { return true })
 }
 
+// reapplyTrust re-resolves every project's [lsp.<lang>] settings after the trust
+// store changed, and restarts the entries that changes. A project's server
+// command is honoured only under a grant, so a server started from one must not
+// outlive its revocation — whoever holds it: a server can belong to an agent
+// pinned away from its connection's workspace, or to nobody while it waits out
+// its idle grace, so this asks the pool rather than the sessions.
+func (p *workspacePool) reapplyTrust() int {
+	p.invalidateAllLanguageConfigs()
+	p.langsGen.Add(1)
+	return p.reconfigureEntries(func(*poolEntry) bool { return true })
+}
+
 // reconfigureRoot restarts the entries under root whose effective config a
 // project-config reload changed.
 func (p *workspacePool) reconfigureRoot(root string) int {
@@ -115,7 +127,8 @@ func (p *workspacePool) reconfigureEntries(selected func(*poolEntry) bool) int {
 // running marks it to run again, so the restart converges on the latest config
 // instead of finishing on the one it started with. An entry governed by a
 // project config that does not parse is left as it is until the file is fixed
-// — the pool's fallback to the global config is a degradation, not an edit.
+// — the pool's fallback to the global config is a degradation, not an edit —
+// except for settings no trust grant covers any more (entryConfig).
 //
 // The config is resolved outside p.mu, so it is checked against the pool's
 // config generation under the lock: one that moved means a newer config was
@@ -125,12 +138,18 @@ func (p *workspacePool) reconfigureEntries(selected func(*poolEntry) bool) int {
 func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 	for {
 		gen := p.langsGen.Load()
+		p.mu.Lock()
+		judged := e.sup
+		p.mu.Unlock()
 		want, enabled, invalid := p.entryConfig(e)
-		if invalid {
-			return false
-		}
 		if p.reconfigureResolved != nil {
 			p.reconfigureResolved(e)
+		}
+		if invalid {
+			if p.replacedOrPending(e, judged) {
+				continue
+			}
+			return false
 		}
 		p.mu.Lock()
 		if p.langsGen.Load() != gen {
@@ -141,6 +160,22 @@ func (p *workspacePool) reconfigureEntry(e *poolEntry) bool {
 		p.mu.Unlock()
 		return started
 	}
+}
+
+// replacedOrPending covers a restart that overlaps entryConfig's verdict on an
+// unparsable project config. That verdict is about the config e ran then; the one
+// the restart installs may be the one whose grant is gone. A restart still under
+// way is told to look again once it has installed its config, and leaves the
+// server asleep until then (restartOnce, nextRestart). One that has finished has
+// replaced the server that was judged: true asks the caller to judge the new one.
+func (p *workspacePool) replacedOrPending(e *poolEntry, judged *lsp.Supervisor) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e.reconfiguring {
+		e.reconfigureAgain = true
+		return false
+	}
+	return e.sup != judged
 }
 
 // startReconfigureLocked starts e's restart onto want, or marks a running one
@@ -179,6 +214,7 @@ func serverChange(a, b config.LSPConfig) bool {
 	for _, c := range []*config.LSPConfig{&a, &b} {
 		c.IdleTimeout, c.MaxWorkspaces = config.Duration{}, 0
 		c.RootMarkers, c.WeakRootMarkers = nil, nil
+		c.GrantHash = "" // which grant allowed it, not what runs
 	}
 	return !reflect.DeepEqual(a, b)
 }
@@ -390,5 +426,30 @@ func globalConfigReconciler(store *config.Store, topo *topologyPool, pool *works
 		if store.RestartNeeded() {
 			slog.Warn("daemon: config change requires a restart to take effect (log format, cache, or account authority)")
 		}
+	}
+}
+
+// trustReconciler is the daemon's reaction to a change in the trust store.
+// Whatever a revocation takes away goes first: the language servers of every root
+// the pool serves, then the policy of every session. Indexes come last, those no
+// session has as its workspace after the rest, because re-opening one waits for
+// its indexer to stop and must not hold a revocation up.
+func trustReconciler(store *config.Store, topo *topologyPool, pool *workspacePool, registry *connRegistry) func() {
+	return func() {
+		pool.reapplyTrust()
+		registry.reloadAll()
+		topo.retuneAll(store.Current)
+	}
+}
+
+// forcedReload is `plumb config reload`: re-read the global config, then re-check
+// everything a project's settings reach even when it did not change — the store
+// tells no pool then — so it stands in for a trust watcher that could not run.
+// A global config that does not load does not stop the second half.
+func forcedReload(store *config.Store, reapply func()) func() error {
+	return func() error {
+		err := store.Reload()
+		reapply()
+		return err
 	}
 }

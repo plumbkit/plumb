@@ -249,12 +249,12 @@ func TestWatcherFailed_RetriesUntilAWatcherAttaches(t *testing.T) {
 		defer pool.mu.Unlock()
 		return e.watcher != nil && calls.Load() >= 3
 	})
-	pool.mu.Lock()
-	healthy := e.watcherHealthySince
-	pool.mu.Unlock()
-	if healthy.IsZero() {
-		t.Fatal("a recreated watcher did not record when it became healthy")
-	}
+	// Recorded just after the watcher is published, under a lock of its own.
+	eventually(t, 5*time.Second, "a recreated watcher did not record when it became healthy", func() bool {
+		pool.mu.Lock()
+		defer pool.mu.Unlock()
+		return !e.watcherHealthySince.IsZero()
+	})
 }
 
 // TestWatcherFailed_AStaleRecreationLeavesAHealthyWatcher: when another path

@@ -1,6 +1,7 @@
 package cli
 
-// config_file_watch.go — the single-file watch both config watchers use.
+// config_file_watch.go — the single-file watch the config and trust-store
+// watchers use.
 //
 // The config watchers used to watch the DIRECTORY holding config.toml, to see
 // an atomic save's inode swap. On kqueue (macOS, the BSDs) that is unsafe in a

@@ -426,6 +426,7 @@ func TestTopologyStoreForRoot_SkipsAClosedHandle(t *testing.T) {
 	ws := t.TempDir()
 	s := &connSession{store: config.NewStore(base), topologyPool: newTopologyPool(base.Topology)}
 	defer s.topologyPool.StopAll()
+	s.mutate(func(v *sessionView) { v.acquiredRoot = ws })
 	s.reconcileTopologyStore(ws)
 	st := s.view().topologyStore
 	if st == nil {

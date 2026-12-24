@@ -26,8 +26,12 @@ type connHandle struct {
 	// identified by ("" for a non-serve client), so the session-state TTL sweep
 	// can spare rows belonging to a session that is still connected.
 	proxySessionID func() string
-	reloadProject  func()
-	mailboxInbox   func(string) (tools.Inbox, bool)
+	// reloadProject re-applies the project config's policy to the session;
+	// reloadIndex then brings its topology index into step. Apart, so that one
+	// session's index never delays another's policy (reloadWhere).
+	reloadProject func()
+	reloadIndex   func()
+	mailboxInbox  func(string) (tools.Inbox, bool)
 	// hintRoot resolves an advisory context hint's caller to its root
 	// (hookHintRoot): ok is false when this connection does not know it.
 	hintRoot func(string) (root string, inherited, ok bool)
@@ -193,18 +197,38 @@ func (r *connRegistry) rekey(oldID, newID string) {
 // aliased spelling from the control socket or a watcher must still match.
 func (r *connRegistry) reloadProject(ws string) {
 	target := paths.Canonical(ws)
+	r.reloadWhere(func(root string) bool { return paths.Canonical(root) == target })
+}
+
+// reloadAll re-applies the project config to every live session: what a change
+// to the trust store calls for. One grant reaches further than the directory it
+// was given in — the repository's linked worktrees, and a workspace inside it
+// that inherits its [git] tiers — so which sessions it moves is only known by
+// each of them resolving its own config again. The language servers and indexes
+// of roots no session has as its workspace are trustReconciler's half.
+func (r *connRegistry) reloadAll() {
+	r.reloadWhere(func(string) bool { return true })
+}
+
+// reloadWhere reloads every session whose workspace matches: the policy of all of
+// them first, then their indexes. Re-opening an index waits for its indexer to
+// stop, and a revoked permission must not stay in force meanwhile.
+func (r *connRegistry) reloadWhere(match func(workspace string) bool) {
 	r.mu.Lock()
-	var hits []func()
+	var hits, indexes []func()
 	for _, h := range r.conns {
 		if h.workspace == nil || h.reloadProject == nil {
 			continue
 		}
-		if paths.Canonical(h.workspace()) == target {
+		if match(h.workspace()) {
 			hits = append(hits, h.reloadProject)
+			if h.reloadIndex != nil {
+				indexes = append(indexes, h.reloadIndex)
+			}
 		}
 	}
 	r.mu.Unlock()
-	for _, fn := range hits {
+	for _, fn := range append(hits, indexes...) {
 		fn()
 	}
 }

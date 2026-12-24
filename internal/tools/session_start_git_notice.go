@@ -293,18 +293,14 @@ func inheritedGrantNotice(st ProjectGitStatus) string {
 }
 
 // gitRemediationTiming states when each remediation above actually lands. The
-// three routes differ, and a single "not mid-session" for all of them is wrong
-// in BOTH directions: it under-promises the global config, which the daemon
-// watches and re-applies to live sessions, and it over-promises PLUMB_GIT_*,
-// which is read from the daemon PROCESS's environment — so an agent that
-// exports the variable, re-runs session_start and sees no change lands straight
-// back in the incident this notice exists to end.
-const gitRemediationTiming = "The three routes land at DIFFERENT moments. " +
-	"`plumb trust` writes a file nothing watches, so its grant reaches this session only when the workspace is next " +
-	"attached — a new session, `plumb restart`, or a re-pin — NOT mid-session; until then the policy above and this " +
-	"notice are one snapshot and will keep saying exactly this. " +
-	"Editing the GLOBAL config DOES take effect mid-session: the daemon watches that file and re-applies it to every " +
-	"live session (`plumb config reload` forces the same pass). " +
+// routes differ, and one sentence for all of them is wrong whichever way it
+// goes: the trust store and the global config are watched and re-applied to live
+// sessions, while PLUMB_GIT_* is read from the daemon PROCESS's environment — so
+// an agent that exports the variable, re-runs session_start and sees no change
+// lands straight back in the incident this notice exists to end.
+const gitRemediationTiming = "The routes land at DIFFERENT moments. " +
+	"`plumb trust` and an edit to the GLOBAL config DO take effect mid-session: the daemon watches both files and " +
+	"re-applies them to every live session within a second or two (`plumb config reload` forces the same pass). " +
 	"A PLUMB_GIT_* variable is read from the DAEMON's environment, not yours, so exporting it and then starting a new " +
 	"session or re-pinning changes NOTHING — the daemon has to be restarted with the variable already set.\n"
 

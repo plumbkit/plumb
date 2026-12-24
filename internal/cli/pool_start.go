@@ -55,6 +55,46 @@ func (p *workspacePool) reuseUnlock(e *poolEntry, pin, call bool) (*poolEntry, <
 	}
 }
 
+// startMissing starts the server for a key startOrReuse found no entry for.
+//
+// The config and the start environment are resolved without p.mu, so both are
+// re-checked under it. Another acquire may have started the server meanwhile, and
+// a server is never spawned twice for one key. And the config may have been
+// replaced: a reload or a trust revocation restarts the entries it finds in the
+// map, and would miss one published just after it looked, so a moved config
+// generation resolves again rather than start the server on the old answer.
+func (p *workspacePool) startMissing(key poolKey, pin, call bool) (*poolEntry, <-chan error, error) {
+	for {
+		gen := p.langsGen.Load()
+		lspCfg, ok := p.cfgForWorkspace(key.root, key.language)
+		if !ok {
+			return nil, nil, fmt.Errorf("language %q not configured or not enabled for %s", key.language, key.root)
+		}
+		env, goWorkOff := goLSPEnv(key.language, key.root, lspCfg, envFor(lspCfg))
+		if p.reconfigureResolved != nil {
+			p.reconfigureResolved(nil)
+		}
+		p.mu.Lock()
+		if e, ok := p.entries[key]; ok {
+			return p.reuseUnlock(e, pin, call)
+		}
+		if p.langsGen.Load() != gen {
+			p.mu.Unlock()
+			continue
+		}
+		e, readyCh, err := p.startLocked(key, lspCfg, env, goWorkOff)
+		if err != nil {
+			p.mu.Unlock()
+			return nil, nil, err
+		}
+		p.leaseLocked(e, pin, call)
+		slog.Info("pool: new workspace (warming)", "root", key.root, "language", key.language, "refs", e.refs)
+		p.mu.Unlock()
+		p.attachWatcher(e)
+		return e, readyCh, nil
+	}
+}
+
 // startLocked builds a new entry for key, starts its language server warming,
 // and publishes it in the map. Caller holds p.mu. What stays under the lock is
 // short: argsFor's small filesystem prep (the server's data directory — jdtls

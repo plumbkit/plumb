@@ -533,8 +533,7 @@ func newConnSession(parent context.Context, pool *workspacePool, topoPool *topol
 	// to every live session without a daemon restart.
 	s.unsubscribe = store.Subscribe(func(config.Config) {
 		if ws := s.workspace(); ws != "" {
-			s.applyProjectConfig(ws)
-			s.reconcileTopologyStore(ws)
+			s.reapplyProjectConfig()
 			s.log().Info("daemon: global config changed — session re-applied", "workspace", ws)
 		}
 	})
