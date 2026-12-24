@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 )
 
 // config_xcode_latch_test.go pins one asymmetry: an unreadable project config
@@ -30,9 +31,9 @@ func xcodeLatchSession(t *testing.T) *connSession {
 	cfg := *getDefaultTestConfig()
 	// A real pool: startXcodeForWorkspace returns before touching the latch when
 	// the pool is nil, so a nil-pool session could not tell the two paths apart.
-	// ensureXcodeBuildServer itself is a no-op for a directory that is not a bare
+	// EnsureXcodeBuildServer itself is a no-op for a directory that is not a bare
 	// Xcode project, so nothing is spawned.
-	return &connSession{ctx: ctx, store: config.NewStore(cfg), pool: newWorkspacePool(ctx, cfg)}
+	return &connSession{ctx: ctx, store: config.NewStore(cfg), pool: lsppool.New(ctx, cfg)}
 }
 
 // xcodeStartedCount reads the per-connection latch under its mutex.

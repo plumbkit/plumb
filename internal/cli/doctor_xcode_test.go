@@ -5,12 +5,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/xcodebsp"
 )
 
 func TestCheckXcodeBuildServerMalformedFails(t *testing.T) {
 	root := t.TempDir()
-	mustMkdir(t, filepath.Join(root, "App.xcodeproj"))
+	testkit.Mkdir(t, filepath.Join(root, "App.xcodeproj"))
 	if err := os.WriteFile(filepath.Join(root, "buildServer.json"), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +23,7 @@ func TestCheckXcodeBuildServerMalformedFails(t *testing.T) {
 
 func TestCheckXcodeBuildServerConfiguredWarnsUntilSemanticProven(t *testing.T) {
 	root := t.TempDir()
-	mustMkdir(t, filepath.Join(root, "App.xcodeproj"))
+	testkit.Mkdir(t, filepath.Join(root, "App.xcodeproj"))
 	if err := os.WriteFile(filepath.Join(root, "buildServer.json"), []byte(`{"name":"xcode build server","argv":["xcode-build-server"],"languages":["swift"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +35,7 @@ func TestCheckXcodeBuildServerConfiguredWarnsUntilSemanticProven(t *testing.T) {
 
 func TestCheckXcodeBuildServerIgnoresSwiftPM(t *testing.T) {
 	root := t.TempDir()
-	mustMkdir(t, filepath.Join(root, "App.xcodeproj"))
+	testkit.Mkdir(t, filepath.Join(root, "App.xcodeproj"))
 	if err := os.WriteFile(filepath.Join(root, "Package.swift"), []byte("// swift-tools-version: 6.0"), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/lsp/lsptest"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/lsppool"
 )
 
 // capabilitiesProbe is the exported lookup on the registered call_hierarchy tool.
@@ -23,16 +25,16 @@ type capabilitiesProbe interface {
 // a hand-built stand-in, so a dropped setter fails here.
 func TestCallHierarchyWiring_ReadsTheServerOwningTheFile(t *testing.T) {
 	s, srv := buildTestConnSession(t)
-	rootA, rootB := setupTwoProjects(t)
+	rootA, rootB := twoProjects(t)
 	declaring := &protocol.ServerCapabilities{CallHierarchyProvider: &protocol.BoolOrOptions{Enabled: true}}
 	silent := &protocol.ServerCapabilities{}
-	installEntry(s.pool, rootA, &capsStubClient{caps: declaring})
-	installEntry(s.pool, rootB, &capsStubClient{caps: silent})
-	s.sessionProxy.setPrimary(rootA, "go", s.pool.entries[poolKey{rootA, "go"}].proxy)
+	a := addServer(s.pool, rootA, "go", &lsptest.Client{Caps: declaring})
+	addServer(s.pool, rootB, "go", &lsptest.Client{Caps: silent})
+	s.sessionProxy.SetPrimary(rootA, "go", a.Client)
 	// The session's workspace boundary guard refuses a file outside its pinned
 	// workspace, and this session pins none. Lift it so the lookup, the thing under
 	// test, is what decides the answer; the guard has its own tests.
-	s.sessionProxy.setBoundaryGuard(func(context.Context, string) error { return nil })
+	s.sessionProxy.SetBoundaryGuard(func(context.Context, string) error { return nil })
 
 	tool, ok := srv.Lookup("call_hierarchy")
 	if !ok {
@@ -63,14 +65,15 @@ func TestCallHierarchyWiring_ReadsTheServerOwningTheFile(t *testing.T) {
 // thing that tells the two answers apart.
 func TestCallHierarchyWiring_AsksTheProgressOfTheServerOwningTheFile(t *testing.T) {
 	s, srv := buildTestConnSession(t)
-	rootA, rootB := setupTwoProjects(t)
+	rootA, rootB := twoProjects(t)
 	declaring := &protocol.ServerCapabilities{CallHierarchyProvider: &protocol.BoolOrOptions{Enabled: true}}
-	installEntry(s.pool, rootA, &capsStubClient{caps: declaring})
-	installEntry(s.pool, rootB, &capsStubClient{caps: declaring})
-	s.pool.entries[poolKey{rootA, "go"}].progress.Handle(protocol.MethodProgress,
-		progressRaw(t, "a", `{"kind":"begin","title":"Indexing"}`))
-	s.sessionProxy.setPrimary(rootA, "go", s.pool.entries[poolKey{rootA, "go"}].proxy)
-	s.sessionProxy.setBoundaryGuard(func(context.Context, string) error { return nil })
+	a := s.pool.AddFakeServer(rootA, "go", lsppool.FakeServer{
+		Client:   &lsptest.Client{Caps: declaring},
+		Progress: []json.RawMessage{json.RawMessage(`{"token":"a","value":{"kind":"begin","title":"Indexing"}}`)},
+	})
+	addServer(s.pool, rootB, "go", &lsptest.Client{Caps: declaring})
+	s.sessionProxy.SetPrimary(rootA, "go", a.Client)
+	s.sessionProxy.SetBoundaryGuard(func(context.Context, string) error { return nil })
 
 	tool, ok := srv.Lookup("call_hierarchy")
 	if !ok {

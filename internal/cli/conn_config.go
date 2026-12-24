@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -305,7 +306,7 @@ func (s *connSession) startXcodeForWorkspace(workspace string, cfg config.XcodeC
 	if s.pool == nil || workspace == "" {
 		return
 	}
-	root := canonicalXcodeRoot(workspace)
+	root := lsppool.CanonicalXcodeRoot(workspace)
 	s.xcodeStartedMu.Lock()
 	if s.xcodeStarted == nil {
 		s.xcodeStarted = make(map[string]bool)
@@ -316,7 +317,7 @@ func (s *connSession) startXcodeForWorkspace(workspace string, cfg config.XcodeC
 	}
 	s.xcodeStarted[root] = true
 	s.xcodeStartedMu.Unlock()
-	s.pool.ensureXcodeBuildServer(root, cfg, trusted)
+	s.pool.EnsureXcodeBuildServer(root, cfg, trusted)
 }
 
 // maybeNotifyToolProfileChange emits notifications/tools/list_changed when the

@@ -14,7 +14,7 @@ import (
 // workspaces never share, preserving cross-workspace isolation.
 //
 // Entries are reference-counted by the sessions that bind them (mirroring
-// poolEntry.refs): the entry is removed when its last session releases it, so a
+// lsppool.Entry.refs): the entry is removed when its last session releases it, so a
 // long-running daemon that touches many workspaces does not accumulate budgets
 // forever.
 //

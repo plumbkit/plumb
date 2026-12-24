@@ -114,9 +114,7 @@ func TestDaemonInfo_LSPRowRoutedLanguagesAreTheConnectionsOwn(t *testing.T) {
 	if p == nil {
 		t.Fatal("the connection has no routing proxy to record a routed language on")
 	}
-	p.mu.Lock()
-	p.activated = map[string]struct{}{"python": {}}
-	p.mu.Unlock()
+	p.NoteActivated(c.s.workspace(), "python")
 
 	if got := daemonInfoLSPRow(t, c.coord, c.s); !strings.HasSuffix(got, "; routed: python") {
 		t.Errorf("the owner's lsp row = %q, want the connection's routed language named", got)

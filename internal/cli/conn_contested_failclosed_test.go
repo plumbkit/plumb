@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -28,9 +29,9 @@ func connFailClosedJSON(t *testing.T, v any) json.RawMessage {
 // admits absolute paths inside the current jail.
 func TestContestedFailClosed_RelativeRefusedAbsoluteWorks(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctx := context.Background()
 	s := newPersistSession(t, store, ss, "proxyX")
 
@@ -99,9 +100,9 @@ func TestContestedFailClosed_RelativeRefusedAbsoluteWorks(t *testing.T) {
 // undo_edit.
 func TestContestedFailClosed_PathlessToolsRefused(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	ctx := context.Background()
 	s := newPersistSession(t, store, ss, "proxyX")
 	if _, err := s.repinWorkspace(ctx, rootA, "", false, false); err != nil {

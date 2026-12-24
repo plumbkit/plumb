@@ -16,19 +16,20 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestEpisodicRelPath_AliasedPathResolvesInside: an episodic memory records the
 // areas a session touched. With a lexical compare the file is dropped, so the
 // summary reports no areas at all for an aliased project.
 func TestEpisodicRelPath_AliasedPathResolvesInside(t *testing.T) {
-	realRoot, alias := aliasedWorkspace(t)
+	realRoot, alias := testkit.AliasedWorkspace(t)
 
 	if got := episodicRelPath(realRoot, filepath.Join(alias, "internal", "auth.go")); got != "internal/auth.go" {
 		t.Errorf("episodicRelPath(aliased) = %q, want %q", got, "internal/auth.go")
 	}
 	// A genuine escape, and the workspace itself, must still yield nothing.
-	if got := episodicRelPath(realRoot, filepath.Join(freshTempDir(t), "x.go")); got != "" {
+	if got := episodicRelPath(realRoot, filepath.Join(testkit.TempDir(t), "x.go")); got != "" {
 		t.Errorf("episodicRelPath(outside) = %q, want empty", got)
 	}
 	if got := episodicRelPath(realRoot, realRoot); got != "" {
@@ -49,16 +50,16 @@ func TestEpisodicRelPath_AliasedPathResolvesInside(t *testing.T) {
 // coincide; the test that still separates them is
 // TestResolveCLIWorkspaceDetailed_HomeItselfIsInspectable below.
 func TestResolveCLIWorkspaceDetailed_MarkerlessRootIsCanonicalButNotEscaped(t *testing.T) {
-	base := freshTempDir(t)
+	base := testkit.TempDir(t)
 	realDir := filepath.Join(base, "real", "scratch")
-	mustMkdir(t, realDir)
+	testkit.Mkdir(t, realDir)
 	if err := os.Symlink(filepath.Join(base, "real"), filepath.Join(base, "alias")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
 	// A dotfiles repo AT $HOME, above the markerless directory: Detect refuses
 	// the .git there, so the markerless branch is reached.
 	t.Setenv("HOME", base)
-	mustGitDir(t, base)
+	testkit.GitDir(t, base)
 
 	root, attachable, err := resolveCLIWorkspaceDetailed(filepath.Join(base, "alias", "scratch"), config.Defaults())
 	if err != nil {
@@ -86,9 +87,9 @@ func TestResolveCLIWorkspaceDetailed_MarkerlessRootIsCanonicalButNotEscaped(t *t
 // branch through SynthesiseRoot left every test green. Under this one the
 // rewire returns "" (non-explicit) and fails.
 func TestResolveCLIWorkspaceDetailed_HomeItselfIsInspectable(t *testing.T) {
-	home := freshTempDir(t)
+	home := testkit.TempDir(t)
 	t.Setenv("HOME", home)
-	mustGitDir(t, home) // dotfiles repo at $HOME: Detect refuses it, reaching the markerless branch
+	testkit.GitDir(t, home) // dotfiles repo at $HOME: Detect refuses it, reaching the markerless branch
 
 	root, attachable, err := resolveCLIWorkspaceDetailed(home, config.Defaults())
 	if err != nil {
@@ -110,9 +111,9 @@ func TestResolveCLIWorkspaceDetailed_HomeItselfIsInspectable(t *testing.T) {
 // is compared against peers' session.Folder, which the pool resolved — so a raw
 // spelling silently hides every peer in the project.
 func TestRootFromClient_DetectFailureFallbackIsCanonical(t *testing.T) {
-	base := freshTempDir(t)
+	base := testkit.TempDir(t)
 	realDir := filepath.Join(base, "real", "bare")
-	mustMkdir(t, realDir)
+	testkit.Mkdir(t, realDir)
 	if err := os.Symlink(filepath.Join(base, "real"), filepath.Join(base, "alias")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}

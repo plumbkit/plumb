@@ -16,6 +16,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -34,8 +35,8 @@ func deferTestSession(t *testing.T) *connSession {
 // even committed, so the pin is attributed to nobody and is sticky besides.
 func TestOnBeforeTool_DeclaredSessionIDDoesNotPinTheConnection(t *testing.T) {
 	s := deferTestSession(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s.onBeforeTool(context.Background(), "session_start", []byte(`{"workspace":"`+root+`","session_id":"sub-1"}`))
 
@@ -50,8 +51,8 @@ func TestOnBeforeTool_DeclaredSessionIDDoesNotPinTheConnection(t *testing.T) {
 // tool's arguments.
 func TestOnBeforeTool_PerCallIdentityDoesNotPinTheConnection(t *testing.T) {
 	s := deferTestSession(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s.onBeforeTool(mcp.WithLogicalAgent(context.Background(), "agent-a"), "session_start", []byte(`{"workspace":"`+root+`"}`))
 
@@ -66,8 +67,8 @@ func TestOnBeforeTool_PerCallIdentityDoesNotPinTheConnection(t *testing.T) {
 // first-contact refusal for undeclared agents rides it.
 func TestOnBeforeTool_UndeclaredWorkspaceArgStillPins(t *testing.T) {
 	s := deferTestSession(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s.onBeforeTool(context.Background(), "session_start", []byte(`{"workspace":"`+root+`"}`))
 
@@ -83,8 +84,8 @@ func TestOnBeforeTool_UndeclaredWorkspaceArgStillPins(t *testing.T) {
 // one known agent IS the connection).
 func TestOnBeforeTool_DeclaredCallStillPinsThroughExecute(t *testing.T) {
 	s := deferTestSession(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	start := tools.NewSessionStart(s.workspaceFor, nil, nil, nil, func() string { return "" }, nil).
 		WithRepin(s.repinWorkspace).

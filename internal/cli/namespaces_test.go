@@ -14,6 +14,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // fakeClock is a settable clock for the namespace registry.
@@ -443,7 +444,7 @@ func TestAgentRosterRow_CarriesTheNamespace(t *testing.T) {
 	_, ss := newOriginStore(t)
 	s := nsTestSession(t, ss, "ns-cccc")
 	sh := &agentShard{id: "agent-ns"}
-	s.registerAgentRow(sh, freshTempDir(t), "go")
+	s.registerAgentRow(sh, testkit.TempDir(t), "go")
 	sh.mu.RLock()
 	id := sh.rosterID
 	sh.mu.RUnlock()
@@ -459,7 +460,7 @@ func TestAgentRosterRow_CarriesTheNamespace(t *testing.T) {
 // cites come from the caller's namespace only.
 func TestActivePeerNames_OnlyTheCallersNamespace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	reg := func(ns string) session.Info {
 		info, err := session.Register(session.Info{Folder: ws, Namespace: ns})
 		if err != nil {
@@ -481,7 +482,7 @@ func TestActivePeerNames_OnlyTheCallersNamespace(t *testing.T) {
 // namespace unless asked for another (or "*").
 func TestRunSessions_ShowsTheDefaultNamespace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	def, err := session.Register(session.Info{Folder: ws})
 	if err != nil {
 		t.Fatal(err)

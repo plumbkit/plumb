@@ -542,7 +542,7 @@ func (c *Caller) Progress(token, value string) error {
 // Refresh simulates a server-initiated workspace/diagnostic/refresh request —
 // the mechanism a real server uses to tell the client "something changed;
 // re-pull". Production wires the actual HANDLING of this one layer above the
-// adapter: internal/cli/pool_diagnostics.go's wrapServerRequest, applied in
+// adapter: internal/lsppool/diagnostics.go's wrapServerRequest, applied in
 // poolOnStart, wraps every adapter's own server-request handler in front to
 // intercept refresh before it ever reaches the adapter — that one conn-level
 // wiring point covers all nine adapters without touching any of them, which is

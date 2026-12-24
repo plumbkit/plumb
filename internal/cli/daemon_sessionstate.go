@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 )
 
@@ -106,7 +107,7 @@ func sweepLegacyWidePins(sessState *sessionstate.Store) {
 	if sessState == nil {
 		return
 	}
-	removed, err := sessState.SweepWidePinsOnce(containsUserHome)
+	removed, err := sessState.SweepWidePinsOnce(lsppool.ContainsUserHome)
 	if err != nil {
 		slog.Warn("daemon: one-time wide-pin sweep failed; it will be retried on the next start", "err", err)
 		return

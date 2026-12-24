@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/session"
 )
 
@@ -12,7 +13,7 @@ import (
 // when the pool's effective language set has widened since the session last
 // resolved it — i.e. after a live `plumb enable-lsp <lang>`.
 //
-// Why it exists: enableLanguage deliberately leaves existing pool entries and
+// Why it exists: EnableLanguage deliberately leaves existing pool entries and
 // pinned workspaces untouched, so a session that attached while the language was
 // inactive keeps acquiredLanguage == "" for the connection's whole life. Per-file
 // routing then lazily attaches the server and answers that session's queries
@@ -24,7 +25,7 @@ import (
 //
 // Cost: one atomic load per tool call in the steady state. The generation is
 // stored before the work, so a widening costs a connection at most one Detect
-// (filesystem-cheap) plus at most one acquireLang, itself bounded by awaitReady's
+// (filesystem-cheap) plus at most one Acquire, itself bounded by awaitReady's
 // startGrace — it never blocks on a full cold start.
 //
 // Scope: this resolves a MISSING primary only. It never demotes, switches, or
@@ -37,7 +38,7 @@ func (s *connSession) refreshPrimaryIfStale(ctx context.Context) {
 	if s.pool == nil {
 		return
 	}
-	gen := s.pool.langsGeneration()
+	gen := s.pool.LangsGeneration()
 	if s.lspGenSeen.Load() == gen {
 		return
 	}
@@ -53,7 +54,7 @@ func (s *connSession) refreshPrimaryIfStale(ctx context.Context) {
 	// ancestor project boundary, not a language that became available — silently
 	// moving the pin there is exactly the drift this must never cause.
 	root, language, err := s.pool.Detect(v.acquiredRoot)
-	if err != nil || root != v.acquiredRoot || language == LanguageNone {
+	if err != nil || root != v.acquiredRoot || language == lsppool.LanguageNone {
 		return
 	}
 
@@ -79,14 +80,14 @@ func (s *connSession) bindRefreshedPrimary(ctx context.Context, root, language s
 		if v.acquiredRoot != root {
 			return // re-pinned to a different workspace while we were detecting
 		}
-		// repin=false selects the idempotent setPrimary: there is definitively no
+		// repin=false selects the idempotent SetPrimary: there is definitively no
 		// primary to reset. bindPrimary still records lsRefRoot/lsRefLang, so the
 		// pool reference is pinned and released on close exactly as an attach's is.
 		lang, adapter, discovered, adapters := s.resolvePrimaryLSP(ctx, v, root, language, false)
-		if lang == LanguageNone {
+		if lang == lsppool.LanguageNone {
 			return // server not installed or failed to start — stay honest
 		}
-		v.discoveredLangs = distinctLanguages(discovered)
+		v.discoveredLangs = lsppool.DistinctLanguages(discovered)
 		v.acquiredLanguage = lang
 		// The policy is language-scoped (the toolchain dependency roots), so it is
 		// rebuilt here and re-folded once warmDepRoots resolves them off-lane —
@@ -108,5 +109,5 @@ func (s *connSession) bindRefreshedPrimary(ctx context.Context, root, language s
 // needsPrimary reports whether the view is attached to a workspace but holds no
 // primary language server — the only state refreshPrimaryIfStale acts on.
 func needsPrimary(v sessionView) bool {
-	return v.acquiredRoot != "" && (v.acquiredLanguage == "" || v.acquiredLanguage == LanguageNone)
+	return v.acquiredRoot != "" && (v.acquiredLanguage == "" || v.acquiredLanguage == lsppool.LanguageNone)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // callerScopeConn is a connection whose own project is A (conv-a, the
@@ -25,12 +26,12 @@ func newCallerScopeConn(t *testing.T, pool *topologyPool) callerScopeConn {
 	s := newConnSession(context.Background(), detectTestPool(), pool, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 	c := callerScopeConn{
-		s: s, rootA: freshTempDir(t), rootB: freshTempDir(t),
+		s: s, rootA: testkit.TempDir(t), rootB: testkit.TempDir(t),
 		ctxA: mcp.WithLogicalAgent(context.Background(), "conv-a"),
 		ctxB: mcp.WithLogicalAgent(context.Background(), "conv-b"),
 	}
-	mustGitDir(t, c.rootA)
-	mustGitDir(t, c.rootB)
+	testkit.GitDir(t, c.rootA)
+	testkit.GitDir(t, c.rootB)
 	return c
 }
 

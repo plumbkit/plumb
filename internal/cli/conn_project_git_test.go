@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -133,7 +134,7 @@ func TestProjectGitStatus_AgreesWithTheResolvedPolicy(t *testing.T) {
 	})
 
 	t.Run("after plumb trust, before re-attach: both still say untrusted", func(t *testing.T) {
-		grantExecTrust(t, ws)
+		testkit.GrantTrust(t, ws)
 		assertGitConsistent(t, "after the grant")
 		if s.projectGitStatus().Trusted {
 			t.Error("trust took effect in the notice without taking effect in the policy — " +
@@ -172,7 +173,7 @@ func TestProjectGitStatus_TrustedButEnvOverridden(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	ws := t.TempDir()
 	writeProjectConfig(t, ws, "[git]\nallow_push = true\n")
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 
 	// Without the override, the grant is honoured — the control that makes the
 	// assertion below about the ENV and not about a broken trust grant.
@@ -253,7 +254,7 @@ func TestApplyProjectConfig_UntrustedGitStaysGlobal(t *testing.T) {
 
 	// And the gate is a gate, not a blanket refusal: approved, the same request
 	// lands whole on the next apply.
-	grantExecTrust(t, ws)
+	testkit.GrantTrust(t, ws)
 	s.applyProjectConfig(ws)
 	wantProject := tools.GitPolicy{
 		AllowWrites:      false,
@@ -309,7 +310,7 @@ func TestProjectGitStatus_RePinDropsThePreviousGrant(t *testing.T) {
 
 	trusted := t.TempDir()
 	writeProjectConfig(t, trusted, "[git]\nallow_push = true\n")
-	grantExecTrust(t, trusted)
+	testkit.GrantTrust(t, trusted)
 
 	s := projectGitSession(t, trusted)
 	if !s.projectGitStatus().Trusted || !s.gitPolicy().AllowPush {

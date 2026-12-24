@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // The daemon's sweep really does remove a wide pin, using the real containment
@@ -29,13 +31,13 @@ func TestSweepLegacyWidePins_UsesTheRealContainmentPredicate(t *testing.T) {
 	if wide == "/" || wide == "." || wide == "" {
 		t.Skipf("home %q sits at the filesystem root; no container to test", u.HomeDir)
 	}
-	proj := freshTempDir(t)
+	proj := testkit.TempDir(t)
 
 	_, ss := newOriginStore(t)
-	if err := ss.UpsertPin("forged", wide, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	if err := ss.UpsertPin("forged", wide, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatal(err)
 	}
-	if err := ss.UpsertPin("honest", proj, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	if err := ss.UpsertPin("honest", proj, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,7 +68,7 @@ func seedAgedSession(t *testing.T, ss *sessionstate.Store, proxyID, ws string) {
 		if err := ss.UpsertReadForAgent(proxyID, agent, ws, file, time.Unix(1, 0), "sha"); err != nil {
 			t.Fatal(err)
 		}
-		if err := ss.UpsertPinForAgent(proxyID, agent, ws, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+		if err := ss.UpsertPinForAgent(proxyID, agent, ws, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +123,7 @@ func expendableRows(t *testing.T, ss *sessionstate.Store, proxyID, ws string) (r
 // while it was still in use, and "changed since you read it" then failed open.
 func TestStartupMaintenance_KeepsAgedStateOfSessionsThatMayReconnect(t *testing.T) {
 	_, ss := newOriginStore(t)
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	seedAgedSession(t, ss, "proxyX", ws)
 
 	maintainSessionStateAtStart(ss)
@@ -139,7 +141,7 @@ func TestStartupMaintenance_KeepsAgedStateOfSessionsThatMayReconnect(t *testing.
 // and never touches an identity record.
 func TestReaper_PrunesAgedStateOfDeadSessionsOnly(t *testing.T) {
 	store, ss := newOriginStore(t)
-	ws := freshTempDir(t)
+	ws := testkit.TempDir(t)
 	for _, id := range []string{"live", "dead"} {
 		seedAgedSession(t, ss, id, ws)
 		if err := ss.SaveIdentity(id, sessionstate.Identity{Name: "swift-falcon-" + id}); err != nil {

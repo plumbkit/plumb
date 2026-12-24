@@ -8,14 +8,15 @@ import (
 
 	"github.com/plumbkit/plumb/internal/callphase"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // The real OnAfterTool hook lifts the call's phase timings off its context
 // into the stored row, where `plumb trace` reads them back.
 func TestAfterToolFromCtxRecordsThePhases(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-phases")
 	s.statsStore = newStatsStore()
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {

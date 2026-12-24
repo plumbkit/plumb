@@ -24,7 +24,7 @@ type Factory func(jsonrpc.Caller) lsp.Client
 // Routing negotiation through the adapter's OWN params (rather than a
 // generic literal built inline here) is what makes negotiation part of what
 // this harness proves: for a scenario with Mode Pull or Hybrid, newAdapter
-// (below) applies the SAME two-step swap internal/cli/pool_adapters.go's
+// (below) applies the SAME two-step swap internal/lsppool/adapters.go's
 // initParamsFor performs at runtime — an lsp.PullInitializer adapter (gopls)
 // customises its own params via EnablePullDiagnostics; every other adapter
 // gets the generic protocol.ClientCapabilitiesFor(true) capability swap.

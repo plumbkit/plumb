@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // literalJoin matches the seam between two concatenated Go string literals
@@ -69,8 +70,8 @@ func TestSharedIdentityRefusalSaysRetryOnce(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	newSharedConn(t, s, root, "conv-x", "conv-y")
 
 	err := s.refuseSharedStateChange(context.Background(), "write_file", "")

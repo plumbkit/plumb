@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
@@ -57,7 +57,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		// This Detect call is a second, uncached filesystem walk over the same
 		// path — if a marker appeared or vanished above it in the interval, this
 		// widening is exactly the one restoreRootIntact exists to prevent, and
-		// undeclaredWideRootErr below cannot catch it: PinSourceSessionStart,
+		// lsppool.WideRootErr below cannot catch it: PinSourceSessionStart,
 		// which every restore carries, is the one origin it exempts outright.
 		// Refuse instead of widening; a live trigger is untouched — this is the
 		// normal subdirectory-to-root resolution every fresh attach relies on.
@@ -71,7 +71,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 	// Containment guard (issue #306): a DETECTED wide root — a marker placed
 	// at a directory that is or CONTAINS a home directory — still needs a
 	// declaration before it may be pinned.
-	if err := undeclaredWideRootErr(folder, origin); err != nil {
+	if err := lsppool.WideRootErr(folder, origin); err != nil {
 		s.log().Warn("daemon: refusing to pin a wide workspace root", "root", folder, "origin", string(origin), "reason", err)
 		return
 	}
@@ -85,7 +85,7 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 		lang, adapter, discovered, adapters := s.resolvePrimaryLSP(ctx, v, folder, language, false)
 		language = lang
 		detectedLanguage := detectedLabel(folder, language, discovered, s.store.Current())
-		v.discoveredLangs = distinctLanguages(discovered)
+		v.discoveredLangs = lsppool.DistinctLanguages(discovered)
 		v.acquiredRoot = folder
 		v.acquiredLanguage = language
 		// forced=false: both attach paths are first-attach (they return early when a
@@ -131,12 +131,12 @@ func (s *connSession) attachWorkspacePinFrom(ctx context.Context, rootURI string
 // of a persisted synthetic pin, so the provenance label reads restore:… .
 //
 // A root that is or CONTAINS a home directory is refused here for every
-// origin but an explicit session_start (undeclaredWideRootErr, issue #306):
+// origin but an explicit session_start (lsppool.WideRootErr, issue #306):
 // SynthesiseRoot refuses a home-IDENTITY seed on its own, but a CONTAINER of
 // home synthesises to itself untouched, and this is where the pin's origin is
 // in scope.
 func (s *connSession) attachSynthetic(ctx context.Context, root string, origin sessionstate.PinSource, trigger pinTrigger) {
-	if err := undeclaredWideRootErr(root, origin); err != nil {
+	if err := lsppool.WideRootErr(root, origin); err != nil {
 		s.log().Warn("daemon: refusing to pin a wide synthetic workspace root", "root", root, "origin", string(origin), "reason", err)
 		return
 	}
@@ -150,7 +150,7 @@ func (s *connSession) attachSynthetic(ctx context.Context, root string, origin s
 		recordPinProvenance(v, origin, trigger, "", false)
 		s.rehydrateReads(v.proxySessionID, root, v.session.PersistState)
 		v.pinUnverifiedReplay = unverifiedClaim(ctx)
-		_ = s.persistPin(ctx, v.proxySessionID, root, LanguageNone, v.session.PersistState, origin, trigger) // logged
+		_ = s.persistPin(ctx, v.proxySessionID, root, lsppool.LanguageNone, v.session.PersistState, origin, trigger) // logged
 		s.notePinChooserOnAttachLocked(ctx, v, origin, trigger)
 		s.startQualityRunner(v, root)
 		s.startTopologyIndexer(v, root)
@@ -161,10 +161,10 @@ func (s *connSession) attachSynthetic(ctx context.Context, root string, origin s
 		cn, cv := v.clientName, v.clientVersion
 		session.Patch(s.sessionID(), func(info *session.Info) {
 			info.Folder = root
-			info.Language = LanguageNone
+			info.Language = lsppool.LanguageNone
 			// detectedLabel, not detectAnyLanguageAt directly, so a home root
 			// records the LSP-skip note instead of silence (issue #316).
-			info.DetectedLanguage = detectedLabel(root, LanguageNone, nil, s.store.Current())
+			info.DetectedLanguage = detectedLabel(root, lsppool.LanguageNone, nil, s.store.Current())
 			info.Adapter = ""
 			info.Synthetic = true
 			if cn != "" {
@@ -362,7 +362,7 @@ func (s *connSession) attachSyntheticSeed(toolCtx context.Context, seedPath, sta
 
 // appendActiveAdapter records a secondary language server as active for this
 // session, so the sessions view lists every LSP the session is driving (like
-// nvim's :LspInfo). Wired as routingProxy.onActivate; dedups and is a no-op for
+// nvim's :LspInfo). Wired as lsppool.RoutingProxy.onActivate; dedups and is a no-op for
 // a language with no adapter. The primary is already recorded at attach time.
 func (s *connSession) appendActiveAdapter(language string) {
 	adp := adapterForLanguage(language)
@@ -386,24 +386,24 @@ func (s *connSession) appendActiveAdapter(language string) {
 // Returns the effective primary language (LanguageNone when nothing attached),
 // the primary adapter name, the full discovered child set (nil for a normal
 // single-language root), and the adapter list to seed the session record. repin
-// selects resetPrimary (a deliberate workspace switch) over setPrimary (first
+// selects ResetPrimary (a deliberate workspace switch) over SetPrimary (first
 // attach). Must run inside the s.mutate lane: it writes v.lsRefRoot/lsRefLang.
-func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, folder, language string, repin bool) (lang, adapter string, discovered []discoveredRoot, adapters []string) {
+func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, folder, language string, repin bool) (lang, adapter string, discovered []lsppool.DiscoveredRoot, adapters []string) {
 	// Wire the secondary-activation hook here, on every attach path, rather than
 	// in bindPrimary: the LanguageNone exits below never reach bindPrimary, and
 	// a primary-less session is exactly the one whose routed servers would
 	// otherwise never reach the session record's Adapters list. Idempotent, and
-	// noteActivated's workspace gate keeps it scoped to what serves this root.
-	s.sessionProxy.setActivateHook(s.appendActiveAdapter)
-	if language != LanguageNone {
-		e, err := s.pool.acquireLang(ctx, folder, language, true)
+	// NoteActivated's workspace gate keeps it scoped to what serves this root.
+	s.sessionProxy.SetActivateHook(s.appendActiveAdapter)
+	if language != lsppool.LanguageNone {
+		e, err := s.pool.Acquire(ctx, folder, language, true)
 		if err != nil {
 			// LSP unavailable (binary not on PATH, crash, etc.) — degrade gracefully
 			// rather than aborting. The workspace is still attached for filesystem
 			// tools and stat tracking; LSP tools will surface their own errors.
 			s.log().Error("daemon: acquire LS — attaching without LSP", "root", folder, "language", language, "err", err)
-			s.sessionProxy.setDiscovered(folder, nil)
-			return LanguageNone, "", nil, nil
+			s.sessionProxy.SetDiscovered(folder, nil)
+			return lsppool.LanguageNone, "", nil, nil
 		}
 		s.bindPrimary(v, folder, language, e, repin)
 		// The root's own marker decided the PRIMARY; it does not decide what else
@@ -414,7 +414,7 @@ func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, fol
 		// siblings reached no identity line, no badge, no workspace_symbols fan-out
 		// and no run_task reachability, although per-file routing served them.
 		//
-		// electPrimary is deliberately NOT called: the primary is already bound to
+		// lsppool.ElectPrimary is deliberately NOT called: the primary is already bound to
 		// the root's own marker-backed language, and re-electing could hand it to a
 		// sibling, which would be a silent server swap for every workspace on
 		// upgrade. Siblings are surfaced, fan out, and route — they do not compete.
@@ -423,7 +423,7 @@ func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, fol
 		// describe the WHOLE workspace. Returning siblings only would have listed
 		// every language except the one actually bound as primary.
 		discovered = discoveredWithPrimary(folder, language, s.siblingLanguages(folder, language))
-		s.sessionProxy.setDiscovered(folder, discovered)
+		s.sessionProxy.SetDiscovered(folder, discovered)
 		adp := adapterForLanguage(language)
 		if len(discovered) == 0 {
 			return language, adp, nil, adaptersFor(adp)
@@ -432,11 +432,11 @@ func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, fol
 	}
 	// LanguageNone: look for language roots in child subdirectories. Never scan
 	// $HOME (a stray ~/.plumb must not trigger a full-home descent).
-	if sameDirAs(folder, homeDirInfos()) {
-		s.sessionProxy.setDiscovered(folder, nil)
-		return LanguageNone, "", nil, nil
+	if lsppool.SameDirAs(folder, lsppool.HomeDirs()) {
+		s.sessionProxy.SetDiscovered(folder, nil)
+		return lsppool.LanguageNone, "", nil, nil
 	}
-	discovered = s.pool.discoverChildLanguages(folder, s.store.Current().Workspace.ChildScanDepth)
+	discovered = s.pool.DiscoverChildLanguages(folder, s.store.Current().Workspace.ChildScanDepth)
 	// A language no marker speaks for joins the set on the evidence of its own
 	// sources. Deliberately NOT gated on len(discovered) == 0, which is the gate
 	// that made the last-resort sniff below unreachable for any workspace with a
@@ -444,60 +444,60 @@ func (s *connSession) resolvePrimaryLSP(ctx context.Context, v *sessionView, fol
 	// Deliberately NOT gated on ChildScanDepth either — child_scan_depth = 0 says
 	// "do not hunt for subproject markers", which is a different question from
 	// whether this root's own files name a language.
-	discovered = append(discovered, s.pool.censusMarkerlessLanguages(folder, discovered)...)
+	discovered = append(discovered, s.pool.CensusMarkerlessLanguages(folder, discovered)...)
 	if len(discovered) == 0 {
 		// No strong-marker child roots and nothing the census would nominate.
 		// Last resort: content-sniff the root for a
 		// language whose source files dominate (a .py repo with no manifest) and
 		// attach it rooted at folder. Gated on the server being installed
-		// (extLangAt → the effective p.langs set); a failed acquire degrades to
+		// (ExtLangAt → the effective p.langs set); a failed acquire degrades to
 		// LanguageNone like any other.
 		//
 		// Kept as its own branch rather than folded into the census, and that is
-		// load-bearing: extLangAt applies NO threshold, so a three-file .py repo
+		// load-bearing: ExtLangAt applies NO threshold, so a three-file .py repo
 		// attaches python today. The census floors gate only the new "join a set
 		// someone else already populated" path, where a stray file would start a
 		// second server; the single-language repo keeps the answer it has now.
-		if sniffed := s.pool.extLangAt(folder); sniffed != "" {
-			e, err := s.pool.acquireLang(ctx, folder, sniffed, true)
+		if sniffed := s.pool.ExtLangAt(folder); sniffed != "" {
+			e, err := s.pool.Acquire(ctx, folder, sniffed, true)
 			if err == nil {
 				s.bindPrimary(v, folder, sniffed, e, repin)
-				s.sessionProxy.setDiscovered(folder, nil)
+				s.sessionProxy.SetDiscovered(folder, nil)
 				adp := adapterForLanguage(sniffed)
 				return sniffed, adp, nil, adaptersFor(adp)
 			}
 			s.log().Error("daemon: acquire sniffed language — attaching without LSP", "root", folder, "language", sniffed, "err", err)
 		}
-		s.sessionProxy.setDiscovered(folder, nil)
-		return LanguageNone, "", nil, nil
+		s.sessionProxy.SetDiscovered(folder, nil)
+		return lsppool.LanguageNone, "", nil, nil
 	}
-	primary := electPrimary(discovered)
-	e, err := s.pool.acquireLang(ctx, primary.root, primary.language, true)
+	primary := lsppool.ElectPrimary(discovered)
+	e, err := s.pool.Acquire(ctx, primary.Root, primary.Language, true)
 	if err != nil {
 		// Surface the discovered languages for display even though the primary
 		// server failed to start; the lazy routing path retries on first file.
-		s.log().Error("daemon: acquire discovered primary — listing without LSP", "root", primary.root, "language", primary.language, "err", err)
-		s.sessionProxy.setDiscovered(folder, discovered)
-		return LanguageNone, "", discovered, adaptersForDiscovered(discovered)
+		s.log().Error("daemon: acquire discovered primary — listing without LSP", "root", primary.Root, "language", primary.Language, "err", err)
+		s.sessionProxy.SetDiscovered(folder, discovered)
+		return lsppool.LanguageNone, "", discovered, adaptersForDiscovered(discovered)
 	}
-	s.bindPrimary(v, primary.root, primary.language, e, repin)
-	s.sessionProxy.setDiscovered(folder, discovered)
-	return primary.language, adapterForLanguage(primary.language), discovered, adaptersForDiscovered(discovered)
+	s.bindPrimary(v, primary.Root, primary.Language, e, repin)
+	s.sessionProxy.SetDiscovered(folder, discovered)
+	return primary.Language, adapterForLanguage(primary.Language), discovered, adaptersForDiscovered(discovered)
 }
 
 // bindPrimary wires an acquired primary entry into the session: routing proxy,
 // invalidator, and the pinned LS reference (kept at the entry's OWN root — a
 // discovered child root may sit below the workspace — for release symmetry on
-// detach). repin uses resetPrimary (switch) instead of setPrimary (first-wins).
+// detach). repin uses ResetPrimary (switch) instead of SetPrimary (first-wins).
 // The secondary-activation hook is wired by resolvePrimaryLSP on every path,
 // including the LanguageNone ones that never arrive here.
-func (s *connSession) bindPrimary(v *sessionView, root, language string, e *poolEntry, repin bool) {
+func (s *connSession) bindPrimary(v *sessionView, root, language string, e *lsppool.Entry, repin bool) {
 	if repin {
-		s.sessionProxy.resetPrimary(root, language, e.proxy)
-		s.sessionInv.resetPrimary(root, language, e.inv)
+		s.sessionProxy.ResetPrimary(root, language, e.Client)
+		s.sessionInv.ResetPrimary(root, language, e.Diagnostics)
 	} else {
-		s.sessionProxy.setPrimary(root, language, e.proxy)
-		s.sessionInv.setPrimary(root, language, e.inv)
+		s.sessionProxy.SetPrimary(root, language, e.Client)
+		s.sessionInv.SetPrimary(root, language, e.Diagnostics)
 	}
 	v.lsRefRoot = root
 	v.lsRefLang = language
@@ -523,7 +523,7 @@ func (s *connSession) lspHomeSkipNote() string {
 		return ""
 	}
 	ws := s.workspace()
-	if ws == "" || !sameDirAs(ws, homeDirInfos()) {
+	if ws == "" || !lsppool.SameDirAs(ws, lsppool.HomeDirs()) {
 		return ""
 	}
 	return homeLSPSkipNote
@@ -533,16 +533,16 @@ func (s *connSession) lspHomeSkipNote() string {
 // comma-joined discovered languages for a monorepo root, else the primary
 // language, else the LSP-skip note for a home root, else a best-effort marker
 // scan when nothing attached.
-func detectedLabel(folder, language string, discovered []discoveredRoot, cfg config.Config) string {
+func detectedLabel(folder, language string, discovered []lsppool.DiscoveredRoot, cfg config.Config) string {
 	switch {
 	case len(discovered) > 0:
 		return discoveredLabel(discovered)
-	case language == LanguageNone:
+	case language == lsppool.LanguageNone:
 		// Every detection walk stops at $HOME, so a home root would otherwise
 		// always label "" — silent about why no server is attached. detectAnyLanguageAt
 		// returns "" for a home folder by the same guard, so this branch changes
 		// nothing for any other root.
-		if sameDirAs(folder, homeDirInfos()) {
+		if lsppool.SameDirAs(folder, lsppool.HomeDirs()) {
 			return homeLSPSkipNote
 		}
 		return detectAnyLanguageAt(folder, cfg)
@@ -553,34 +553,20 @@ func detectedLabel(folder, language string, discovered []discoveredRoot, cfg con
 
 // adaptersForDiscovered maps the discovered child languages to their adapter
 // names, deduplicated and order-preserving, for the session's Adapters list.
-func adaptersForDiscovered(ds []discoveredRoot) []string {
+func adaptersForDiscovered(ds []lsppool.DiscoveredRoot) []string {
 	var out []string
 	for _, d := range ds {
-		if adp := adapterForLanguage(d.language); adp != "" && !slices.Contains(out, adp) {
+		if adp := adapterForLanguage(d.Language); adp != "" && !slices.Contains(out, adp) {
 			out = append(out, adp)
 		}
 	}
 	return out
 }
 
-// distinctLanguages returns the sorted, deduplicated set of languages across
-// the discovered child roots (two subdirs naming the same language collapse to
-// one). nil-safe — returns nil for an empty/nil slice (a single-language root).
-func distinctLanguages(ds []discoveredRoot) []string {
-	var langs []string
-	for _, d := range ds {
-		if !slices.Contains(langs, d.language) {
-			langs = append(langs, d.language)
-		}
-	}
-	sort.Strings(langs)
-	return langs
-}
-
 // discoveredLabel joins the distinct discovered language names for the
 // DetectedLanguage display string, e.g. "swift, zig".
-func discoveredLabel(ds []discoveredRoot) string {
-	return strings.Join(distinctLanguages(ds), ", ")
+func discoveredLabel(ds []lsppool.DiscoveredRoot) string {
+	return strings.Join(lsppool.DistinctLanguages(ds), ", ")
 }
 
 // adaptersFor seeds the active-adapter list with the primary adapter, or nil

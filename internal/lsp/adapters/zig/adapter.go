@@ -53,7 +53,7 @@ func New(conn jsonrpc.Caller) *Adapter {
 // ast-check syntax diagnostics. Real compile/semantic diagnostics need
 // build-on-save, which the user opts into via [lsp.zig] initialization_options
 // (e.g. enable_build_on_save); the pool overlays that free-form table onto these
-// params verbatim (see internal/cli/pool_adapters.go's defaultInitParamsFor), so
+// params verbatim (see internal/lsppool/adapters.go's defaultInitParamsFor), so
 // the adapter itself stays option-free by default.
 func DefaultInitParams(rootURI string) protocol.InitializeParams {
 	return protocol.InitializeParams{

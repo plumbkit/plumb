@@ -6,7 +6,11 @@ package cli
 // (its shard's own sticky pin refuses it). Both are assertions about the merged
 // sole-agent exemption, so they are pinned here rather than only probed.
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/plumbkit/plumb/internal/testkit"
+)
 
 // TestStickyPin_ConnectionScopeStillNeedsForce: the sole-agent exemption is an
 // agent-scope move. A connection-scoped move resets every peer's workspace, read
@@ -14,9 +18,9 @@ import "testing"
 // chooser.
 func TestStickyPin_ConnectionScopeStillNeedsForce(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, other)
+	rootA, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyConnScope")
 	defer s.close()
@@ -46,9 +50,9 @@ func TestStickyPin_ConnectionScopeStillNeedsForce(t *testing.T) {
 // refuses it; the connection pin does not move.
 func TestStickyPin_ChooserOnASharedConnectionCannotMoveTheConnectionPin(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, other)
+	rootA, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyChooserShared")
 	defer s.close()

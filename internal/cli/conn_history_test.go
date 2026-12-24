@@ -11,14 +11,15 @@ import (
 	"github.com/plumbkit/plumb/internal/history"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools/txlog"
 )
 
 func TestConnSessionRecordHistory(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-history")
 	s.historyStore = newHistoryStore(nil)
 	defer s.historyStore.Close()
@@ -112,8 +113,8 @@ func TestConnSessionRecordHistory(t *testing.T) {
 func TestTxlogRecoveryRowsAreReverts(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-recovery")
 	s.historyStore = newHistoryStore(nil)
 	defer s.historyStore.Close()
@@ -169,8 +170,8 @@ func TestTxlogRecoveryRowsAreReverts(t *testing.T) {
 func TestCrashRecoveryAtAttachIsRecorded(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if err := os.MkdirAll(filepath.Join(root, ".plumb"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -228,9 +229,9 @@ func TestCrashRecoveryAtAttachIsRecorded(t *testing.T) {
 func TestHistoryUsesTheWrittenProjectsConfig(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	connRoot, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, connRoot)
-	mustGitDir(t, other)
+	connRoot, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, connRoot)
+	testkit.GitDir(t, other)
 	if err := os.MkdirAll(filepath.Join(other, ".plumb"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -283,9 +284,9 @@ func TestHistoryUsesTheWrittenProjectsConfig(t *testing.T) {
 func TestResponseGateMatchesTheStoresSensitivityRule(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	connRoot, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, connRoot)
-	mustGitDir(t, other)
+	connRoot, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, connRoot)
+	testkit.GitDir(t, other)
 	if err := os.WriteFile(filepath.Join(connRoot, ".env"), []byte("K=V\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -320,8 +321,8 @@ func TestResponseGateMatchesTheStoresSensitivityRule(t *testing.T) {
 func TestAgentConfigSetRecordsConfigToml(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxy-agent-config")
 	s.historyStore = newHistoryStore(nil)
 	defer s.historyStore.Close()

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/collab"
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // collabPool manages one collab.Store per workspace root, shared across every
@@ -38,7 +39,7 @@ type collabPool struct {
 	// flight lets a store be opened without p.mu: an open runs the
 	// schema migration. closed marks the pool shut, so an open that finishes
 	// afterwards closes its store.
-	flight keyedFlight
+	flight syncx.Flight
 	closed bool
 	// used stamps each per-workspace store's last open or lookup, so the store
 	// drain (store_drain.go) can close an idle, unattached
@@ -125,7 +126,7 @@ func (p *collabPool) open(workspace string, global, create bool) (*collab.Store,
 			p.mu.Unlock()
 			return s, nil
 		}
-		wait, leader := p.flight.begin(key)
+		wait, leader := p.flight.Begin(key)
 		p.mu.Unlock()
 		if !leader {
 			<-wait
@@ -143,13 +144,13 @@ func (p *collabPool) openAsLeader(key, workspace string, global, create bool) (*
 	defer func() {
 		if !ended {
 			p.mu.Lock()
-			p.flight.end(key)
+			p.flight.End(key)
 			p.mu.Unlock()
 		}
 	}()
 	s, err := p.openUnlocked(workspace, global, create)
 	p.mu.Lock()
-	p.flight.end(key)
+	p.flight.End(key)
 	ended = true
 	closed := p.closed
 	if s != nil && err == nil && !closed {

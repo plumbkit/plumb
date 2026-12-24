@@ -21,7 +21,7 @@ minimal worked example (46 lines); full guide in `docs/adding-an-lsp.md`.
    `a.Adapter.X(ctx, params)`. Escape hatches are package-level FUNCTIONS —
    `base.Call[T]`, `base.CallPtr[T]`, `base.CallRaw`, `base.Notify`, `base.Wrap`. **Never
    add an exported method to `base.Adapter`**: Go promotes it into all nine adapters and
-   `internal/cli` resolves optional capabilities structurally, so one stray method silently
+   `internal/lsppool` resolves optional capabilities structurally, so one stray method silently
    opts every server into a capability it does not have. An adapter-only capability
    (e.g. pull diagnostics) is declared in the adapter's own package.
 4. `base.New` installs BOTH transport handlers (notification fan-out + server-request

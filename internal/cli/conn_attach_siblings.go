@@ -1,6 +1,10 @@
 package cli
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/plumbkit/plumb/internal/lsppool"
+)
 
 // Discovering the OTHER languages of a root that already has one of its own.
 //
@@ -24,7 +28,7 @@ import "slices"
 // second root. The returned entries are never elected primary — see the call
 // site — so a sibling can be surfaced and fanned out without changing which
 // server answers a URI-less query.
-func (s *connSession) siblingLanguages(folder, primary string) []discoveredRoot {
+func (s *connSession) siblingLanguages(folder, primary string) []lsppool.DiscoveredRoot {
 	cfg := s.store.Current()
 	if !cfg.Workspace.DiscoverSiblings {
 		return nil
@@ -34,27 +38,27 @@ func (s *connSession) siblingLanguages(folder, primary string) []discoveredRoot 
 	// repeated here rather than hoisted because the two paths reach this point by
 	// different routes, and a guard that protects only one of them is the shape of
 	// bug this whole change is about.
-	if sameDirAs(folder, homeDirInfos()) {
+	if lsppool.SameDirAs(folder, lsppool.HomeDirs()) {
 		return nil
 	}
 	// The root's own language is claimed at the root itself. The census reads
 	// claimed roots to prune subtrees and claimed LANGUAGES to skip nominations;
 	// passing the primary this way does both, so the root's own sources cannot
 	// nominate a duplicate entry for a language that already has a server.
-	found := s.pool.discoverChildLanguages(folder, cfg.Workspace.ChildScanDepth)
-	claimed := make([]discoveredRoot, 0, len(found)+1)
-	claimed = append(claimed, discoveredRoot{root: folder, language: primary})
+	found := s.pool.DiscoverChildLanguages(folder, cfg.Workspace.ChildScanDepth)
+	claimed := make([]lsppool.DiscoveredRoot, 0, len(found)+1)
+	claimed = append(claimed, lsppool.DiscoveredRoot{Root: folder, Language: primary})
 	claimed = append(claimed, found...)
-	found = append(found, s.pool.censusMarkerlessLanguages(folder, claimed)...)
+	found = append(found, s.pool.CensusMarkerlessLanguages(folder, claimed)...)
 
-	out := make([]discoveredRoot, 0, len(found))
+	out := make([]lsppool.DiscoveredRoot, 0, len(found))
 	for _, d := range found {
 		// A child root whose language IS the primary is dropped rather than
 		// listed: the primary's own server is already bound at the workspace root
 		// and covers it by containment, so listing it again would add a duplicate
 		// adapter to the session record and a redundant fan-out target for a
 		// language that is already answering.
-		if d.language == primary {
+		if d.Language == primary {
 			continue
 		}
 		out = append(out, d)
@@ -74,15 +78,15 @@ func (s *connSession) siblingLanguages(folder, primary string) []discoveredRoot 
 // Separate from siblingLanguages because the two answer different questions:
 // "what else is here?" (which must exclude the primary, or it would be elected
 // against itself) and "what does this workspace hold?" (which must include it).
-func discoveredWithPrimary(root, primary string, siblings []discoveredRoot) []discoveredRoot {
+func discoveredWithPrimary(root, primary string, siblings []lsppool.DiscoveredRoot) []lsppool.DiscoveredRoot {
 	if len(siblings) == 0 {
 		return nil
 	}
-	out := make([]discoveredRoot, 0, len(siblings)+1)
-	out = append(out, discoveredRoot{root: root, language: primary})
+	out := make([]lsppool.DiscoveredRoot, 0, len(siblings)+1)
+	out = append(out, lsppool.DiscoveredRoot{Root: root, Language: primary})
 	for _, d := range siblings {
-		if !slices.ContainsFunc(out, func(e discoveredRoot) bool {
-			return e.root == d.root && e.language == d.language
+		if !slices.ContainsFunc(out, func(e lsppool.DiscoveredRoot) bool {
+			return e.Root == d.Root && e.Language == d.Language
 		}) {
 			out = append(out, d)
 		}

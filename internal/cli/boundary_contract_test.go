@@ -14,7 +14,7 @@ import (
 //
 //	guard     — direct .WithBoundary(boundary or writeBoundary) in the registration
 //	writedeps — guarded via WriteDeps.Boundary (constructor receives wd as first arg)
-//	proxy     — guarded at the sessionProxy/sessionInv layer (setBoundaryGuard)
+//	proxy     — guarded at the sessionProxy/sessionInv layer (SetBoundaryGuard)
 //	none      — no path input at all; boundary guard not applicable
 var knownToolGuarding = map[string]string{
 	// Direct .WithBoundary guard
@@ -54,7 +54,7 @@ var knownToolGuarding = map[string]string{
 	"NewMutationTest":     "writedeps",
 	"NewFindReplace":      "writedeps",
 	"NewMoveSymbol":       "writedeps",
-	// Guarded at the proxy routing layer (setBoundaryGuard on sessionProxy/sessionInv)
+	// Guarded at the proxy routing layer (SetBoundaryGuard on sessionProxy/sessionInv)
 	"NewWorkspaceSymbols":   "proxy",
 	"NewGetDefinition":      "proxy",
 	"NewExplainSymbol":      "proxy",

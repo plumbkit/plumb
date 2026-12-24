@@ -1,22 +1,23 @@
 package cli
 
 import (
-	"context"
 	"log/slog"
 	"slices"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // These tests pin the bounded-teardown work: the topology-indexer
 // and LSP-supervisor stops on the orderly shutdown path are wrapped in
-// waitWithTimeout so a wedged component is abandoned at its budget instead of
+// syncx.WaitTimeout so a wedged component is abandoned at its budget instead of
 // blocking until the shutdown watchdog forces a hard exit. They must NOT run in
 // parallel — they mutate slog.Default() to capture the abandonment warn.
 
 // shutdownWarnLog records the step names of abandonment warns emitted by
-// waitWithTimeout. It counts only records that carry a "step" attribute, so
+// syncx.WaitTimeout. It counts only records that carry a "step" attribute, so
 // unrelated daemon/supervisor warns (file-watcher-unavailable, etc.) never
 // register as a spurious abandonment.
 type shutdownWarnLog struct {
@@ -76,8 +77,8 @@ func TestWaitWithTimeout(t *testing.T) {
 			time.Sleep(5 * time.Millisecond) // a healthy component stops quickly
 			close(done)
 		}()
-		if !waitWithTimeout(done, time.Second, "fast-component") {
-			t.Fatal("waitWithTimeout reported a timeout for a component that stopped in time")
+		if !syncx.WaitTimeout(done, time.Second, "fast-component") {
+			t.Fatal("syncx.WaitTimeout reported a timeout for a component that stopped in time")
 		}
 		if got := warns.count(); got != 0 {
 			t.Errorf("a prompt stop must log no abandonment warn; got %v", warns.snapshot())
@@ -97,8 +98,8 @@ func TestWaitWithTimeout(t *testing.T) {
 
 		const budget = 60 * time.Millisecond
 		start := time.Now()
-		if waitWithTimeout(done, budget, "wedged-component") {
-			t.Fatal("waitWithTimeout reported success for a component that never stopped")
+		if syncx.WaitTimeout(done, budget, "wedged-component") {
+			t.Fatal("syncx.WaitTimeout reported success for a component that never stopped")
 		}
 		elapsed := time.Since(start)
 
@@ -142,36 +143,5 @@ func TestTopologyPoolStopAll_PromptNoWarn(t *testing.T) {
 	}
 	if got := p.storeCount(); got != 0 {
 		t.Errorf("store count = %d, want 0 after StopAll", got)
-	}
-}
-
-// TestWorkspacePoolClose_PromptNoWarn verifies pool.close of a healthy (warming)
-// entry — a real supervisor owning a live child process — finishes well under
-// poolCloseGrace+supStopGrace and abandons nothing. sup.Stop() cancels the
-// supervisor context, which kills the child and unblocks the loop goroutine, so
-// the bounded wait returns promptly with no warn.
-func TestWorkspacePoolClose_PromptNoWarn(t *testing.T) {
-	cmd, args := sleepCommand(t)
-	pool := warmingPool(context.Background(), cmd, args)
-	pool.startGrace = 20 * time.Millisecond // return the warming entry fast; we only need it created
-
-	root := t.TempDir()
-	if _, err := pool.acquireLang(context.Background(), root, "go", false); err != nil {
-		t.Fatalf("acquireLang: %v", err)
-	}
-	if pool.lookup(root, "go") == nil {
-		t.Fatal("expected a warming entry after acquireLang")
-	}
-
-	warns := captureShutdownWarns(t) // install AFTER acquire so watcher/spawn warns are ignored
-	start := time.Now()
-	pool.close()
-	elapsed := time.Since(start)
-
-	if elapsed >= poolCloseGrace+supStopGrace {
-		t.Errorf("close of a healthy warming entry took %s, want well under poolCloseGrace+supStopGrace (%s)", elapsed, poolCloseGrace+supStopGrace)
-	}
-	if got := warns.count(); got != 0 {
-		t.Errorf("a healthy pool close must abandon nothing; got %v", warns.snapshot())
 	}
 }

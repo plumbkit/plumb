@@ -28,16 +28,18 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
 func TestStickyPin_ConflictingSessionStartRepinRefused(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -61,9 +63,9 @@ func TestStickyPin_ConflictingSessionStartRepinRefused(t *testing.T) {
 
 func TestStickyPin_ForceOverrides(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -85,9 +87,9 @@ func TestStickyPin_RestoredPinIsSticky(t *testing.T) {
 	// A pin replayed after a daemon restart (pinTriggerRestore) is the same
 	// deliberate choice — it must be just as sticky as a live one.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	if _, err := before.repinWorkspace(context.Background(), rootA, "", false, false); err != nil {
@@ -115,9 +117,9 @@ func TestStickyPin_RestoreReplayNeverBlocked(t *testing.T) {
 	// onto a connection holding an explicit A pin must succeed — that replay IS
 	// the pin's owner re-attaching, not a peer stealing it.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -136,9 +138,9 @@ func TestStickyPin_RootsOriginPinNotSticky(t *testing.T) {
 	// A pin attached from client roots is the client's claim, not the caller's:
 	// the first explicit session_start must always be able to replace it.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -154,9 +156,9 @@ func TestStickyPin_RootsOriginPinNotSticky(t *testing.T) {
 
 func TestStickyPin_IncidentalAutoAttachNotSticky(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -172,8 +174,8 @@ func TestStickyPin_SameRootAndSubdirNotRefused(t *testing.T) {
 	// subdirectory that Detect resolves up to it, is not a project switch and
 	// must never be refused.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	sub := filepath.Join(root, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -203,9 +205,9 @@ func TestStickyPin_RootsChangeKeepsExplicitPin(t *testing.T) {
 	// pin the same notification DOES re-pin — covered by
 	// TestPersistPin_RootsChangedIsNotASessionStartPin.)
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -233,9 +235,9 @@ func TestStickyPin_SameRootSessionStartMakesPinSticky(t *testing.T) {
 	// root upgrades the origin to session_start (persisted-pin rule). From that
 	// point the pin is sticky, even though the root never moved.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -270,9 +272,9 @@ func TestStickyPin_RefusalMarksSessionHealth(t *testing.T) {
 	// boundary violation is (Health: blocked in the TUI/dashboard), and a later
 	// successful forced re-pin clears it — the session is healthy again.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -325,9 +327,9 @@ func TestStickyPin_RefusalMarksSessionHealth(t *testing.T) {
 // so this also guards against the two drifting apart later.
 func TestStickyPin_RefusalHealthMessageNamesTheForceRemedy(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -359,9 +361,9 @@ func TestStickyPin_RefusalHealthMessageNamesTheForceRemedy(t *testing.T) {
 // must repeat that, not leave the operator with nothing actionable.
 func TestPinConflict_HealthMessageNamesTheNewConnectionRemedy(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root, other := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, root)
-	mustGitDir(t, other)
+	root, other := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, root)
+	testkit.GitDir(t, other)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -393,9 +395,9 @@ func TestStickyPin_ConcurrentExplicitPins_ExactlyOneLands(t *testing.T) {
 	// other is refused. Under the old outside-the-lane snapshot check, both
 	// could pass and the loser's pin was silently replaced.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -427,9 +429,9 @@ func TestStickyPin_DirectRootsRepinKeptInLane(t *testing.T) {
 	// racing the explicit pin), a live roots-driven re-pin silently keeps an
 	// explicit pin — no error, pin and origin unchanged.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -463,7 +465,7 @@ func TestStickyPin_MarkerlessExplicitPinIsSticky(t *testing.T) {
 	cfg.Workspace.AutoAttach = true // enable the synthetic-root fallback
 	store := config.NewStore(cfg)
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t) // deliberately NO markers
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t) // deliberately NO markers
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
 
@@ -498,8 +500,8 @@ func TestStickyPin_LanguageOnlyRepinNotRefused(t *testing.T) {
 	// would fail this test for a reason that has nothing to do with the sticky
 	// guard it exists to pin.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -519,9 +521,9 @@ func TestStickyPin_RestoredRootsOriginPinNotSticky(t *testing.T) {
 	// replayed after a daemon restart keeps its weaker origin, so the first
 	// explicit session_start of the new process can still land without force.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.attachWorkspace(context.Background(), "file://"+rootA) // origin roots
@@ -560,9 +562,9 @@ func TestStickyPin_VictimSameRootSessionStartHealsViaTool(t *testing.T) {
 	// pinned root. resolveSessionWorkspace used to short-circuit on sameDir and
 	// never reach the daemon, leaving the session flagged blocked forever.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -596,9 +598,9 @@ func TestStickyPin_SameRootPromotionThroughToolSurface(t *testing.T) {
 	// roots-attached root must make the pin sticky through the tool surface,
 	// not only via the daemon API.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -623,8 +625,8 @@ func TestStickyPin_AliasOfOwnRootNotRefusedViaTool(t *testing.T) {
 	// through an alias is never refused as a peer steal, never torn down, and
 	// never flagged blocked.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	alias := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(root, alias); err != nil {
 		t.Skipf("symlink creation failed: %v", err)
@@ -659,8 +661,8 @@ func TestStickyPin_RedundantSameRootCallKeepsTrackers(t *testing.T) {
 	// read state) must survive. Only an explicit active language override
 	// re-acquires on the same root.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o644); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
@@ -670,7 +672,7 @@ func TestStickyPin_RedundantSameRootCallKeepsTrackers(t *testing.T) {
 	if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
 		t.Fatalf("first explicit pin: %v", err)
 	}
-	if got := s.view().acquiredLanguage; got != LanguageNone {
+	if got := s.view().acquiredLanguage; got != lsppool.LanguageNone {
 		t.Skipf("precondition: expected a failed acquire (language none), got %q — no drift to exercise", got)
 	}
 
@@ -703,7 +705,7 @@ func TestStickyPin_MarkerlessPinRestoredAcrossRestart(t *testing.T) {
 	cfg.Workspace.AutoAttach = true
 	store := config.NewStore(cfg)
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t) // deliberately NO markers
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t) // deliberately NO markers
 	before := newPersistSession(t, store, ss, "proxyX")
 	before.onBeforeTool(context.Background(), "session_start", json.RawMessage(`{"workspace":"`+rootA+`"}`))
 	if got := before.workspace(); got != rootA {
@@ -732,9 +734,9 @@ func TestStickyPin_ForceOnRootsHeldPinLands(t *testing.T) {
 	// force against a non-sticky pin is a harmless no-op flag: the re-pin
 	// lands exactly as the forceless one would.
 	store, ss := newOriginStore(t)
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -756,7 +758,7 @@ func TestStickyPin_MarkerlessExplicitPinPinsUnderDefaultAutoAttach(t *testing.T)
 	// path synthesised regardless.
 	store, ss := newOriginStore(t) // config.Defaults(): auto_attach = false
 
-	rootA, rootB := freshTempDir(t), freshTempDir(t) // deliberately NO markers
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t) // deliberately NO markers
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
 
@@ -783,8 +785,8 @@ func TestStickyPin_LanguageOverrideOnStickyPinLogsBreadcrumb(t *testing.T) {
 	// design), but a Warn breadcrumb must surface the reset to
 	// the operator rather than let it pass silently.
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()

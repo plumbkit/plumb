@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsp/lsptest"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -34,7 +37,7 @@ func willLine(work string) string { return "Go LSP:   will start with GOWORK=off
 func goWorkLineAny(out string) bool { return strings.Contains(out, "GOWORK") }
 
 // agentLSPStateConn is one connection shared by a coordinator and a subagent
-// over a go.work + worktree layout (goWorkWorktreeFixture). The pool holds a
+// over a go.work + worktree layout (testkit.GoWorkWorktree). The pool holds a
 // server for each root in running, installed by hand as an acquired one would
 // be left: the main checkout's is ready with pull diagnostics; the worktree's
 // is still warming and was started with GOWORK=off. A root not in running has
@@ -54,11 +57,11 @@ const (
 
 func newAgentLSPStateConn(t *testing.T, connAt, subAt int, running ...int) *agentLSPStateConn {
 	t.Helper()
-	isolateGoWorkEnv(t)
-	mainDir, wtDir := goWorkWorktreeFixture(t)
+	testkit.IsolateGoWork(t)
+	mainDir, wtDir := testkit.GoWorkWorktree(t)
 	mainDir, wtDir = paths.Canonical(mainDir), paths.Canonical(wtDir)
-	mustGitDir(t, mainDir)
-	mustGitDir(t, wtDir)
+	testkit.GitDir(t, mainDir)
+	testkit.GitDir(t, wtDir)
 	root := func(at int) string {
 		if at == inWorktree {
 			return wtDir
@@ -69,14 +72,12 @@ func newAgentLSPStateConn(t *testing.T, connAt, subAt int, running ...int) *agen
 	pool := detectTestPool()
 	for _, at := range running {
 		if at == onMain {
-			installEntryLang(pool, mainDir, "go", &stubClient{id: "main"})
-			pool.entries[poolKey{mainDir, "go"}].diagMode = diagModePull
+			pool.AddFakeServer(mainDir, "go", lsppool.FakeServer{Client: &lsptest.Client{ID: "main"}, DiagMode: lsppool.DiagModePull})
 			continue
 		}
-		pool.entries[poolKey{wtDir, "go"}] = &poolEntry{
-			root: wtDir, language: "go", proxy: &clientProxy{},
-			startedAt: time.Now().Add(-5 * time.Second), goWorkOff: seededGoWork,
-		}
+		pool.AddFakeServer(wtDir, "go", lsppool.FakeServer{
+			StartedAt: time.Now().Add(-5 * time.Second), GoWorkOff: seededGoWork,
+		})
 	}
 
 	store, ss := newOriginStore(t)
@@ -101,9 +102,7 @@ func newAgentLSPStateConn(t *testing.T, connAt, subAt int, running ...int) *agen
 		t.Fatalf("coordinator workspace = %q, want %q", got, root(connAt))
 	}
 	// The premise of the not-started cases: the subagent's re-pin started nothing.
-	pool.mu.Lock()
-	_, started := pool.entries[poolKey{root(subAt), "go"}]
-	pool.mu.Unlock()
+	_, _, started := pool.ServerState(root(subAt), "go")
 	if started && !slices.Contains(running, subAt) {
 		t.Fatal("the subagent's re-pin started a server; the not-started case no longer tests its premise")
 	}

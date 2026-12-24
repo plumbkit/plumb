@@ -10,6 +10,7 @@ import (
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/stats"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestOnSessionIDStoresReplayedID(t *testing.T) {
@@ -113,8 +114,8 @@ func TestOnSessionIDRestartKeepsExternalIDAndIdentity(t *testing.T) {
 	statsStore := newStatsStore()
 	defer statsStore.Close()
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	path := filepath.Join(root, "a.go")
 	mtime := time.Unix(1_700_000_000, 444)
 	const proxyID = "proxyX"

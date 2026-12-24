@@ -10,7 +10,7 @@ package cli
 // the language or the synthetic split restoreRootIntact does not return. That
 // second call is a fresh, uncached filesystem walk: a marker added or removed
 // above the root in the interval between the two can make it land somewhere
-// else. undeclaredWideRootErr does not catch that drift on the restore path,
+// else. lsppool.WideRootErr does not catch that drift on the restore path,
 // because it exempts PinSourceSessionStart outright — the origin every
 // restore carries — so nothing else stood between the second answer and
 // attach. These tests pin the contract: under pinTriggerRestore, the attached
@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestRepinRestore_RefusesDriftToAncestor covers the guard in
@@ -36,8 +37,8 @@ import (
 // not parent.
 func TestRepinRestore_RefusesDriftToAncestor(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -61,13 +62,13 @@ func TestRepinRestore_RefusesDriftToAncestor(t *testing.T) {
 // still succeed — rung 1/1b's ordinary case.
 func TestRepinRestore_SameRootStillAttaches(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, sub)
+	testkit.GitDir(t, sub)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
@@ -87,8 +88,8 @@ func TestRepinRestore_SameRootStillAttaches(t *testing.T) {
 // is the ordinary behaviour of a fresh pin, not drift.
 func TestRepinLive_StillResolvesSubdirToRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -111,8 +112,8 @@ func TestRepinLive_StillResolvesSubdirToRoot(t *testing.T) {
 // through the attach path rehydratePin's non-synthetic branch actually calls.
 func TestAttachWorkspacePinFrom_RestoreDoesNotWiden(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -136,8 +137,8 @@ func TestAttachWorkspacePinFrom_RestoreDoesNotWiden(t *testing.T) {
 // coverage of its own. Added alongside the restore guard rather than assumed.
 func TestAttachWorkspacePinFrom_LiveStillWidensToRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -165,7 +166,7 @@ func TestAttachWorkspacePinFrom_LiveStillWidensToRoot(t *testing.T) {
 // restoreRootIntact's internal SynthesiseRoot call and rehydratePin's second
 // one — a handful of statements inside one synchronous function call, with no
 // injection point this test can reach from the outside. Traced through
-// restoreRootIntact (conn_persist.go) and SynthesiseRoot (pool_synthesise.go)
+// restoreRootIntact (conn_persist.go) and SynthesiseRoot (internal/lsppool/synthesise.go)
 // before writing this rather than assumed. The call is
 // kept anyway for the same reason shardFor's identity-not-re-Detect shape is
 // kept where it is never exercised by a currently-known race either: defence
@@ -176,7 +177,7 @@ func TestAttachWorkspacePinFrom_LiveStillWidensToRoot(t *testing.T) {
 // plainly in the PR rather than papered over with a test that would pass for
 // a reason other than the one it claims.
 func TestRestoreDriftErr_SyntheticBranchExpression(t *testing.T) {
-	parent := freshTempDir(t)
+	parent := testkit.TempDir(t)
 	sub := filepath.Join(parent, "sub")
 	// resolved is what restoreRootIntact verified (the pin root); synth is
 	// what a SECOND SynthesiseRoot call would return if a marker had appeared

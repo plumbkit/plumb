@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/toolerror"
@@ -190,7 +191,7 @@ func (s *connSession) seedShardRootLocked(sh *agentShard) {
 	// is not resurrected, and an agent that chose it is refused instead
 	// (refuseLostChoiceLocked, last).
 	if root, language, origin, ok := s.loadPinForAgent(sh.id); ok {
-		if resolved, _, intact := s.restoreRootIntact(root); intact && undeclaredWideRootErr(resolved, origin) == nil {
+		if resolved, _, intact := s.restoreRootIntact(root); intact && lsppool.WideRootErr(resolved, origin) == nil {
 			sh.root = resolved
 			sh.language = language
 			sh.pinOrigin = origin

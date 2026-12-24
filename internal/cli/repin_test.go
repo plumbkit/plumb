@@ -11,17 +11,9 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/session"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
-
-// mustGitDir makes dir a git-rooted project so workspacePool.Detect resolves it
-// with LanguageNone — no real LSP binary is needed for the re-pin tests.
-func mustGitDir(t *testing.T, dir string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // TestRepinWorkspace_RefusesARelativeWorkspace is the regression an independent
 // review of #284 caught, where the two halves of the daemon disagreed about
@@ -45,8 +37,8 @@ func TestRepinWorkspace_RefusesARelativeWorkspace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -113,7 +105,7 @@ func TestBoundaryPolicy_RelativeRootNeverBricksTheSession(t *testing.T) {
 			// resolves and returns an absolute root, so the case never arises and
 			// the subtest could not fail. An earlier draft used "." and two of the
 			// three subtests were dead weight — one never attached at all.
-			base := freshTempDir(t)
+			base := testkit.TempDir(t)
 			proj := filepath.Join(base, "proj")
 			if err := os.MkdirAll(proj, 0o755); err != nil {
 				t.Fatal(err)
@@ -162,8 +154,8 @@ func TestRepinWorkspace_RefusesInactiveLanguageOverride(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -207,19 +199,19 @@ func sessionFolder(t *testing.T, id string) string {
 // to the first project it ever touched (the Claude Desktop reused-connection
 // case). Verifies both the live acquiredRoot and the persisted session file.
 //
-// The workspace dirs use freshTempDir (not t.TempDir): the plumb repo sets
+// The workspace dirs use testkit.TempDir (not t.TempDir): the plumb repo sets
 // GOTMPDIR=.testcache, so t.TempDir lands inside the source tree and Detect
-// walks up to plumb's own go.mod. freshTempDir lands under /var/folders|/tmp,
+// walks up to plumb's own go.mod. testkit.TempDir lands under /var/folders|/tmp,
 // where the .git markers below are the nearest root (language "none", no LSP).
 func TestRepinWorkspace_SwitchesPinnedRoot(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -252,16 +244,16 @@ func TestRepinWorkspace_SwitchesPinnedRoot(t *testing.T) {
 // TestRepinWorkspace_MarkerlessFolderBecomesWorkspace covers the user's stated
 // detection model: when an explicit folder has no .plumb/marker/.git anywhere
 // above it, the folder itself becomes the workspace (via SynthesiseRoot) rather
-// than the re-pin failing. freshTempDir is required so the folder is genuinely
+// than the re-pin failing. testkit.TempDir is required so the folder is genuinely
 // markerless (a t.TempDir would resolve to plumb's go.mod — see above).
 func TestRepinWorkspace_MarkerlessFolderBecomesWorkspace(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
-	bare := freshTempDir(t) // no .git, no language marker, no go.mod ancestor
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	bare := testkit.TempDir(t) // no .git, no language marker, no go.mod ancestor
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -302,10 +294,10 @@ func TestRepinWorkspace_ResetsTrackers(t *testing.T) {
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -340,13 +332,13 @@ func TestRepinWorkspace_KeepsOwnWritesInsideTheNewRoot(t *testing.T) {
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 	worktree := filepath.Join(rootA, "wt")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()
@@ -377,10 +369,10 @@ func TestOnRootsChanged_RepinsOnChange(t *testing.T) {
 	store := config.NewStore(config.Defaults())
 	pool := detectTestPool()
 
-	rootA := freshTempDir(t)
-	rootB := freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA := testkit.TempDir(t)
+	rootB := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 
 	s := newConnSession(context.Background(), pool, nil, store, nil, nil, newSharedBudgets())
 	defer s.close()

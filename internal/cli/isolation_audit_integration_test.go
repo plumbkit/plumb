@@ -36,12 +36,13 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func auditProject(t *testing.T) string {
 	t.Helper()
-	dir := freshTempDir(t)
-	mustGitDir(t, dir)
+	dir := testkit.TempDir(t)
+	testkit.GitDir(t, dir)
 	return dir
 }
 
@@ -317,7 +318,7 @@ func TestIsolationAudit_ShareFindingsWritesIntoTheConnectionsProject(t *testing.
 		if err := os.WriteFile(filepath.Join(ws, ".plumb", "config.toml"), []byte("[collab]\nknowledge_handoff = true\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		grantExecTrust(t, ws) // knowledge_handoff is trust-gated: each project opts in for itself
+		testkit.GrantTrust(t, ws) // knowledge_handoff is trust-gated: each project opts in for itself
 	}
 	if err := m.sessionStart(t, map[string]any{"workspace": wsA, "session_id": "conv-a"}); err != nil {
 		t.Fatalf("setup: conv-a: %v", err)
@@ -358,7 +359,7 @@ func TestIsolationAudit_ShareFindingsWritesIntoTheConnectionsProject(t *testing.
 // on a connection opened on project A staged files anyway.
 func TestIsolationAudit_GitPolicyOfTheConnectionsProjectGovernsAnotherProject(t *testing.T) {
 	gitRepo := func() string {
-		dir := freshTempDir(t)
+		dir := testkit.TempDir(t)
 		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 			t.Skipf("git init: %v: %s", err, out)
 		}

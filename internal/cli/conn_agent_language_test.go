@@ -9,6 +9,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestRepinWorkspace_LanguageOverrideRefusedOnSharedConnection pins the
@@ -18,8 +19,8 @@ import (
 // being stored on the shard and silently ignored.
 func TestRepinWorkspace_LanguageOverrideRefusedOnSharedConnection(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
 
@@ -57,8 +58,8 @@ func TestRepinWorkspace_LanguageOverrideRefusedOnSharedConnection(t *testing.T) 
 // must survive it. Only a move to a different root starts clean.
 func TestSameRootLanguageSwitchPreservesTrackers(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxyX")
 	defer s.close()
 
@@ -91,8 +92,8 @@ func TestSameRootLanguageSwitchPreservesTrackers(t *testing.T) {
 	}
 
 	// The contrast: a move to another root does start clean.
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 	if _, err := s.repinWorkspace(context.Background(), other, "", true, false); err != nil {
 		t.Fatalf("move to another root: %v", err)
 	}
@@ -110,8 +111,8 @@ func TestSameRootLanguageSwitchPreservesTrackers(t *testing.T) {
 // dirty-guard write state and undo history.
 func TestSameRootLanguageSwitchPreservesShardTrackers(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxyShard")
 	defer s.close()
 
@@ -144,8 +145,8 @@ func TestSameRootLanguageSwitchPreservesShardTrackers(t *testing.T) {
 	}
 
 	// The contrast: moving the agent to another project does start clean.
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 	if _, moved, refused := s.repinAgent(ctxA, other, "go", sessionstate.PinSourceSessionStart, true); refused != nil || !moved {
 		t.Fatalf("agent move: changed=%v err=%v", moved, refused)
 	}
@@ -161,8 +162,8 @@ func TestSameRootLanguageSwitchPreservesShardTrackers(t *testing.T) {
 // an error on an ordinary re-orientation.
 func TestShardLanguageOverride_NoOpIsNotRefused(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newPersistSession(t, store, ss, "proxyNoop")
 	defer s.close()
 	s.recordLogicalAgentAttach("agent-a")

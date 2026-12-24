@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // Tests for socket and runtime-marker hygiene.
@@ -282,7 +284,7 @@ func TestFileMarker_RemovesOnlyItsOwnFile(t *testing.T) {
 // alone, keep the listener it has, and report the replacement loudly.
 func TestSocketGuard_NeverRemovesAReplacementAndSaysSo(t *testing.T) {
 	withShortTempRuntime(t)
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	path := daemonSocketPath()
 	g, _ := guardFor(t, path, true)
 	myListener := g.listener()
@@ -377,7 +379,7 @@ func TestSocketGuard_KeepsPublishingWhileSomebodyElsesFileIsAtThePath(t *testing
 // bound inode open and an inode with a live reference cannot be handed out again.
 func TestSocketGuard_AMetadataChangeIsStillThisDaemonsSocket(t *testing.T) {
 	withShortTempRuntime(t)
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	path := daemonSocketPath()
 	g, _ := guardFor(t, path, true)
 	before := g.marker.id
@@ -427,7 +429,7 @@ func TestSocketGuard_AMetadataChangeIsStillThisDaemonsSocket(t *testing.T) {
 // foreign socket at the path) is TestSocketGuard_NeverRemovesAReplacementAndSaysSo.
 func TestSocketGuard_ADifferentInodeIsSomebodyElses(t *testing.T) {
 	withShortTempRuntime(t)
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	path := daemonSocketPath()
 	g, _ := guardFor(t, path, true)
 	own, err := os.Lstat(path)

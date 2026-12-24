@@ -2,10 +2,14 @@ package cli
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
+	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // overrideRoot is the workspace these helper-level tests validate against. The
@@ -19,14 +23,14 @@ const overrideRoot = ""
 // languages, so languageOverrideErr can be exercised without starting a server.
 func newOverrideSession(t *testing.T, active ...string) *connSession {
 	t.Helper()
-	langs := make([]langConfig, 0, len(active))
+	langs := make([]lsppool.Language, 0, len(active))
 	for _, name := range active {
-		langs = append(langs, langConfig{name: name, cfg: config.LSPConfig{Enabled: true}})
+		langs = append(langs, lsppool.Language{Name: name, Config: config.LSPConfig{Enabled: true}})
 	}
 	return &connSession{
 		store: config.NewStore(config.Defaults()),
 		ctx:   context.Background(),
-		pool:  &workspacePool{langs: langs, entries: make(map[poolKey]*poolEntry)},
+		pool:  lsppool.NewFake(lsppool.FakeOptions{Languages: langs}),
 	}
 }
 
@@ -127,8 +131,8 @@ func TestRepinWorkspace_InactiveLanguageOverrideIsRefused(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	// detectTestPool's active set does not include this language, so the
 	// override cannot be honoured — and must not be silently discarded.
@@ -152,8 +156,8 @@ func TestRepinWorkspace_ActiveLanguageOverrideStillPins(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "go", false, false); err != nil {
 		t.Fatalf("an active language override must still pin: %v", err)
@@ -170,13 +174,13 @@ func TestRepinWorkspace_ActiveLanguageOverrideStillPins(t *testing.T) {
 // The pool's effective language set is resolved at construction and widened by
 // `plumb enable-lsp`; the config can move underneath it. So a language can be
 // enabled AND installed while this daemon has not picked it up. Reporting
-// lspActiveStatus there prints the flatly self-contradicting "not active — yes
+// lsppool.ActiveStatus there prints the flatly self-contradicting "not active — yes
 // (installed)" and sends the caller to edit config that is already correct.
 func TestLanguageOverride_ConfigActiveButPoolStaleSaysEnableLsp(t *testing.T) {
 	s := newOverrideSession(t, "go") // pool carries go only
 	cfg := s.store.Current()
 	// Enabled, and its "binary" is one that certainly exists on PATH, so
-	// lspActive(cfg) is true while the pool still knows nothing about it.
+	// lsppool.Active(cfg) is true while the pool still knows nothing about it.
 	cfg.LSP["python"] = config.LSPConfig{Command: "sh", Enabled: true}
 	s.store = config.NewStore(cfg)
 
@@ -188,6 +192,52 @@ func TestLanguageOverride_ConfigActiveButPoolStaleSaysEnableLsp(t *testing.T) {
 		t.Errorf("refusal %q should point at the live enable, not a config edit", err)
 	}
 	if strings.Contains(err.Error(), "disabled in config") || strings.Contains(err.Error(), "not installed") {
+		t.Errorf("refusal %q must not report a state that is not true", err)
+	}
+}
+
+// TestProjectLSP_OverrideAcceptedWhenTheProjectEnablesIt pins the session_start
+// language override against the same set. Refusing here would tell an agent to
+// edit config that already says exactly what it asked for.
+func TestProjectLSP_OverrideAcceptedWhenTheProjectEnablesIt(t *testing.T) {
+	cfg := config.Defaults()
+	python := cfg.LSP["python"]
+	python.Command = os.Args[0] // installed, so only Enabled decides
+	python.Enabled = false
+	cfg.LSP = map[string]config.LSPConfig{"python": python}
+	pool := lsppool.New(t.Context(), cfg)
+	root := paths.Canonical(t.TempDir())
+	testkit.WriteProjectConfig(t, root, "[lsp.python]\nenabled = true\n")
+	s := &connSession{store: config.NewStore(config.Defaults()), ctx: t.Context(), pool: pool}
+
+	if err := s.languageOverrideErr(root, "python"); err != nil {
+		t.Errorf("override refused for a language this project enables: %v", err)
+	}
+}
+
+// TestProjectLSP_OverrideRefusalNamesTheProjectWhenItDisables is the fourth
+// refusal case the project-scoped set creates. Reusing the global wording here
+// would send the caller to a config file that is already correct.
+func TestProjectLSP_OverrideRefusalNamesTheProjectWhenItDisables(t *testing.T) {
+	cfg := config.Defaults()
+	goCfg := cfg.LSP["go"]
+	goCfg.Command = os.Args[0]
+	goCfg.Enabled = true
+	cfg.LSP = map[string]config.LSPConfig{"go": goCfg}
+	pool := lsppool.New(t.Context(), cfg)
+
+	root := paths.Canonical(t.TempDir())
+	testkit.WriteProjectConfig(t, root, "[lsp.go]\nenabled = false\n")
+	s := &connSession{store: config.NewStore(cfg), ctx: t.Context(), pool: pool}
+
+	err := s.languageOverrideErr(root, "go")
+	if err == nil {
+		t.Fatal("expected a refusal: this project turned the language off")
+	}
+	if !strings.Contains(err.Error(), ".plumb/config.toml") {
+		t.Errorf("refusal %q should point at the project config, not the global one", err)
+	}
+	if strings.Contains(err.Error(), "not installed") || strings.Contains(err.Error(), "enable-lsp") {
 		t.Errorf("refusal %q must not report a state that is not true", err)
 	}
 }

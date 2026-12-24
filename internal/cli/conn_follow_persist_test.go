@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // followedThenRestarted drags a subagent's shard from rootX to rootZ with a roots
@@ -32,10 +33,10 @@ import (
 func followedThenRestarted(t *testing.T, proxyID string) (second *connSession, ctxSub context.Context, rootZ, rootQ string) {
 	t.Helper()
 	store, ss := newOriginStore(t)
-	rootX, rootQ := freshTempDir(t), freshTempDir(t)
-	rootZ = freshTempDir(t)
+	rootX, rootQ := testkit.TempDir(t), testkit.TempDir(t)
+	rootZ = testkit.TempDir(t)
 	for _, r := range []string{rootX, rootZ, rootQ} {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	ctxSub = mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
@@ -88,8 +89,8 @@ func TestADraggedShardIsNotRestoredAsAChosenPin(t *testing.T) {
 // restart.
 func TestADraggedShardStillFollowsAfterARestart(t *testing.T) {
 	second, ctxSub, _, _ := followedThenRestarted(t, "proxy-dragged-follows")
-	rootY := freshTempDir(t)
-	mustGitDir(t, rootY)
+	rootY := testkit.TempDir(t)
+	testkit.GitDir(t, rootY)
 
 	_ = second.workspaceFor(ctxSub) // build the shard, as the agent's next call does
 	second.onRootsChanged(context.Background(), []string{"file://" + rootY})
@@ -107,9 +108,9 @@ func TestADraggedShardStillFollowsAfterARestart(t *testing.T) {
 // still written, still survives a connection move, and still comes back.
 func TestAChosenPinIsStillPersistedAndStillRestored(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootX, rootW, rootZ := freshTempDir(t), freshTempDir(t), freshTempDir(t)
+	rootX, rootW, rootZ := testkit.TempDir(t), testkit.TempDir(t), testkit.TempDir(t)
 	for _, r := range []string{rootX, rootW, rootZ} {
-		mustGitDir(t, r)
+		testkit.GitDir(t, r)
 	}
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
@@ -147,8 +148,8 @@ func TestAChosenPinIsStillPersistedAndStillRestored(t *testing.T) {
 func TestARestoredShardDoesNotFollowAConnectionMove(t *testing.T) {
 	store, ss := newOriginStore(t)
 	parent, worktree := worktreeUnderParent(t)
-	elsewhere := freshTempDir(t)
-	mustGitDir(t, elsewhere)
+	elsewhere := testkit.TempDir(t)
+	testkit.GitDir(t, elsewhere)
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	first := newPersistSession(t, store, ss, "proxy-restored-holds")
@@ -202,9 +203,9 @@ func (p recordProbe) WithGroup(string) slog.Handler      { return p }
 // pass under either order.
 func TestAFollowedShardsRowIsForgottenWhileItsLockIsHeld(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootX, rootZ := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootX)
-	mustGitDir(t, rootZ)
+	rootX, rootZ := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
+	testkit.GitDir(t, rootZ)
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 
 	s := newPersistSession(t, store, ss, "proxy-forget-locked")

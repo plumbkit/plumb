@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 )
@@ -98,7 +99,7 @@ func rootsFromClient(ctx context.Context, request mcp.RequestFn, logger *slog.Lo
 // so a relative seed is anchored the same way — left relative, Detect would
 // resolve it against the daemon's cwd, which belongs to no caller. With no base
 // a relative seed attributes nothing.
-func workspaceFromArgs(pool *workspacePool, args json.RawMessage, base string) string {
+func workspaceFromArgs(pool *lsppool.Pool, args json.RawMessage, base string) string {
 	dir := detectStartDir(args, base)
 	if dir == "" {
 		return ""
@@ -131,7 +132,7 @@ func detectStartDir(args json.RawMessage, base string) string {
 }
 
 // detectedRoot is the project root Detect finds from dir, or "" when none.
-func detectedRoot(pool *workspacePool, dir string) string {
+func detectedRoot(pool *lsppool.Pool, dir string) string {
 	root, _, err := pool.Detect(dir)
 	if err != nil {
 		return ""

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -119,7 +120,7 @@ func TestTaskResolver_LanguageWithNoConfiguredSlotsIsRefused(t *testing.T) {
 func TestTaskResolver_NoPrimaryNamesTheLanguagesYouCouldAskFor(t *testing.T) {
 	ws := t.TempDir()
 	tasks := map[string]config.TasksConfig{"python": {Test: "pytest"}}
-	s := newTaskLanguageSession(t, ws, LanguageNone, tasks)
+	s := newTaskLanguageSession(t, ws, lsppool.LanguageNone, tasks)
 
 	_, err := s.taskResolver(context.Background(), tools.TaskRequest{Slot: "test"})
 	if err == nil {

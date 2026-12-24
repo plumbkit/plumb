@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/memory"
+	"github.com/plumbkit/plumb/internal/syncx"
 )
 
 // memoryIndexPool manages one memory.Index per workspace root, shared across all
@@ -20,7 +21,7 @@ type memoryIndexPool struct {
 	indexes map[string]*memory.Index
 	// flight lets an index be opened without p.mu; closed marks the
 	// pool shut, so an open that finishes afterwards closes its index.
-	flight keyedFlight
+	flight syncx.Flight
 	closed bool
 	// used stamps each workspace's last Acquire, so the store drain
 	// (store_drain.go) can close an idle, unattached workspace's index.
@@ -47,7 +48,7 @@ func (p *memoryIndexPool) Acquire(workspace string) *memory.Index {
 			p.mu.Unlock()
 			return ix
 		}
-		wait, leader := p.flight.begin(workspace)
+		wait, leader := p.flight.Begin(workspace)
 		p.mu.Unlock()
 		if !leader {
 			<-wait
@@ -68,13 +69,13 @@ func (p *memoryIndexPool) openAndPublish(workspace string) *memory.Index {
 	defer func() { // a panicking open must not wedge every later Get for workspace
 		if !ended {
 			p.mu.Lock()
-			p.flight.end(workspace)
+			p.flight.End(workspace)
 			p.mu.Unlock()
 		}
 	}()
 	ix, err := open(workspace)
 	p.mu.Lock()
-	p.flight.end(workspace)
+	p.flight.End(workspace)
 	ended = true
 	closed := p.closed
 	if err == nil && !closed {

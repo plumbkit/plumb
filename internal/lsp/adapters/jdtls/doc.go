@@ -20,7 +20,7 @@
 // pom.xml, build.gradle, or build.gradle.kts). Unlike gopls and pyright, jdtls
 // requires a -data <dir> argument pointing to an Eclipse workspace storage
 // directory. The plumb pool computes a per-root data directory automatically
-// (see internal/cli/pool.go argsFor); no manual configuration is needed.
+// (see internal/lsppool/pool.go argsFor); no manual configuration is needed.
 //
 // # Init options
 //

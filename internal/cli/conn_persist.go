@@ -489,7 +489,7 @@ func (s *connSession) restoreRootIntact(root string) (resolved string, synthetic
 // verified root to recover the language or the synthetic/non-synthetic split,
 // a second uncached filesystem walk that can disagree with the first if a
 // marker is added or removed above the root in the interval between the two
-// (issue #347). undeclaredWideRootErr exempts PinSourceSessionStart entirely,
+// (issue #347). lsppool.WideRootErr exempts PinSourceSessionStart entirely,
 // so on the restore path nothing else stands between that second answer and
 // attach — the premise "the string checked is the string attached" holds only
 // because restoreRootIntact refuses drift; this closes the gap where a

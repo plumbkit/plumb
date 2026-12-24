@@ -9,13 +9,16 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp/lsptest"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // newRefreshSession builds an unattached connection over the enable-lsp test
 // pool (go active, html configured-but-disabled), so a workspace whose only
 // language is html attaches as LanguageNone until `enable-lsp html` runs.
-func newRefreshSession(t *testing.T, pool *workspacePool) *connSession {
+func newRefreshSession(t *testing.T, pool *lsppool.Pool) *connSession {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	s := newConnSession(context.Background(), pool, nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
@@ -30,13 +33,13 @@ func newRefreshSession(t *testing.T, pool *workspacePool) *connSession {
 // One tool call after the enable must now heal the primary — no daemon restart,
 // no workspace switch, no explicit session_start({language: …}).
 func TestRefreshPrimary_ResolvesAfterEnableLSP(t *testing.T) {
-	pool := enableTestPool()
-	root := freshTempDir(t)
+	pool := enableTestPool(0)
+	root := testkit.TempDir(t)
 	// A declared plumb workspace whose only language marker is html: Detect
 	// resolves the root but names no language while html is disabled.
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
-	mustWrite(t, filepath.Join(root, "index.html"), "<html></html>\n")
-	installEntryLang(pool, root, "html", &stubClient{id: "html"})
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	testkit.WriteFile(t, filepath.Join(root, "index.html"), "<html></html>\n")
+	addServer(pool, root, "html", &lsptest.Client{ID: "html"})
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -48,8 +51,8 @@ func TestRefreshPrimary_ResolvesAfterEnableLSP(t *testing.T) {
 		t.Fatalf("precondition: language %q attached before enable-lsp, want none", got)
 	}
 
-	if already, err := pool.enableLanguage("html"); err != nil || already {
-		t.Fatalf("enableLanguage(html) = (already=%v, err=%v), want (false, nil)", already, err)
+	if already, err := pool.EnableLanguage("html"); err != nil || already {
+		t.Fatalf("EnableLanguage(html) = (already=%v, err=%v), want (false, nil)", already, err)
 	}
 
 	// Any tool call is enough — the agent must not have to know to re-orient.
@@ -93,10 +96,10 @@ func sessionRecord(t *testing.T, id string) session.Info {
 // strict-mode read state and undo history. A generation bump must move the
 // language facet and nothing else.
 func TestRefreshPrimary_PreservesSessionState(t *testing.T) {
-	pool := enableTestPool()
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, "go.mod"), "module x\n")
-	installEntryLang(pool, root, "go", &stubClient{id: "go"})
+	pool := enableTestPool(0)
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, "go.mod"), "module x\n")
+	addServer(pool, root, "go", &lsptest.Client{ID: "go"})
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -108,8 +111,8 @@ func TestRefreshPrimary_PreservesSessionState(t *testing.T) {
 	readAt := time.Now()
 	s.readTracker.Record(src, readAt, "sha")
 
-	if _, err := pool.enableLanguage("html"); err != nil {
-		t.Fatalf("enableLanguage(html): %v", err)
+	if _, err := pool.EnableLanguage("html"); err != nil {
+		t.Fatalf("EnableLanguage(html): %v", err)
 	}
 	s.onBeforeTool(context.Background(), "read_file", json.RawMessage(`{}`))
 
@@ -125,11 +128,11 @@ func TestRefreshPrimary_PreservesSessionState(t *testing.T) {
 // to the pool's language set, a tool call does no detection work at all, and a
 // widening is acted on at most once per connection.
 func TestRefreshPrimary_GenerationGate(t *testing.T) {
-	pool := enableTestPool()
+	pool := enableTestPool(0)
 	// A declared workspace with no language marker at all: the post-enable
 	// re-detect still finds no language, which is the fruitless-refresh path.
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -140,8 +143,8 @@ func TestRefreshPrimary_GenerationGate(t *testing.T) {
 		t.Errorf("generation moved from %d to %d with no enable-lsp in between", gen, got)
 	}
 
-	if _, err := pool.enableLanguage("html"); err != nil {
-		t.Fatalf("enableLanguage(html): %v", err)
+	if _, err := pool.EnableLanguage("html"); err != nil {
+		t.Fatalf("EnableLanguage(html): %v", err)
 	}
 	if got := s.lspGenSeen.Load(); got != gen {
 		t.Fatalf("connection observed the new generation before its next tool call (%d)", got)
@@ -150,8 +153,8 @@ func TestRefreshPrimary_GenerationGate(t *testing.T) {
 	// generation must still be claimed, or every later tool call would re-pay the
 	// detect.
 	s.refreshPrimaryIfStale(context.Background())
-	if got := s.lspGenSeen.Load(); got != pool.langsGeneration() {
-		t.Errorf("generation after a fruitless refresh = %d, want %d (claimed up front)", got, pool.langsGeneration())
+	if got := s.lspGenSeen.Load(); got != pool.LangsGeneration() {
+		t.Errorf("generation after a fruitless refresh = %d, want %d (claimed up front)", got, pool.LangsGeneration())
 	}
 	if got := s.acquiredLanguageName(); got != "" {
 		t.Errorf("language = %q on a workspace with no language marker", got)
@@ -162,11 +165,11 @@ func TestRefreshPrimary_GenerationGate(t *testing.T) {
 // with no workspace must be left alone for onBeforeTool's seeding logic, not
 // half-attached by the language refresh.
 func TestRefreshPrimary_UnattachedIsNoop(t *testing.T) {
-	pool := enableTestPool()
+	pool := enableTestPool(0)
 	s := newRefreshSession(t, pool)
 
-	if _, err := pool.enableLanguage("html"); err != nil {
-		t.Fatalf("enableLanguage(html): %v", err)
+	if _, err := pool.EnableLanguage("html"); err != nil {
+		t.Fatalf("EnableLanguage(html): %v", err)
 	}
 	s.refreshPrimaryIfStale(context.Background())
 
@@ -184,13 +187,13 @@ func TestRefreshPrimary_UnattachedIsNoop(t *testing.T) {
 // the root/language pair detected for the OLD workspace must then be a no-op —
 // binding it would weld the old project's language onto the new workspace.
 func TestRefreshPrimary_SkipsStaleRootAfterRepin(t *testing.T) {
-	pool := enableTestPool()
-	rootA := freshTempDir(t)
-	mustWrite(t, filepath.Join(rootA, ".plumb", "config.toml"), "")
-	mustWrite(t, filepath.Join(rootA, "index.html"), "<html></html>\n")
-	installEntryLang(pool, rootA, "html", &stubClient{id: "html"})
-	rootB := freshTempDir(t)
-	mustWrite(t, filepath.Join(rootB, ".plumb", "config.toml"), "")
+	pool := enableTestPool(0)
+	rootA := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(rootA, ".plumb", "config.toml"), "")
+	testkit.WriteFile(t, filepath.Join(rootA, "index.html"), "<html></html>\n")
+	addServer(pool, rootA, "html", &lsptest.Client{ID: "html"})
+	rootB := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(rootB, ".plumb", "config.toml"), "")
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+rootA)
@@ -211,8 +214,8 @@ func TestRefreshPrimary_SkipsStaleRootAfterRepin(t *testing.T) {
 	if got := s.acquiredLanguageName(); got != "" {
 		t.Errorf("language = %q after a stale refresh, want none", got)
 	}
-	if info := sessionRecord(t, s.sessID); info.Language != LanguageNone {
-		t.Errorf("session record Language = %q, want %q", info.Language, LanguageNone)
+	if info := sessionRecord(t, s.sessID); info.Language != lsppool.LanguageNone {
+		t.Errorf("session record Language = %q, want %q", info.Language, lsppool.LanguageNone)
 	}
 }
 
@@ -222,9 +225,9 @@ func TestRefreshPrimary_SkipsStaleRootAfterRepin(t *testing.T) {
 // the session never reaches the session record's Adapters list (what the TUI
 // and workspace_sessions show).
 func TestAttachLanguageNone_WiresSecondaryActivation(t *testing.T) {
-	pool := enableTestPool()
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	pool := enableTestPool(0)
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -233,7 +236,7 @@ func TestAttachLanguageNone_WiresSecondaryActivation(t *testing.T) {
 	}
 
 	// A secondary comes live for a file under the workspace via per-file routing.
-	s.sessionProxy.noteActivated(root, "html")
+	s.sessionProxy.NoteActivated(root, "html")
 
 	if info := sessionRecord(t, s.sessID); !slices.Contains(info.Adapters, "vscode-html-language-server") {
 		t.Errorf("session record Adapters = %v, want vscode-html-language-server listed", info.Adapters)

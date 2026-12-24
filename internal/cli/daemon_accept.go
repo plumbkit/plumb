@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/tools"
 )
@@ -16,7 +17,7 @@ import (
 // runDaemonAcceptLoop serves connections until ctx is cancelled: those on the
 // account socket (guard) and, through the same handler and drain, those on the
 // legacy bridge sockets.
-func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacyBridge, pool *workspacePool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
+func runDaemonAcceptLoop(ctx context.Context, guard *socketGuard, bridge *legacyBridge, pool *lsppool.Pool, topoPool *topologyPool, memPool *memoryIndexPool, collabPool *collabPool, store *config.Store, statsStore *statsStore, historyStore *historyStore, sessState *sessionstate.Store, boot daemonBoot, budgets *sharedBudgets, registry *connRegistry, projCfgWatches *projectConfigWatchManager) {
 	// Idle-session reaper: cancel connections that have not called any tool
 	// for longer than the configured eviction TTL, prune expired persisted
 	// per-connection state, and prune expired collab intents/notes on the same tick.

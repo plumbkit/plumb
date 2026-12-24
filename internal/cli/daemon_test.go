@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestConnRegistry_ReloadProject_OnlyMatchingWorkspace verifies the per-workspace
@@ -133,8 +135,8 @@ func TestSeedPathFromArgs(t *testing.T) {
 // tools fall back to the connection's primary workspace and are dropped for
 // sessions that never resolved one.
 func TestWorkspaceFromArgs_NestedShapes(t *testing.T) {
-	dir := freshTempDir(t)
-	mustWrite(t, filepath.Join(dir, "go.mod"), "module test\n")
+	dir := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(dir, "go.mod"), "module test\n")
 	pool := detectTestPool()
 
 	cases := []struct {
@@ -170,10 +172,10 @@ func TestWorkspaceFromArgs_NestedShapes(t *testing.T) {
 // attribution must too. Left relative, Detect resolved them against the
 // daemon's cwd — a directory belonging to no caller.
 func TestWorkspaceFromArgs_RelativeSeedAnchorsAtBase(t *testing.T) {
-	base := freshTempDir(t)
-	mustWrite(t, filepath.Join(base, "go.mod"), "module base\n")
+	base := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(base, "go.mod"), "module base\n")
 	nested := filepath.Join(base, "nested")
-	mustWrite(t, filepath.Join(nested, "go.mod"), "module nested\n")
+	testkit.WriteFile(t, filepath.Join(nested, "go.mod"), "module nested\n")
 	pool := detectTestPool()
 
 	for _, tc := range []struct {
@@ -225,55 +227,10 @@ func TestDaemonScansTxlogSynchronouslyOnAttach(t *testing.T) {
 	}
 }
 
-// TestDetectAndSynthesiseRoot_GitTreeAgree verifies that for a git repo with
-// no language marker, Detect now resolves to the .git-bearing root as
-// LanguageNone (the fix for the "stuck on resolving" bug), and that
-// SynthesiseRoot — still used by the auto_attach path for non-git trees —
-// agrees on the same root.
-func TestDetectAndSynthesiseRoot_GitTreeAgree(t *testing.T) {
-	root := freshTempDir(t)
-	mustMkdir(t, filepath.Join(root, ".git"))
-	sub := filepath.Join(root, "pkg", "myapp")
-	mustMkdir(t, sub)
-
-	pool := detectTestPool()
-
-	// Detect resolves the git root directly, even without a language marker.
-	gotRoot, lang, err := pool.Detect(sub)
-	if err != nil {
-		t.Fatalf("Detect: unexpected error %v — a .git ancestor should resolve", err)
-	}
-	if gotRoot != root {
-		t.Errorf("Detect root = %q, want %q (.git ancestor)", gotRoot, root)
-	}
-	if lang != LanguageNone {
-		t.Errorf("Detect language = %q, want %q", lang, LanguageNone)
-	}
-
-	// SynthesiseRoot walks up to the same .git-bearing ancestor.
-	if got := pool.SynthesiseRoot(sub, false); got != root {
-		t.Errorf("SynthesiseRoot = %q, want %q (.git ancestor)", got, root)
-	}
-}
-
-// TestAutoAttach_SynthesiseRootNoGit verifies that when no .git exists anywhere
-// in the tree, SynthesiseRoot falls back to the seed directory itself.
-func TestAutoAttach_SynthesiseRootNoGit(t *testing.T) {
-	root := freshTempDir(t)
-	sub := filepath.Join(root, "a", "b", "c")
-	mustMkdir(t, sub)
-
-	pool := detectTestPool()
-	got := pool.SynthesiseRoot(sub, false)
-	if got != sub {
-		t.Errorf("SynthesiseRoot = %q, want seed %q", got, sub)
-	}
-}
-
 // TestAutoAttach_MaterialisePlumbDir verifies that materialisePlumbDir creates
 // <root>/.plumb/ and is idempotent (calling twice does not error).
 func TestAutoAttach_MaterialisePlumbDir(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 
 	if err := materialisePlumbDir(root); err != nil {
 		t.Fatalf("first call: %v", err)
@@ -292,7 +249,7 @@ func TestAutoAttach_MaterialisePlumbDir(t *testing.T) {
 // TestAutoAttach_MaterialisePlumbDir_NestedRoot verifies creation works when
 // intermediate directories in the synthetic root path do not yet exist.
 func TestAutoAttach_MaterialisePlumbDir_NestedRoot(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	nested := filepath.Join(root, "a", "b", "c")
 	// Do NOT create the nested directories — materialisePlumbDir must do it.
 	if err := materialisePlumbDir(nested); err != nil {
@@ -511,9 +468,9 @@ func TestIdleReaperEvictsLiveConnection(t *testing.T) {
 // previously unbounded), so this arithmetic is the proof the orderly path is
 // provably under the deadline.
 func TestShutdownHardDeadlineExceedsInnerGraces(t *testing.T) {
-	orderly := acceptDrainGrace + gitWriteDrainGrace + topoStopAllGrace + poolCloseGrace + supStopGrace + projectWatchCloseGrace
+	orderly := acceptDrainGrace + gitWriteDrainGrace + topoStopAllGrace + lsppool.CloseGrace + lsppool.StopGrace + projectWatchCloseGrace
 	if orderly >= shutdownHardDeadline {
-		t.Fatalf("orderly bounded teardown (%s = acceptDrainGrace+gitWriteDrainGrace+topoStopAllGrace+poolCloseGrace+supStopGrace+projectWatchCloseGrace) must be strictly under shutdownHardDeadline (%s) so the watchdog only ever fires on a genuine wedge",
+		t.Fatalf("orderly bounded teardown (%s = acceptDrainGrace+gitWriteDrainGrace+topoStopAllGrace+CloseGrace+StopGrace+projectWatchCloseGrace) must be strictly under shutdownHardDeadline (%s) so the watchdog only ever fires on a genuine wedge",
 			orderly, shutdownHardDeadline)
 	}
 }

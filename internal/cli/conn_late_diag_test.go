@@ -11,7 +11,9 @@ import (
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/lsp/protocol"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -20,8 +22,8 @@ import (
 // write tool and the real invalidator, so the hook's wiring is what is tested.
 func lateDiagSession(t *testing.T) (s *connSession, root, uri string) {
 	t.Helper()
-	root = freshTempDir(t)
-	mustWrite(t, filepath.Join(root, "go.mod"), "module x\n")
+	root = testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, "go.mod"), "module x\n")
 	path := filepath.Join(root, "a.go")
 	uri = paths.PathToURI(path)
 
@@ -29,8 +31,8 @@ func lateDiagSession(t *testing.T) (s *connSession, root, uri string) {
 	t.Cleanup(c.Close)
 	inv := cache.NewInvalidator(c)
 	pushDiag(t, inv, uri, []protocol.Diagnostic{}) // the server knew the file, clean
-	ri := newRoutingInvProxy(newTestPoolMulti("go"))
-	ri.setPrimary(root, "go", inv)
+	ri := lsppool.NewRoutingInvProxy(detectTestPool())
+	ri.SetPrimary(root, "go", inv)
 
 	s = &connSession{store: config.NewStore(config.Defaults()), hintCache: &memoryHintCache{}, sessionInv: ri, owedDiag: tools.NewDiagLedger()}
 	s.state.Store(&sessionView{acquiredRoot: root})

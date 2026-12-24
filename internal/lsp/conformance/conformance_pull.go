@@ -121,7 +121,7 @@ func runWorkspacePullSubtest(t *testing.T, s lsptest.Scenario, newAdapter adapte
 // runRefreshSubtest proves an adapter's OWN (unmediated) server-request
 // handler declines workspace/diagnostic/refresh with a proper
 // method-not-found. Production wires the actual refresh HANDLING one layer
-// above this — internal/cli/pool_diagnostics.go's wrapServerRequest, applied
+// above this — internal/lsppool/diagnostics.go's wrapServerRequest, applied
 // in poolOnStart, wraps every adapter's handler in front to intercept
 // refresh before it ever reaches the adapter. This conformance suite lives
 // below internal/cli and cannot reach that wrapper, so it instead proves the

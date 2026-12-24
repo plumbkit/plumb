@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/sessionstate"
@@ -74,7 +75,7 @@ func (s *connSession) attachOnInit(ctx context.Context, request mcp.RequestFn) {
 	// hint set) and by the workspace-hint tests beside it.
 	var refusedReplay string
 	if replayed := s.view().replayedPin; replayed != "" && !pinOK && s.workspace() == "" {
-		if err := undeclaredWideRootErr(replayed, sessionstate.PinSourceUnknown); err != nil {
+		if err := lsppool.WideRootErr(replayed, sessionstate.PinSourceUnknown); err != nil {
 			refusedReplay = replayed
 			s.log().Info("daemon: replayed _meta pin not honoured over the unauthenticated proxy channel (issue #318)",
 				"root", replayed, "reason", err)

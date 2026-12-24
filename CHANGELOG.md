@@ -30,6 +30,11 @@
   `internal/identity`: the identities seen and declared, who may be attributed, the
   contested pin and the refused declarations. It was spread over ten files of
   `internal/cli`. Nothing behaves differently.
+- **The language servers' pool is a package of its own,** `internal/lsppool`: project and
+  language detection, starting, sharing, hibernating and restarting servers, and routing
+  calls to them. It was a quarter of `internal/cli` and needed nothing from the rest of
+  it. Helpers used by the tests of several packages are now in `internal/testkit`.
+  Nothing behaves differently.
 
 ### Fixed
 

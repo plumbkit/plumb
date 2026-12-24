@@ -19,6 +19,7 @@ import (
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/sqlitex"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // credentialRows counts the rows of the credential table through a second handle on
@@ -330,7 +331,7 @@ func TestResumeCredential_SecretNeverAppearsInTextLogsOrStorage(t *testing.T) {
 	if !leakScanWorks() {
 		t.Fatal("the leak scan cannot see a credential-shaped token, so its silence would prove nothing")
 	}
-	logs := captureLogs(t)
+	logs := testkit.CaptureLogs(t)
 	fx := newCredFixture(t)
 
 	texts := make([]string, 0, 6)

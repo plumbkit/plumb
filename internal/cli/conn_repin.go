@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/paths"
 	"github.com/plumbkit/plumb/internal/session"
@@ -171,7 +172,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 		if root == "" {
 			return repinOutcome{}, fmt.Errorf("refusing to pin %s as a workspace from a non-explicit source (%s): it is the home directory, so pinning it would put every credential file under it inside the boundary. Call session_start({workspace: %q}) if you really mean it", folder, pinSourceLabel(origin), folder)
 		}
-		language = LanguageNone
+		language = lsppool.LanguageNone
 	}
 	// Drift guard (issue #347): on the restore path, `folder` here is exactly
 	// the root restoreRootIntact already verified resolves to itself — but this
@@ -179,7 +180,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	// to recover the language and synthetic split restoreRootIntact does not
 	// return. If a marker was added or removed above `folder` in the interval
 	// between the two calls, `root` here can differ from what was verified, and
-	// undeclaredWideRootErr below never catches it — it exempts
+	// lsppool.WideRootErr below never catches it — it exempts
 	// PinSourceSessionStart outright, which is exactly the origin every restore
 	// carries. Refuse the drift here, before that exemption ever applies. A live
 	// trigger is untouched: rung 1b's declared-wide-root restore still works.
@@ -192,7 +193,7 @@ func (s *connSession) repinWorkspaceFrom(ctx context.Context, folder, langOverri
 	// non-synthetic branch) never passes through that check at all. Both are
 	// refused here, where the origin is in scope; an explicit session_start
 	// still succeeds (issue #182).
-	if err := undeclaredWideRootErr(root, origin); err != nil {
+	if err := lsppool.WideRootErr(root, origin); err != nil {
 		return repinOutcome{}, err
 	}
 	// root is canonical here — both Detect and SynthesiseRoot resolve symlinks
@@ -408,10 +409,10 @@ func (s *connSession) attachOrRepinTo(ctx context.Context, root, language string
 		// Acquire-before-release: the new root is pinned above before we drop the
 		// old one, so even a re-pin back to a recently-left root never races teardown.
 		if prevRef != "" {
-			s.pool.release(prevRef, prevRefLang)
+			s.pool.Release(prevRef, prevRefLang)
 		}
 		detectedLanguage := detectedLabel(root, language, discovered, s.store.Current())
-		v.discoveredLangs = distinctLanguages(discovered)
+		v.discoveredLangs = lsppool.DistinctLanguages(discovered)
 		v.acquiredRoot = root
 		v.acquiredLanguage = language
 		recordPinProvenance(v, origin, trigger, prev, force)

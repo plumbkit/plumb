@@ -27,6 +27,7 @@ import (
 	"github.com/plumbkit/plumb/internal/cache"
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/identity"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/quality"
 	"github.com/plumbkit/plumb/internal/session"
@@ -281,7 +282,7 @@ type sessionView struct {
 // and watcherOnce are orthogonal and kept as-is. All exported methods are safe
 // for concurrent use.
 type connSession struct {
-	pool         *workspacePool
+	pool         *lsppool.Pool
 	store        *config.Store
 	statsStore   *statsStore
 	historyStore *historyStore
@@ -362,13 +363,13 @@ type connSession struct {
 	muMutate sync.Mutex                  // the single mutation lane (see mutate)
 
 	// lspGenSeen is the pool language-set generation this connection last resolved
-	// its primary language at (see workspacePool.langsGen). Deliberately NOT a
+	// its primary language at (see lsppool.Pool.langsGen). Deliberately NOT a
 	// sessionView field: every tool call compares it, so it must stay a lock-free
 	// atomic outside the copy-on-write snapshot.
 	lspGenSeen atomic.Uint64
 
-	sessionProxy *routingProxy
-	sessionInv   *routingInvProxy
+	sessionProxy *lsppool.RoutingProxy
+	sessionInv   *lsppool.RoutingInvProxy
 	sessionCache *cache.Cache
 	readTracker  *tools.ReadTracker
 	writeTracker *tools.WriteTracker
@@ -440,7 +441,7 @@ func (s *connSession) mutate(fn func(v *sessionView)) {
 // daemon-wide shutdown cancels every session; s.cancel() additionally lets the
 // idle reaper cancel one session in isolation. handleConn drives mcp.Serve on
 // s.ctx, so either cancellation makes Serve return and the deferred cleanup run.
-func newConnSession(parent context.Context, pool *workspacePool, topoPool *topologyPool, store *config.Store, statsStore *statsStore, sessState *sessionstate.Store, budgets *sharedBudgets) *connSession {
+func newConnSession(parent context.Context, pool *lsppool.Pool, topoPool *topologyPool, store *config.Store, statsStore *statsStore, sessState *sessionstate.Store, budgets *sharedBudgets) *connSession {
 	cfg := store.Current()
 	ttl := cfg.Cache.TTL.Duration
 	// Register assigns the name, under the session-directory flock, so it cannot
@@ -488,8 +489,8 @@ func newConnSession(parent context.Context, pool *workspacePool, topoPool *topol
 		budgets:      budgets,
 		sessID:       sessID,
 		ttl:          ttl,
-		sessionProxy: newRoutingProxy(pool),
-		sessionInv:   newRoutingInvProxy(pool),
+		sessionProxy: lsppool.NewRoutingProxy(pool),
+		sessionInv:   lsppool.NewRoutingInvProxy(pool),
 		sessionCache: cache.New(ttl, cfg.Cache.MaxSize),
 		readTracker:  tools.NewReadTracker(),
 		writeTracker: tools.NewWriteTracker(),
@@ -503,7 +504,7 @@ func newConnSession(parent context.Context, pool *workspacePool, topoPool *topol
 	// was built triggers a primary refresh; a connection that attaches later
 	// resolves against the current set anyway.
 	if pool != nil {
-		s.lspGenSeen.Store(pool.langsGeneration())
+		s.lspGenSeen.Store(pool.LangsGeneration())
 	}
 	s.state.Store(&sessionView{
 		sessName:  sessName,
@@ -563,10 +564,10 @@ func (s *connSession) close() {
 	})
 	s.releaseProjectWatch()
 	if ref != "" {
-		s.pool.release(ref, refLang)
+		s.pool.Release(ref, refLang)
 	}
 	if s.sessionProxy != nil {
-		s.sessionProxy.releaseBorrowed()
+		s.sessionProxy.ReleaseBorrowed()
 	}
 	if budgetKey != "" {
 		s.budgets.release(budgetKey)

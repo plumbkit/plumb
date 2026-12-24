@@ -28,6 +28,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -125,8 +126,8 @@ func TestRestoredRoutingRearmsTheAnonymousWriteGate(t *testing.T) {
 func TestALoneStampedAgentAfterARestartStaysOnTheConnection(t *testing.T) {
 	store, ss := newOriginStore(t)
 	_, worktree := worktreeUnderParent(t)
-	other := freshTempDir(t)
-	mustGitDir(t, other)
+	other := testkit.TempDir(t)
+	testkit.GitDir(t, other)
 	ctxSolo := mcp.WithLogicalAgent(context.Background(), "solo")
 
 	first := newPersistSession(t, store, ss, "proxy-solo")
@@ -284,9 +285,9 @@ func TestALegacyFollowerRowIsNotRestoredAsAChosenPin(t *testing.T) {
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store, ss := newOriginStore(t)
-			rootX, rootZ := freshTempDir(t), freshTempDir(t)
-			mustGitDir(t, rootX)
-			mustGitDir(t, rootZ)
+			rootX, rootZ := testkit.TempDir(t), testkit.TempDir(t)
+			testkit.GitDir(t, rootX)
+			testkit.GitDir(t, rootZ)
 			proxyID := "proxy-legacy-follower-" + string(rune('a'+i))
 			ctxCaller := mcp.WithLogicalAgent(context.Background(), c.caller)
 

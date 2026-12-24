@@ -12,6 +12,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func newIdentitySession(t *testing.T) *connSession {
@@ -163,9 +164,9 @@ func TestKnownInboxForRegistersNothing(t *testing.T) {
 func TestANonOwnersRosterRowFollowsItsRoot(t *testing.T) {
 	s := newIdentitySession(t)
 	session.SetExternalID(s.sessionID(), "conv")
-	root, moved := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, root)
-	mustGitDir(t, moved)
+	root, moved := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, root)
+	testkit.GitDir(t, moved)
 	if _, err := s.repinWorkspace(context.Background(), "file://"+root, "", false, false); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
@@ -216,7 +217,7 @@ func TestOwnerWithARosterRowAnswersToTheNamePeersSeeThere(t *testing.T) {
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 	parent, peer := w.conn(""), w.conn("")
 	const conv, sub = "conv-1", "conv-1/agent-7"
 

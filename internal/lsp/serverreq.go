@@ -26,7 +26,7 @@ import (
 // method name, which the JSON-RPC layer maps to error code -32601. Methods that
 // need more than this shared registration handling — e.g.
 // workspace/diagnostic/refresh — are intercepted one layer above the adapter by
-// the pool's connection-handler wrapper (internal/cli/pool_diagnostics.go's
+// the pool's connection-handler wrapper (internal/lsppool/diagnostics.go's
 // wrapServerRequest), so this helper stays uniform across all nine adapters and
 // needs no per-adapter extension point.
 func HandleServerRequest(w *watcher.Filter, method string, params json.RawMessage) (any, error) {

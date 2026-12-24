@@ -48,6 +48,7 @@ import (
 	"fmt"
 
 	"github.com/plumbkit/plumb/internal/identity"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
 	"github.com/plumbkit/plumb/internal/toolerror"
@@ -190,7 +191,7 @@ func (s *connSession) adoptConnectionPin(ctx context.Context, root string) {
 	if !adopt {
 		return
 	}
-	language := LanguageNone
+	language := lsppool.LanguageNone
 	if v := s.view(); v.acquiredRoot == root {
 		language = v.acquiredLanguage
 	}

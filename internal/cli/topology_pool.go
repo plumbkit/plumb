@@ -12,6 +12,7 @@ import (
 	"github.com/plumbkit/plumb/internal/fswatch"
 	"github.com/plumbkit/plumb/internal/langsupport"
 	"github.com/plumbkit/plumb/internal/paths"
+	"github.com/plumbkit/plumb/internal/syncx"
 	"github.com/plumbkit/plumb/internal/topology"
 	"github.com/plumbkit/plumb/internal/topology/extractors/golang"
 	"github.com/plumbkit/plumb/internal/topology/extractors/treesitter"
@@ -44,7 +45,7 @@ type topologyPool struct {
 	// flight lets a root's store be opened or re-opened without p.mu: opening
 	// starts SQLite, a file watcher and the indexer. closed marks the
 	// pool stopped, so an open that finishes afterwards closes its store.
-	flight keyedFlight
+	flight syncx.Flight
 	closed bool
 	// sweeps counts the reloads that turned topology off globally; a leader
 	// whose open spans one does not publish its store (it would outlive the
@@ -56,7 +57,7 @@ type topologyPool struct {
 	// openStore opens a store; nil means topology.Open with every extractor. A
 	// test seam for a slow or probing open.
 	openStore func(root string, cfg config.TopologyConfig) (*topology.Store, error)
-	// watchHub shares the root's OS file watcher with its language servers;
+	// WatchHub shares the root's OS file watcher with its language servers;
 	// nil gives each store its own. Set by the daemon before use.
 	watchHub *fswatch.Hub
 }
@@ -88,7 +89,7 @@ func (p *topologyPool) Acquire(root string, cfg config.TopologyConfig) *topology
 			p.mu.Unlock()
 			return s
 		}
-		wait, leader := p.flight.begin(root)
+		wait, leader := p.flight.Begin(root)
 		if !leader {
 			p.mu.Unlock()
 			<-wait
@@ -165,7 +166,7 @@ func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.Topol
 	}
 	s, err := open(root, cfg)
 	p.mu.Lock()
-	p.flight.end(root)
+	p.flight.End(root)
 	ended = true
 	// A reload that turned topology off globally while this open ran could not see
 	// this root, so the store may be one it would have closed: do not publish it. A
@@ -192,12 +193,12 @@ func (p *topologyPool) reopen(root string, old *topology.Store, cfg config.Topol
 // closeRoot closes root's store, if one is open, and forgets it.
 func (p *topologyPool) closeRoot(root string) {
 	p.mu.Lock()
-	wait, leader := p.flight.begin(root)
+	wait, leader := p.flight.Begin(root)
 	for !leader {
 		p.mu.Unlock()
 		<-wait
 		p.mu.Lock()
-		wait, leader = p.flight.begin(root)
+		wait, leader = p.flight.Begin(root)
 	}
 	s := p.stores[root]
 	delete(p.stores, root)
@@ -219,7 +220,7 @@ func (p *topologyPool) endFlightUnlessEnded(root string, ended *bool) {
 		return
 	}
 	p.mu.Lock()
-	p.flight.end(root)
+	p.flight.End(root)
 	p.mu.Unlock()
 }
 
@@ -412,7 +413,7 @@ func (p *topologyPool) StopAll() {
 		wg.Wait()
 		close(done)
 	}()
-	waitWithTimeout(done, topoStopAllGrace, "topology pool")
+	syncx.WaitTimeout(done, topoStopAllGrace, "topology pool")
 }
 
 // extractorCtors maps a language name to its structural-extractor constructor.

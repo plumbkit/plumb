@@ -11,6 +11,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/collab"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func mailboxProject(t *testing.T, root, contents string) {
@@ -20,7 +21,7 @@ func mailboxProject(t *testing.T, root, contents string) {
 	}
 	writeIdentityFile(t, filepath.Join(root, ".plumb", "config.toml"), contents)
 	if !strings.Contains(contents, "???") {
-		grantExecTrust(t, root)
+		testkit.GrantTrust(t, root)
 	}
 }
 

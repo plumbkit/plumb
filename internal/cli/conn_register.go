@@ -138,16 +138,16 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	readBoundaryFor := s.readBoundaryGuardFor
 	writeBoundary := s.writeBoundaryGuardFor
 	// The LSP routing proxies guard cross-workspace queries, which are reads.
-	s.sessionProxy.setBoundaryGuard(readBoundaryFor)
-	s.sessionProxy.setWorkspaceFn(s.workspaceFor)
+	s.sessionProxy.SetBoundaryGuard(readBoundaryFor)
+	s.sessionProxy.SetWorkspaceFn(s.workspaceFor)
 	// The diagnostics inv proxy is guarded per call (see invProxyBoundaryGuard):
 	// an attributed pull record is checked against the CALLING agent's policy, so
 	// a server-supplied URI under a peer's shard root is refused rather than
 	// recorded into that peer's cache, and its ctx-less cached-read surface falls
 	// back to the pinned-policy union so a declared agent's own root is not
 	// re-refused just because the connection's default pin names another project.
-	s.sessionInv.setBoundaryGuard(s.invProxyBoundaryGuard)
-	s.sessionInv.setWorkspaceFn(s.workspaceFor)
+	s.sessionInv.SetBoundaryGuard(s.invProxyBoundaryGuard)
+	s.sessionInv.SetWorkspaceFn(s.workspaceFor)
 	// The warm-up probe lets the topology-fallback notes distinguish a server
 	// that is still completing its handshake from one that is genuinely absent.
 	warmupFn := s.sessionProxy.WarmupStatus
@@ -159,7 +159,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 			return ""
 		}
 		if s.pool != nil {
-			if status := s.pool.xcodeStatus(s.workspace()); status.State != "" {
+			if status := s.pool.XcodeStatus(s.workspace()); status.State != "" {
 				return status.Hint()
 			}
 		}
@@ -167,7 +167,7 @@ func (s *connSession) registerAllTools(srv *mcp.Server, daemonStartedAt time.Tim
 	}
 	xcodeProofFn := func(ctx context.Context) {
 		if s.callerOnConnectionRoot(ctx) && s.pool != nil && s.acquiredLanguageName() == "swift" && s.workspace() != "" {
-			s.pool.markXcodeSemanticProven(s.workspace())
+			s.pool.MarkXcodeSemanticProven(s.workspace())
 		}
 	}
 	srv.Register(tools.NewWorkspaceSymbols(s.sessionProxy, s.sessionCache, s.ttl, lspTimeout, s.workspaceFor).WithTopologyFallback(topoFn).WithLSPWarmup(warmupFn).WithXcodeHint(xcodeHintFn).WithXcodeProof(xcodeProofFn).WithContested(s.pinContested))

@@ -225,3 +225,20 @@ func TestCanonical_EmptyAndIdempotent(t *testing.T) {
 		}
 	}
 }
+
+func TestWithin(t *testing.T) {
+	for _, tc := range []struct {
+		path, root string
+		want       bool
+	}{
+		{"/a/b", "/a/b", true},
+		{"/a/b/c", "/a/b", true},
+		{"/a/bc", "/a/b", false}, // a sibling sharing the prefix
+		{"/a", "/a/b", false},
+		{"/a", "", false},
+	} {
+		if got := Within(tc.path, tc.root); got != tc.want {
+			t.Errorf("Within(%q, %q) = %v, want %v", tc.path, tc.root, got, tc.want)
+		}
+	}
+}

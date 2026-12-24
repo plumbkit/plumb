@@ -10,8 +10,8 @@
 //
 // Go promotes every exported method of an embedded type into its embedder, and
 // plumb resolves optional adapter capabilities STRUCTURALLY rather than by
-// declaration: internal/cli/pool_adapters.go asserts lsp.PullInitializer,
-// internal/cli/routing_proxy_pull.go and internal/lsp/conformance/conformance.go
+// declaration: internal/lsppool/adapters.go asserts lsp.PullInitializer,
+// internal/lsppool/routing_proxy_pull.go and internal/lsp/conformance/conformance.go
 // assert the document-pull shape (SupportsPullDiagnostics + Diagnostic) and the
 // workspace-pull shape (WorkspaceDiagnostic). One extra exported method here is
 // therefore promoted into every embedding adapter at once — a single stray

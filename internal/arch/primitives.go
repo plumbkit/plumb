@@ -93,7 +93,7 @@ var PrimitiveRules = []PrimitiveRule{
 		// adds it, and that ordering was ENFORCED rather than promised. While the two
 		// duplicates this rule exists to remove were still present
 		// (internal/tools.canonicalPathForBoundary, folded by #284, and
-		// internal/cli.canonicalXcodeRoot, folded by #282) neither was allowlisted,
+		// internal/lsppool.CanonicalXcodeRoot, folded by #282) neither was allowlisted,
 		// so TestSharedPrimitives stayed RED and named them.
 		//
 		// An earlier draft did allowlist the second one with a reason describing its
@@ -109,7 +109,7 @@ var PrimitiveRules = []PrimitiveRule{
 			"internal/tools.canonicalRoot":        "the boundary seam's adapter: decodes a file:// URI, a spelling paths.Canonical deliberately does not know because it is also called with plain paths from inside the daemon. Every resolution step is delegated",
 			"internal/tools.canonicalAddPaths":    "not a canonicaliser: it builds the git ls-files pathspecs and the absolute forms to match them against, and calls canonicalRoot for the resolution itself",
 			"internal/fsguard.canonical":          "anchors a relative walk root to the process cwd BEFORE delegating. RefuseWalk matches protected directories by exact path, so an unanchored \".\" would match none and fail OPEN exactly when the cwd IS $HOME — the opposite direction from the boundary policy, where anchoring is the hazard. Resolution is delegated",
-			"internal/cli.canonicalXcodeRoot":     "the same anchor-then-delegate division as internal/fsguard.canonical: filepath.Abs anchors a possibly-relative root so the \"one build-server flow per root\" singleflight key is stable, then paths.Canonical resolves it. Before that fold it was Abs+Clean with NO symlink resolution, so two spellings of one project each started their own concurrent xcodebuild — four runner calls where one flow makes two",
+			"internal/lsppool.CanonicalXcodeRoot": "the same anchor-then-delegate division as internal/fsguard.canonical: filepath.Abs anchors a possibly-relative root so the \"one build-server flow per root\" singleflight key is stable, then paths.Canonical resolves it. Before that fold it was Abs+Clean with NO symlink resolution, so two spellings of one project each started their own concurrent xcodebuild — four runner calls where one flow makes two",
 			"internal/config.canonicalTaskHash":   "canonicalises a []TaskCommandSpec into a stable byte sequence for hashing — a struct-encoding question with no filesystem in it",
 			"internal/config.canonicalPolicyHash": "as canonicalTaskHash, for ProjectPolicySpec",
 			"internal/mcp.canonicalFor":           "resolves an argument ALIAS to its canonical JSON key; no path ever enters it",

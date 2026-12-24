@@ -10,8 +10,11 @@ import (
 	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp/lsptest"
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -19,30 +22,18 @@ import (
 // mutation must not leave a reference behind, and overlapping roots
 // notifications must settle on the newest roots/list answer.
 
-// poolRefsLang is poolRefs for any language: the pinned refcount on the
-// (root, language) entry, or -1 when there is none. Taken under the pool lock.
-func poolRefsLang(p *workspacePool, root, language string) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if e, ok := p.entries[poolKey{root, language}]; ok {
-		return e.refs
-	}
-	return -1
-}
-
 // goRefSession builds a connection over a pool with a pre-started go server
 // for each root, so an attach pins a real pool reference without spawning
 // anything. close is idempotent and registered for cleanup.
-func goRefSession(t *testing.T, roots ...string) (s *connSession, pool *workspacePool, closeOnce func()) {
+func goRefSession(t *testing.T, roots ...string) (s *connSession, pool *lsppool.Pool, closeOnce func()) {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	pool = enableTestPool()
+	pool = enableTestPool(time.Hour)
 	// Keep released entries in the map, so a released reference reads 0
 	// rather than disappearing (a zero grace reaps it at once).
-	pool.idleGrace = time.Hour
 	for _, r := range roots {
-		mustWrite(t, filepath.Join(r, "go.mod"), "module x\n")
-		installEntryLang(pool, r, "go", &stubClient{id: r})
+		testkit.WriteFile(t, filepath.Join(r, "go.mod"), "module x\n")
+		addServer(pool, r, "go", &lsptest.Client{ID: r})
 	}
 	s = newConnSession(context.Background(), pool, nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	closeOnce = sync.OnceFunc(s.close)
@@ -69,23 +60,23 @@ func closeAtLane(s *connSession, closeOnce func()) *atomic.Bool {
 // the reference was never released.
 func TestRootsAttach_CloseAtTheLaneTakesNoReference(t *testing.T) {
 	t.Run("control: the same attach without a close pins a reference", func(t *testing.T) {
-		root := freshTempDir(t)
+		root := testkit.TempDir(t)
 		s, pool, closeOnce := goRefSession(t, root)
 		s.markInitSettled()
 		s.handleRootsListChanged(context.Background(), rootsAnswer(t, root))
 		if got := s.workspace(); got != root {
 			t.Fatalf("workspace = %q, want %q", got, root)
 		}
-		if got := poolRefsLang(pool, root, "go"); got != 1 {
+		if got := leasesOn(pool, root, "go"); got != 1 {
 			t.Fatalf("refs after attach = %d, want 1", got)
 		}
 		closeOnce()
-		if got := poolRefsLang(pool, root, "go"); got != 0 {
+		if got := leasesOn(pool, root, "go"); got != 0 {
 			t.Fatalf("refs after close = %d, want 0", got)
 		}
 	})
 	t.Run("close at the lane", func(t *testing.T) {
-		root := freshTempDir(t)
+		root := testkit.TempDir(t)
 		s, pool, closeOnce := goRefSession(t, root)
 		s.markInitSettled()
 		fired := closeAtLane(s, closeOnce)
@@ -93,7 +84,7 @@ func TestRootsAttach_CloseAtTheLaneTakesNoReference(t *testing.T) {
 		if !fired.Load() {
 			t.Fatal("the probe never fired: the attach did not reach mutateLive")
 		}
-		if got := poolRefsLang(pool, root, "go"); got != 0 {
+		if got := leasesOn(pool, root, "go"); got != 0 {
 			t.Fatalf("refs after close-then-attach = %d, want 0: the attach pinned a server close() will never release", got)
 		}
 		if got := s.workspace(); got != "" {
@@ -110,11 +101,11 @@ func TestRootsAttach_CloseAtTheLaneTakesNoReference(t *testing.T) {
 // lands before the re-pin's lane. A's reference is released by close(), and B
 // must never be pinned.
 func TestRootsRepin_CloseAtTheLaneTakesNoReference(t *testing.T) {
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
 	s, pool, closeOnce := goRefSession(t, rootA, rootB)
 	s.markInitSettled()
 	s.handleRootsListChanged(context.Background(), rootsAnswer(t, rootA))
-	if got := poolRefsLang(pool, rootA, "go"); got != 1 {
+	if got := leasesOn(pool, rootA, "go"); got != 1 {
 		t.Fatalf("setup: refs on A = %d, want 1", got)
 	}
 
@@ -123,10 +114,10 @@ func TestRootsRepin_CloseAtTheLaneTakesNoReference(t *testing.T) {
 	if !fired.Load() {
 		t.Fatal("the probe never fired: the re-pin did not reach mutateLive")
 	}
-	if got := poolRefsLang(pool, rootA, "go"); got != 0 {
+	if got := leasesOn(pool, rootA, "go"); got != 0 {
 		t.Fatalf("refs on A = %d, want 0 (released by close)", got)
 	}
-	if got := poolRefsLang(pool, rootB, "go"); got != 0 {
+	if got := leasesOn(pool, rootB, "go"); got != 0 {
 		t.Fatalf("refs on B = %d, want 0: the re-pin committed after close()", got)
 	}
 }
@@ -134,14 +125,14 @@ func TestRootsRepin_CloseAtTheLaneTakesNoReference(t *testing.T) {
 // TestOnInitAttach_CloseAtTheLaneTakesNoReference: OnInit's attach ladder has
 // the same window. Its roots rung attaches through attachWorkspace.
 func TestOnInitAttach_CloseAtTheLaneTakesNoReference(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	s, pool, closeOnce := goRefSession(t, root)
 	fired := closeAtLane(s, closeOnce)
 	s.attachOnInit(context.Background(), rootsAnswer(t, root))
 	if !fired.Load() {
 		t.Fatal("the probe never fired: the OnInit attach did not reach mutateLive")
 	}
-	if got := poolRefsLang(pool, root, "go"); got != 0 {
+	if got := leasesOn(pool, root, "go"); got != 0 {
 		t.Fatalf("refs after OnInit attach = %d, want 0: it committed after close()", got)
 	}
 }
@@ -150,7 +141,7 @@ func TestOnInitAttach_CloseAtTheLaneTakesNoReference(t *testing.T) {
 // language server, but its attach still starts a quality runner and persists
 // the pin, so it must abort the same way.
 func TestAttachSynthetic_CloseAtTheLaneCommitsNothing(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	s, _, closeOnce := goRefSession(t)
 	fired := closeAtLane(s, closeOnce)
 	s.attachSynthetic(context.Background(), root, sessionstate.PinSourceSessionStart, pinTriggerLive)
@@ -169,12 +160,11 @@ func TestAttachSynthetic_CloseAtTheLaneCommitsNothing(t *testing.T) {
 // pins a primary for an already-attached session and shares the window.
 func TestRefreshPrimary_CloseAtTheLaneTakesNoReference(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	pool := enableTestPool()
-	pool.idleGrace = time.Hour // see goRefSession
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
-	mustWrite(t, filepath.Join(root, "index.html"), "<html></html>\n")
-	installEntryLang(pool, root, "html", &stubClient{id: "html"})
+	pool := enableTestPool(time.Hour) // see goRefSession
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	testkit.WriteFile(t, filepath.Join(root, "index.html"), "<html></html>\n")
+	addServer(pool, root, "html", &lsptest.Client{ID: "html"})
 	s := newConnSession(context.Background(), pool, nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	closeOnce := sync.OnceFunc(s.close)
 	t.Cleanup(closeOnce)
@@ -182,8 +172,8 @@ func TestRefreshPrimary_CloseAtTheLaneTakesNoReference(t *testing.T) {
 	if got := s.workspace(); got != root {
 		t.Fatalf("setup: workspace = %q, want %q", got, root)
 	}
-	if already, err := pool.enableLanguage("html"); err != nil || already {
-		t.Fatalf("enableLanguage(html) = (already=%v, err=%v)", already, err)
+	if already, err := pool.EnableLanguage("html"); err != nil || already {
+		t.Fatalf("EnableLanguage(html) = (already=%v, err=%v)", already, err)
 	}
 
 	fired := closeAtLane(s, closeOnce)
@@ -191,7 +181,7 @@ func TestRefreshPrimary_CloseAtTheLaneTakesNoReference(t *testing.T) {
 	if !fired.Load() {
 		t.Fatal("the probe never fired: the refresh did not reach mutateLive")
 	}
-	if got := poolRefsLang(pool, root, "html"); got != 0 {
+	if got := leasesOn(pool, root, "html"); got != 0 {
 		t.Fatalf("html refs = %d, want 0: the refresh pinned a server after close()", got)
 	}
 }
@@ -203,7 +193,7 @@ func TestRefreshPrimary_CloseAtTheLaneTakesNoReference(t *testing.T) {
 func TestBindWriteLimiterParent_NoBudgetAfterClose(t *testing.T) {
 	setup := func(t *testing.T) (*connSession, *sharedBudgets, func()) {
 		t.Helper()
-		root := freshTempDir(t)
+		root := testkit.TempDir(t)
 		s, _, closeOnce := goRefSession(t, root)
 		budgets := newSharedBudgets()
 		s.budgets = budgets
@@ -248,7 +238,7 @@ func TestBindWriteLimiterParent_NoBudgetAfterClose(t *testing.T) {
 // and the acquire then holds a reference nobody releases. A probe in acquire
 // tries the lane: if it can take it, the acquire is not under it.
 func TestBindWriteLimiterParent_AcquiresUnderTheLane(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	s, _, _ := goRefSession(t, root)
 	budgets := newSharedBudgets()
 	s.budgets = budgets
@@ -307,9 +297,9 @@ func (r *scriptedRoots) request(ctx context.Context, method string, params any) 
 // fetched and applied B, then the first handler's late A replaced it.
 func TestHandleRootsListChanged_FirstAnswerArrivesLast(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	s.markInitSettled()
@@ -339,9 +329,9 @@ func TestHandleRootsListChanged_FirstAnswerArrivesLast(t *testing.T) {
 func TestHandleRootsListChanged_BurstDuringAFetchCostsOneMore(t *testing.T) {
 	const burst = 8
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	rootA, rootB := freshTempDir(t), freshTempDir(t)
-	mustGitDir(t, rootA)
-	mustGitDir(t, rootB)
+	rootA, rootB := testkit.TempDir(t), testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
+	testkit.GitDir(t, rootB)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	s.markInitSettled()
@@ -375,8 +365,8 @@ func TestHandleRootsListChanged_BurstDuringAFetchCostsOneMore(t *testing.T) {
 // owned and return without fetching.
 func TestHandleRootsListChanged_PanickingRunReleasesTheLoop(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	s := newConnSession(context.Background(), detectTestPool(), nil, config.NewStore(config.Defaults()), nil, nil, newSharedBudgets())
 	defer s.close()
 	s.markInitSettled()
@@ -568,7 +558,7 @@ func TestTrackProjectWatch_CloseRaceStress(t *testing.T) {
 // finish with the limiter on the key that was NOT bound. The probe in release
 // charges one write and checks where it landed.
 func TestBindWriteLimiterParent_ReparentsBeforeReleasingTheOldBudget(t *testing.T) {
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	s, _, _ := goRefSession(t, root)
 	budgets := newSharedBudgets()
 	s.budgets = budgets
@@ -624,7 +614,7 @@ func TestBindWriteLimiterParent_ReparentsBeforeReleasingTheOldBudget(t *testing.
 // 10 bad rounds per 20000, so this round count fails it with near certainty.
 func TestBindWriteLimiterParent_ConcurrentBindsKeepTheBoundParent(t *testing.T) {
 	const rounds = 20000
-	root := freshTempDir(t)
+	root := testkit.TempDir(t)
 	s, _, _ := goRefSession(t, root)
 	budgets := newSharedBudgets()
 	s.budgets = budgets

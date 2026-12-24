@@ -9,12 +9,14 @@ import (
 	"context"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 func TestHomePin_RecordsLSPSkipNote(t *testing.T) {
-	pool := enableTestPool()
-	home := freshTempDir(t)
+	pool := enableTestPool(0)
+	home := testkit.TempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
@@ -24,8 +26,8 @@ func TestHomePin_RecordsLSPSkipNote(t *testing.T) {
 	}
 
 	info := sessionRecord(t, s.sessID)
-	if info.Language != LanguageNone {
-		t.Fatalf("session record Language = %q, want %q", info.Language, LanguageNone)
+	if info.Language != lsppool.LanguageNone {
+		t.Fatalf("session record Language = %q, want %q", info.Language, lsppool.LanguageNone)
 	}
 	if info.DetectedLanguage != homeLSPSkipNote {
 		t.Fatalf("session record DetectedLanguage = %q, want the LSP-skip note %q — a home pin must name why no language server is attached", info.DetectedLanguage, homeLSPSkipNote)
@@ -40,8 +42,8 @@ func TestHomePin_RecordsLSPSkipNote(t *testing.T) {
 // computes DetectedLanguage directly and was the one writer left on
 // detectAnyLanguageAt, which returns "" at a home root.
 func TestAttachSynthetic_HomePin_RecordsLSPSkipNote(t *testing.T) {
-	pool := enableTestPool()
-	home := freshTempDir(t)
+	pool := enableTestPool(0)
+	home := testkit.TempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
@@ -55,8 +57,8 @@ func TestAttachSynthetic_HomePin_RecordsLSPSkipNote(t *testing.T) {
 }
 
 func TestNormalSyntheticPin_DoesNotRecordLSPSkipNote(t *testing.T) {
-	pool := enableTestPool()
-	root := freshTempDir(t) // markerless: synthesises to itself, language none
+	pool := enableTestPool(0)
+	root := testkit.TempDir(t) // markerless: synthesises to itself, language none
 
 	s := newRefreshSession(t, pool)
 	if _, err := s.repinWorkspace(context.Background(), root, "", false, false); err != nil {
@@ -75,8 +77,8 @@ func TestNormalSyntheticPin_DoesNotRecordLSPSkipNote(t *testing.T) {
 // found by mutation during #326's review (mutant survived the whole suite),
 // which would have mislabelled every markerless workspace's session record.
 func TestAttachSynthetic_NormalPin_DoesNotRecordLSPSkipNote(t *testing.T) {
-	pool := enableTestPool()
-	root := freshTempDir(t) // markerless and nowhere near $HOME: an ordinary synthetic pin
+	pool := enableTestPool(0)
+	root := testkit.TempDir(t) // markerless and nowhere near $HOME: an ordinary synthetic pin
 
 	s := newRefreshSession(t, pool)
 	s.attachSynthetic(context.Background(), root, sessionstate.PinSourceSessionStart, pinTriggerLive)

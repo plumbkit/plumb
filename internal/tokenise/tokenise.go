@@ -10,7 +10,7 @@ import (
 
 // SplitIdentifier converts an identifier to a space-separated lowercase token
 // string for FTS5 indexing. It handles camelCase, PascalCase, snake_case,
-// kebab-case, dotted, and slashed identifiers so "workspacePool" matches a query
+// kebab-case, dotted, and slashed identifiers so "lsppool.Pool" matches a query
 // for "workspace pool" and "UserSession" matches "user session". An empty input
 // returns an empty string.
 func SplitIdentifier(s string) string {
@@ -34,7 +34,7 @@ func SplitIdentifier(s string) string {
 		// old implementation's "no boundary space when the prior char is a space".
 		if started && !pending {
 			prev := runes[i-1]
-			// Split on a lower→upper boundary: "workspacePool" → "workspace pool".
+			// Split on a lower→upper boundary: "lsppool.Pool" → "workspace pool".
 			lowerToUpper := unicode.IsUpper(r) && !unicode.IsUpper(prev)
 			// Split before the last uppercase of a consecutive-uppercase run when the
 			// next letter is lowercase: "HTTPServer" → "http server".

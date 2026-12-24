@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
@@ -19,7 +20,7 @@ func newChangeSetSession(t *testing.T) (s *connSession, root string) {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	store, ss := newOriginStore(t)
-	root = freshTempDir(t)
+	root = testkit.TempDir(t)
 	for name, content := range map[string]string{"go.mod": "module example.com/m\n", "a.txt": "disk\n"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)

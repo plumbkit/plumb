@@ -20,6 +20,7 @@ import (
 
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // TestShardSeededBeforeRefusalFollowsTheConnection is the card's five-step
@@ -30,12 +31,12 @@ func TestShardSeededBeforeRefusalFollowsTheConnection(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	rootX := freshTempDir(t)
-	mustGitDir(t, rootX)
-	rootY := freshTempDir(t)
-	mustGitDir(t, rootY)
-	rootZ := freshTempDir(t)
-	mustGitDir(t, rootZ)
+	rootX := testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
+	rootY := testkit.TempDir(t)
+	testkit.GitDir(t, rootY)
+	rootZ := testkit.TempDir(t)
+	testkit.GitDir(t, rootZ)
 
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 	ctxFresh := mcp.WithLogicalAgent(context.Background(), "fresh")
@@ -108,12 +109,12 @@ func TestSelfPinnedShardDoesNotFollowTheConnection(t *testing.T) {
 	s := newConnSession(context.Background(), detectTestPool(), nil, store, nil, nil, newSharedBudgets())
 	t.Cleanup(s.close)
 
-	rootX := freshTempDir(t)
-	mustGitDir(t, rootX)
-	rootW := freshTempDir(t)
-	mustGitDir(t, rootW)
-	rootZ := freshTempDir(t)
-	mustGitDir(t, rootZ)
+	rootX := testkit.TempDir(t)
+	testkit.GitDir(t, rootX)
+	rootW := testkit.TempDir(t)
+	testkit.GitDir(t, rootW)
+	rootZ := testkit.TempDir(t)
+	testkit.GitDir(t, rootZ)
 
 	ctxSub := mcp.WithLogicalAgent(context.Background(), "coordinator/sub")
 

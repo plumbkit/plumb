@@ -4,9 +4,11 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/plumbkit/plumb/internal/config"
+	"github.com/plumbkit/plumb/internal/lsp/lsptest"
+	"github.com/plumbkit/plumb/internal/lsppool"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // resolvePrimaryLSP's LanguageNone tail has four exits — discovered primary,
@@ -19,24 +21,24 @@ import (
 // the SHIPPED root markers, pointing both commands at a binary that certainly
 // exists. Mirrors enableTestPool's reasoning: the markers under test have to be
 // the real ones, the servers must not be.
-func censusPool(languages ...string) *workspacePool {
+func censusPool(languages ...string) *lsppool.Pool { return censusPoolMissing("", languages...) }
+
+// censusPoolMissing is censusPool with one language's server not installed.
+func censusPoolMissing(missing string, languages ...string) *lsppool.Pool {
 	defaults := config.Defaults()
 	cfg := config.Config{LSP: map[string]config.LSPConfig{}}
-	langs := make([]langConfig, 0, len(languages))
+	langs := make([]lsppool.Language, 0, len(languages))
 	for _, name := range languages {
 		c := defaults.LSP[name]
 		c.Command = "go"
+		if name == missing {
+			c.Command = "plumb-no-such-language-server"
+		}
 		c.Enabled = true
 		cfg.LSP[name] = c
-		langs = append(langs, langConfig{name: name, cfg: c})
+		langs = append(langs, lsppool.Language{Name: name, Config: c})
 	}
-	return &workspacePool{
-		entries:    make(map[poolKey]*poolEntry),
-		baseCtx:    context.Background(),
-		cacheTTL:   time.Minute,
-		langs:      langs,
-		baseConfig: cfg,
-	}
+	return lsppool.NewFake(lsppool.FakeOptions{Languages: langs, Base: cfg})
 }
 
 // markerlessPythonBesideTS lays out the reported repo: a TypeScript app with its
@@ -44,12 +46,12 @@ func censusPool(languages ...string) *workspacePool {
 // anywhere.
 func markerlessPythonBesideTS(t *testing.T) string {
 	t.Helper()
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
-	mustWrite(t, filepath.Join(root, "app", "tsconfig.json"), "{}")
-	writeN(t, root, "app/src", "mod", ".ts", 10)
-	writeN(t, root, "ism_core", "a", ".py", 12)
-	writeN(t, root, "server", "b", ".py", 9)
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	testkit.WriteFile(t, filepath.Join(root, "app", "tsconfig.json"), "{}")
+	testkit.WriteN(t, root, "app/src", "mod", ".ts", 10)
+	testkit.WriteN(t, root, "ism_core", "a", ".py", 12)
+	testkit.WriteN(t, root, "server", "b", ".py", 9)
 	return root
 }
 
@@ -60,8 +62,8 @@ func markerlessPythonBesideTS(t *testing.T) string {
 func TestResolvePrimaryLSP_CensusJoinsDiscovery(t *testing.T) {
 	pool := censusPool("typescript", "python")
 	root := markerlessPythonBesideTS(t)
-	installEntryLang(pool, filepath.Join(root, "app"), "typescript", &stubClient{id: "ts"})
-	installEntryLang(pool, root, "python", &stubClient{id: "py"})
+	addServer(pool, filepath.Join(root, "app"), "typescript", &lsptest.Client{ID: "ts"})
+	addServer(pool, root, "python", &lsptest.Client{ID: "py"})
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -84,7 +86,7 @@ func TestResolvePrimaryLSP_CensusJoinsDiscovery(t *testing.T) {
 func TestResolvePrimaryLSP_CensusSurvivesChildScanDisabled(t *testing.T) {
 	pool := censusPool("typescript", "python")
 	root := markerlessPythonBesideTS(t)
-	installEntryLang(pool, root, "python", &stubClient{id: "py"})
+	addServer(pool, root, "python", &lsptest.Client{ID: "py"})
 
 	cfg := config.Defaults()
 	cfg.Workspace.ChildScanDepth = 0
@@ -98,16 +100,16 @@ func TestResolvePrimaryLSP_CensusSurvivesChildScanDisabled(t *testing.T) {
 }
 
 // TestResolvePrimaryLSP_SniffBranchAttachesMarkerlessRoot pins the branch the
-// census must NOT have swallowed. extLangAt applies no threshold, so a repo of
+// census must NOT have swallowed. ExtLangAt applies no threshold, so a repo of
 // three .py files attaches python today; the census floors govern only the
 // "join a set someone else populated" path. Nothing covered this branch through
 // resolvePrimaryLSP before.
 func TestResolvePrimaryLSP_SniffBranchAttachesMarkerlessRoot(t *testing.T) {
 	pool := censusPool("typescript", "python")
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
-	writeN(t, root, "", "s", ".py", 3) // below censusMinFiles, deliberately
-	installEntryLang(pool, root, "python", &stubClient{id: "py"})
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	testkit.WriteN(t, root, "", "s", ".py", 3) // below censusMinFiles, deliberately
+	addServer(pool, root, "python", &lsptest.Client{ID: "py"})
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -123,9 +125,9 @@ func TestResolvePrimaryLSP_SniffBranchAttachesMarkerlessRoot(t *testing.T) {
 // than acquiring something on the strength of a stray file.
 func TestResolvePrimaryLSP_NothingToDiscoverStaysNone(t *testing.T) {
 	pool := censusPool("typescript", "python")
-	root := freshTempDir(t)
-	mustWrite(t, filepath.Join(root, ".plumb", "config.toml"), "")
-	mustWrite(t, filepath.Join(root, "README.md"), "# docs\n")
+	root := testkit.TempDir(t)
+	testkit.WriteFile(t, filepath.Join(root, ".plumb", "config.toml"), "")
+	testkit.WriteFile(t, filepath.Join(root, "README.md"), "# docs\n")
 
 	s := newRefreshSession(t, pool)
 	s.attachWorkspace(context.Background(), "file://"+root)
@@ -144,17 +146,9 @@ func TestResolvePrimaryLSP_NothingToDiscoverStaysNone(t *testing.T) {
 // otherwise report no languages at all. Untested through this function before,
 // and the census widened what that set contains.
 func TestResolvePrimaryLSP_DiscoveredAcquireFailureStillListsLanguages(t *testing.T) {
-	pool := censusPool("typescript", "python")
 	// The typescript command is a binary that does not exist, so acquiring the
-	// elected primary fails; python is never installed either.
-	tsCfg := pool.baseConfig.LSP["typescript"]
-	tsCfg.Command = "plumb-no-such-language-server"
-	pool.baseConfig.LSP["typescript"] = tsCfg
-	for i := range pool.langs {
-		if pool.langs[i].name == "typescript" {
-			pool.langs[i].cfg = tsCfg
-		}
-	}
+	// elected primary fails.
+	pool := censusPoolMissing("typescript", "typescript", "python")
 	root := markerlessPythonBesideTS(t)
 
 	s := newRefreshSession(t, pool)

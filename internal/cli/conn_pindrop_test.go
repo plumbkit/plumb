@@ -20,8 +20,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/plumbkit/plumb/internal/lsppool"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/sessionstate"
+	"github.com/plumbkit/plumb/internal/testkit"
 )
 
 // pinWorktree builds parent (a git repo) containing sub (its own git root, as
@@ -29,13 +31,13 @@ import (
 // returns the reconnected session ready to rehydrate.
 func pinWorktree(t *testing.T) (parent, sub string) {
 	t.Helper()
-	parent = freshTempDir(t)
-	mustGitDir(t, parent)
+	parent = testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub = filepath.Join(parent, "wt")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGitDir(t, sub)
+	testkit.GitDir(t, sub)
 	return parent, sub
 }
 
@@ -96,15 +98,15 @@ func TestRehydratePin_MarkersRemovedDoesNotWiden(t *testing.T) {
 // attached under either spelling, where it would shadow the canonical pin.
 func TestRehydratePin_AliasSpelledPinDropped(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 	alias := filepath.Join(filepath.Dir(root), "plumb-pin-alias")
 	if err := os.Symlink(root, alias); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(alias) })
 
-	if err := ss.UpsertPin("proxyX", alias, LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
+	if err := ss.UpsertPin("proxyX", alias, lsppool.LanguageNone, sessionstate.PinSourceSessionStart); err != nil {
 		t.Fatalf("seed alias pin: %v", err)
 	}
 
@@ -123,7 +125,7 @@ func TestRehydratePin_AliasSpelledPinDropped(t *testing.T) {
 // the same string and pinned a directory that does not exist.
 func TestRehydratePin_SyntheticRootDeletedLeavesNoGhost(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t) // no .git here or above: a synthetic (markerless) root
+	root := testkit.TempDir(t) // no .git here or above: a synthetic (markerless) root
 
 	before := newPersistSession(t, store, ss, "proxyX")
 	if _, err := before.repinWorkspace(context.Background(), root, "", false, false); err != nil {
@@ -150,7 +152,7 @@ func TestRehydratePin_SyntheticRootDeletedLeavesNoGhost(t *testing.T) {
 // through SynthesiseRoot's upward walk.
 func TestRehydratePin_SyntheticRootDoesNotClimbToNewGit(t *testing.T) {
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
+	parent := testkit.TempDir(t)
 	root := filepath.Join(parent, "wt")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
@@ -165,7 +167,7 @@ func TestRehydratePin_SyntheticRootDoesNotClimbToNewGit(t *testing.T) {
 	}
 	before.close()
 
-	mustGitDir(t, parent) // the trigger: a project boundary appears ABOVE the pin
+	testkit.GitDir(t, parent) // the trigger: a project boundary appears ABOVE the pin
 
 	after := newPersistSession(t, store, ss, "proxyX")
 	after.rehydratePin(context.Background())
@@ -181,8 +183,8 @@ func TestRehydratePin_SyntheticRootDoesNotClimbToNewGit(t *testing.T) {
 // not a dead end — with the stale pin gone, the client's own roots still attach.
 func TestAttachOnInit_DroppedPinFallsThroughToRoots(t *testing.T) {
 	store, ss := newOriginStore(t)
-	rootA := freshTempDir(t)
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t)
+	testkit.GitDir(t, rootA)
 	_, sub := pinWorktree(t)
 
 	before := newPersistSession(t, store, ss, "proxyX")
@@ -207,14 +209,14 @@ func TestAttachOnInit_ReplayedSubdirectorySpellingDropped(t *testing.T) {
 	// enclosing project root (the wider write surface the caller never chose) —
 	// and the ladder falls through to the client's own roots.
 	store, ss := newOriginStore(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	sub := filepath.Join(parent, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rootA := freshTempDir(t) // the client's honest launch root
-	mustGitDir(t, rootA)
+	rootA := testkit.TempDir(t) // the client's honest launch root
+	testkit.GitDir(t, rootA)
 
 	calls := 0
 	s := newPersistSession(t, store, ss, "proxyX")
@@ -245,8 +247,8 @@ func TestAttachOnInit_ReplayedSubdirectorySpellingDropped(t *testing.T) {
 // it answers a question only a workspace argument asks.
 func TestToolResultMeta_EchoesCanonicalRoot(t *testing.T) {
 	store, ss := newOriginStore(t)
-	root := freshTempDir(t)
-	mustGitDir(t, root)
+	root := testkit.TempDir(t)
+	testkit.GitDir(t, root)
 
 	s := newPersistSession(t, store, ss, "proxyX")
 	s.attachWorkspacePin(context.Background(), "file://"+root, sessionstate.PinSourceSessionStart)

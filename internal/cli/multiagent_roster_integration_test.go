@@ -32,18 +32,19 @@ import (
 	"github.com/plumbkit/plumb/internal/config"
 	"github.com/plumbkit/plumb/internal/mcp"
 	"github.com/plumbkit/plumb/internal/session"
+	"github.com/plumbkit/plumb/internal/testkit"
 	"github.com/plumbkit/plumb/internal/tools"
 )
 
 func TestAgentIsVisibleInTheRosterOfItsOwnWorkspace(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	// The coordinator takes the connection's pin, as the parent conversation does.
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
@@ -95,13 +96,13 @@ func TestAgentIsVisibleInTheRosterOfItsOwnWorkspace(t *testing.T) {
 
 func TestAgentRosterRowIsRetiredWhenTheAgentReturnsToTheConnectionRoot(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -125,13 +126,13 @@ func TestAgentRosterRowIsRetiredWhenTheAgentReturnsToTheConnectionRoot(t *testin
 
 func TestAgentRosterRowsAreRetiredOnConnectionTeardown(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -177,13 +178,13 @@ func rowsIn(t *testing.T, dir string) int {
 // which is what shardFor produces after a restart.
 func TestRestoredAgentConfirmingItsRootIsStillListed(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -320,13 +321,13 @@ func TestCommitSessionTrailerNamesCallingAgent(t *testing.T) {
 // leave_note takes, so the linkage buys nothing here and costs both of those.
 func TestAgentRosterRowDoesNotClaimTheConversationLinkage(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "conv-42", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -360,13 +361,13 @@ func TestAgentRosterRowDoesNotClaimTheConversationLinkage(t *testing.T) {
 // timestamp that never moves.
 func TestAgentRosterRowIsTouchedByTheAgentsOwnCalls(t *testing.T) {
 	m := newMultiAgentConn(t)
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
@@ -462,13 +463,13 @@ func TestLogicalAgentIsAddressableForMail(t *testing.T) {
 	// stamps one. A plain second id is a second CONVERSATION, which relinks the
 	// connection to itself and so takes the connection's identity from the first.
 	const sub = "coord/sub"
-	parent := freshTempDir(t)
-	mustGitDir(t, parent)
+	parent := testkit.TempDir(t)
+	testkit.GitDir(t, parent)
 	worktree := filepath.Join(parent, "worktree")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatalf("create worktree dir: %v", err)
 	}
-	mustGitDir(t, worktree)
+	testkit.GitDir(t, worktree)
 
 	if err := m.sessionStart(t, map[string]any{"session_id": "coord", "workspace": parent}); err != nil {
 		t.Fatalf("coordinator session_start: %v", err)
